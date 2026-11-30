@@ -88,3 +88,34 @@ def test_pick_video_missing_height_counts_as_zero():
 
 def test_pick_video_none_when_not_video_only():
     assert y._pick_video([{"vcodec": "x"}], 1080) is None
+
+
+def _combined_formats():
+    return [
+        {"vcodec": "avc1", "acodec": "mp4a", "height": 1080, "abr": 128.0, "url": "c1080"},
+        {"vcodec": "avc1", "acodec": "mp4a", "height": 720, "abr": 96.0, "url": "c720"},
+        {"vcodec": "none", "acodec": "mp4a", "height": 720, "url": "notcombined"},
+    ]
+
+
+def test_pick_combined_respects_max_height():
+    assert y._pick_combined(_combined_formats(), 1080) == "c1080"
+    assert y._pick_combined(_combined_formats(), 720) == "c720"
+
+
+def test_pick_combined_requires_vcodec_and_acodec_not_none():
+    # "notcombined" has vcodec "none", so it never qualifies; only capped
+    # heights remain, and max 0 admits none of them.
+    assert y._pick_combined(_combined_formats(), 0) is None
+
+
+def test_pick_combined_none_when_empty():
+    assert y._pick_combined([], 1080) is None
+
+
+def test_pick_combined_breaks_height_tie_on_abr():
+    formats = [
+        {"vcodec": "a", "acodec": "b", "height": 720, "abr": None, "url": "u1"},
+        {"vcodec": "a", "acodec": "b", "height": 720, "abr": 96.0, "url": "u2"},
+    ]
+    assert y._pick_combined(formats, 720) == "u2"
