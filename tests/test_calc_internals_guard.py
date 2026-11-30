@@ -97,3 +97,37 @@ def test_rewrite_capital_is_unchanged():
 def test_rewrite_hyphenated_word_is_unchanged():
     # hyphenated words are not number words
     assert calc._rewrite_instructions("add twenty-one and two") == "add twenty-one and two"
+
+
+# --- tokeniser and written multiplication signs --------------------------------------
+
+
+def test_tokenise_well_formed():
+    assert calc._tokenise("3 + 4 times 2") == [
+        ("num", 3.0),
+        ("+", None),
+        ("num", 4.0),
+        ("*", None),
+        ("num", 2.0),
+    ]
+
+
+def test_tokenise_junk_word_is_none():
+    assert calc._tokenise("3 + banana") is None
+
+
+def test_tokenise_number_words_fold_into_one_value():
+    assert calc._tokenise("three hundred plus four") == [("num", 300.0), ("+", None), ("num", 4.0)]
+
+
+def test_tokenise_empty_string_is_empty_list():
+    assert calc._tokenise("") == []
+
+
+def test_written_times_x_and_percent():
+    assert calc._written_times("7x8 and 5x 3 and 50% of 20") == "7 times 8 and 5 times 3 and 50 percent of 20"
+
+
+def test_written_times_multiplication_sign():
+    # the multiplication sign U+00D7 is read the same way as x
+    assert calc._written_times("7\u00d78") == "7 times 8"
