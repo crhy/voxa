@@ -48,3 +48,59 @@ def test_in_us_lower_left_corner_is_inclusive():
 
 def test_in_us_upper_right_corner_is_inclusive():
     assert weather.in_us(49.5, -66.5) is True
+
+
+# --- URL builders -----------------------------------------------------------------
+
+
+def test_geocode_url_exact():
+    assert (
+        weather.geocode_url("London")
+        == "https://geocoding-api.open-meteo.com/v1/search"
+        "?name=London&count=1&language=English&format=json"
+    )
+
+
+def test_geocode_url_quotes_a_multi_word_place():
+    assert (
+        weather.geocode_url("New York")
+        == "https://geocoding-api.open-meteo.com/v1/search"
+        "?name=New%20York&count=1&language=English&format=json"
+    )
+
+
+def test_forecast_url_fahrenheit_exact():
+    assert (
+        weather.forecast_url(51.5, -0.12, True)
+        == "https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12"
+        "&current=temperature_2m,weather_code"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+        "&forecast_days=2&timezone=auto&temperature_unit=fahrenheit"
+    )
+
+
+def test_forecast_url_celsius_exact():
+    assert (
+        weather.forecast_url(51.5, -0.12, False)
+        == "https://api.open-meteo.com/v1/forecast?latitude=51.5&longitude=-0.12"
+        "&current=temperature_2m,weather_code"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+        "&forecast_days=2&timezone=auto&temperature_unit=celsius"
+    )
+
+
+# --- geocoding answer parsing ------------------------------------------------------
+
+
+def test_parse_geocode_no_results_is_none():
+    assert weather.parse_geocode("{}") is None
+
+
+def test_parse_geocode_uk_hit_is_celsius():
+    hit = '{"results":[{"latitude":51.5074,"longitude":-0.1278,"country":"United Kingdom"}]}'
+    assert weather.parse_geocode(hit) == (51.5074, -0.1278, False)
+
+
+def test_parse_geocode_us_hit_is_fahrenheit():
+    hit = '{"results":[{"latitude":40.7128,"longitude":-74.006,"country":"United States"}]}'
+    assert weather.parse_geocode(hit) == (40.7128, -74.006, True)
