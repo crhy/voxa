@@ -131,3 +131,74 @@ def test_written_times_x_and_percent():
 def test_written_times_multiplication_sign():
     # the multiplication sign U+00D7 is read the same way as x
     assert calc._written_times("7\u00d78") == "7 times 8"
+
+
+# --- unit table trio ------------------------------------------------------------------
+
+
+def test_unit_kind_table():
+    assert calc._unit_kind("km") == "length"
+    assert calc._unit_kind("kg") == "mass"
+    assert calc._unit_kind("l") == "volume"
+    assert calc._unit_kind("mph") == "speed"
+    assert calc._unit_kind("c") == "temp"
+
+
+def test_unit_kind_unknown_word_is_none():
+    assert calc._unit_kind("foo") is None
+
+
+def test_unit_name_renames_and_passes_through():
+    assert calc._unit_name("km") == "kilometers"
+    assert calc._unit_name("miles") == "miles"
+    # unknown words pass through
+    assert calc._unit_name("foo") == "foo"
+
+
+def test_unit_key_canonicalises():
+    assert calc._unit_key("kilometers") == "km"
+    assert calc._unit_key("cups") == "cup"
+
+
+def test_unit_key_no_british_spelling():
+    # no British spelling in the table
+    assert calc._unit_key("kilometre") is None
+
+
+def test_unit_key_unknown_is_none():
+    assert calc._unit_key("zz") is None
+
+
+# --- value conversion -----------------------------------------------------------------
+
+
+def test_convert_value_miles_to_km():
+    assert calc._convert_value(1.0, "mi", "km") == pytest.approx(1.609344)
+
+
+def test_convert_value_celsius_to_fahrenheit():
+    assert calc._convert_value(100.0, "c", "f") == pytest.approx(212.0)
+
+
+def test_convert_value_fahrenheit_to_celsius():
+    assert calc._convert_value(32.0, "f", "c") == pytest.approx(0.0)
+
+
+def test_convert_value_same_unit_is_identity():
+    assert calc._convert_value(7.0, "km", "km") == 7.0
+
+
+def test_convert_value_different_kinds_is_none():
+    assert calc._convert_value(1.0, "mi", "kg") is None
+
+
+def test_convert_value_unmapped_pair_is_none():
+    # same kind, but no pair in the table
+    assert calc._convert_value(1.0, "km", "cm") is None
+
+
+# --- word stripping -------------------------------------------------------------------
+
+
+def test_strip_words_removes_with_word_boundaries():
+    assert calc._strip_words("two miles to km in", ("to", "in")) == "two miles km"
