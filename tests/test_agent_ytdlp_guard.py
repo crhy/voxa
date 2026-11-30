@@ -36,3 +36,55 @@ def test_codec_rank_vp09_numbered_does_not_match_vp9():
     # Measured trap: the substring test is for "vp9"; yt-dlp's vp09 numbered
     # names do NOT contain "vp9", so they rank 0. Pinned, not "fixed".
     assert y._codec_rank("vp09.00.40.08") == 0
+
+
+def test_pick_audio_highest_abr_wins():
+    formats = [
+        {"vcodec": "none", "abr": 128.0, "url": "a128"},
+        {"vcodec": "none", "abr": 96.0, "url": "a96"},
+        {"vcodec": "none", "abr": None, "url": "anone"},
+    ]
+    assert y._pick_audio(formats) == "a128"
+
+
+def test_pick_audio_none_when_empty():
+    assert y._pick_audio([]) is None
+
+
+def test_pick_audio_missing_abr_treated_as_zero():
+    assert y._pick_audio([{"vcodec": "none", "url": "a0"}]) == "a0"
+
+
+def test_pick_video_prefers_higher_codec_rank_on_height_tie():
+    formats = [
+        {"acodec": "none", "height": 1080, "vcodec": "av01", "url": "av1-1080"},
+        {"acodec": "none", "height": 1080, "vcodec": "avc1", "url": "avc-1080"},
+        {"acodec": "none", "height": 720, "vcodec": "vp9", "url": "vp9-720"},
+        {"acodec": "none", "url": "noheight"},
+    ]
+    # tie at 1080 broken by codec rank avc1(2) > av01(1)
+    assert y._pick_video(formats, 1080) == "avc-1080"
+
+
+def test_pick_video_respects_max_height():
+    formats = [
+        {"acodec": "none", "height": 1080, "vcodec": "av01", "url": "av1-1080"},
+        {"acodec": "none", "height": 1080, "vcodec": "avc1", "url": "avc-1080"},
+        {"acodec": "none", "height": 720, "vcodec": "vp9", "url": "vp9-720"},
+        {"acodec": "none", "url": "noheight"},
+    ]
+    assert y._pick_video(formats, 720) == "vp9-720"
+
+
+def test_pick_video_missing_height_counts_as_zero():
+    formats = [
+        {"acodec": "none", "height": 1080, "vcodec": "av01", "url": "av1-1080"},
+        {"acodec": "none", "height": 1080, "vcodec": "avc1", "url": "avc-1080"},
+        {"acodec": "none", "height": 720, "vcodec": "vp9", "url": "vp9-720"},
+        {"acodec": "none", "url": "noheight"},
+    ]
+    assert y._pick_video(formats, 0) == "noheight"
+
+
+def test_pick_video_none_when_not_video_only():
+    assert y._pick_video([{"vcodec": "x"}], 1080) is None
