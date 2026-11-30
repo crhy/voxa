@@ -104,3 +104,54 @@ def test_parse_geocode_uk_hit_is_celsius():
 def test_parse_geocode_us_hit_is_fahrenheit():
     hit = '{"results":[{"latitude":40.7128,"longitude":-74.006,"country":"United States"}]}'
     assert weather.parse_geocode(hit) == (40.7128, -74.006, True)
+
+
+# --- WMO code wording ---------------------------------------------------------------
+
+
+def test_describe_known_code():
+    assert weather.describe(0) == "clear"
+
+
+def test_describe_thunderstorm_code():
+    assert weather.describe(95) == "a thunderstorm"
+
+
+def test_describe_unknown_code_falls_through():
+    assert weather.describe(999) == "unusual weather"
+
+
+# --- forecast answer parsing --------------------------------------------------------
+
+TWO_DAY = (
+    '{"current":{"temperature_2m":13.4,"weather_code":3},'
+    '"daily":{"temperature_2m_max":[18.2,21.6],"temperature_2m_min":[8.1,11.9],'
+    '"weather_code":[3,0]}}'
+)
+
+ONE_DAY = (
+    '{"current":{"temperature_2m":13.4,"weather_code":3},'
+    '"daily":{"temperature_2m_max":[18.2],"temperature_2m_min":[8.1],'
+    '"weather_code":[3]}}'
+)
+
+
+def test_parse_forecast_two_day_measured_sentence():
+    assert weather.parse_forecast(TWO_DAY, "London") == (
+        "In London it is 13 degrees and cloudy. "
+        "Today a high of 18 and a low of 8 with cloudy. "
+        "Tomorrow a high of 22 and a low of 12 with clear."
+    )
+
+
+def test_parse_forecast_one_day_has_no_tomorrow_clause():
+    sentence = weather.parse_forecast(ONE_DAY, "London")
+    assert sentence == (
+        "In London it is 13 degrees and cloudy. "
+        "Today a high of 18 and a low of 8 with cloudy."
+    )
+    assert "Tomorrow" not in sentence
+
+
+def test_parse_forecast_non_json_is_empty():
+    assert weather.parse_forecast("notjson", "x") == ""
