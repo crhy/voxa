@@ -3191,7 +3191,14 @@ class MainWindow(Adw.ApplicationWindow):
         stats["ticks"] = stats.get("ticks", 0) + 1
         stats["max_level"] = max(stats.get("max_level", 0.0), level01)
         stats["baseline"] = float(self._barge_gate.baseline)
-        opened = self._barge_gate.update(level01, self._barge_gate.baseline)
+        # The echo reference (the computer's own playback, captured by the monitor in
+        # voxa/audio.py) says what HER voice produces at the microphone; a barge-in must tower
+        # over that too, not just over the moving baseline (task v17: three false interrupts on
+        # 30 November opened at ~3x baseline on her own syllable peaks).
+        ref01 = self.audio.reference_level() / 4000.0
+        stats["ref"] = ref01
+        stats["echo"] = float(self._barge_gate.predicted_echo)
+        opened = self._barge_gate.update(level01, self._barge_gate.baseline, ref01)
         now = time.monotonic()
         if self._barge_pending_since <= 0.0:
             if not opened:
@@ -3201,7 +3208,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._barge_pending_since = now
             stats["gate_opened"] = stats.get("gate_opened", 0) + 1
             self._barge_trace("gate-open", level=level01, baseline=float(self._barge_gate.baseline),
-                              settled=self._barge_gate.settled)
+                              settled=self._barge_gate.settled, ref=ref01,
+                              echo=float(self._barge_gate.predicted_echo),
+                              gain=float(self._barge_gate.echo_gain))
         # Always judge the words. A loudness shortcut was tried and interrupted her on her own
         # loudest syllables (traced: her peaks reach six times her average level).
         # Let the user finish a word or two first: checking at once only ever saw the first third

@@ -166,6 +166,7 @@ class AudioCapture:
         self._on_error = None
         self._last_level_emit = 0.0
         self._ref_ring: ReferenceRing | None = None
+        self._ref_level = 0.0
         self._mic_counter = 0
         # How far the reference stream's position 0 sits ahead of the microphone stream's,
         # or None until the monitor has produced its first sample. The monitor delivers
@@ -409,11 +410,17 @@ class AudioCapture:
         if self._ref_ring is not None:
             ref = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
             self._ref_ring.append(ref)
+            self._ref_level = self._rms(pcm)
             if self._ref_anchor is None:
                 # The monitor only starts producing when the sink wakes; anchor its
                 # position 0 to the microphone position of the same moment.
                 self._ref_anchor = self._mic_counter - self._ref_ring.total
         return gst.FlowReturn.OK
+
+    def reference_level(self) -> float:
+        """RMS of the last chunk of the echo reference (the computer's own playback), on the
+        microphone level's scale; 0.0 when no reference stream runs (e.g. "webrtc" mode)."""
+        return self._ref_level
 
     def _on_sample(self, sink, on_level):
         gst = _ensure_gstreamer()
@@ -515,6 +522,7 @@ class AudioCapture:
             pipeline.set_state(gst.State.NULL)
         if ref_pipeline is not None:
             ref_pipeline.set_state(gst.State.NULL)
+        self._ref_level = 0.0
 
     def set_echo_mode(self, mode: str | bool = "voxa", reference_source: str | None = None) -> None:
         """Switch echo cancellation mode ("voxa", "webrtc" or "off"), applying immediately if capture is running.
