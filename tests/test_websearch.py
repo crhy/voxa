@@ -119,7 +119,7 @@ def test_format_for_prompt_uses_supplied_current_date() -> None:
 
 
 def test_every_voice_question_reaches_a_search_attempt() -> None:
-    from tools.websearch_smoke import QUESTIONS
+    from tools.websearch_smoke import CHECKS
 
-    for prompt in QUESTIONS:
+    for prompt, _groups, _banned in CHECKS:
         assert websearch.search_query_for(prompt) is not None, prompt
