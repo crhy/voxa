@@ -1,0 +1,30 @@
+{
+ "type": "standard",
+ "title": "William Shakespeare",
+ "displaytitle": "<span lang=\"en\" dir=\"ltr\"><span class=\"mw-page-title-main\">William Shakespeare</span></span>",
+ "namespace": {
+  "id": 0,
+  "text": ""
+ },
+ "wikibase_item": "Q692",
+ "titles": {
+  "canonical": "William_Shakespeare",
+  "normalized": "William Shakespeare",
+  "display": "<span lang=\"en\" dir=\"ltr\"><span class=\"mw-page-title-main\">William Shakespeare</span></span>"
+ },
+ "pageid": 32897,
+ "originalimage": {
+  "source": "https://upload.wikimedia.org/wikipedia/commons/2/21/William_Shakespeare_by_John_Taylor%2C_edited.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "width": 2400,
+  "height": 3059
+ },
+ "lang": "en",
+ "dir": "ltr",
+ "revision": "1388954587",
+ "tid": "cc79aa27-ed2e-11f1-9577-543a0b4b5ee5",
+ "timestamp": "2026-12-01T02:27:48Z",
+ "description": "English playwright and poet (1564\u20131616)",
+ "description_source": "local",
+ "extract": "William Shakespeare was an English playwright, poet and actor. He is widely regarded as the greatest writer in the English language and the world's pre-eminent dramatist. He is often called England's national poet and the \"Bard of Avon\" or simply \"the Bard\". His extant works, including collaborations, consist of some 39 plays, 154 sonnets, 3 long narrative poems and a few other verses, some of uncertain authorship. His plays have been translated into every major living language and are performed more often than those of any other playwright. Shakespeare remains arguably the most influential writer in the English language, and his works continue to be studied and reinterpreted.",
+ "extract_html": "<p><b>William Shakespeare</b> was an English playwright, poet and actor. He is widely regarded as the greatest writer in the English language and the world's pre-eminent dramatist. He is often called England's national poet and the \"Bard of Avon\" or simply \"the Bard\". His extant works, including collaborations, consist of some 39 plays, 154 sonnets, 3 long narrative poems and a few other verses, some of uncertain authorship. His plays have been translated into every major living language and are performed more often than those of any other playwright. Shakespeare remains arguably the most influential writer in the English language, and his works continue to be studied and reinterpreted.</p>"
+}

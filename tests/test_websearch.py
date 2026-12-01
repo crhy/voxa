@@ -51,6 +51,7 @@ def test_auto_mode_searches_named_things_and_fresh_facts() -> None:
         ("Who won the World Series last year", True),
         ("What is the latest version of Python", True),
         ("How old are the pyramids of Giza", True),
+        ("tell me everything you know about William Shakespeare", True),
         ("how are you", False),
         ("thank you", False),
         ("good morning", False),
@@ -115,3 +116,10 @@ def test_format_for_prompt_uses_supplied_current_date() -> None:
         today=date(2027, 1, 2),
     )
     assert "Today is 2 January 2027." in text
+
+
+def test_every_voice_question_reaches_a_search_attempt() -> None:
+    from tools.websearch_smoke import QUESTIONS
+
+    for prompt in QUESTIONS:
+        assert websearch.search_query_for(prompt) is not None, prompt
