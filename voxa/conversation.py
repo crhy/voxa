@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 
 from . import spellings
 from .agent.intents import is_start_dictation
+from .apps import correct_names
 from .dictation import DICTATION_CHUNK_SECONDS, segment_stream
 from .endpoint import is_complete, is_followup
 from .transcription import WhisperService
@@ -73,7 +74,7 @@ def _fuzzy_strip(text: str, wake: str) -> str | None:
     return None
 
 
-_SOFT_ONSETS = frozenset("bvflwp")
+_SOFT_ONSETS = frozenset("bvflwpm")
 
 
 def _sound(word: str) -> str:
@@ -509,6 +510,7 @@ class ConversationController:
             prompt_model = whisper is self.prompt_whisper
             start = time.perf_counter() if prompt_model else 0.0
             text = whisper.transcribe(segment, self.language, hint) if hint else whisper.transcribe(segment, self.language)
+            text = correct_names(text, refresh_app_names())
             if prompt_model:
                 self._report_timing(whisper, len(segment) / 32000.0, time.perf_counter() - start)
         except Exception as exc:  # noqa: BLE001 - worker boundary

@@ -1,0 +1,126 @@
+note: load average 4.59; acceptable only when it is Strata serving this task
+saved default source: alsa_input.usb-Generic_Blue_Microphones_2111BAB03T18-00.analog-stereo
+Voxa mic A: alsa_input.usb-Image__Galyimage_Live_camera_HU12345679876543-02.analog-stereo
+Voxa mic B: alsa_input.usb-Generic_Blue_Microphones_2111BAB03T18-00.analog-stereo
+noise floor (A): -56.7 dBFS
+A wake-00 -70.0 dBFS open Spaced Monitor
+A wake-01 -39.6 dBFS close Spaced Monitor
+A wake-02 -39.4 dBFS open Dolphin
+A wake-03 -70.0 dBFS close off him
+A wake-04 -70.0 dBFS open Pluma
+A wake-05 -40.0 dBFS close LibreOffice Writer
+A wake-06 -39.8 dBFS open Htop
+A wake-07 -70.0 dBFS switch to the Brave browser
+A wake-08 -70.0 dBFS switch to the desktop
+A wake-09 -70.0 dBFS start dictating to Pluma
+A wake-10 -39.9 dBFS stop dictating
+A wake-11 -39.8 dBFS play the radio
+A wake-12 -70.0 dBFS stop the music
+A wake-13 -70.0 dBFS minimise everything
+A wake-14 -70.0 dBFS change to Jack
+A wake-15 -70.0 dBFS go offline
+A wake-16 -39.8 dBFS open the file manager
+A wake-17 -39.6 dBFS close the terminal window
+A wake-18 -39.9 dBFS open MATE Calculator
+A wake-19 -39.8 dBFS search for Blender
+A wake-20 -70.0 dBFS set a timer for ten minutes
+A wake-21 -39.2 dBFS what is twenty five times twelve
+A wake-22 -70.0 dBFS what is the radius of a circle whose dia
+A wake-23 -39.7 dBFS convert 3.5 miles to kilometres
+A wake-24 -70.0 dBFS what is the base done
+A wake-25 -70.0 dBFS what distribution is Spaced Linux based 
+A wake-26 -70.0 dBFS who wrote the play about the two star-cr
+A wake-27 -70.0 dBFS read me a poem by Edgar Allan Poe
+A wake-28 -39.5 dBFS tell me everything you know about Willia
+A wake-29 -70.0 dBFS how many Mongolians died in World War Tw
+A wake-30 -39.4 dBFS what is the current valuation of Ethereu
+A wake-31 -39.9 dBFS what are the common health problems for 
+A wake-32 -70.0 dBFS tell me about the SpaceX Starship
+A wake-33 -70.0 dBFS what happened in Congress on March fourt
+A wake-34 -70.0 dBFS what time is it in Tokyo
+A wake-35 -70.0 dBFS how long is the flight from Lisbon to Bu
+A wake-36 -39.9 dBFS who is the mayor of Charleston
+A wake-37 -70.0 dBFS what is the capital of Portugal
+A wake-38 -39.6 dBFS translate hello my friend into Spanish
+A wake-39 -39.4 dBFS spell Devuan
+A wake-40 -39.1 dBFS look up property laws surrounding endang
+A wake-41 -70.0 dBFS how much money did Larry Silverstein mak
+A wake-42 -70.0 dBFS what character are you now
+A wake-43 -70.0 dBFS remind me to buy seed on Tuesday
+A wake-44 -70.0 dBFS wake me at six thirty tomorrow
+A wake-45 -70.0 dBFS read my calendar for Friday the twelfth
+A wake-46 -70.0 dBFS weather in San Diego please
+A wake-47 -39.7 dBFS I thought we agreed the number was close
+A wake-48 -39.9 dBFS men over fifty should sleep how many hou
+A wake-49 -39.8 dBFS who played the doctor on Doctor Who
+A wake-50 -70.0 dBFS open MATE Dictionary
+A wake-51 -39.6 dBFS close Spaced RGB
+A wake-52 -70.0 dBFS switch to window number two
+A wake-53 -70.0 dBFS say my name is Rhy back to me
+A wake-54 -38.8 dBFS what is the airspeed of an unladen swall
+A wake-55 -39.9 dBFS write a haiku about the sea
+A wake-56 -39.8 dBFS add milk and two eggs to my shopping lis
+A wake-57 -70.0 dBFS open the Spaced Monitor again in a momen
+A wake-58 -39.6 dBFS how do I make banana bread from scratch
+A wake-59 -70.0 dBFS close everything and set the screen brig
+A over-00 -70.0 dBFS open Spaced Monitor
+A over-01 -39.6 dBFS close off him
+A over-02 -40.0 dBFS what is the capital of Portugal
+A over-03 -70.0 dBFS what are the common health problems for 
+A over-04 -70.0 dBFS open Pluma
+A over-05 -39.3 dBFS change to Jack
+A over-06 -39.6 dBFS what is the radius of a circle whose dia
+A over-07 -39.3 dBFS close Spaced Monitor
+A over-08 -70.0 dBFS stop the music
+A over-09 -39.8 dBFS how many Mongolians died in World War Tw
+A over-10 -70.0 dBFS open the file manager
+A over-11 -39.6 dBFS what is the base done
+A over-12 -39.4 dBFS spell Devuan
+A over-13 -70.0 dBFS switch to the desktop
+A over-14 -70.0 dBFS remind me to buy seed on Tuesday
+A over-15 -70.0 dBFS what time is it in Tokyo
+A over-16 -70.0 dBFS convert 3.5 miles to kilometres
+A over-17 -70.0 dBFS open Htop
+A over-18 -70.0 dBFS read me a poem by Edgar Allan Poe
+A over-19 -39.2 dBFS what is the current valuation of Ethereu
+A over-20 -39.4 dBFS close LibreOffice Writer
+A over-21 -39.9 dBFS how do I make banana bread from scratch
+A over-22 -39.3 dBFS go offline
+A over-23 -39.6 dBFS who wrote the play about the two star cr
+A over-24 -70.0 dBFS open the Spaced Monitor again
+A over-25 -70.0 dBFS what is the airspeed of an unladen swall
+A over-26 -70.0 dBFS search for Blender
+A over-27 -40.0 dBFS set a timer for ten minutes
+A over-28 -39.8 dBFS tell me about the SpaceX Starship
+A over-29 -70.0 dBFS how long is the flight from Lisbon to Bu
+A dict-00 -70.0 dBFS Please write down everything I say exact
+A dict-01 -39.7 dBFS My name is Rhy, and my neighbour Mrs Cal
+A dict-02 -70.0 dBFS The meeting moved to Friday the twelfth 
+A dict-03 -39.4 dBFS Open Spaced Monitor and check whether th
+A dict-04 -39.7 dBFS Close Spaced Monitor when the temperatur
+A dict-05 -70.0 dBFS Devuan is the distribution that keeps sy
+A dict-06 -39.7 dBFS I typed four point five miles, that is s
+A dict-07 -70.0 dBFS My favourite books are The Hobbit by Tol
+A dict-08 -70.0 dBFS Please open Pluma and type the title at 
+A dict-09 -39.9 dBFS Close Dolphin before the download finish
+A dict-10 -39.9 dBFS My brother Alfred served twenty six year
+A dict-11 -40.0 dBFS The price was one thousand two hundred a
+A dict-12 -39.7 dBFS On Monday I will install Devuan on the o
+A dict-13 -38.9 dBFS He said, quote, the Spaced Update helper
+A dict-14 -70.0 dBFS The doctor warned that men over fifty ne
+A dict-15 -70.0 dBFS Write a letter to Ms Tanaka at the Tokyo
+A dict-16 -70.0 dBFS My telephone number is zero seven seven 
+A dict-17 -39.9 dBFS The flight from Lisbon to Buenos Aires d
+A dict-18 -39.5 dBFS In the Spaced Window Manager you switch 
+A dict-19 -70.0 dBFS There were one hundred and eighty Mongol
+A dict-20 -39.6 dBFS The Ethereum price today is thirty one h
+A dict-21 -70.0 dBFS If you can read my dictation, then the t
+A dict-22 -40.0 dBFS Larry told me that his uncle paid one hu
+A dict-23 -70.0 dBFS Please double space after every full sto
+A dict-24 -70.0 dBFS The Blue Microphone is quieter than the 
+A dict-25 -70.0 dBFS Tell Captain Edwards that the shipment o
+A dict-26 -39.7 dBFS Open Htop to see the processes, close Ht
+A dict-27 -70.0 dBFS We paid sixty five euros for the room, p
+A dict-28 -70.0 dBFS The answer to twenty five times twelve i
+A dict-29 -70.0 dBFS Thank you for listening so carefully, an
+corpus A: 120 clips -> /home/rhy/strata-fleet/repos/voxa/.voxa-bench/hearing-corpus/A

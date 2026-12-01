@@ -1,0 +1,24 @@
+mic B wake word hit: 90 of 90
+mic B WER clean: 30.0%
+mic B WER talk-over: 29.2%
+mic B WER dictation: 25.2%
+mic B stt p50: 233 ms
+MISSES: mic B WER clean 30.0 > 5.0; mic B WER talk-over 29.2 > 10.0; mic B WER dictation 25.2 > 2.0
+mic A wake word hit: 89 of 90
+mic A WER clean: 43.1%
+mic A WER talk-over: 40.5%
+mic A WER dictation: 40.0%
+mic A stt p50: 227 ms
+MISSES: mic A WER clean 43.1 > 5.0; mic A WER talk-over 40.5 > 10.0; mic A WER dictation 40.0 > 2.0
+mic B wake word hit: 90 of 90
+mic B WER clean: 10.2%
+mic B WER talk-over: 10.7%
+mic B WER dictation: 11.3%
+mic B stt p50: 2720 ms
+MISSES: mic B WER clean 10.2 > 5.0; mic B WER talk-over 10.7 > 10.0; mic B WER dictation 11.3 > 2.0; mic B stt p50 2720 > 700
+mic A wake word hit: 90 of 90
+mic A WER clean: 13.3%
+mic A WER talk-over: 17.3%
+mic A WER dictation: 11.7%
+mic A stt p50: 2742 ms
+MISSES: mic A WER clean 13.3 > 5.0; mic A WER talk-over 17.3 > 10.0; mic A WER dictation 11.7 > 2.0; mic A stt p50 2742 > 700

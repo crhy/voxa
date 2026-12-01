@@ -1,0 +1,30 @@
+wake wake-01 exp: close spaced monitor | got: close faced monitor hit: True
+wake wake-03 exp: close off him | got: close open hit: True
+wake wake-04 exp: open pluma | got: open firma hit: True
+wake wake-05 exp: close libreoffice writer | got: coast labor office writer hit: True
+wake wake-06 exp: open htop | got: open each top hit: True
+wake wake-09 exp: start dictating to pluma | got: start dictating tafuma hit: True
+wake wake-11 exp: play the radio | got: hear the radio hit: True
+wake wake-18 exp: open mate calculator | got: maxa open move calculator hit: False
+wake wake-23 exp: convert three point five miles to kilometers | got: can move three point five miles to kilometers hit: True
+wake wake-24 exp: what is the base done | got: when is the base done hit: True
+wake wake-25 exp: what distribution is spaced linux based on | got: your distribution is spaced linux spaced on hit: True
+wake wake-26 exp: who wrote the play about the two star crossed lovers in vero | got: who wrote the play about the two star crossed lovers in vere hit: True
+wake wake-32 exp: tell me about the spacex starship | got: tell me about the spursex starship hit: True
+wake wake-33 exp: what happened in congress on march fourth nineteen eighty se | got: what happened in congress on march four nineteen eighty seve hit: True
+wake wake-35 exp: how long is the flight from lisbon to buenos aires | got: how long is the flight from brisbane to buenos aires hit: True
+wake wake-39 exp: spell devuan | got: spell the blonde hit: True
+wake wake-47 exp: i thought we agreed the number was closer to two hundred sev | got: i finally agreed the number was closer to two hundred and se hit: True
+wake wake-49 exp: who played the doctor on doctor who | got: who phoned the doctor on doctor who hit: True
+wake wake-50 exp: open mate dictionary | got: open leave dictionary hit: True
+wake wake-51 exp: close spaced rgb | got: close space dar gb hit: True
+over over-01 exp: close off him | got: close open hit: True
+over over-07 exp: close spaced monitor | got: close faced monitor hit: True
+over over-11 exp: what is the base done | got: when is the base done hit: True
+over over-12 exp: spell devuan | got: spender one hit: True
+over over-16 exp: convert three point five miles to kilometers | got: can do three point five miles to kilometers hit: True
+over over-18 exp: read me a poem by edgar allan poe | got: read me a poem by andrew allen poe hit: True
+over over-20 exp: close libreoffice writer | got: close lower office writer hit: True
+over over-23 exp: who wrote the play about the two star crossed lovers in vero | got: who wrote the play about the two star cross lovers in verena hit: True
+over over-24 exp: open the spaced monitor again | got: open the space to monitor again hit: True
+over over-29 exp: how long is the flight from lisbon to buenos aires | got: how long is the flight from brisbane to buenos aires hit: True

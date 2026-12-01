@@ -1,0 +1,6 @@
+mic A wake word hit: 19 of 90
+mic A WER clean: 97.5%
+mic A WER talk-over: 103.0%
+mic A WER dictation: 94.0%
+mic A stt p50: 251 ms
+MISSES: mic A wake word hit 0.21 < 0.98; mic A WER clean 97.5 > 5.0; mic A WER talk-over 103.0 > 10.0; mic A WER dictation 94.0 > 2.0

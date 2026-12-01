@@ -147,6 +147,7 @@ class DictationController:
         threshold: int,
         silence_ms: int,
         max_segment_seconds: float,
+        wake_word: str = "Voxa",
         on_text: Callable[[str], None],
         on_status: Callable[[str], None],
         on_auto_stop: Callable[[], None],
@@ -154,6 +155,7 @@ class DictationController:
     ) -> None:
         self.whisper = whisper
         self.language = language
+        self.wake_word = wake_word
         self.threshold = threshold
         self.silence_seconds = silence_ms / 1000.0
         # Dictation should put text on screen while somebody is still speaking.
@@ -217,7 +219,11 @@ class DictationController:
             return
         self.on_status("Transcribing…")
         try:
-            text = self.whisper.transcribe(segment, self.language)
+            from . import spellings
+            from .vocabulary import build_hint, refresh_app_names
+
+            hint = build_hint(refresh_app_names(), self.wake_word, people=spellings.names())
+            text = self.whisper.transcribe(segment, self.language, hint)
         except Exception as exc:  # noqa: BLE001 - worker boundary
             if not self.stop_event.is_set():
                 self.on_error(str(exc))

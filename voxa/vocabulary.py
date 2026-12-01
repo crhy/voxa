@@ -50,7 +50,7 @@ def build_hint(
     taught = [name for name in people if name.strip()][:10]
     if taught:
         base = f"{wake}. Names: {', '.join(taught)}. Commands: {', '.join(_COMMAND_VERBS)}."
-    products = " Products: Spaced Linux, Spaced Update, Spaced Bazaar."
+    products = " Products: Spaced Linux, Spaced Update, Spaced Bazaar, Devuan, sysvinit."
     if len(base) + len(products) <= max_chars:
         base += products
     seen: set[str] = set()

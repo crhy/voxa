@@ -1,0 +1,150 @@
+TTS wake-00: Voxa, open Spaced Monitor
+TTS wake-01: Voxa, close Spaced Monitor
+TTS wake-02: Voxa, open Dolphin
+TTS wake-03: Voxa, close off him
+TTS wake-04: Voxa, open Pluma
+TTS wake-05: Voxa, close LibreOffice Writer
+TTS wake-06: Voxa, open Htop
+TTS wake-07: Voxa, switch to the Brave browser
+TTS wake-08: Voxa, switch to the desktop
+TTS wake-09: Voxa, start dictating to Pluma
+TTS wake-10: Voxa, stop dictating
+TTS wake-11: Voxa, play the radio
+TTS wake-12: Voxa, stop the music
+TTS wake-13: Voxa, minimise everything
+TTS wake-14: Voxa, change to Jack
+TTS wake-15: Voxa, go offline
+TTS wake-16: Voxa, open the file manager
+TTS wake-17: Voxa, close the terminal window
+TTS wake-18: Voxa, open MATE Calculator
+TTS wake-19: Voxa, search for Blender
+TTS wake-20: Voxa, set a timer for ten minutes
+TTS wake-21: Voxa, what is twenty five times twelve
+TTS wake-22: Voxa, what is the radius of a circle whose diameter is 45
+TTS wake-23: Voxa, convert 3.5 miles to kilometres
+TTS wake-24: Voxa, what is the base done
+TTS wake-25: Voxa, what distribution is Spaced Linux based on
+TTS wake-26: Voxa, who wrote the play about the two star-crossed lovers i
+TTS wake-27: Voxa, read me a poem by Edgar Allan Poe
+TTS wake-28: Voxa, tell me everything you know about William Shakespeare
+TTS wake-29: Voxa, how many Mongolians died in World War Two
+TTS wake-30: Voxa, what is the current valuation of Ethereum
+TTS wake-31: Voxa, what are the common health problems for men over fifty
+TTS wake-32: Voxa, tell me about the SpaceX Starship
+TTS wake-33: Voxa, what happened in Congress on March fourth nineteen eig
+TTS wake-34: Voxa, what time is it in Tokyo
+TTS wake-35: Voxa, how long is the flight from Lisbon to Buenos Aires
+TTS wake-36: Voxa, who is the mayor of Charleston
+TTS wake-37: Voxa, what is the capital of Portugal
+TTS wake-38: Voxa, translate hello my friend into Spanish
+TTS wake-39: Voxa, spell Devuan
+TTS wake-40: Voxa, look up property laws surrounding endangered species
+TTS wake-41: Voxa, how much money did Larry Silverstein make after the Wo
+TTS wake-42: Voxa, what character are you now
+TTS wake-43: Voxa, remind me to buy seed on Tuesday
+TTS wake-44: Voxa, wake me at six thirty tomorrow
+TTS wake-45: Voxa, read my calendar for Friday the twelfth
+TTS wake-46: Voxa, weather in San Diego please
+TTS wake-47: Voxa, I thought we agreed the number was closer to two hundr
+TTS wake-48: Voxa, men over fifty should sleep how many hours
+TTS wake-49: Voxa, who played the doctor on Doctor Who
+TTS wake-50: Voxa, open MATE Dictionary
+TTS wake-51: Voxa, close Spaced RGB
+TTS wake-52: Voxa, switch to window number two
+TTS wake-53: Voxa, say my name is Rhy back to me
+TTS wake-54: Voxa, what is the airspeed of an unladen swallow
+TTS wake-55: Voxa, write a haiku about the sea
+TTS wake-56: Voxa, add milk and two eggs to my shopping list
+TTS wake-57: Voxa, open the Spaced Monitor again in a moment
+TTS wake-58: Voxa, how do I make banana bread from scratch
+TTS wake-59: Voxa, close everything and set the screen brightness to fort
+TTS over-00: Voxa, open Spaced Monitor
+TTS over-01: Voxa, close off him
+TTS over-02: Voxa, what is the capital of Portugal
+TTS over-03: Voxa, what are the common health problems for men over fifty
+TTS over-04: Voxa, open Pluma
+TTS over-05: Voxa, change to Jack
+TTS over-06: Voxa, what is the radius of a circle whose diameter is 45
+TTS over-07: Voxa, close Spaced Monitor
+TTS over-08: Voxa, stop the music
+TTS over-09: Voxa, how many Mongolians died in World War Two
+TTS over-10: Voxa, open the file manager
+TTS over-11: Voxa, what is the base done
+TTS over-12: Voxa, spell Devuan
+TTS over-13: Voxa, switch to the desktop
+TTS over-14: Voxa, remind me to buy seed on Tuesday
+TTS over-15: Voxa, what time is it in Tokyo
+TTS over-16: Voxa, convert 3.5 miles to kilometres
+TTS over-17: Voxa, open Htop
+TTS over-18: Voxa, read me a poem by Edgar Allan Poe
+TTS over-19: Voxa, what is the current valuation of Ethereum
+TTS over-20: Voxa, close LibreOffice Writer
+TTS over-21: Voxa, how do I make banana bread from scratch
+TTS over-22: Voxa, go offline
+TTS over-23: Voxa, who wrote the play about the two star crossed lovers i
+TTS over-24: Voxa, open the Spaced Monitor again
+TTS over-25: Voxa, what is the airspeed of an unladen swallow
+TTS over-26: Voxa, search for Blender
+TTS over-27: Voxa, set a timer for ten minutes
+TTS over-28: Voxa, tell me about the SpaceX Starship
+TTS over-29: Voxa, how long is the flight from Lisbon to Buenos Aires
+TTS dict-00: Please write down everything I say exactly as I say it, beca
+TTS dict-01: My name is Rhy, and my neighbour Mrs Calderon moved to numbe
+TTS dict-02: The meeting moved to Friday the twelfth at ten fifteen a.m.,
+TTS dict-03: Open Spaced Monitor and check whether the graphics card is s
+TTS dict-04: Close Spaced Monitor when the temperature drops below fifty 
+TTS dict-05: Devuan is the distribution that keeps sysvinit, and Spaced L
+TTS dict-06: I typed four point five miles, that is seven point two kilom
+TTS dict-07: My favourite books are The Hobbit by Tolkien, Dune by Herber
+TTS dict-08: Please open Pluma and type the title at the top, then save i
+TTS dict-09: Close Dolphin before the download finishes, or it will keep 
+TTS dict-10: My brother Alfred served twenty six years, and his cousin se
+TTS dict-11: The price was one thousand two hundred and fifty dollars, wh
+TTS dict-12: On Monday I will install Devuan on the old machine, and on T
+TTS dict-13: He said, quote, the Spaced Update helper should never ask fo
+TTS dict-14: The doctor warned that men over fifty need to watch their bl
+TTS dict-15: Write a letter to Ms Tanaka at the Tokyo office and mention 
+TTS dict-16: My telephone number is zero seven seven six two, one nine ze
+TTS dict-17: The flight from Lisbon to Buenos Aires departs at twenty two
+TTS dict-18: In the Spaced Window Manager you switch windows with super a
+TTS dict-19: There were one hundred and eighty Mongolians in the parade, 
+TTS dict-20: The Ethereum price today is thirty one hundred and forty dol
+TTS dict-21: If you can read my dictation, then the test has worked, and 
+TTS dict-22: Larry told me that his uncle paid one hundred and sixty thou
+TTS dict-23: Please double space after every full stop and single space a
+TTS dict-24: The Blue Microphone is quieter than the webcam, which is why
+TTS dict-25: Tell Captain Edwards that the shipment of twelve crates arri
+TTS dict-26: Open Htop to see the processes, close Htop when you have rea
+TTS dict-27: We paid sixty five euros for the room, plus ten for the late
+TTS dict-28: The answer to twenty five times twelve is three hundred, whi
+TTS dict-29: Thank you for listening so carefully, and for writing down e
+TTS reply-00
+TTS reply-01
+TTS reply-02
+TTS reply-03
+TTS reply-04
+TTS reply-05
+TTS reply-06
+TTS reply-07
+TTS reply-08
+TTS reply-09
+TTS reply-10
+TTS reply-11
+TTS reply-12
+TTS reply-13
+TTS reply-14
+TTS reply-15
+TTS reply-16
+TTS reply-17
+TTS reply-18
+TTS reply-19
+TTS reply-20
+TTS reply-21
+TTS reply-22
+TTS reply-23
+TTS reply-24
+TTS reply-25
+TTS reply-26
+TTS reply-27
+TTS reply-28
+TTS reply-29

@@ -1,0 +1,45 @@
+wake wake-04 exp: open pluma | got: open firma | hit: True
+wake wake-05 exp: close libreoffice writer | got: close neighbor office writer | hit: True
+wake wake-09 exp: start dictating to pluma | got: start dictating to pruma | hit: True
+wake wake-12 exp: stop the music | got: start the music | hit: True
+wake wake-13 exp: minimise everything | got: minimize everything | hit: True
+wake wake-16 exp: open the file manager | got: earthen refile manager | hit: True
+wake wake-18 exp: open mate calculator | got: urban made calculator | hit: True
+wake wake-23 exp: convert three point five miles to kilometres | got: can move three point five miles to kilometers | hit: True
+wake wake-24 exp: what is the base done | got: when is the base done | hit: True
+wake wake-25 exp: what distribution is spaced linux based on | got: your distribution is spaced linux based on | hit: True
+wake wake-29 exp: how many mongolians died in world war two | got: how many mongolians died in world war ii | hit: True
+wake wake-33 exp: what happened in congress on march fourth nineteen eighty seven | got: what happened in congress on march 4 nineteen eighty seven | hit: True
+wake wake-35 exp: how long is the flight from lisbon to buenos aires | got: how long is the flight from brisbane to buenos aires | hit: True
+wake wake-39 exp: spell devuan | got: spell devon | hit: True
+wake wake-44 exp: wake me at six thirty tomorrow | got: wake me at 6.30 tomorrow | hit: True
+wake wake-45 exp: read my calendar for friday the twelfth | got: read my calendar for friday the 12th | hit: True
+wake wake-47 exp: i thought we agreed the number was closer to two hundred seventy thousand | got: i thought we agreed the number was closer to 270 000 | hit: True
+wake wake-50 exp: open mate dictionary | got: urban mate dictionary | hit: True
+wake wake-56 exp: add milk and two eggs to my shopping list | got: i m milking two eggs to my shopping list | hit: True
+over over-07 exp: close spaced monitor | got: closed spaced monitor | hit: True
+over over-09 exp: how many mongolians died in world war two | got: how many mongolians died in world war ii | hit: True
+over over-11 exp: what is the base done | got: where is the best time | hit: True
+over over-12 exp: spell devuan | got: spell devon | hit: True
+over over-16 exp: convert three point five miles to kilometres | got: can go three point five miles to kilometers | hit: True
+over over-18 exp: read me a poem by edgar allan poe | got: read me a poem by andrew allen poe | hit: True
+over over-20 exp: close libreoffice writer | got: close neighbor office writer | hit: True
+dict dict-01 exp: my name is rhy and my neighbour mrs calderon moved to number forty two devuan street on the fourth o | got: my name is rhy and my noble mrs calderon moved to number forty two devon street on the 4th of may
+dict dict-02 exp: the meeting moved to friday the twelfth at ten fifteen a.m and afterwards we lunch at the globe | got: the meeting moved to friday the 12th at 1015 a m and afterwards we lunch at the globe
+dict dict-05 exp: devuan is the distribution that keeps sysvinit and spaced linux is built on top of devuan | got: devon is the distribution that keeps sysvimit and spaced linux is built on top of devon
+dict dict-06 exp: i typed four point five miles that is seven point two kilometres into the calculator and got it righ | got: i typed four point five miles that is seven point two kilometers into the calculator and got it righ
+dict dict-07 exp: my favourite books are the hobbit by tolkien dune by herbert and gullivers travels by c j | got: my favorite books are the hobbit by tolkien doom by herbert and gulliver s travels by cj
+dict dict-08 exp: please open pluma and type the title at the top then save it under my home folder | got: please open pruma and type the title at the top then save it under my home folder
+dict dict-09 exp: close dolphin before the download finishes or it will keep the whole folder busy | got: close dolphin before the download finishes or you will keep the whole folder busy
+dict dict-11 exp: the price was one thousand two hundred and fifty dollars which is about nine hundred euros today | got: the price was 1 250 which is about nine hundred today
+dict dict-12 exp: on monday i will install devuan on the old machine and on tuesday i will move the files back | got: on monday i were installed with one on the old machine and on tuesday i removed the files back
+dict dict-15 exp: write a letter to ms tanaka at the tokyo office and mention the price of ten dollars an hour | got: write a letter to ms tanaka at the tokyo office and mention the price of ten an hour
+dict dict-16 exp: my telephone number is zero seven seven six two one nine zero eight four three | got: my telephone number is 07762 190 843
+dict dict-17 exp: the flight from lisbon to buenos aires departs at twenty two thirty five and lands at nine at night | got: the flight from lisbon to buenos aires departs at twenty two thirty five and lands at 9 at night
+dict dict-19 exp: there were one hundred and eighty mongolians in the parade and ninety came from the north | got: there were one hundred and eighty margolians in the parade and ninety came from the north
+dict dict-20 exp: the ethereum price today is thirty one hundred and forty dollars up four point two per cent | got: the ethereum price today is 3 140 up four point two 
+dict dict-22 exp: larry told me that his uncle paid one hundred and sixty thousand for the old bookshop on bridge road | got: mary told me that his uncle paid 160 000 for the old bookshop on bridge road
+dict dict-23 exp: please double space after every full stop and single space after every comma in what you write | got: place double space after every full stop and single space after every comma in what you write
+dict dict-25 exp: tell captain edwards that the shipment of twelve crates arrived late on the eighth of june | got: tell captain edwards that the shipment of twelve crates arrived late on the 8th of june
+dict dict-26 exp: open htop to see the processes close htop when you have read what you need | got: open htop to see the processes close htop when you have read what you read
+dict dict-27 exp: we paid sixty five euros for the room plus ten for the late checkout and it was worth it | got: we paid sixty five euros for the win plus ten for the late checkout and it was worth it

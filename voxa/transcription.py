@@ -25,10 +25,17 @@ def _cuda_compute_usable() -> bool:
     """
     if os.getenv("VOXA_FORCE_CUDA", os.getenv("VOICE2TEXT_FORCE_CUDA")) == "1":
         return True
-    for name in ("libcublas.so.12", "libcudart.so.12"):
-        try:
-            ctypes.CDLL(name)
-        except OSError:
+    # Ollama ships a private CUDA 12 alongside the system CUDA 13; dlopen it
+    # globally so CTranslate2's own name-based lookups find the sonames.
+    extra_dirs = ("/usr/lib/ollama/cuda_v12",)
+    for name in ("libcublas.so.12", "libcublasLt.so.12", "libcudart.so.12"):
+        for path in (name, *(f"{d}/{name}" for d in extra_dirs)):
+            try:
+                ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+            except OSError:
+                continue
+            break
+        else:
             return False
     return True
 
@@ -60,6 +67,13 @@ class WhisperService:
         self._model: Any | None = None
         self._model_name = ""
         self._load_generation = 0
+        # Beam search width for transcription. 1 is greedy (fastest); the
+        # benchmark tool tries wider decodes before the default is raised.
+        self.beam_size = 1
+        # Extra token bias (Whisper hotwords) for names; "" disables it.
+        self.hotwords = ""
+        # Silence padding handed to the VAD so first/last words are not cut off.
+        self.speech_pad_ms = 400
 
     @property
     def model_name(self) -> str:
@@ -161,7 +175,9 @@ class WhisperService:
         for _segment in segments:
             pass
 
-    def transcribe(self, pcm_s16le: bytes, language: str = "en", hint: str = "") -> str:
+    def transcribe(
+        self, pcm_s16le: bytes, language: str = "en", hint: str = "", hotwords: str | None = None
+    ) -> str:
         if not pcm_s16le:
             return ""
         with self._lock:
@@ -174,11 +190,12 @@ class WhisperService:
         segments, _info = model.transcribe(
             audio,
             language=language or None,
-            beam_size=1,
+            beam_size=self.beam_size,
             vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": 350},
+            vad_parameters={"min_silence_duration_ms": 350, "speech_pad_ms": self.speech_pad_ms},
             condition_on_previous_text=False,
             word_timestamps=False,
             initial_prompt=hint or None,
+            hotwords=hotwords or self.hotwords or None,
         )
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()

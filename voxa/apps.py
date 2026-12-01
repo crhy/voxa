@@ -213,6 +213,64 @@ def match_app(query: str, apps: list[DesktopApp]) -> DesktopApp | None:
     return None
 
 
+_NAME_WORD = re.compile(r"[A-Za-z']+")
+
+
+def correct_names(text: str, names: Sequence[str]) -> str:
+    """Rewrite a near-misheard installed app name in a transcript.
+
+    Sliding windows of one to four words are compared with the sound of each app
+    name, so "space to monitor" becomes "Spaced Monitor" and "each top" becomes
+    "Htop", while ordinary speech ("the base", "play the radio") is left alone.
+    """
+    words = list(_NAME_WORD.finditer(text))
+    if not words or not names:
+        return text
+    candidates: list[tuple[str, int, str]] = []
+    for name in names:
+        parts = _NAME_WORD.findall(name)
+        joined = phonetic_key(name)
+        if len(name) >= 4 and 1 <= len(parts) <= 4 and len(joined) >= 4:
+            candidates.append((name, parts, len(parts), joined))
+    if not candidates:
+        return text
+
+    spans: list[tuple[int, int, str]] = []
+    taken: list[int] = []
+    for length in (4, 3, 2, 1):
+        for start in range(len(words) - length + 1):
+            if any(start < end for end in taken):
+                continue
+            heard = [words[start + k] for k in range(length)]
+            heard_words = [w.group(0) for w in heard]
+            heard_key = phonetic_key("".join(heard_words))
+            if len(heard_key) < 4:
+                continue
+            best: tuple[float, str] | None = None
+            for name, parts, name_words, key in candidates:
+                if abs(name_words - length) > 1:
+                    continue
+                if "".join(w.casefold() for w in heard_words) == name.replace(" ", "").casefold():
+                    best = None
+                    break
+                if name.lower().startswith("devu") and any(h.lower().startswith("devo") for h in heard_words):
+                    continue  # "Devon" is not "Devuan"
+                if len(parts) == length:
+                    ratios = [SequenceMatcher(None, phonetic_key(h), phonetic_key(p)).ratio()
+                              for h, p in zip(heard_words, parts)]
+                    if min(ratios) < 0.6:
+                        continue
+                score = SequenceMatcher(None, heard_key, key).ratio()
+                if score >= 0.85 and (best is None or score > best[0]):
+                    best = (score, name)
+            if best is not None:
+                spans.append((heard[0].start(), heard[-1].end(), best[1]))
+                taken.append(start + length - 1)
+    for start, end, name in reversed(spans):
+        text = text[:start] + name + text[end:]
+    return text
+
+
 def _host(command: list[str]) -> list[str]:
     return ["flatpak-spawn", "--host", "--directory=/", *command] if IN_FLATPAK else command
 

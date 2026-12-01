@@ -1,0 +1,17 @@
+dict WER: 2.50%
+== dict-02  ref=19 hyp=21
+   replace  ref:'fifteen' hyp:'point one five'
+== dict-07  ref=17 hyp=16
+   replace  ref:'dune' hyp:'doom'
+   replace  ref:'c j' hyp:'cj'
+== dict-11  ref=17 hyp=16
+   delete   ref:'dollars' hyp:''
+== dict-12  ref=19 hyp=19
+   replace  ref:'the' hyp:'my'
+== dict-15  ref=19 hyp=18
+   delete   ref:'dollars' hyp:''
+== dict-20  ref=17 hyp=15
+   delete   ref:'dollars' hyp:''
+   replace  ref:'per cent' hyp:''
+== dict-22  ref=19 hyp=19
+   replace  ref:'larry' hyp:'mary'
