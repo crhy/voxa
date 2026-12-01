@@ -1,0 +1,49 @@
+{
+ "type": "standard",
+ "title": "Mongolia in World War II",
+ "displaytitle": "<span lang=\"en\" dir=\"ltr\"><span class=\"mw-page-title-main\">Mongolia in World War II</span></span>",
+ "namespace": {
+  "id": 0,
+  "text": ""
+ },
+ "wikibase_item": "Q4301628",
+ "titles": {
+  "canonical": "Mongolia_in_World_War_II",
+  "normalized": "Mongolia in World War II",
+  "display": "<span lang=\"en\" dir=\"ltr\"><span class=\"mw-page-title-main\">Mongolia in World War II</span></span>"
+ },
+ "pageid": 52395395,
+ "thumbnail": {
+  "source": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/MNRA_soldiers_1939.jpg/330px-MNRA_soldiers_1939.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  "width": 330,
+  "height": 248
+ },
+ "originalimage": {
+  "source": "https://upload.wikimedia.org/wikipedia/commons/9/91/MNRA_soldiers_1939.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+  "width": 800,
+  "height": 600
+ },
+ "lang": "en",
+ "dir": "ltr",
+ "revision": "1383060948",
+ "tid": "75808b1f-d564-11f1-b450-5bada5cdd932",
+ "timestamp": "2026-10-31T19:51:27Z",
+ "description": "",
+ "description_source": "local",
+ "content_urls": {
+  "desktop": {
+   "page": "https://en.wikipedia.org/wiki/Mongolia_in_World_War_II",
+   "revisions": "https://en.wikipedia.org/wiki/Mongolia_in_World_War_II?action=history",
+   "edit": "https://en.wikipedia.org/wiki/Mongolia_in_World_War_II?action=edit",
+   "talk": "https://en.wikipedia.org/wiki/Talk:Mongolia_in_World_War_II"
+  },
+  "mobile": {
+   "page": "https://en.wikipedia.org/wiki/Mongolia_in_World_War_II",
+   "revisions": "https://en.wikipedia.org/wiki/Special:History/Mongolia_in_World_War_II",
+   "edit": "https://en.wikipedia.org/wiki/Mongolia_in_World_War_II?action=edit",
+   "talk": "https://en.wikipedia.org/wiki/Talk:Mongolia_in_World_War_II"
+  }
+ },
+ "extract": "Outer Mongolia \u2014 officially the Mongolian People's Republic \u2014 was ruled by the communist government of Khorloogiin Choibalsan during the period of World War II and had close links with the Soviet Union. Most countries regarded Mongolia, with its fewer than a million inhabitants, as a breakaway province of the Republic of China. Throughout the 1941\u20131945 war between Germany and the Soviet Union, Mongolia provided the Soviets with economic support\u2014such as livestock, raw materials, money, food and military clothing\u2014violating Mongolian neutrality in favor of the Allies. Mongolia was one of two Soviet satellite states not generally recognised as sovereign states at the time, along with the Tuvan People's Republic; both of these republics participated in World War II.",
+ "extract_html": "<p>Outer Mongolia \u2014 officially the Mongolian People's Republic \u2014 was ruled by the communist government of Khorloogiin Choibalsan during the period of World War II and had close links with the Soviet Union. Most countries regarded Mongolia, with its fewer than a million inhabitants, as a breakaway province of the Republic of China. Throughout the 1941\u20131945 war between Germany and the Soviet Union, Mongolia provided the Soviets with economic support\u2014such as livestock, raw materials, money, food and military clothing\u2014violating Mongolian neutrality in favor of the Allies. Mongolia was one of two Soviet satellite states not generally recognised as sovereign states at the time, along with the Tuvan People's Republic; both of these republics participated in World War II.</p>"
+}

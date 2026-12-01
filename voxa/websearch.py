@@ -4,11 +4,19 @@ No endpoint needs an account or API key. Only the question text leaves the
 machine, and only when the question looks like it needs current information
 (or the user explicitly asks to search).
 
-DuckDuckGo blocks this machine with its bot "anomaly" challenge (HTTP 202), so
-search is a cascade of backends tried in order until one returns results:
-DuckDuckGo html, DuckDuckGo lite, Brave, Bing, then Wikipedia REST. A blocked
-or challenge page is a failure that moves to the next backend, never a silent
-"found nothing"; only a clean page with zero results means "found nothing".
+DuckDuckGo answers a POST with the browser user agent (its anomaly challenge
+catches the plain "Voxa" UA and every GET), lite.duckduckgo is blocked, Brave
+rate limits (429) and Mojeek/Startpage serve captchas, so search is a cascade
+of backends tried in order until one returns results: DuckDuckGo html,
+DuckDuckGo lite, Brave, Bing, then Wikipedia REST. A blocked or challenge page
+is a failure that moves to the next backend, never a silent "found nothing";
+only a clean page with zero results means "found nothing".
+
+Question types the engines answer badly get a direct answer instead: weather
+from wttr.in, crypto prices from CoinGecko, time/date from the local clock.
+Cascade results are kept only when the title and snippet contain the
+question's key words, so a wrong page (Wikipedia "Linux" for "Spaced Linux")
+is rejected instead of spoken.
 """
 
 from __future__ import annotations
@@ -30,7 +38,6 @@ BRAVE_URL = "https://search.brave.com/search"
 BING_URL = "https://www.bing.com/search"
 WIKI_SEARCH_URL = "https://en.wikipedia.org/w/rest.php/v1/search/page"
 WIKI_SUMMARY_URL = "https://en.wikipedia.org/api/rest_v1/page/summary/"
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) Voxa"
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
 API_UA = "Voxa/1.0 (https://github.com/crhy/voxa) web search"
 TIMEOUT_SECONDS = 10
@@ -42,9 +49,33 @@ CIRCUIT_OPEN_SECONDS = 300.0
 WIKI_SUMMARY_PAGES = 3
 
 # DuckDuckGo anomaly challenge, Brave "too many", and similar block pages.
+# DuckDuckGo/Startpage anti-bot mints (anomaly.js, Anubis), Brave "too many", captchas.
 _BLOCKED = re.compile(
-    r"anomaly\.js|anomaly-modal|challenge-form|captcha|too many|unusual (?:traffic|from)|"
+    r"anomaly\.js|anomaly-modal|challenge-form|anubis|captcha|too many|unusual (?:traffic|from)|"
     r"blocked|error 429|status 429",
+    re.IGNORECASE,
+)
+
+WTTR_URL = "https://wttr.in/"
+COINGECKO_PRICE_URL = "https://api.coingecko.com/api/v3/simple/price"
+DIRECT_TIMEOUT_SECONDS = 2.5
+
+_WEATHER = re.compile(r"\b(weather|forecast|temperature|how (?:hot|cold|warm)|raining|snowing)\b", re.IGNORECASE)
+_CITY = re.compile(
+    r"\b(?:weather|forecast|temperature)\s*(?:for|today|tomorrow)?\s*(?:in|for|around|near)\s+"
+    r"([A-Z][a-z]+(?:[ -][A-Z][a-z]+)*)",
+)
+_WEATHER_CITY = re.compile(r"\bin\s+([A-Z][a-z]+(?:[ -][A-Z][a-z]+)*)")
+_COINS = {
+    "bitcoin": "bitcoin", "btc": "bitcoin", "ethereum": "ethereum", "eth": "ethereum",
+    "dogecoin": "dogecoin", "doge": "dogecoin", "litecoin": "litecoin", "cardano": "cardano",
+    "solana": "solana", "ripple": "ripple", "xrp": "ripple", "tether": "tether",
+    "tron": "tron", "polkadot": "polkadot", "avalanche": "avalanche", "chainlink": "chainlink",
+    "shiba": "shiba-inu", "monero": "monero",
+}
+_CLOCK = re.compile(
+    r"\b(?:what(?:'?s| is)?|current|today'?s|tell me)\b[^?.]*\b(time|date|day)\b"
+    r"|\b(time|date)\b[^?.]*\b(right now|is it|today)\b",
     re.IGNORECASE,
 )
 
@@ -113,7 +144,7 @@ _PRONOUN = re.compile(
 _LEAD = re.compile(
     r"^\s*(?:please\s+|voxa[,.\s]+|hey\s+|ok(?:ay)?[,.\s]+|can\s+you\s+|could\s+you\s+|"
     r"would\s+you\s+|will\s+you\s+|tell\s+me\s+about\s+|tell\s+me\s+|explain\s+|describe\s+|"
-    r"look\s+up\s+|search\s+for\s+|find\s+)+",
+    r"look\s+up\s+|search\s+for\s+|find\s+|how\s+(?:many|much|long|old|far|tall)\s+)+",
     re.IGNORECASE,
 )
 _MATH_WORDS = {
@@ -264,9 +295,18 @@ def _engine_results(page: str, parse) -> list[SearchResult]:
     return results
 
 
+def _browser_headers() -> dict[str, str]:
+    """HTML engines only answer the browser UA; "Mozilla/5.0 ... Voxa" gets the anomaly page."""
+    return {
+        "User-Agent": BROWSER_UA,
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.5",
+    }
+
+
 def _search_ddg_html(query: str, timeout: float, deadline: float) -> list[SearchResult]:
     data = urllib.parse.urlencode({"q": query}).encode()
-    request = urllib.request.Request(SEARCH_URL, data=data, headers={"User-Agent": USER_AGENT})
+    request = urllib.request.Request(SEARCH_URL, data=data, headers=_browser_headers())
     return _engine_results(_fetch(request, timeout), parse_results)
 
 
@@ -286,7 +326,7 @@ def _parse_ddg_lite(page: str) -> list[SearchResult]:
 
 def _search_ddg_lite(query: str, timeout: float, deadline: float) -> list[SearchResult]:
     data = urllib.parse.urlencode({"q": query, "kl": "us-en"}).encode()
-    request = urllib.request.Request(LITE_URL, data=data, headers={"User-Agent": BROWSER_UA})
+    request = urllib.request.Request(LITE_URL, data=data, headers=_browser_headers())
     return _engine_results(_fetch(request, timeout), _parse_ddg_lite)
 
 
@@ -315,12 +355,20 @@ def _search_brave(query: str, timeout: float, deadline: float) -> list[SearchRes
 
 
 def _bing_real_url(href: str) -> str:
-    """Bing's ck/a redirect carries the target URL base64'd after a 2-char prefix."""
+    """Bing's ck/a redirect carries the target URL base64'd after a 2-char prefix.
+
+    The u= value is raw (URL-safe) base64 and its padding "=" is not escaped, so
+    parse_qs truncates it at the first embedded "="; match the whole value.
+    """
     href = html.unescape(href)
     if "bing.com/ck/a" not in href:
         return href
-    encoded = urllib.parse.parse_qs(urllib.parse.urlparse(href).query).get("u", [""])[0]
+    match = re.search(r"(?:[?&])u=([^&]+)", urllib.parse.urlparse(href).query)
+    if not match:
+        return href
+    encoded = match.group(1)
     candidate = encoded[2:] if encoded.startswith("a") and len(encoded) > 2 else encoded
+    candidate = candidate.replace("-", "+").replace("_", "/")
     try:
         padded = candidate + "=" * (-len(candidate) % 4)
         target = base64.b64decode(padded).decode("utf-8", "replace")
@@ -348,7 +396,7 @@ def _parse_bing(page: str) -> list[SearchResult]:
 def _search_bing(query: str, timeout: float, deadline: float) -> list[SearchResult]:
     request = urllib.request.Request(
         f"{BING_URL}?{urllib.parse.urlencode({'q': query})}",
-        headers={"User-Agent": BROWSER_UA, "Accept": "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.5"},
+        headers=_browser_headers(),
     )
     return _engine_results(_fetch(request, timeout), _parse_bing)
 
@@ -364,7 +412,7 @@ def _wiki_summary(title: str, timeout: float) -> str:
 _WIKI_STRIP = re.compile(
     r"^(?:what|whats|who|whose|how|why|when|where|which|tell|explain|describe|give|"
     r"is|are|was|were|the|a|an|do|does|did|can|could|you|i|me|my|please|please|"
-    r"everything|all|know|about|much|many|some|would|should)\b[\s?!.]*",
+    r"everything|all|know|about|much|many|some|would|should|died|won|made|get|got)\b[\s?!.]*",
     re.IGNORECASE,
 )
 WIKI_API_URL = "https://en.wikipedia.org/w/api.php"
@@ -381,8 +429,8 @@ def _wiki_query(query: str) -> str:
     return cleaned or query
 
 
-def _wiki_pages(query: str, timeout: float) -> list[tuple[str, str]]:
-    """(title, description) pairs from opensearch, falling back to full-text search."""
+def _wiki_opensearch(query: str, timeout: float) -> list[tuple[str, str]]:
+    """(title, description) pairs from the REST prefix search."""
     request = urllib.request.Request(
         f"{WIKI_SEARCH_URL}?{urllib.parse.urlencode({'q': query, 'limit': MAX_RESULTS})}",
         headers={"User-Agent": API_UA, "Accept": "application/json"},
@@ -391,17 +439,35 @@ def _wiki_pages(query: str, timeout: float) -> list[tuple[str, str]]:
         (page.get("title", ""), page.get("description") or "")
         for page in json.loads(_fetch(request, timeout)).get("pages", [])
     ]
-    pages = [page for page in pages if page[0]]
-    if pages:
-        return pages[:MAX_RESULTS]
-    params = {"action": "query", "list": "search", "format": "json", "srlimit": MAX_RESULTS, "srsearch": query}
-    fulltext = urllib.request.Request(f"{WIKI_API_URL}?{urllib.parse.urlencode(params)}", headers={"User-Agent": API_UA, "Accept": "application/json"})
-    hits = json.loads(_fetch(fulltext, timeout)).get("query", {}).get("search", [])
-    return [(hit.get("title", ""), _clean(hit.get("snippet", ""))) for hit in hits if hit.get("title")]
+    return [page for page in pages if page[0]][:MAX_RESULTS]
 
 
-def _search_wikipedia(query: str, timeout: float, deadline: float) -> list[SearchResult]:
-    pages = _wiki_pages(_wiki_query(query), timeout)
+_WEAK_VERBS = re.compile(r"\b(?:died|won|made|got|get|know|much|many)\b", re.IGNORECASE)
+
+
+def _wiki_fulltext(query: str, timeout: float, relevant_to: str = "") -> list[tuple[str, str]]:
+    """(title, snippet) pairs from the MediaWiki full-text search API.
+
+    A question verb ("died") can dominate the ranking, so when the first pass
+    holds nothing that answers the question, retry with the verbs removed.
+    """
+    attempts = [query]
+    loose = re.sub(r"\s+", " ", _WEAK_VERBS.sub("", query)).strip()
+    if loose and loose != query:
+        attempts.append(loose)
+    pairs: list[tuple[str, str]] = []
+    for attempt in attempts:
+        params = {"action": "query", "list": "search", "format": "json", "srlimit": MAX_RESULTS, "srsearch": attempt}
+        request = urllib.request.Request(f"{WIKI_API_URL}?{urllib.parse.urlencode(params)}", headers={"User-Agent": API_UA, "Accept": "application/json"})
+        hits = json.loads(_fetch(request, timeout)).get("query", {}).get("search", [])
+        pairs = [(hit.get("title", ""), _clean(hit.get("snippet", ""))) for hit in hits if hit.get("title")]
+        if not relevant_to or any(is_relevant(relevant_to, SearchResult(title, "", snippet)) for title, snippet in pairs):
+            return pairs[:MAX_RESULTS]
+    return pairs[:MAX_RESULTS]
+
+
+def _search_wikipedia_pages(query: str, timeout: float, deadline: float, fetcher) -> list[SearchResult]:
+    pages = fetcher(_wiki_query(query), timeout)
     results: list[SearchResult] = []
     for number, (title, description) in enumerate(pages[:MAX_RESULTS]):
         results.append(SearchResult(title, f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}", description))
@@ -417,18 +483,142 @@ def _search_wikipedia(query: str, timeout: float, deadline: float) -> list[Searc
     return results
 
 
+def _weather_answer(query: str, timeout: float) -> SearchResult:
+    """Current conditions from wttr.in's JSON endpoint for the city in the question."""
+    match = _CITY.search(query) or _WEATHER_CITY.search(query)
+    city = match.group(1).strip() if match else ""
+    request = urllib.request.Request(
+        f"{WTTR_URL}{urllib.parse.quote(city)}?format=j1",
+        headers={"User-Agent": BROWSER_UA, "Accept": "application/json"},
+    )
+    data = json.loads(_fetch(request, timeout))
+    current = data["current_condition"][0]
+    area = ((data.get("nearest_area") or [{}])[0].get("areaName") or [{}])[0].get("value", "")
+    name = (city or area).title() or "your area"
+    desc = (current.get("weatherDesc") or [{}])[0].get("value", "").lower()
+    snippet = f"{name}: {desc}, {current['temp_C']}°C ({current['temp_F']}°F)"
+    return SearchResult(f"Weather in {name}", f"{WTTR_URL}{urllib.parse.quote(name.replace(' ', '_'))}", snippet)
+
+
+def _coin_answer(query: str, timeout: float) -> SearchResult:
+    """CoinGecko spot price for a coin named in the question."""
+    words = set(re.findall(r"[a-z]+", query.lower()))
+    coin = next((name for name in _COINS if name in words), None)
+    if not coin:
+        raise SearchFailure(f"no coin in {query!r}")
+    params = {"ids": _COINS[coin], "vs_currencies": ["usd"]}
+    request = urllib.request.Request(
+        f"{COINGECKO_PRICE_URL}?{urllib.parse.urlencode(params, doseq=True)}",
+        headers={"User-Agent": API_UA, "Accept": "application/json"},
+    )
+    data = json.loads(_fetch(request, timeout))
+    price = next(iter(data.values()), {}).get("usd")
+    if price is None:
+        raise SearchFailure("no USD price")
+    return SearchResult(
+        f"{coin.title()} price",
+        f"https://www.coingecko.com/en/coins/{_COINS[coin]}",
+        f"{coin.title()} is worth ${price:,.2f} USD (CoinGecko, latest price).",
+    )
+
+
+def _clock_answer(query: str) -> SearchResult:
+    """The local clock; no engine knows the user's timezone."""
+    now = time.localtime()
+    stamp = time.strftime("%H:%M on %A %d %B %Y", now)
+    return SearchResult("Current time", "local-clock", f"It is {stamp} in your local time zone.")
+
+
+def _direct_results(query: str, deadline: float) -> tuple[list[SearchResult], str] | None:
+    """Engine-free answers for weather, crypto prices and time/date, or None."""
+    remaining = deadline - time.monotonic()
+    timeout = min(remaining, DIRECT_TIMEOUT_SECONDS)
+    if timeout <= 0:
+        return None
+    try:
+        if _WEATHER.search(query):
+            return [_weather_answer(query, timeout)], "wttr.in"
+        if _CLOCK.search(query):
+            return [_clock_answer(query)], "clock"
+        words = set(re.findall(r"[a-z]+", query.lower()))
+        if any(name in words for name in _COINS):
+            return [_coin_answer(query, timeout)], "coingecko"
+    except (SearchFailure, OSError, ValueError, KeyError, IndexError):
+        return None
+    return None
+
+
+def _key_terms(query: str) -> set[str]:
+    """Words the answer must contain: capitalised words, else non-common words."""
+    words = re.findall(r"[a-z][\w'\u2019-]*", query.lower(), flags=re.IGNORECASE)
+    words = [w.strip("'") for w in words if len(w) > 2]
+    capital = [w for w in re.findall(r"\b[A-Z][\w'\u2019-]+", query) if len(w) > 2]
+    terms = {w.lower() for w in capital if w.lower() not in COMMON_WORDS}
+    if terms:
+        return terms
+    return {
+        w
+        for w in words
+        if w not in COMMON_WORDS and w not in _WEAK_WORDS and not any(c.isdigit() for c in w)
+    }
+
+
+# Question verbs that carry no entity: never required inside an answer.
+_WEAK_WORDS = frozenset(
+    "what whats who whose how why when where which tell explain describe give "
+    "everything all know much many some would should died won made get got".split()
+)
+
+
+def _stem_match(word: str, term: str) -> bool:
+    """Same word, or one a strict prefix of the other sharing >= 6 letters
+    (Mongolian/Mongolians): mere look-alikes (space/spaced) stay rejected."""
+    if word == term:
+        return True
+    shorter, longer = sorted((word, term), key=len)
+    return len(shorter) >= 6 and longer.startswith(shorter)
+
+
+def is_relevant(query: str, result: SearchResult) -> bool:
+    """True when title, snippet and URL together carry every key word of the question."""
+    terms = _key_terms(query)
+    if not terms:
+        return True
+    words = set(re.findall(r"[a-z0-9]+", f"{result.title} {result.url} {result.snippet}".lower()))
+    return all(any(_stem_match(word, term) for word in words) for term in terms)
+
+
+def _search_wikipedia(query: str, timeout: float, deadline: float) -> list[SearchResult]:
+    return _search_wikipedia_pages(query, timeout, deadline, _wiki_opensearch)
+
+
+def _search_wikipedia_fulltext(query: str, timeout: float, deadline: float) -> list[SearchResult]:
+    """Full-text fallback: opensearch ranks titles, so questions phrased with
+    words that appear in the body ("Mongolians died ...") miss the right page."""
+    return _search_wikipedia_pages(query, timeout, deadline, lambda q, t: _wiki_fulltext(q, t, relevant_to=query))
+
+
 _BACKENDS = (
     ("duckduckgo-html", _search_ddg_html),
     ("duckduckgo-lite", _search_ddg_lite),
+    ("bing", _search_bing),
     ("brave", _search_brave),
     ("wikipedia", _search_wikipedia),
-    ("bing", _search_bing),
+    ("wikipedia-fulltext", _search_wikipedia_fulltext),
 )
 
 
 def search_with_backend(query: str) -> tuple[list[SearchResult], str]:
-    """First non-empty result set across backends, tried in order within 4 s."""
+    """First non-empty result set across backends, tried in order within 4 s.
+
+    Weather, crypto and time/date questions answer directly first. Cascade
+    results stay in only when relevant (see is_relevant); all-irrelevant pages
+    read as "found nothing" rather than producing a wrong answer.
+    """
     deadline = time.monotonic() + TOTAL_BUDGET_SECONDS
+    direct = _direct_results(query, deadline)
+    if direct is not None:
+        return direct
     errors: list[str] = []
     clean_empty = False
     for name, backend in _BACKENDS:
@@ -441,14 +631,17 @@ def search_with_backend(query: str) -> tuple[list[SearchResult], str]:
             results = backend(query, min(remaining, PER_BACKEND_SECONDS), deadline)
         except SearchFailure as exc:
             errors.append(f"{name}: {exc}")
+            if "429" in str(exc):
+                _circuit_open[name] = time.monotonic() + CIRCUIT_OPEN_SECONDS
             continue
         except (OSError, ValueError) as exc:
             errors.append(f"{name}: {exc}")
             if isinstance(exc, (TimeoutError, ConnectionError)) or isinstance(getattr(exc, "reason", None), (TimeoutError, ConnectionError)):
                 _circuit_open[name] = time.monotonic() + CIRCUIT_OPEN_SECONDS
             continue
-        if results:
-            return results, name
+        relevant = [result for result in results if is_relevant(query, result)]
+        if relevant:
+            return relevant, name
         clean_empty = True
     if clean_empty or not errors:
         return [], ""
