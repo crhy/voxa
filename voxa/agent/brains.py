@@ -8,17 +8,26 @@ stay instant (#69). It is a backstop to the little brain's own escalation call,
 not a guardrail: it never refuses anything and asks nothing back (#116, core
 tenet: Voxa has no guardrails).
 
-The rules mirror §2's split:
+The default for free text is the big brain: an open question is taken
+seriously by default, and only fast, closed requests are kept on the fast
+path. A turn stays on the small brain only when it is one of
 
-* a router tool hit (``intents.route``) is a command: small;
-* short factual or time-sensitive questions (time, weather, "who is",
-  "how old", prices) are quick lookups: small;
-* requests for depth ("explain", "why does", "compare", "pros and cons",
-  "step by step", "in detail", "write me", "plan", "help me decide",
-  "analyse", "think hard", summarizing a document), long turns (>= 25 words),
-  turns with 2+ questions, and follow-ups on an earlier big-brain answer
-  (``last_brain == "big"``): big;
-* everything else keeps the fast path: small.
+* a router tool hit (``intents.route``): a command;
+* chit-chat or an acknowledgement ("thanks", "tell me a joke", a bare
+  follow-up fragment like "why?" when nothing big preceded it);
+* a desktop command phrased as an imperative ("print the last pdf");
+* a short closed lookup the little brain answers in one line: math, a unit or
+  currency conversion, a definition or spelling, time/date/weather, a price or
+  score, a who/when/where/how-many/how-far/how-tall/population/capital fact,
+  or a single-entity "who is".
+
+Everything else - how-to ("how do I", "how can I"), advice and decisions
+("should I", "which is better", "worth it"), causes and mechanisms
+("what causes", "how does X work", "what would happen"), history and overviews
+("tell me about", "history of", "what happened"), creation ("draft", "write",
+"come up with", "give me a <plan/routine/list/recipe>", "teach me"), long
+turns, multi-question turns and follow-ups on an earlier big-brain answer
+(``last_brain == "big"``) - goes to the big brain.
 """
 
 from __future__ import annotations
@@ -33,29 +42,128 @@ BrainChoice = Literal["small", "big"]
 # A turn this long reads as a real question or task, not a lookup.
 MIN_LONG_WORDS = 25
 
-# §2 rules backstop: phrasings that ask for depth, detail or multi-step work.
-# "plan" is only depth as a verb or noun ("plan my week", "a plan for"); "what's
-# the plan for today" stays a quick lookup.
-_DEPTH = re.compile(
-    r"(?:\b(?:explain|analyse|analyze|compare|comparison|review|research)\b"
-    r"|\bwhy (?:does|do|did|would|should|can|could|will|is|are|was|am I)\b"
-    r"|\b(?:pros and cons|step[s]? by step|in detail|in depth|think hard|think about)\b"
-    r"|\bhelp (?:me|us) (?:decide|choose|weigh)\b"
-    r"|\bwrite me\b"
-    r"|\b(?:planning|plan (?:a|an|the|my|our|your|to|me|how|for))\b"
-    r"|\ba plan (?:for|to|that|of)\b"
-    r"|\b(?:summar(?:ize|ise|ising|ize|y|ies)|summary) (?:of|for|this|the|that|all)\b"
-    r"|\b(?:document|report|article|paper)\b.*\b(?:summar|go over|tldr|tl;dr)\b)",
+# Phrasings that are open-ended: how-to, advice/decisions, causes/mechanisms,
+# history/overviews and creation. These strong open signals are checked before
+# the closed lookups (only the definition/spelling check comes first), so a
+# full clause that also contains a lookup word ("how much does X cost", "why
+# is the price going up", "how many should I") still escalates to the big brain.
+_OPEN = re.compile(
+    r"(?:"
+    r"\bhow (?:do|does|can|should|shall|would|could|to)\b"
+    r"|\bhow \w+ (?:does|do|can|will|would|should|are you|is it)\b"
+    r"|\bwhy (?:is|are|does|do|did|was|were|would|should|can|could|will|need)\b"
+    r"|\bwhat (?:should|would|could|will)\b"
+    r"|\bwhat (?:causes?|makes?|happened|happens)\b"
+    r"|\bwhat (?:is|are)\b.{0,40}\b(?:difference|cause|problem|reason)\b"
+    r"|\bwhat(?:'s| is) the (?:best|worst|right|smartest) (?:way|time|time to|approach)\b"
+    r"|\bshould (?:i|we|you|they|he|she|one)\b"
+    r"|\b(?:do|does|would)\b.{0,20}\bI\b.{0,20}\b(?:should|need to|want to|better)\b"
+    r"|\bwhich (?:is|one|of|should|would|do)\b"
+    r"|\bis it (?:better|safer|faster|worth|smart|okay|right)\b"
+    r"\bworth (?:it|that|the|buying|getting|doing|using|switching)\b"
+    r"|compare\b|comparison\b|pros and cons|trade-?offs?\b"
+    r"|\b(?:help me|help us) (?:decide|choose|pick|weigh|figure|work out|think)\b"
+    r"|\bthink (?:hard|about|deeply|through)\b|\bstep[s]? by step\b|\bin (?:detail|depth)\b"
+    r"|\b(?:explain|analyse|analyze|analysis|evaluate|assess|breakdown)\b"
+    r"|\b(?:research|investigate)\b"
+    r"|\bplann?ing\b|\bplan (?:a|an|the|my|our|your|his|her|to|me|how|for|somet)\b"
+    r"|\ba plan (?:for|to|that|of)\b|\broad ?map\b"
+    r"|\b(?:write|draft|compose|pen|jot)\b"
+    r"|\bcome up with\b|\bbrain ??storm\b|\bidea[s]?\b|\bsuggest\b"
+    r"|\bteach\b|\blearn\b|\btutorial\b|\bguide me\b|\bhow to do\b"
+    r"|\bgive me (?:a|an|some|the|my|me)\b|\bmake me (?:a|an|some)\b"
+    r"|\bcreate\b|\bbuild (?:a|an|me)\b|\broutine\b|\brecipe\b"
+    r"|\b(?:tell|show) me (?:about|how|what|why|more about|the|whether)\b"
+    r"|\bwalk (?:me )?through\b|\bbreak ?down\b"
+    r"|\b(?:history|background|context|overview|timeline)\b"
+    r")",
     re.IGNORECASE,
 )
 
-# Quick lookups the small brain (or a web lookup tool) answers in one line.
-_QUICK = re.compile(
-    r"(?:what(?:'s| is| is)?\s+(?:the\s+)?time|time is it|current time"
-    r"|\bweather\b|\bforecast\b|temperature (?:outside|today|tomorrow)"
-    r"|\bwho(?:'s| is)\s|how old\b|\bhow much (?:is|are|does|costs?)\b|\bprice\b"
-    r"|\bcost of\b|\bwhat (?:day|year)\b|what(?:'s| is)? the date|\bdate is it"
-    r"|\bcapital of\b|\bcurrency\b.*\b(?:is|are|convert)\b|\bexchange rate\b)",
+# Short closed lookups the small brain (or a web tool) answers in one line.
+# Deliberately concrete ("how far is", "price of"): a keyword next to depth
+# must not appear here, so an open question can never be pulled to small.
+_CLOSED = re.compile(
+    r"(?:"
+    # time / date / calendar
+    r"\bwhat(?:'s| is)?\s+the\s+time\b|\bwhat time\b|\btime is it\b|\bcurrent time\b"
+    r"|\bthe (?:time|date)\b|\bday is it\b|\bdate is\b|\bwhat (?:day|date|year|month)\b"
+    r"|\btime\b.{0,12}\bin\b"
+    # weather
+    r"|\b(?:weather|forecast|temperature)\b|\bhow (?:hot|cold|warm)\b"
+    r"|\b(?:rain|raining|snow|snowy|sunny|sun|cloudy|windy|foggy|storm|thunder|drizzle|breeze)\b"
+    r"|\bgoing to (?:rain|snow)\b|\bwill it (?:rain|snow)\b|\bdegrees?\b"
+    # who / single entity
+    r"|\bwho(?:'s| is| was| were| won| made| wrote| created| directed| produced| authored| founded| invented| played| recorded)?\b"
+    r"|\bwhose\b"
+    # how + closed adjective / quantity
+    r"|\bhow (?:far|long|many|much|old|tall|big|large|deep|fast|wide|heavy|thick|high|low|often|frequent|costly|expensive)\b"
+    # price / cost / currency / conversion
+    r"|\b(?:price|cost|costs)\b|\bbuy\b.{0,12}\bprice\b|\bfor less\b"
+    r"|\b(?:exchange rate|currency)\b|\bconvert\b|\btranslate\b"
+    r"|\b(?:in|to)\s+(?:dollars?|euros?|pounds?|francs?|kroner|rubles?|yen|yuan)\b"
+    r"|[$€£]\s?\d"
+    # capital / population / geography / superlative fact
+    r"|\bcapital\b|\bpopulation\b"
+    r"|\b(?:tallest|biggest|largest|longest|fastest|richest|poorest|oldest|newest|smallest|deepest|highest|lowest|heaviest|strongest|oldest)\b"
+    r"|\bwhat's the (?:capital|population)\b"
+    # where / when / which closed fact
+    r"|\bwhere (?:is|was|were|are|do|does|can|did)\b|\bwhen (?:is|was|were|did|does|will)\b"
+    r"|\bwhich (?:city|country|state|continent|year)\b"
+    # math / arithmetic / measurement / score
+    r"|\b(?:percent|percentage|plus|minus|multiplied by|divided by|times|squared|cubed|calculate|arithmetic)\b"
+    r"|\b(?:cents?|meters?|kilometers?|miles?|grams?|kilograms?|liters?|celsius|fahrenheit)\b"
+    r"|\b(?:score|goal[s]?|points?)\b.{0,20}\b(?:game|match|win|winning|losing)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Definition, spelling and pronunciation: a lookup even when it is phrased as
+# a "how do I / what does" question. Checked before the open signals so that
+# "how do I spell this" and "what does X mean" stay on the fast path.
+_DEFN = re.compile(
+    r"(?:"
+    r"\bmeaning of\b|\b(?:define|definition|synonym|antonym)\b"
+    r"|\b(?:noun|verb|adjective|adverb|pronoun|idiom|acronym)s?\b"
+    r"|\bspell(?:s|ing|ed)?\b|\bmisspell\w*\b|\bmisspoken\b"
+    r"\bpronoun\w*\b|\bpronunciation\b"
+    r"|\brhymes? with\b|\bsounds like\b"
+    r"|\bwhat (?:does|do|is)\b.{0,24}\b(?:mean|means|meaning)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Chit-chat, acknowledgements and short conversational fragments that mean
+# "nothing to research". Big only when the previous turn already used the big
+# brain, which the follow-up rule below handles first.
+_CHITCHAT = re.compile(
+    r"(?:"
+    r"^\s*(?:what|why|where|when|how|who)\??\s*$"
+    r"|\bwhat about (?:that|this|it|these|those|anything|everything|nothing)\b"
+    r"|\bgo on\b|\bkeep (?:going|on)\b|\bcontinue\b|\bcarry on\b|\bnever mind\b"
+    r"|\bgood (?:morning|evening|night)\b|\bgood ?bye\b|\bsee (?:you|ya)\b"
+    r"|\bthanks?\b|\bthank you\b|\bno thanks\b|\bno problem\b|\bcheers\b|\bciaо\b"
+    r"|\byou'?re welcome\b|\bhaha\b|\blol\b|\bk\b|\bokay\b|\bsure\b|\bgreat\b"
+    r"|\bwell done\b|\bnot now\b|\bdon'?t bother\b|\bstop\b"
+    r"|\btell me a joke\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Imperative desktop commands that never matched a router tool. Anchored to the
+# first word, so an open question (which opens with a question word or an
+# article) is never caught here.
+_COMMAND = re.compile(
+    r"^\s*(?:"
+    r"open|close|exit|quit|minimi[zs]e|maximi[zs]e|toggle"
+    r"|play|pause|stop|resume|skip|mute|unmute|replay|shuffle"
+    r"|put on|turn on|turn off|turn up|turn down|volume|brightness|dim|brighten"
+    r"|scroll|swipe|click|press|type|dictate|dictation|transcript"
+    r"|save|print|copy|paste|cut|delete|remove|rename|mark|archive|flag"
+    r"|record|snapshot|capture|screenshot|screen ?shot|lock|unlock|flip|advance"
+    r"|connect|disconnect|pair|unpair|switch|resize"
+    r"|launch|start|kill"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -78,17 +186,27 @@ def choose_brain(
     tool_hit: bool,
     last_brain: str | None,
 ) -> BrainChoice:
-    """Pick "small" or "big" for one turn. Pure and cheap: one pass of regexes."""
+    """Pick "small" or "big" for one turn. Pure and cheap: one pass of regexes.
+
+    The default for free text is the big brain; only commands, chit-chat and
+    short closed lookups are pulled back to the fast path.
+    """
     if tool_hit:
         return "small"
-    if _DEPTH.search(text):
+    if last_brain == "big" and _FOLLOW_UP.search(text):
+        return "big"
+    if _DEFN.search(text):
+        return "small"
+    if _OPEN.search(text):
+        return "big"
+    if _CLOSED.search(text):
+        return "small"
+    if _question_count(text) >= 2:
         return "big"
     if len(text.split()) >= MIN_LONG_WORDS:
         return "big"
-    if _question_count(text) >= 2:
-        return "big"
-    if last_brain == "big" and _FOLLOW_UP.search(text):
-        return "big"
-    if _QUICK.search(text):
+    if _CHITCHAT.search(text):
         return "small"
-    return "small"
+    if _COMMAND.search(text):
+        return "small"
+    return "big"
