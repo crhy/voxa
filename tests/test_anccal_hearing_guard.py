@@ -88,13 +88,20 @@ def test_save_and_load_profile_roundtrip(tmp_path: Path, monkeypatch) -> None:
     saved = save_profile(result, "sink x", "src y")
     # save returns exactly the path profile_path names.
     assert saved == profile_path("sink x", "src y")
-    # The file holds exactly {"delay": int(delay), "state": state} and nothing else.
+    # The file holds the filter plus the pair and volume it was saved for,
+    # and a UTC timestamp.
     text = saved.read_text()
-    assert json.loads(text) == {"delay": 7, "state": {"k": [1, 2, 3], "taps": 4}}
+    profile = json.loads(text)
+    assert profile["delay"] == 7
+    assert profile["state"] == {"k": [1, 2, 3], "taps": 4}
+    assert profile["sink"] == "sink x"
+    assert profile["source"] == "src y"
+    assert profile["level"] == 0.0
+    assert set(profile) == {"delay", "state", "sink", "source", "level", "saved_at"}
 
     loaded = load_profile("sink x", "src y")
     # bytes-for-bytes: load reads back exactly what save wrote.
-    assert loaded == {"delay": 7, "state": {"k": [1, 2, 3], "taps": 4}}
+    assert loaded == profile
     assert json.dumps(loaded) == text
 
 
