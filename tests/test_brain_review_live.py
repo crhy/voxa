@@ -111,6 +111,7 @@ def test_agree_means_nothing_more_is_said(tmp_path, monkeypatch) -> None:
     controller, reviewer = make_live(hooks, FakeSmallBrain(), big, tmp_path)
     ask(controller, hooks, EASY)
     assert _wait_for(lambda: ("answer", SMALL_ANSWER) in hooks.calls)
+    assert _wait_for(lambda: len(seen) == 1), "the review never reached the big brain"
     cases = reviewer.join(timeout=5)
     assert len(cases) == 1 and cases[0].verdict == "agree"
     assert corrections(hooks) == [], "an agreed answer must not be corrected out loud"
@@ -166,10 +167,11 @@ def test_disagreement_speaks_the_correction_and_writes_the_case(tmp_path, monkey
 def test_a_disagreement_while_a_reply_runs_waits_until_she_is_idle(tmp_path, monkeypatch) -> None:
     hooks = LiveHooks()
     hooks.reply_running_flag = True
-    big = make_big_brain(monkeypatch, [DISAGREED, AGREED], [], [])
+    seen: list[str] = []
+    big = make_big_brain(monkeypatch, [DISAGREED, AGREED], seen, [])
     controller, reviewer = make_live(hooks, FakeSmallBrain(), big, tmp_path)
     ask(controller, hooks, EASY)
-    assert _wait_for(lambda: len(reviewer.join(timeout=5)) == 1)
+    assert _wait_for(lambda: (tmp_path / "review_cases.jsonl").exists()), "the review never landed"
     assert corrections(hooks) == [], "she was mid-reply: the correction waits, it does not talk over her"
     # idle again, one more heard question: the correction rides out at its end
     hooks.reply_running_flag = False
@@ -177,6 +179,9 @@ def test_a_disagreement_while_a_reply_runs_waits_until_she_is_idle(tmp_path, mon
     ask(controller, hooks, "and the weather?", generation=2)
     assert _wait_for(lambda: corrections(hooks) != [])
     assert corrections(hooks) == ["Correction: the station closed in 1974."]
+    # every review of this test reached the connector before the test ends
+    assert _wait_for(lambda: len(seen) == 2), "the second review never ran"
+    reviewer.join(timeout=5)
 
 
 def test_no_review_without_big_brain_answering(tmp_path, monkeypatch) -> None:
