@@ -1,0 +1,78 @@
+{
+ "pages": [
+  {
+   "id": 32897,
+   "key": "William_Shakespeare",
+   "title": "William Shakespeare",
+   "excerpt": "<span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span> (c. 23 April 1564 \u2013 23 April 1616) was an English playwright, poet and actor. He is widely regarded as the greatest writer in the",
+   "matched_title": null,
+   "anchor": null,
+   "description": "English playwright and poet (1564\u20131616)",
+   "thumbnail": {
+    "mimetype": "image/jpeg",
+    "width": 60,
+    "height": 76,
+    "duration": null,
+    "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/2/21/William_Shakespeare_by_John_Taylor%2C_edited.jpg/60px-William_Shakespeare_by_John_Taylor%2C_edited.jpg?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+   }
+  },
+  {
+   "id": 43497562,
+   "key": "Statue_of_William_Shakespeare,_Leicester_Square",
+   "title": "Statue of William Shakespeare, Leicester Square",
+   "excerpt": "A statue of <span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span>, by the sculptor Giovanni Fontana after an original by Peter Scheemakers, has formed the centrepiece of Leicester Square",
+   "matched_title": null,
+   "anchor": null,
+   "description": "Statue in London by Giovanni Fontana",
+   "thumbnail": {
+    "mimetype": "image/jpeg",
+    "width": 60,
+    "height": 107,
+    "duration": null,
+    "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Shakespeare_Statue_in_Leicester_Square.JPG/60px-Shakespeare_Statue_in_Leicester_Square.JPG?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+   }
+  },
+  {
+   "id": 55306145,
+   "key": "Music_in_the_plays_of_William_Shakespeare",
+   "title": "Music in the plays of William Shakespeare",
+   "excerpt": "Music in the plays of <span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span> includes both music incidental to the plot, as song and dance, and also additional supplied both by Shakespeare&#039;s",
+   "matched_title": null,
+   "anchor": null,
+   "description": "",
+   "thumbnail": null
+  },
+  {
+   "id": 1540166,
+   "key": "Complete_Works_of_Shakespeare",
+   "title": "Complete Works of Shakespeare",
+   "excerpt": "Complete Works of <span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span> is the standard name given to any volume containing all the plays and poems of <span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span>. Some editions include",
+   "matched_title": null,
+   "anchor": null,
+   "description": "All plays and poems by William Shakespeare in one book",
+   "thumbnail": {
+    "mimetype": "image/jpeg",
+    "width": 60,
+    "height": 83,
+    "duration": null,
+    "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/The_Royal_Windsor_Edition_of_the_Complete_Works_of_Shakespeare.jpg/60px-The_Royal_Windsor_Edition_of_the_Complete_Works_of_Shakespeare.jpg?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+   }
+  },
+  {
+   "id": 11408627,
+   "key": "List_of_works_by_William_Shakespeare",
+   "title": "List of works by William Shakespeare",
+   "excerpt": "<span class=\"searchmatch\">William</span> <span class=\"searchmatch\">Shakespeare</span> (1564\u20131616) was an English poet and playwright. He wrote or co-wrote approximately 39 plays and 154 sonnets, as well as a variety",
+   "matched_title": null,
+   "anchor": null,
+   "description": "",
+   "thumbnail": {
+    "mimetype": "image/jpeg",
+    "width": 60,
+    "height": 92,
+    "duration": null,
+    "url": "//thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/First_Folio%2C_Shakespeare_-_0017.jpg/60px-First_Folio%2C_Shakespeare_-_0017.jpg?utm_source=en.wikipedia.org&utm_campaign=rest&utm_content=thumbnail"
+   }
+  }
+ ]
+}

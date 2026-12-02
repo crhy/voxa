@@ -67,6 +67,7 @@ def test_auto_mode_searches_named_things_and_fresh_facts() -> None:
         ("Who won the World Series last year", True),
         ("What is the latest version of Python", True),
         ("How old are the pyramids of Giza", True),
+        ("tell me everything you know about William Shakespeare", True),
         ("how are you", False),
         ("thank you", False),
         ("good morning", False),
@@ -147,8 +148,13 @@ def test_lite_endpoint_answers_with_results_live() -> None:
     """A real query returns results from the lite/ endpoint (skipped when the network is down)."""
     try:
         results = websearch.search("OpenAI news")
-    except OSError as exc:  # no network in CI - the deterministic parser above still gates the fix
+    except (OSError, websearch.AllBackendsFailed) as exc:  # no network in CI - the parser above still gates the fix
         pytest.skip(f"no network: {exc}")
     if not results:
         pytest.skip("DuckDuckGo returned no results (rate-limited); parser gated by the fixed page above")
     assert results[0].url.startswith("http") and results[0].title
+def test_every_voice_question_reaches_a_search_attempt() -> None:
+    from tools.websearch_smoke import CHECKS
+
+    for prompt, _groups, _banned in CHECKS:
+        assert websearch.search_query_for(prompt) is not None, prompt
