@@ -278,6 +278,7 @@ def download(
     if cancel.is_set():
         raise DownloadCancelled()
     directory = directory or engine.models_dir()
+    directory.mkdir(parents=True, exist_ok=True)
     final = path_for(model, directory)
     part = final.with_name(final.name + ".part")
     total = model.bytes
