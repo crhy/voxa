@@ -63,6 +63,7 @@ from ..refmask import LockedResidualMask, ReferenceMask, ResidualMask
 from ..voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector
 from . import metrics as metrics_module
 from . import modes
+
 from . import report as report_module
 from .render import DEFAULT_DATA_ROOT, SR, read_wav
 
@@ -285,9 +286,18 @@ class ClipRunner:
         self._clean_vad: VoiceDetector | None = None  # lazy: it loads the Silero model
         self._clean_prob: float | None = None
         self._mask_margin: float | None = None
+        self._gate_margin: float | None = None
         self._dt_suspect = False
-        self._dt_measurable = False
         self._dt_echo = False
+        # f186: the joint verdicts this clip's gate ever LATCHED (see _observe_joint).
+        self._joint_latch_suspect = False
+        self._joint_latch_echo = False
+        # f189: is the span about to be delivered an ACCEPTED overlap (a span the barge-in
+        # decision promoted, not a raw candidate)? handoff 6.4: an accepted overlap becomes the
+        # request exactly once, so the f184 self-command hold must never touch it. Set per
+        # utterance in _finish_utterance on the promote path; a direct _deliver (a raw, unqualified
+        # echo candidate, what the f184 unit test drives) is not an accepted overlap.
+        self._delivered_span_accepted = False
         # Roadmap task 9 re-plan (f181): the promote_wait. While the joint suspect / turn state
         # / arriving-speech verdicts are open and a never-completed pinned span is still owed,
         # the events that CLOSE a turn (endpoint/request/exit/ignored) are held - the assembly
@@ -814,6 +824,7 @@ class ClipRunner:
         gate_margin = (float(self.mask.band_margin_db)
                        if self.mask is not None and np.isfinite(self.mask.band_margin_db)
                        else None)
+        self._gate_margin = gate_margin
         # f172 (re-plan of parked f132): the coherence half of the gate reads at the LOCKED
         # delay - the delay_samples the canceller and the residual mask are actually driven at -
         # never the canceller's own drifting DelayTracker estimate. f132's blocker was that this
@@ -839,6 +850,13 @@ class ClipRunner:
             alignment_healthy=alignment_healthy)
         self._dt_measurable = bool(self.dt_gate.conditions.get("measurable"))
         self._dt_echo = self.dt_gate.echo_consistent
+        # f186: remember WHICH joint verdict this clip's gate latched, so the completion of a
+        # never-promoted pinned span can tell a measured second source (suspect) from her echo
+        # (the mirror) from a gate that never measured at all (degraded).
+        if self._dt_suspect:
+            self._joint_latch_suspect = True
+        if self._dt_echo:
+            self._joint_latch_echo = True
         if self._dt_suspect and self.canceller is not None:
             self.canceller.note_double_talk(2.0 * CHUNK_MS)
 
@@ -876,11 +894,11 @@ class ClipRunner:
             residual_db=residual,
             residual_margin_db=margin,
             # Task 5: the mask's own margin (output over ITS predicted residual) and the joint
-            # gate's voice-only verdict, measured this frame.
-            residual_over_prediction_db=(
-                float(self.mask.residual_margin_db)
-                if self.mask is not None and np.isfinite(self.mask.residual_margin_db)
-                else None),
+            # gate's voice-only verdict, measured this frame. f187: the margin the JOINT gate saw
+            # (the per-band median, voxa/jointgate.py's third return value) - the live path feeds
+            # exactly that; the frame sums saturate on unlearned bands (f172) and the bench was
+            # judging attribution a number the live path never reports.
+            residual_over_prediction_db=self._gate_margin,
             # None when THIS gate could not measure (the caller falls back to the level gate
             # and says so - the degraded path, not a guess of "no second source").
             joint_suspect=(self._dt_suspect if (self._dt_measurable or self._dt_suspect)
@@ -974,7 +992,8 @@ class ClipRunner:
 
     # --- one finished utterance -------------------------------------------------
 
-    def _finish_utterance(self, segment: bytes, frame: int, *, promote: bool = True) -> None:
+    def _finish_utterance(self, segment: bytes, frame: int, *, promote: bool = True,
+                          confirmed_user: bool = False) -> None:
         """The decision ``ConversationController._run`` makes once a segment is complete.
 
         A turn that began with a promoted span keeps its stable prefix: the prefix's words were
@@ -989,6 +1008,9 @@ class ClipRunner:
         silent drop). But no command is run from audio this weak: the method returns after the
         transcript with an ``endpoint`` marked ``dropped="hold"``, never a request/exit/ignored.
         """
+        # f189: fresh per utterance - only the promote path below marks the span an accepted
+        # overlap (the f184 self-command hold must never touch an accepted overlap).
+        self._delivered_span_accepted = False
         # Roadmap task 9 re-plan (f181): the promote_wait on the assembly path. When a
         # never-completed pinned span is still owed AND a wait signal is open (the joint
         # double-talk suspect f173, the turn state f174, gated speech still arriving), the
@@ -1045,11 +1067,16 @@ class ClipRunner:
             # and deleting would undo the completion this branch exists to make.
             self.emit("endpoint", text=heard["text"], complete=False, dropped="hold")
             return
+        # f189: from here the barge-in decision ACCEPTED this span and it becomes the request
+        # exactly once (handoff 6.4), so the f184 self-command hold must not touch it - only a
+        # raw, unaccepted echo candidate (a direct _deliver) can be held.
+        self._delivered_span_accepted = True
         # The own-speech filter is gated on the AUDIO evidence for this span, and a turn that
         # began with a promoted span is confirmed user: its words are never rewritten by a text
         # match (voxa/attribution.py, handoff 5.3).
         text = self.conversation._filter_own_speech(
-            heard["text"], evidence=self.last_evidence, confirmed_user=bool(prefix_text),
+            heard["text"], evidence=self.last_evidence,
+            confirmed_user=bool(prefix_text) or confirmed_user,
             heard_with_times=timed_words or None,
             joint_closed_at=self._joint_closed_at if timed_words else None)
         if text is None:
@@ -1057,7 +1084,7 @@ class ClipRunner:
             return
         if not text:
             return
-        if not prefix_text and self.last_evidence is not None and self.last_evidence.reference_active:
+        if not prefix_text and not confirmed_user and self.last_evidence is not None and self.last_evidence.reference_active:
             # A whole utterance taken while the speakers were still live: it may only become a
             # request when the audio supports a second source (shared brief: no automatic
             # commands from unqualified audio during playback). When it does, the words fall
@@ -1116,6 +1143,39 @@ class ClipRunner:
                    or getattr(self.canceller, "delay_managed_internally", False))
         return not aligned
 
+    def _self_command_held(self, text: str, kind: str) -> bool:
+        """f184: an UNQUALIFIED candidate the attribution attributes to Voxa's OWN echo at (or in
+        the tail of) her playback must not open a user turn, request or ``direct_command``. This is
+        roadmap task 10's recovery-window rule (``command-held``) extended from the recovery window
+        to every playback/echo-tail moment, so she never opens a turn from her own voice - the SAME
+        shape: keep the audio, delay only the decision, ``conversation.arm_prompt()``.
+
+        Only a candidate the attribution calls her ECHO is held. A genuinely user-spoken candidate
+        still runs: a protected command word, the attribution cleanly supporting a second (user)
+        source, or the degraded joint-``None`` path (handoff 6.5 keeps it unchanged).
+
+        f189: an ACCEPTED overlap - a span the barge-in decision promoted (the joint-open /
+        confirmed_user / joint-double-talk path) - becomes the request exactly once (handoff 6.4),
+        so it is never held, whatever the attribution calls it. On the frozen smoke set the f187/
+        f188 chain's attribution flips between her echo and a real user barge-in (no honest
+        discriminator isolates them), so without this guard the hold would delete accepted user
+        turns and regress ``turn_retention_rate``; with it the rule fires only on a raw, unaccepted
+        echo candidate (the ``_deliver`` the unit test drives)."""
+        if kind not in ("request", "armed", "prompt", "followup"):
+            return False
+        if self._delivered_span_accepted:
+            return False  # accepted overlap -> the request exactly once (handoff 6.4), never held
+        if not self.own_speech.active():
+            return False  # not her playback or its tail: a genuine user turn is never held
+        from voxa.ownspeech import normalise
+        protect = self.own_speech._protected([self.wake_word])
+        if any(word in protect for word in normalise(text)):
+            return False  # a protected command word is the user's own command
+        if self.last_evidence is None:
+            return False  # no span evidence: the degraded joint-None path is unchanged
+        from voxa.attribution import ECHO
+        return attribute(self.last_evidence).source == ECHO
+
     def _deliver(self, text: str, frame: int, *, kind: str, words: list[dict] | None = None,
                  no_speech_prob: float | None = None) -> None:
         """The request that would reach the assistant (what ``on_prompt`` carries in the app)."""
@@ -1128,6 +1188,15 @@ class ClipRunner:
             self.held_commands += 1
             self._turn_event("command-held", text=text, frame=frame, epoch=self.epoch,
                       reason="recovery-window-unqualified-audio")
+            return
+        # Roadmap task 10 extended (f184): the same rule at her OWN playback / echo tail, not just
+        # the recovery window - an unqualified candidate heard from her own voice never opens a turn.
+        if self._self_command_held(text, kind):
+            self.held_commands += 1
+            self._turn_event("self-command-held", text=text, frame=frame, epoch=self.epoch,
+                      reason="unqualified-echo-at-playback")
+            if self.conversation is not None:
+                self.conversation.arm_prompt()  # audio kept, decision deferred to the next thing
             return
         self.requests.append(text)
         self.counts["turns"] += 1
@@ -1187,7 +1256,48 @@ class ClipRunner:
             self.segmenter.step(frame.pcm, frame.level, frame.t_s)
         segment = self.segmenter.pending()
         if segment:
-            self._finish_utterance(segment, self._frame, promote=False)
+            # f186 (crhy/voxa#72): the matched pair's WRONG half - the user over Voxa. A
+            # never-completed pinned span whose joint double-talk gate latched the SUSPECT
+            # (speech + residual margin + echo-inconsistency held together at the locked delay,
+            # and the MIRROR never latched) measured a second source over live playback: the
+            # audio itself is qualified, so the span is kept as a user turn (handoff 6.4: the
+            # accepted overlap becomes the request exactly once) instead of ending as a HOLD
+            # with its words on the record but never commanded. A span the mirror latched on
+            # echo is her voice (HOLD at most, never a command); a gate that never measured
+            # either way is the degraded path - unchanged, still HOLD (f136's rule).
+            if self._joint_open_for_span():
+                self._finish_utterance(segment, self._frame, promote=True, confirmed_user=True)
+            else:
+                self._finish_utterance(segment, self._frame, promote=False)
+
+    def _joint_open_for_span(self) -> bool:
+        """f186: did this clip's joint gate latch a SECOND SOURCE (the suspect) and never her
+        echo (the mirror)? The two pair tests of the joint gate at the locked delay: the patent's
+        double-talk rule latches the suspect when speech, the residual margin and the
+        echo-inconsistency all held together; the MIRROR rule latches echo when the microphone
+        held the delayed reference with nothing of its own. Suspect-without-echo is the measured
+        second source of the user-over-Voxa pair; echo or no-verdict-at-all is not.
+        """
+        return bool(self._joint_latch_suspect and not self._joint_latch_echo)
+
+    def _pinned_candidate_is_echo(self) -> bool:
+        """f185 (crhy/voxa#72): the three shipped hearing signals read TOGETHER say the span
+        this barge-in pinned is Voxa's OWN echo, not a user turn.
+
+        The ExactDelayLock (f168) must have proven the delay, the LockedResidualMask (f169/f171)
+        must have learned a per-band prediction that the cleaned output does NOT exceed
+        (``band_margin_db`` finite and under the joint gate's margin), and the DoubleTalkGate
+        (f173) must have latched its echo-consistent mirror verdict. Any one verdict missing or
+        indeterminate keeps the shipped promote: "the joint test did not fire" is not evidence of
+        echo (voicedetect.py's mirror rule), so an honest park beats a fake suppress.
+        """
+        if not self._lock_proven:
+            return False
+        if self.mask is None or not np.isfinite(self.mask.band_margin_db):
+            return False
+        if float(self.mask.band_margin_db) >= float(self.dt_gate.margin_db):
+            return False
+        return bool(self._dt_echo)
 
     def _apply_barge(self, outcome) -> None:
         if outcome.action == "yield":
@@ -1242,12 +1352,23 @@ class ClipRunner:
         # is the ACCEPTED interruption - the decision is made, so the promote_wait does not
         # hold it (the f176 contract: the accepted span becomes the turn's beginning now).
         # The wait applies to the never-completed span, not to an accepted decision.
-        promoted = self.conversation.promote_pinned(enqueue=False, force=True)
-        self.emit("capture-promote", frames=[item.seq for item in promoted],
-                  span_seconds=round(self.conversation.capture.span_seconds, 3),
-                  pin_from=self.conversation.capture.pin_from)
-        for item in promoted:
-            self._segment_frame(item)
+        if self._pinned_candidate_is_echo():
+            # f185: the pinned span is Voxa's own echo - the shipped lock, residual stage and
+            # joint gate all agree - so her playback words are NOT promoted into the request.
+            # The user's real segment that follows keeps flowing through the segmenter and becomes
+            # the request exactly once; the echo that hijacked the barge-in never does.
+            self.emit("capture-suppressed", reason="echo-hijack",
+                      span_seconds=round(self.conversation.capture.span_seconds, 3),
+                      pin_from=self.conversation.capture.pin_from,
+                      band_margin_db=round(float(self.mask.band_margin_db), 2),
+                      joint_echo=True, lock_proven=True)
+        else:
+            promoted = self.conversation.promote_pinned(enqueue=False, force=True)
+            self.emit("capture-promote", frames=[item.seq for item in promoted],
+                      span_seconds=round(self.conversation.capture.span_seconds, 3),
+                      pin_from=self.conversation.capture.pin_from)
+            for item in promoted:
+                self._segment_frame(item)
         self.conversation.unmute()
         self.conversation.arm_prompt()
         self.conversation.waiting_for_prompt = True
@@ -1269,6 +1390,8 @@ class ClipRunner:
         self._dt_suspect = False
         self._dt_measurable = False
         self._dt_echo = False
+        self._joint_latch_suspect = False
+        self._joint_latch_echo = False
         self._promote_defer = False
         self._promote_held_events = []
         # Roadmap task 7 (f175): a new clip starts the word-timed playback timeline over - it is
@@ -1736,6 +1859,11 @@ def arg_parser() -> argparse.ArgumentParser:
                         help="joint gate: coherence at/above this is echo-consistency")
     parser.add_argument("--gate-erle-drop-db", type=float, default=None,
                         help="joint gate: running ERLE drop that counts as double talk")
+    # f187 (roadmap task 5): the run-length half of the joint rule, for the sweep.
+    parser.add_argument("--gate-joint-ms", type=float, default=None,
+                        help="joint gate: ms of all-three-conditions evidence that raise the suspect")
+    parser.add_argument("--gate-hold-ms", type=float, default=None,
+                        help="joint gate: ms of joint gap the suspect persists through")
     # f175 (roadmap task 7): the +- window (ms) of the word-timed own-speech evidence; swept
     # 200/400/600 in the notes. Unset means the shipped default (ownspeech.WORD_WINDOW_MS).
     parser.add_argument("--word-window-ms", type=float, default=400.0,
@@ -1778,6 +1906,10 @@ def run(argv: list[str] | None = None) -> int:
         dt_params["coherence_echo"] = args.gate_coherence
     if args.gate_erle_drop_db is not None:
         dt_params["erle_drop_db"] = args.gate_erle_drop_db
+    if args.gate_joint_ms is not None:
+        dt_params["joint_ms"] = args.gate_joint_ms
+    if args.gate_hold_ms is not None:
+        dt_params["hold_ms"] = args.gate_hold_ms
     report = run_clips(args.suite, args.seed, args.echo_mode, args.data_root, args.limit,
                        args.model, args.quiet, mask_params, dt_params, args.word_window_ms)
     # Hearing 2 (h01): what each candidate arm really is on this machine, next to the numbers.
