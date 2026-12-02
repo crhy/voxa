@@ -34,11 +34,37 @@ class ModelFile:
     filename: str
     bytes: int
     sha256: str
+    direct_url: str = ""
 
     @property
     def url(self) -> str:
+        if self.direct_url:
+            return self.direct_url
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{self.filename}"
 
+
+SPACED_PROMPT_FILE = Path(__file__).parent / "data" / "spaced_prompt.txt"
+
+
+def spaced_prompt() -> str:
+    """The SYSTEM text from crhy/spaced-0.8b's Modelfile, the prompt the model
+    scored its eval with; used as the free-reply system prompt when the brain is
+    Spaced 0.8b (task vd01)."""
+    return SPACED_PROMPT_FILE.read_text(encoding="utf-8")
+
+
+# Spaced 0.8b ships as a GitHub release asset, not an HF revision, so it carries a
+# direct_url instead of repo/revision being a real HF pin. The facts (size and
+# digest) are the release's own; the download keeps the resume + sha256 checks.
+SPACED_BRAIN = ModelFile(
+    "Spaced 0.8b",
+    "crhy/spaced-0.8b",
+    "v12.26",
+    "spaced-0.8b-12.26-Q4_K_M.gguf",
+    684935520,
+    "6d52334c0ba9a8f6f38e785b5b9c45997ea5ad537fd9776d8b665ff8d0384377",
+    "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-12.26-Q4_K_M.gguf",
+)
 
 SMALL_BRAIN = ModelFile(
     "Small brain (Qwen3.5 0.8B)",
@@ -88,11 +114,38 @@ LARGEST_BRAIN = ModelFile(
     "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
 )
 
-BRAINS = (LIGHTEST_BRAIN, SMALL_BRAIN, MEDIUM_BRAIN, LARGE_BRAIN, LARGEST_BRAIN)
+# Spaced first: BRAINS[0] is the brain the welcome fetches and the default
+# ``llamacpp_model`` (task vd01). The other rungs stay in the picker and in the
+# hardware-ranked suggestion ladder below.
+BRAINS = (SPACED_BRAIN, LIGHTEST_BRAIN, SMALL_BRAIN, MEDIUM_BRAIN, LARGE_BRAIN, LARGEST_BRAIN)
+
+# The GGUF suggestion ladder (crhy/voxa#130): the lightest-to-heaviest rungs a
+# machine is offered. Spaced 0.8b is the default rather than a suggestion, so it
+# is not a rung here; the ladder keeps ranking by size regardless of BRAINS order.
+SUGGESTION_BRAINS = (LIGHTEST_BRAIN, SMALL_BRAIN, MEDIUM_BRAIN, LARGE_BRAIN, LARGEST_BRAIN)
 
 # The brain Voxa selects when llama.cpp is the backend and none is configured:
-# deliberately the 0.8B one, not simply the first rung of the ladder.
-DEFAULT_BRAIN = SMALL_BRAIN
+# Spaced 0.8b, the default small brain (task vd01).
+DEFAULT_BRAIN = SPACED_BRAIN
+
+
+def is_old_default_small(path: str) -> bool:
+    """True when ``llamacpp_model`` is the SMALL_BRAIN path shipped as the default
+    before task vd01 — i.e. a user who never picked a different brain.
+
+    An empty or any other explicit pick is not the old default and is left alone.
+    """
+    return path == str(path_for(SMALL_BRAIN))
+
+
+def migrated_default(current: str) -> str:
+    """Step 2 migration rule: the old SMALL_BRAIN default switches to Spaced, but
+    any other explicit pick (or none) is kept exactly as it is.
+
+    Whether the switch happens now is decided by the caller (only once Spaced is
+    downloaded and loaded once); this pure rule only says which value changes.
+    """
+    return str(path_for(SPACED_BRAIN)) if is_old_default_small(current) else current
 
 
 def path_for(model: ModelFile, directory: Path | None = None) -> Path:
@@ -128,10 +181,10 @@ def brain_suggestions(
     lightest brain rather than the empty list the issue reported.
     """
     usable_gb = max(available_gb - reserved_gb, 0.0)
-    fitting = [model for model in BRAINS if fits_machine(model, usable_gb)]
+    fitting = [model for model in SUGGESTION_BRAINS if fits_machine(model, usable_gb)]
     if not fitting:
         return [LIGHTEST_BRAIN]
-    # BRAINS runs lightest first, so the largest that fits comes last.
+    # SUGGESTION_BRAINS runs lightest first, so the largest that fits comes last.
     return list(reversed(fitting))[:limit]
 
 

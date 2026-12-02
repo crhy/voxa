@@ -23,6 +23,7 @@ from voxa.smallbrain import (
     BRAINS,
     LIGHTEST_BRAIN,
     SMALL_BRAIN,
+    SUGGESTION_BRAINS,
     ModelFile,
     approx_gb,
     brain_suggestions,
@@ -53,15 +54,23 @@ def by_size(bytes_size: int) -> ModelFile:
 
 
 def test_ladder_sizes_strictly_increase() -> None:
-    sizes = [model.bytes for model in BRAINS]
+    sizes = [model.bytes for model in SUGGESTION_BRAINS]
     assert all(smaller < bigger for smaller, bigger in zip(sizes, sizes[1:], strict=False))
+    # BRAINS is default-first (Spaced 0.8b leads), so it is not itself size-ordered;
+    # the point is that every rung is a distinct size.
+    assert len({model.bytes for model in BRAINS}) == len(BRAINS)
 
 
 def test_every_rung_is_pinned_with_a_real_size_and_a_distinct_sha256() -> None:
     for model in BRAINS:
         assert model.bytes > 0
         assert SHA_RE.match(model.sha256), model.label
-        assert REVISION_RE.match(model.revision), model.label
+        if model.direct_url:
+            # A GitHub-release rung (Spaced 0.8b) is pinned by its release URL, not
+            # by an Hugging Face revision.
+            assert model.direct_url.startswith("https://github.com/"), model.label
+        else:
+            assert REVISION_RE.match(model.revision), model.label
         assert model.filename.endswith(".gguf")
     assert len({model.sha256 for model in BRAINS}) == len(BRAINS)
     assert len({model.filename for model in BRAINS}) == len(BRAINS)
@@ -155,7 +164,7 @@ def test_no_ollama_tag_is_ever_offered_to_the_llamacpp_backend() -> None:
 
 def test_only_brains_that_fit_are_returned() -> None:
     for available in (2.0, 4.0, 8.0, 16.0, 32.0):
-        fitting = [model for model in BRAINS if fits_machine(model, available)]
+        fitting = [model for model in SUGGESTION_BRAINS if fits_machine(model, available)]
         assert fitting, available
         assert brain_suggestions(available) == list(reversed(fitting))[:3]
 

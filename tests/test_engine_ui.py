@@ -107,6 +107,7 @@ def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=S
         config_store=SimpleNamespace(save=lambda s: saved.append(s)),
         _apply_model_combo=lambda models: None,
         _restart_ai_server_async=lambda: restarted.append("restart"),
+        _refresh_conversation_system_prompt=lambda: None,
     ), saved, restarted
 
 

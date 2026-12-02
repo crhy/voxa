@@ -15,7 +15,7 @@ def test_brain_step():
 def test_step_text_brain():
     headline, explanation, label = step_text("brain")
     assert headline == "One thing first"
-    assert "530 MB" in explanation
+    assert "650 MB" in explanation
     assert label == "Download my brain"
 
 

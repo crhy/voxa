@@ -62,7 +62,7 @@ def step_text(step: str) -> tuple[str, str, str]:
         return (
             "One thing first",
             "I think with a small AI brain that runs right here on this computer, so nothing you say leaves it. "
-            "It is a one-time download of about 530 MB.",
+            "It is a one-time download of about 650 MB.",
             "Download my brain",
         )
     return ("You're all set", how_to(), "Get started")

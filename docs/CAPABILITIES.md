@@ -301,6 +301,8 @@ these commands use no network at all.
 | Backend → Strata | Shows Strata's model when Strata is running | 🧪 |
 | Backend → llama.cpp | Lists model files even before the server starts | 🧪 |
 | Backend → llama.cpp, brains list | Suggests the largest brain this machine fits, and each rung says "Fits this machine" or "Too big for this machine (~N GB)"; no Ollama tag is ever offered (#130) | 🧪 |
+| Default brain | With llama.cpp and no model configured, Voxa uses **Spaced 0.8b**, downloaded from the crhy/spaced-0.8b GitHub release (pinned size + sha256); the first-run welcome fetches it and falls back to the Qwen small brain if that download fails; free replies use Spaced's Modelfile system prompt (vd01) | 🧪 |
+| Ollama `spaced:0.8b` | Listed for reference; offering it through `ollama create`/file import is out of scope, so the model picker does not add it on its own (vd01) | 📄 docs |
 | High selected with a large model | Warns when the two will not fit on the graphics card | 🧪 |
 | Look beside the backend selector | A dot and a word: Online, Starting… or Offline | 🧪 |
 | "Show my turn log" | Speaks the summary of the turns logged on this machine (which brain answered, escalation accuracy, review hits, median time to the first spoken word) and names the file; off until switched on, and nothing leaves the machine (#116) | 🧪 |
