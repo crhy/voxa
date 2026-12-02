@@ -192,11 +192,14 @@ def _join_digit_runs(tokens: list[str]) -> list[str]:
 def normalise(text: str) -> list[str]:
     out: list[str] = []
     spoken = text.lower().replace("$", " dollars ").replace("£", " pounds ")
-    spoken = spoken.replace("€", " euros ").replace(" per cent ", " percent ")
+    spoken = spoken.replace("€", " euros ")
     spoken = spoken.replace("%", " percent ")
     raw = _join_digit_runs(_currency_order(_TOKEN.findall(spoken)))
     for token in raw:
         token = token.strip(".").replace("'", "")
+        if token == "percent":
+            out.extend(["per", "cent"])  # "percent" and "per cent" are the same speech
+            continue
         if token == "s" and out and out[-1][-1:].isalpha() and len(out[-1]) > 1:
             out[-1] += "s"
             continue
@@ -390,7 +393,7 @@ def main() -> int:
     parser.add_argument("--dict-model", default="large-v3", help="bigger model for the dictation path (empty: the prompt model)")
     parser.add_argument("--hint", default="", help="override the prompt-model vocabulary hint")
     parser.add_argument("--no-hotwords", action="store_false", dest="hotwords",
-                        help="do not bias names with Whisper hotwords in the dictation/command path")
+                        help="do not bias names with Whisper hotwords in the dictation path")
     parser.add_argument("--pad", type=int, default=800, help="VAD speech padding in ms")
     parser.add_argument("--beam", type=int, default=5, help="beam size for the prompt model")
     parser.add_argument("--mic", choices=("A", "B"), help="measure one mic only")
