@@ -286,7 +286,7 @@ def test_a_real_question_still_asks_the_model(window) -> None:
 def test_typed_follow_up_keeps_the_previous_turn(window) -> None:
     window.ask_ai("Who was the oldest Roman emperor?")
     assert _settle(window, lambda: len(window._fake_client.messages) == 1)
-    assert _settle(window, lambda: window._pending_user_generation is None)
+    assert _settle(window, lambda: window._query.pending_user_generation is None)
 
     window.ask_ai("How old was he when he died?")
     assert _settle(window, lambda: len(window._fake_client.messages) == 2)
@@ -416,7 +416,7 @@ def test_a_cold_model_shows_a_loading_caption(window, monkeypatch) -> None:
     window.ask_ai("what is the capital of France")
     assert _settle(window, lambda: window.status_label.get_text().startswith("Loading "))
     assert "tiny" in window.status_label.get_text()
-    assert window._loading_model_since is not None
+    assert window._query.loading_model_since is not None
 
 
 def test_releasing_the_gate_and_a_chunk_clears_the_caption(window, monkeypatch) -> None:
@@ -426,7 +426,7 @@ def test_releasing_the_gate_and_a_chunk_clears_the_caption(window, monkeypatch) 
     window.ask_ai("what is the capital of France")
     assert _settle(window, lambda: window.status_label.get_text().startswith("Loading "))
     gate.set()
-    assert _settle(window, lambda: window._loading_model_since is None)
+    assert _settle(window, lambda: window._query.loading_model_since is None)
 
 
 def test_a_loaded_model_never_shows_a_loading_caption(window, monkeypatch) -> None:
@@ -434,7 +434,7 @@ def test_a_loaded_model_never_shows_a_loading_caption(window, monkeypatch) -> No
     monkeypatch.setattr(MainWindow, "_ai_client", lambda self: client)
     window.ask_ai("what is the capital of France")
     assert _settle(window, lambda: client.queries)
-    assert window._loading_model_since is None
+    assert window._query.loading_model_since is None
     assert not window.status_label.get_text().startswith("Loading ")
 
 
@@ -491,7 +491,7 @@ def test_a_browser_request_runs_the_page_aware_planner(window, monkeypatch) -> N
         def url(self):
             return "https://luigis.com/"
 
-    monkeypatch.setattr("voxa.window.get_session", lambda: Session())
+    monkeypatch.setattr("voxa.query_controller.get_session", lambda: Session())
 
     class BrowserClient:
         def __init__(self) -> None:
@@ -552,7 +552,7 @@ def test_cancelling_stops_the_browser_task_after_the_current_step(window, monkey
         def url(self):
             return "https://luigis.com/"
 
-    monkeypatch.setattr("voxa.window.get_session", lambda: Session())
+    monkeypatch.setattr("voxa.query_controller.get_session", lambda: Session())
 
     class CancelClient:
         def __init__(self) -> None:
@@ -797,6 +797,36 @@ def test_suggested_model_chip_absent_when_already_installed(window, monkeypatch)
     )
 
 
+def test_removing_a_model_happens_at_once_without_a_dialog(window, monkeypatch) -> None:
+    # No guardrail: the trash button removes the model itself; no Cancel/Remove follow-up appears.
+    _fast_model_wait(monkeypatch)
+    window.settings.ai_backend = "ollama"
+
+    class DeleteClient:
+        def __init__(self) -> None:
+            self.deleted: list[str] = []
+
+        def list_models(self):
+            return ["alpha"]
+
+        def list_models_detailed(self):
+            return []
+
+        def delete_model(self, model):
+            self.deleted.append(model)
+
+    client = DeleteClient()
+    monkeypatch.setattr("voxa.window.OllamaClient", lambda *a, **k: client)
+    dialogs = _capture_dialogs(monkeypatch)
+    window._show_model_manager()
+    dialog = dialogs[0]
+    assert _settle(window, lambda: "alpha" in _row_titles(dialog))
+    trash = next(w for w in _walk(dialog) if isinstance(w, Gtk.Button) and w.get_icon_name() == "user-trash-symbolic")
+    trash.emit("clicked")
+    assert _settle(window, lambda: client.deleted == ["alpha"])
+    assert not any(isinstance(d, Adw.AlertDialog) for d in dialogs)
+
+
 REAL_REFRESH = MainWindow._refresh_ollama_models
 
 
@@ -821,4 +851,9 @@ def test_window_says_strata_not_running_when_server_down(window, monkeypatch) ->
     window.settings.ai_backend = "strata"
     window._ai_client = lambda: StrataDownClient()
     REAL_REFRESH(window)
-    assert _settle(window, lambda: window.ollama_models == ["Strata is not running"])
+    # vf04 made the placeholder display-only: what the user SEES is the picker, and
+    # the real model list stays empty so nothing can save "Strata not running".
+    selector = window.shell.model_selector
+    assert _settle(window, lambda: selector.get_selected() == "Strata not running")
+    assert [selector._items.get_string(i) for i in range(selector._items.get_n_items())] == ["Strata not running"]
+    assert window.ollama_models == []

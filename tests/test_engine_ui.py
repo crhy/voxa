@@ -69,7 +69,7 @@ SERVER_IDLE_SENTINEL = "IDLE"
 
 
 def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=SERVER_IDLE_SENTINEL, welcome=False):
-    settings = SimpleNamespace(ai_backend=backend, llamacpp_model=llamacpp_model, ollama_model=ollama_model)
+    settings = SimpleNamespace(ai_backend=backend, llamacpp_model=llamacpp_model, ollama_model=ollama_model, gpu_choice="auto")
     saved: list[object] = []
     restarted: list[str] = []
 
@@ -98,6 +98,7 @@ def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=S
     return SimpleNamespace(
         settings=settings,
         _welcome_followup=welcome,
+        _models_unreachable=False,
         _say_welcome_how_to=lambda: None,
         shell=Shell(),
         ai_server=Server(server_status),

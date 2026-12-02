@@ -37,10 +37,22 @@ class FakeAudio:
         self.calls: list[str] = []
         self._active = False
         self.stuck = False  # when True, stop() does not actually release the microphone
+        self.pulse_source = None
+        self.reference_source = None
+        self.reference_decision = None
+        self.canceller = None
+        self.hearing_needs_calibration = False
+        self.hearing_profile_stale = False
+        self.delay_samples = 0
+        self.epoch = 0
 
     @property
     def is_active(self) -> bool:
         return self._active
+
+    @property
+    def recovering(self) -> bool:
+        return False
 
     def start(self, device_id, on_audio, on_level, on_error) -> None:
         self.calls.append("start")
@@ -50,6 +62,36 @@ class FakeAudio:
         self.calls.append("stop")
         if not self.stuck:
             self._active = False
+
+    def set_echo_mode(self, mode: str, source: str | None = None) -> None:
+        self.calls.append(f"echo:{mode}")
+
+    def set_sink_identifier(self, source: str) -> None:
+        self.sink_identifier = source
+
+    def use_own_reference(self, timeline=None) -> None:
+        self.reference_source = "own"
+
+    def apply_clock_drift(self) -> None:
+        return None
+
+    def apply_hearing_profile(self, reference_source: str | None, microphone: str | None, level=None) -> bool:
+        return False
+
+    def echo_path_qualified(self) -> bool:
+        return True
+
+    def drain_joint_frames(self) -> list:
+        return []
+
+    def echo_measurements(self) -> tuple[float, float, float]:
+        return (0.0, 0.0, 0.0)
+
+    def list_devices(self) -> list:
+        return []
+
+    def start_device_watch(self) -> None:
+        return None
 
 
 class FakeSpeech:
@@ -132,6 +174,20 @@ def test_offline_stops_the_microphone_wake_monitor_speech_and_says_so(window) ->
     assert not window.audio.is_active
     assert window.conversation is None and not window.conversation_active
     assert window.speech.stops >= 1
+
+
+def test_offline_stops_a_dictation_session_and_its_late_words(window) -> None:
+    """OFFLINE closes the microphone a Dictate session opened (issue #138 part 2)."""
+    window.start_recording()
+    assert window.audio.calls == ["start"] and window.listening
+    window.stop_current_work()
+    assert "stop" in window.audio.calls and not window.audio.is_active
+    assert not window.listening
+    # A segment the Whisper worker hands back after OFFLINE is stale: it transcribes nothing.
+    stale = window._dictation_generation.value - 1
+    before = window.transcript_view.get_buffer().get_char_count()
+    assert window._append_transcript("late words", stale) is False
+    assert window.transcript_view.get_buffer().get_char_count() == before
 
 
 def test_a_stuck_microphone_is_reported_not_hidden(window) -> None:

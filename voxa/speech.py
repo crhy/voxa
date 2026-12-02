@@ -130,43 +130,60 @@ def espeak_voice(voice: str) -> str:
     return language
 
 # Speech engines may pronounce Markdown emphasis and list markers as
-# "asterisk".  Leave the displayed reply untouched, but remove those marks
+# "asterisk", and may read emoji names out loud ("smiling face with smiling
+# eyes").  Leave the displayed reply untouched, but remove emoji and Markdown
 # at the common speech boundary so streamed, prepared, and fallback voices
 # all receive the same speakable text.  An optional backslash removes the
 # Markdown escape along with the mark rather than making Voxa say "backslash".
-# A model also sprinkles emoji into a reply; the voice reads their long
-# Unicode names aloud ("smiling face with smiling eyes"), so drop every
-# emoji/pictograph before the text reaches any speech engine.
 _ASTERISK_MARKS = re.compile(r"\\?[*∗＊]")
 _MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-_MD_MARKS = re.compile(r"[#>|~`]+")
-# Single-word emphasis "_em_" without mangling snake_case identifiers: an
-# underscore counts as a Markdown marker only when it is not glued to a word char.
-_MD_UNDERSCORE = re.compile(r"(?<!\w)_(?=\S)|(?<=\S)_(?!\w)")
-# Emoji and pictographic runs: Misc + Emoticons, Transport/Media, Supplemental,
-# Dingbats, the Variation Selectors and ZWJ that glue sequences together.
+_MD_CODE = re.compile(r"`+")
+# vf04: Markdown emphasis is removed as a PAIR, never by stripping every _ and
+# ~: "snake_case" must survive intact. U+2217 (∗, ASTERISK OPERATOR) is back in
+# _ASTERISK_MARKS (vf02 dropped it). A leading ~ before a number ("~5 minutes")
+# is how models write "about": keep the meaning instead of dropping the tilde.
+_MD_UNDERSCORE = re.compile(r"(?<![\w~])(_{1,2})(?=\S)(.*?)(?<=\S)\1(?![\w~])", re.DOTALL)
+_MD_STRIKE = re.compile(r"~~(?=\S)(.*?)(?<=\S)~~", re.DOTALL)
+_MD_APPROX = re.compile(r"(?<![\w~])~(?=\d)")
+_MD_HEADING = re.compile(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+")
+_MD_BLOCKQUOTE = re.compile(r"(?m)^[ \t]*>[ \t]?")
+_MD_BULLET = re.compile(r"(?m)^[ \t]*[-+][ \t]+")
+# Emoji, pictographs, dingbats, variation selectors and the zero-width joiner
+# that stitches multi-codepoint emoji together. No ASCII and no ordinary
+# punctuation falls in these ranges, so only real emoji are removed.
 _EMOJI = re.compile(
     "["
-    "\U0001F000-\U0001FAFF"  # pictographs, emoticons, transport, extended-A
-    "\U0001F1E6-\U0001F1FF"  # regional indicators (flags)
-    "\U00002600-\U000027BF"  # Misc Symbols + Dingbats
-    "\U00002B00-\U00002BFF"  # arrows/symbols commonly used as emoji
+    "\U0001F1E6-\U0001F1FF"  # regional indicators / flags
+    "\U0001F300-\U0001FAFF"  # pictographs, emoticons, symbols & pictographs extended
+    "\U00002600-\U000027BF"  # misc symbols and dingbats
+    "\U00002B00-\U00002BFF"  # arrows/squares block
     "\U0000FE00-\U0000FE0F"  # variation selectors
+    "\U000020E3"  # combining enclosing keycap
     "\U0000200D"  # zero-width joiner
-    "\U0000203C-\U00002B50"
-    "]+",
-    flags=re.UNICODE,
+    "]+"
 )
 
 
 def _speakable_text(text: str) -> str:
-    """The reply exactly as it should be spoken: no emoji, no Markdown, no escapes."""
-    text = _EMOJI.sub("", text)
-    text = _MD_LINK.sub(r"\1", text)  # [Paris](https://…) -> Paris
+    text = _EMOJI.sub(" ", text)
+    # Emoji removal can leave a double space where the pictograph sat; collapse
+    # it now, before the Markdown passes create their own spacing, so a removed
+    # emoji never makes TTS pause and the escaped-mark test's spacing is kept.
+    text = re.sub(r" {2,}", " ", text)
+    text = _MD_LINK.sub(r"\1", text)
+    text = _MD_HEADING.sub("", text)
+    text = _MD_BLOCKQUOTE.sub("", text)
+    text = _MD_BULLET.sub("", text)
+    text = _MD_CODE.sub("", text)
     text = _ASTERISK_MARKS.sub("", text)
-    text = _MD_UNDERSCORE.sub("", text)
-    text = _MD_MARKS.sub("", text)
-    return text.strip()
+    text = _MD_UNDERSCORE.sub(r"\2", text)
+    text = _MD_STRIKE.sub(r"\1", text)
+    text = _MD_APPROX.sub("about ", text)
+    # Tildes left over are still markup ("reply: ~~ emoji" must clean to "");
+    # underscores stay, because snake_case identifiers are real words.
+    text = text.replace("~", "")
+    stripped = text.strip()
+    return stripped
 
 
 def _download_google_voice(text: str, path: str, lang: str = "en", tld: str = "com") -> None:
@@ -266,6 +283,17 @@ def _audio_sink_tail() -> str:
         if path:
             return f'wavenc ! filesink location="{path}"'
     return "autoaudiosink"
+def _file_sink_path() -> str:
+    """The WAV path VOXA_AUDIO_SINK=file:<path> asks the speech pipeline to write.
+
+    Empty when unset, in which case the pipeline uses the user's default output
+    (autoaudiosink). Only the streaming path honours it; normal use leaves the
+    sink at autoaudiosink.
+    """
+    sink = (os.environ.get("VOXA_AUDIO_SINK") or "").strip()
+    if sink.startswith("file:") and len(sink) > len("file:"):
+        return sink[len("file:"):]
+    return ""
 
 
 class Prepared:
@@ -385,6 +413,13 @@ class SpeechService:
         before_play=None,
     ) -> None:
         text = _speakable_text(text)
+        if not text:
+            # vf04: a reply that is ONLY emoji/markup cleans to "". Hand it to
+            # no engine at all: edge-tts would raise "returned no audio" and a
+            # silent reply would look like a speech failure. Finish at once.
+            if on_done is not None:
+                on_done()
+            return
         self.stop()
         cancel_event = threading.Event()
         self.cancel_event = cancel_event
@@ -422,6 +457,11 @@ class SpeechService:
         """
         text = _speakable_text(text)
         item = Prepared(text=text, rate=rate, voice=voice)
+        if not text:
+            # vf04: emoji/markup-only reply: ready at once, no audio, no error
+            # (speak_prepared finishes it without touching a TTS engine).
+            item.ready.set()
+            return item
 
         def worker() -> None:
             try:
@@ -469,6 +509,11 @@ class SpeechService:
             item.ready.wait(30)
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 item.discard()
+                return
+            if not item.text.strip():
+                # vf04: an emoji/markup-only reply has nothing to speak: finish
+                # at once (on_done, no TTS call, no error).
+                _ui_once(self._finish_done)
                 return
             if item.error or not item.path:
                 _ui_once(self._begin_offline_fallback, item.text, item.rate, cancel_event, item.error or "no audio")
@@ -974,6 +1019,15 @@ class SpeechService:
             self.stream_tag_applied = apply_stream_tag(element, gst if gst is not None else Gst)
         except Exception:  # noqa: BLE001 - tagging is never a reason for speech to fail
             self.stream_tag_applied = {}
+    def _finish_done(self) -> bool:
+        """Clean end for an utterance with nothing to speak: on_done, no audio, no error."""
+        if self._finished:
+            return False
+        self._finished = True
+        self._finish_media()
+        if self._on_done is not None:
+            self._on_done()
+        return False
 
     def _emit_started_for(self, cancel_event: threading.Event) -> bool:
         if not self._is_current(cancel_event) or self._started_emitted or self._finished:

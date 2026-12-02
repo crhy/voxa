@@ -19,7 +19,6 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 from . import (  # noqa: E402
     apps,
     documents,
-    engine,
     faceinstall,
     mail,
     smallbrain,
@@ -43,7 +42,6 @@ from .agent import (  # noqa: E402
     screencontext,    ui,
 )
 from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
-from .agent.claims import claims_action, first_sentences  # noqa: E402
 from .agent.host import host_command  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
@@ -98,7 +96,8 @@ from .anc import Aec3Canceller, EchoCanceller as AncCanceller, aec3_available  #
 from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
 from .bargectl import BargeInController, HOLD, YIELD  # noqa: E402
-from .bargein import TurnStateMachine, decide_bargein  # noqa: E402, F401  (task-8 classifier names, used by voxa/turngate.py)
+from .bargein import (BargeInGate, TurnStateMachine, decide_bargein,  # noqa: E402
+                      is_own_voice)
 from .turngate import LiveTurnDirector  # noqa: E402
 from .hearing import HearingDirector, HearingSample  # noqa: E402
 from .onset import level_dbfs, power_dbfs  # noqa: E402
@@ -107,6 +106,8 @@ from .attribution import EchoPathBaseline as _EchoPathBaseline  # noqa: E402
 from .voicedetect import (SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate,  # noqa: E402
                           VoiceDetector)
 from .jointgate import feed_joint_frames  # noqa: E402
+from .backend import AIBackend, backend_label, client_for  # noqa: E402
+from .backend import chat_model as backend_chat_model  # noqa: E402
 from .catalog import CatalogUnavailable, load_catalog, refresh_and_cache, refresh_due  # noqa: E402
 from .config import ConfigStore, gpu_choice_index, normalize_gpu_choice  # noqa: E402
 from .controller import AssistantController, ControllerPorts  # noqa: E402
@@ -121,6 +122,7 @@ from .echo import (  # noqa: E402
     default_monitor_source,
     remove_leftover_devices,
 )
+from .generation import Generation  # noqa: E402
 from .hardware import (  # noqa: E402
     MODEL_CATALOG,
     Gpu,
@@ -140,9 +142,18 @@ from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, st
 from .ownspeech import OwnSpeech  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
 from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
-from .pausewords import is_pause_request  # noqa: E402
+from .pausewords import is_pause_request, resume_request  # noqa: E402
+from .query_controller import (  # noqa: E402
+    AI_APOLOGY,
+    WEBSITE_MEMORY_SECONDS,
+    QueryController,
+    QueryHooks,
+    short_model_name,
+    site_of_url,
+    website_fresh,
+)
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
-from .server import SERVER_FAILED, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
+from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
 from .speech import SpeechService  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
@@ -153,7 +164,7 @@ from .ui.avatars import character_choices, describe_characters, find_character, 
 from .ui.focus_window import overlay_supported  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
 from .ui.live_face import LiveFaceClient, decode_audio_to_pcm16k  # noqa: E402
-from .ui.model_selector import ai_status_for_backend, gpu_status_detail  # noqa: E402
+from .ui.model_selector import NOT_INSTALLED_SUFFIX, ai_status_for_backend, gpu_status_detail  # noqa: E402
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
 from .ui.state import AssistantModel, AssistantState  # noqa: E402
@@ -225,12 +236,6 @@ FALSE_CLAIM_REPLY = (
 # there, the effects (stopping the reply, unmuting, arming the prompt) are here.
 # How long the high-resolution face server may take to load its model before Voxa gives up on it.
 FACE_SERVER_START_SECONDS = 90.0
-# A heard question is worth waiting briefly for a stopped managed backend
-# (ollama serve / llama-server) to come back before the request fails.
-AI_SERVER_WAIT_SECONDS = 30.0
-AI_SERVER_WAIT_DELAY = 0.5
-# Hands-free users cannot see the toast, so a failed request must also say why out loud.
-AI_APOLOGY = "Sorry, I could not get an answer from the model."
 # Version 5 also gates neural rendering against the real audio playback clock,
 # so prepared or paused speech cannot make the GPU run far ahead.
 LIVE_FACE_PROTOCOL_VERSION = 5
@@ -291,16 +296,49 @@ def idle(callback: Callable, *args) -> None:
     GLib.idle_add(run_once, priority=GLib.PRIORITY_DEFAULT)
 
 
-def short_model_name(model: str) -> str:
-    """The part after the last '/', truncated to 28 characters with an ellipsis."""
-    name = model.rsplit("/", 1)[-1]
-    if len(name) > 28:
-        return name[:27] + "…"
-    return name
+def audio_output_state() -> str:
+    """One-line snapshot of the real output Voxa speaks to, for the reply log.
 
+    A silent Voxa is usually a muted or turned-down sink, so each reply logs the
+    device it played to, that device's mute state and stream volume. Read-only
+    pactl queries; any failure degrades to "unknown" rather than raising.
+    """
+    def pactl(*args: str) -> str:
+        try:
+            result = subprocess.run(
+                ["pactl", *args], capture_output=True, text=True, timeout=2.0, check=False
+            )
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return result.stdout if result.returncode == 0 else ""
 
-# "Open the website" after a web search: the site of the last searched URL, remembered this long.
-WEBSITE_MEMORY_SECONDS = 600.0
+    default = pactl("get-default-sink").strip()
+    listing = pactl("list", "sinks")
+    if not listing:
+        return "device=unknown mute=unknown volume=unknown (no pactl)"
+    blocks = [b for b in re.split(r"(?m)^Sink #", listing) if "Name:" in b]
+    chosen, name_m = None, None
+    for block in blocks:
+        found = re.search(r"Name: (\S+)", block)
+        if found and (not default or found.group(1) == default):
+            chosen, name_m = block, found
+            break
+    if chosen is None and blocks:
+        name_m = re.search(r"Name: (\S+)", blocks[0])
+        chosen = blocks[0]
+    if chosen is None:
+        return "device=unknown mute=unknown volume=unknown"
+    device = name_m.group(1) if name_m else "unknown"
+    mute = re.search(r"Mute: (\w+)", chosen)
+    volume = re.search(r"Volume:.*?(\d+)%", chosen)
+    base = re.search(r"Base Volume:.*?(\d+)%", chosen)
+    return (
+        f"device={device} "
+        f"mute={mute.group(1) if mute else 'unknown'} "
+        f"volume={volume.group(1) if volume else 'unknown'}% "
+        f"base_volume={base.group(1) if base else 'unknown'}%"
+    )
+
 
 _WEBSITE_REQUEST = re.compile(
     r"(?P<verb>open|go to|show me)\s+(?P<det>the|that|their)\s+(?P<noun>website|site|page)"
@@ -322,19 +360,6 @@ def website_request(text: str) -> tuple[str, str | None] | None:
     kind = "page" if match.group("noun") == "page" else "site"
     words = match.group("words").strip() if match.group("words") else None
     return kind, words
-
-
-def site_of_url(url: str) -> str:
-    """Scheme and host only: https://spacedlinux.com/posts/x -> https://spacedlinux.com."""
-    scheme, sep, rest = url.partition("://")
-    if not sep:
-        return url
-    return f"{scheme}{sep}{rest.split('/', 1)[0]}"
-
-
-def website_fresh(stored_at: float, now: float) -> bool:
-    """True while a website URL stored at stored_at is still remembered at now."""
-    return now - stored_at <= WEBSITE_MEMORY_SECONDS
 
 
 def string_item_factory(*, wrap: bool, width_chars: int) -> Gtk.SignalListItemFactory:
@@ -379,15 +404,17 @@ class MainWindow(Adw.ApplicationWindow):
         self.ai_server = AiServerManager(self.settings, log_dir=server_logs)
         self._server_action_lock = threading.Lock()
         self._server_generation = 0
-        self._last_search_query: str | None = None
-        self._last_search_at = 0.0
-        self._search_record: dict | None = None
-        # heard/route/monotonic-start of the model request whose pre-call action
-        # record was written, so its final record can carry ok/speech/ms.
-        self._action_pending: tuple[str, str, float] | None = None
-        self._search_source = ""
-        self._search_results: list = []
-        self._last_site_url: tuple[float, str] | None = None
+        # g138c (#138): one token per worker family whose idle() completions
+        # touch UI, speech or settings. The worker captures the value when it
+        # starts; its completion checks is_current() before changing anything.
+        # Re-starting the work or pressing OFFLINE calls bump().
+        self._gpu_generation = Generation()
+        self._hardware_generation = Generation()
+        self._install_generation = Generation()
+        self._welcome_generation = Generation()
+        self._whisper_generation = Generation()
+        self._dictation_generation = Generation()
+        self._model_manager_generation = Generation()
         self.style_manager = Adw.StyleManager.get_default()
         self._apply_appearance()
         self.whisper = WhisperService()
@@ -441,7 +468,7 @@ class MainWindow(Adw.ApplicationWindow):
         # residual only counts when it stands above what THIS path usually leaves behind.
         self._echo_baseline = _EchoPathBaseline()
         # Echo filter: remembers what Voxa is saying so a mic transcript that is
-        # (part of) her own sentence is dropped, not heard as the user (issue #88).
+        # (part of) Voxa's own sentence is dropped, not heard as the user (issue #88).
         self.own_speech = OwnSpeech()
         # Roadmap task 7 (f175): the ± window (ms) of the word-timed evidence - a heard word may
         # sit this far from the word her speakers were audible reading and still be a time-matched
@@ -465,15 +492,68 @@ class MainWindow(Adw.ApplicationWindow):
         self.query_cancel = threading.Event()
         self.devices: list[AudioDevice] = []
         self.ollama_models: list[str] = []
+        self._models_unreachable = False  # the picker shows "<backend> not running", not a real model
         self._progress_source = 0
         self._level_source = 0
         self._latest_level = 0.0
         self._query_generation = 0
-        self._loading_model_since: float | None = None
-        self._loading_model_name: str = ""
-        self._loading_source: int = 0
-        self._loading_generation: int = -1
-        self._loading_cancel: threading.Event | None = None
+        # g138d (#138 part 1): the AI query pipeline itself lives in QueryController;
+        # this window keeps the status line, the picker, the toasts and the buttons
+        # and hands them to the controller as hooks. The window still owns the
+        # query-generation registry (OFFLINE and the other request paths bump it);
+        # the controller reports every completion tagged with its generation.
+        self._query = QueryController(
+            backend=lambda: self._ai_client(),
+            ui=QueryHooks(
+                schedule=idle,
+                current=self._query_is_current,
+                query_generation=lambda: self._query_generation,
+                new_query=self._begin_query,
+                status=self._set_status,
+                status_busy=lambda text: self._set_status(text, True),
+                toast=self._toast,
+                assistant_state=self._set_assistant_state,
+                idle_status=self._conversation_idle_status,
+                set_busy=lambda sensitive: self.ask_button.set_sensitive(sensitive),
+                show_reply=self._replace_reply,
+                show_answer=lambda text: self.shell.exchange_panel.show_answer(text),
+                append_batch=self._append_response,
+                task_end=self._end_query_task,
+                assistant_active=lambda: self.assistant.is_active,
+                reply_finished=lambda waiting: self.assistant.reply_finished(
+                    self.assistant.token(), waiting_for_prompt=waiting
+                ),
+                fail_assistant=self._fail_assistant,
+                conversation_active=lambda: self.conversation_active,
+                waiting_for_prompt=lambda: self.conversation is not None and self.conversation.waiting_for_prompt,
+                speak=self._conversation_speak,
+                early_speech_finish=self._early_speech_finish,
+                reset_early_speech=lambda: setattr(self, "_early", None),
+                auto_speak_enabled=lambda: bool(self.settings.auto_speak),
+                auto_speak=self.speak_response,
+                log_action=self._log_action,
+                cmd_timings=self._cmd_timings,
+                tool_ran=lambda: self._tool_ran_for_request,
+                web_enabled=lambda: self.settings.web_search != "never",
+                web_mode=lambda: self.settings.web_search,
+                web_search_started=self._on_web_search,
+                web_unavailable=self._on_web_unavailable,
+                ticker_start=lambda callback: GLib.timeout_add(1000, callback),
+                ticker_stop=lambda source: GLib.source_remove(source),
+                restart_backend=lambda: self.ai_server.start(),
+                managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp"),
+                models_refreshed=self._refresh_ollama_models,
+                backend_label=self._backend_label,
+                chat_model=self._chat_model,
+                tools=lambda: self.tools,
+                current_cancel=lambda: self.query_cancel,
+                browser_step=self._show_browser_step,
+                open_url=lambda url, original: self._run_tool(
+                    intents.ToolCall("open_url", {"url": url}), original
+                ),
+            ),
+            history=self._conversation_history,
+        )
         self._hardware_summary = "Detecting your hardware…"
         self._suggested_models: list[str] = []
         # What the hardware sweep measured, kept so the brains page can say which
@@ -912,9 +992,9 @@ class MainWindow(Adw.ApplicationWindow):
             self.conversation.unmute()
 
     def _port_cancel_inference(self) -> None:
-        if self._pending_user_generation is not None:
+        if self._query.pending_user_generation is not None:
             self._conversation_history.drop_last()
-        self._pending_user_generation = None
+        self._query.pending_user_generation = None
         self.query_cancel.set()
         self._query_generation += 1
         self._query_task_id = None  # the controller cancels the task itself
@@ -961,6 +1041,17 @@ class MainWindow(Adw.ApplicationWindow):
             pass
 
     def _on_shell_model_selected(self, name: str) -> None:
+        if self._models_unreachable:
+            # The picker only shows a display placeholder ("<backend> not
+            # running"): choosing it must save nothing.
+            return
+        if name.endswith(NOT_INSTALLED_SUFFIX):
+            # A reachable backend missing the configured model shows it as
+            # "<model> (not installed)"; choosing it saves the bare model name,
+            # never the suffixed text.
+            name = name[: -len(NOT_INSTALLED_SUFFIX)]
+        # Behavior differs: llama.cpp models are GGUF files, so the label maps
+        # back to a path; every other backend stores the picked name itself.
         if self.settings.ai_backend == "llamacpp":
             path = smallbrain.path_for_label(name)
             if path and path != self.settings.llamacpp_model:
@@ -1357,6 +1448,7 @@ class MainWindow(Adw.ApplicationWindow):
         """Restart a renderer that accepted an utterance but stopped producing frames."""
 
         def worker() -> None:
+            generation = getattr(self, "_live_generation", 0)
             while True:
                 started_at = buffer.started_at()
                 if buffer.buffered_seconds() > 0 or buffer.done() or buffer.failed():
@@ -1366,13 +1458,15 @@ class MainWindow(Adw.ApplicationWindow):
                 if started_at is not None and time.monotonic() - started_at >= LIVE_FACE_STALL_SECONDS:
                     logging.warning("High face renderer stalled; restarting it")
                     client.shutdown_server()
-                    idle(self._recover_stalled_live_face, client)
+                    idle(self._recover_stalled_live_face, client, generation)
                     return
                 time.sleep(0.1)
 
         threading.Thread(target=worker, name="live-face-watch", daemon=True).start()
 
-    def _recover_stalled_live_face(self, client: LiveFaceClient) -> bool:
+    def _recover_stalled_live_face(self, client: LiveFaceClient, generation: int | None = None) -> bool:
+        if generation is not None and generation != getattr(self, "_live_generation", 0):
+            return False
         if client is not self._live_client:
             return False
         self._live_client = None
@@ -1582,28 +1676,17 @@ class MainWindow(Adw.ApplicationWindow):
         except Exception as exc:  # noqa: BLE001 - platform boundary
             self._toast(f"Microphone scan failed: {exc}")
 
-    def _ai_client(self) -> OllamaClient | LlamaCppClient | StrataClient:
-        """The Ask AI client for whichever backend the user picked."""
-        if self.settings.ai_backend == "ollama":
-            return OllamaClient(self.settings.ollama_url)
-        if self.settings.ai_backend == "strata":
-            return StrataClient(self.settings.strata_url)
-        return LlamaCppClient(self.settings.llamacpp_url)
+    def _ai_client(self) -> AIBackend:
+        """The Ask AI client for whichever backend the user picked (#138: built by
+        the backend contract, so nothing else in this file names the backends)."""
+        return client_for(self.settings)
 
     def _chat_model(self) -> str:
         """The model name to send with a request for the chosen backend."""
-        if self.settings.ai_backend == "llamacpp":
-            if self.settings.llamacpp_model:
-                return Path(self.settings.llamacpp_model).stem
-            return "local"
-        return self.settings.ollama_model
+        return backend_chat_model(self.settings)
 
     def _backend_label(self) -> str:
-        if self.settings.ai_backend == "ollama":
-            return "Ollama"
-        if self.settings.ai_backend == "strata":
-            return "Strata"
-        return "llama.cpp"
+        return backend_label(self.settings.ai_backend)
 
     def _refresh_ollama_models(self) -> None:
         """Fetch the model list, waiting for a server that Voxa has only just started."""
@@ -1612,20 +1695,22 @@ class MainWindow(Adw.ApplicationWindow):
         label = self._backend_label()
 
         if self.settings.ai_backend == "strata":
-            # Voxa does not manage Strata: one probe, no waiting, and say so when it is down.
+            # Behavior truly differs here: a managed backend was (re)started by
+            # Voxa seconds ago, so the picker waits for it; Voxa does not manage
+            # Strata, so this is one probe, no waiting, and say so when it is down.
             def strata_worker() -> None:
                 client = self._ai_client()
                 info = client.server_info()
                 if generation != self._models_generation:
                     return
                 if info is None:
-                    idle(self._show_backend_offline, label)
+                    idle(self._show_backend_offline, label, generation)
                     return
                 model = info.get("model")
                 if model:
-                    idle(self._apply_ollama_models, [model])
+                    idle(self._apply_ollama_models, [model], generation)
                 else:
-                    idle(self._show_no_models)
+                    idle(self._show_no_models, "", generation)
 
             threading.Thread(target=strata_worker, name="strata-models", daemon=True).start()
             return
@@ -1641,15 +1726,11 @@ class MainWindow(Adw.ApplicationWindow):
         def list_models() -> list[str]:
             client = self._ai_client()
             try:
-                if self.settings.ai_backend == "llamacpp":
-                    # Always pass a directory so the GGUF files on disk are listed
-                    # even when llama-server is not up yet (the picker must not read
-                    # "No models available" while a brain is downloaded).
-                    if self.settings.llamacpp_model:
-                        models_dir = str(Path(self.settings.llamacpp_model).parent)
-                    else:
-                        models_dir = str(engine.models_dir())
-                    return client.list_models(models_dir)
+                # The llama.cpp client carries the GGUF folder whose files its
+                # picker should offer even while llama-server is not up yet (the
+                # picker must not read "No models available" while a brain is
+                # downloaded); client_for passes it, so this call is identical
+                # for every backend now (#138).
                 return client.list_models()
             except OllamaError:
                 raise
@@ -1662,46 +1743,28 @@ class MainWindow(Adw.ApplicationWindow):
                 attempts=MODEL_WAIT_ATTEMPTS,
                 delay=MODEL_WAIT_DELAY,
                 should_stop=lambda: generation != self._models_generation,
-                on_waiting=lambda attempt: idle(self._show_models_starting, label) if attempt == 1 else None,
+                on_waiting=lambda attempt: idle(self._show_models_starting, label, generation) if attempt == 1 else None,
             )
             if generation != self._models_generation:
                 return
             if models is None:
-                # The server never answered. Installed models are still listed from
-                # disk (and the saved choice stays pointing at one of them); only
-                # when the disk holds nothing too does the picker say "No models
-                # available - Ollama".
-                shown = models_to_show(disk, models)
-                if shown is None:
-                    idle(self._show_no_models)
-                else:
-                    idle(self._apply_ollama_models, shown)
-                idle(
-                    self._set_status,
-                    f"The AI server ({label}) is offline. Dictation is still available.",
-                )
+                # The backend never answered at all: explain it in the status line and
+                # leave the picker at its honest "No models available" (never GTK's
+                # empty "(None)"), and keep the saved model selection untouched.
+                # A backend that is merely missing the model still names itself
+                # ("Ollama not running") via _show_no_models(label).
+                idle(self._on_backend_unreachable, label, generation)
                 return
-            idle(self._apply_ollama_models, models)
+            idle(self._apply_ollama_models, models, generation)
 
         threading.Thread(target=worker, name="ollama-models", daemon=True).start()
 
-    def _show_models_starting(self, label: str) -> bool:
+    def _show_models_starting(self, label: str, generation: int | None = None) -> bool:
         """The server is still coming up: say so instead of "No models available"."""
+        if generation is not None and generation != getattr(self, "_models_generation", 0):
+            return False
         self._set_status(f"Starting {label}…")
         self.shell.model_selector.set_status("starting")
-        return False
-
-    def _show_no_models(self) -> bool:
-        # The managed backend answered nothing / refused the connection: name it
-        # in the picker instead of leaving a blank "(None)".
-        return self._show_backend_offline(self._backend_label())
-
-    def _show_backend_offline(self, label: str) -> bool:
-        """A backend that is down (managed or not): name it in the picker, not "(None)"."""
-        message = backend_offline_message(label)
-        self.ollama_models = [message]
-        self._apply_model_combo([message], show_configured=False)
-        self.shell.model_selector.set_status("offline")
         return False
 
     def _pick_suggestions(self, available_gb: float, source: str, catalog, reserved_gb: float) -> list:
@@ -1717,7 +1780,51 @@ class MainWindow(Adw.ApplicationWindow):
             return suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb)
         return no_gpu_suggestions(catalog)
 
+    def _on_backend_unreachable(self, label: str, generation: int | None = None) -> bool:
+        """The list worker never reached the backend: picker placeholder + status line."""
+        if generation is not None and generation != getattr(self, "_models_generation", 0):
+            return False
+        self._show_no_models("")
+        self._set_status(f"The AI server ({label}) is offline. Dictation is still available.")
+        return False
+
+    def _show_no_models(self, label: str = "", generation: int | None = None) -> bool:
+        """The backend is reachable but has no models, or a named backend is not running.
+
+        An unreachable backend names itself in the picker ("Ollama not running")
+        instead of leaving it blank or showing GTK's empty "(None)".  The
+        placeholder is display-only: ``ollama_models`` stays the REAL model list
+        (empty when the backend is unreachable), so nothing can ever save
+        "Ollama not running" as a model.
+        """
+        if generation is not None and generation != getattr(self, "_models_generation", 0):
+            return False
+        self._models_unreachable = True
+        self.ollama_models = []
+        self._apply_model_combo([f"{label} not running"] if label else [], reachable=False)
+        self.shell.model_selector.set_status("offline")
+        return False
+
+    def _show_backend_offline(self, label: str, generation: int | None = None) -> bool:
+        """A backend Voxa does not manage (Strata) is down: name it in the picker.
+
+        Again display-only: the placeholder never enters ``ollama_models``.
+        """
+        if generation is not None and generation != getattr(self, "_models_generation", 0):
+            return False
+        message = f"{label} not running"
+        self._models_unreachable = True
+        self.ollama_models = []
+        self._apply_model_combo([message], reachable=False)
+        self.shell.model_selector.set_status("offline")
+        return False
+
     def _detect_hardware_async(self) -> None:
+        # g138c: every completion from this probe carries its token; a slower
+        # probe that finished after a newer one must not rewrite the summary,
+        # the suggested models or the toast.
+        generation = self._hardware_generation.bump()
+
         def gpu_fit_warning(available_gb: float, reserved_gb: float) -> bool:
             """True when the current model plus the reservation exceeds the VRAM."""
             if self.settings.face_mode != "live" or not self.settings.ollama_model:
@@ -1751,6 +1858,7 @@ class MainWindow(Adw.ApplicationWindow):
                 suggestions,
                 reserved,
                 gpu_fit_warning(available_gb, reserved) if reserved else False,
+                generation,
                 cards,
             )
             if not refresh_due():
@@ -1767,12 +1875,24 @@ class MainWindow(Adw.ApplicationWindow):
                     self._pick_suggestions(available_gb, source, refreshed, reserved),
                     reserved,
                     False,  # One toast per detection run.
+                    generation,
                     cards,
                 )
 
         threading.Thread(target=worker, name="hardware-detect", daemon=True).start()
 
-    def _apply_hardware_summary(self, available_gb: float, source: str, suggestions: list, reserved_gb: float = 0.0, gpu_fit_warning: bool = False, cards: tuple[Gpu, ...] = ()) -> bool:
+    def _apply_hardware_summary(
+        self,
+        available_gb: float,
+        source: str,
+        suggestions: list,
+        reserved_gb: float = 0.0,
+        gpu_fit_warning: bool = False,
+        generation: int | None = None,
+        cards: tuple[Gpu, ...] = (),
+    ) -> bool:
+        if generation is not None and not self._hardware_generation.is_current(generation):
+            return False
         # GGUF rungs carry a label, Ollama catalog entries a tag name.
         self._suggested_models = [model.label if hasattr(model, "label") else model.name for model in suggestions]
         self._detected_gpus = cards
@@ -1866,6 +1986,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         stop_event = threading.Event()
         self._gpu_poll_stop = stop_event
+        generation = self._gpu_generation.bump()
 
         def worker() -> None:
             # Sample immediately (off the UI thread) so the gauge doesn't sit
@@ -1873,7 +1994,7 @@ class MainWindow(Adw.ApplicationWindow):
             while True:
                 usage = sample_gpu_usage()
                 if usage is not None and not stop_event.is_set():
-                    idle(self._apply_gpu_usage, usage)
+                    idle(self._apply_gpu_usage, usage, generation)
                 if stop_event.wait(GPU_POLL_INTERVAL_SECONDS):
                     break
 
@@ -1884,10 +2005,13 @@ class MainWindow(Adw.ApplicationWindow):
         if self._gpu_poll_stop is not None:
             self._gpu_poll_stop.set()
             self._gpu_poll_stop = None
+        self._gpu_generation.bump()  # a sample already on its way to the UI must not land
         self.gpu_box.set_visible(False)
         self.gpu_level.set_value(0)
 
-    def _apply_gpu_usage(self, usage: GpuUsage) -> bool:
+    def _apply_gpu_usage(self, usage: GpuUsage, generation: int | None = None) -> bool:
+        if generation is not None and not self._gpu_generation.is_current(generation):
+            return False
         self.gpu_level.set_value(usage.utilization_percent)
         self.gpu_label.set_text(f"{usage.utilization_percent:.0f}%")
         self.gpu_box.set_tooltip_text(
@@ -1896,7 +2020,10 @@ class MainWindow(Adw.ApplicationWindow):
         )
         return False
 
-    def _apply_ollama_models(self, models: list[str]) -> bool:
+    def _apply_ollama_models(self, models: list[str], generation: int | None = None) -> bool:
+        if generation is not None and generation != getattr(self, "_models_generation", 0):
+            return False
+        self._models_unreachable = False
         backend = self.settings.ai_backend
         if self._welcome_followup and welcome.real_models(models):
             self._welcome_followup = False
@@ -1941,19 +2068,19 @@ class MainWindow(Adw.ApplicationWindow):
         label = smallbrain.label_for_path(self.settings.llamacpp_model)
         return label or self.settings.llamacpp_model
 
-    def _apply_model_combo(self, models: list[str], *, show_configured: bool = True) -> None:
+    def _apply_model_combo(self, models: list[str], *, reachable: bool = True) -> None:
         # By default the picker always shows the model Voxa is really using
         # (marked "(not installed)" when a reachable backend does not list it),
-        # never "(None)". ``show_configured=False`` is the explicit-message path
-        # (e.g. "Ollama is not running"), which shows the message verbatim.
+        # never "(None)". An unreachable backend shows its display placeholder
+        # verbatim, never "(None)".
         selected_label = self._selected_model_label()
-        if show_configured:
+        if reachable:
             display, selected_display = model_choices(selected_label, models)
         else:
             display = list(models)
-            selected_display = selected_label if selected_label in display else (display[0] if display else "")
+            selected_display = display[0] if display else ""
         self._model_combo_display = display
-        self.shell.set_models(display, selected_display, self.settings.ai_backend)
+        self.shell.set_models(display, selected_display, self.settings.ai_backend, reachable)
         if not display:
             self.model_combo.set_visible(False)
             return
@@ -1973,6 +2100,8 @@ class MainWindow(Adw.ApplicationWindow):
         # above skips that pass so only real user picks are persisted.
         if self._model_combo_updating or not self.ollama_models:
             return
+        if self._models_unreachable:
+            return
         display = getattr(self, "_model_combo_display", self.ollama_models)
         index = min(self.model_combo.get_selected(), len(display) - 1)
         label = display[index]
@@ -1980,6 +2109,8 @@ class MainWindow(Adw.ApplicationWindow):
             # The model is already the one Voxa is using; nothing to change.
             return
         model = label
+        # Behavior differs: llama.cpp labels map back to GGUF file paths; every
+        # other backend stores the picked name itself.
         if self.settings.ai_backend == "llamacpp":
             path = smallbrain.path_for_label(model)
             if path and path != self.settings.llamacpp_model:
@@ -2009,6 +2140,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._installing = True
         cancel_event = threading.Event()
         self._install_cancel = cancel_event
+        generation = self._install_generation.bump()
 
         dialog = Adw.Dialog(title="Installing Ollama", content_width=560, content_height=420)
         toolbar = Adw.ToolbarView()
@@ -2063,24 +2195,29 @@ class MainWindow(Adw.ApplicationWindow):
                     cancel_event=cancel_event,
                 )
             except InstallerError as exc:
-                idle(self._on_install_finished, dialog, False, str(exc))
+                idle(self._on_install_finished, dialog, False, str(exc), generation)
                 return
             if cancel_event.is_set():
-                idle(self._on_install_finished, dialog, False, "Installation cancelled.")
+                idle(self._on_install_finished, dialog, False, "Installation cancelled.", generation)
             elif exit_code == 0:
-                idle(self._on_install_finished, dialog, True, "Ollama installed successfully.")
+                idle(self._on_install_finished, dialog, True, "Ollama installed successfully.", generation)
             else:
-                idle(self._on_install_finished, dialog, False, f"Installer exited with status {exit_code}.")
+                idle(self._on_install_finished, dialog, False, f"Installer exited with status {exit_code}.", generation)
 
         threading.Thread(target=worker, name="ollama-install", daemon=True).start()
 
-    def _on_install_finished(self, dialog: Adw.Dialog, success: bool, message: str) -> bool:
+    def _on_install_finished(self, dialog: Adw.Dialog, success: bool, message: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._install_generation.is_current(generation):
+            # A newer install (or OFFLINE) retired this run: its dialog and
+            # progress belong to the newer worker, which also owns _installing.
+            return False
         self._installing = False
         dialog.close()
         self._toast(message)
         if success:
             # The server start at launch failed while Ollama was not installed; nothing retries it, so start it
             # now, or the model list and the first download wait for a server that never comes (#112, #71).
+            # Behavior differs per backend: an Ollama install only matters when Ollama IS the backend.
             if self.settings.ai_backend == "ollama":
                 self._restart_ai_server_async()
             self._refresh_ollama_models()
@@ -2089,9 +2226,12 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _show_model_manager(self) -> None:
+        # Behavior truly differs: Ollama models are pulled/removed by API,
+        # llama.cpp brains are GGUF files on disk (the brain manager).
         if self.settings.ai_backend == "llamacpp":
             self._show_brain_manager()
             return
+        self._model_manager_generation.bump()
         dialog = Adw.Dialog(title="Manage Ollama Models", content_width=560, content_height=520)
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         dialog.set_child(root)
@@ -2113,7 +2253,7 @@ class MainWindow(Adw.ApplicationWindow):
             delete_button.add_css_class("flat")
             delete_button.set_tooltip_text(f"Remove {name}")
             delete_button.connect(
-                "clicked", lambda _btn, model=name: self._confirm_delete_model(dialog, model)
+                "clicked", lambda _btn, model=name: self._remove_model(dialog, model)
             )
             row.add_suffix(delete_button)
             installed_rows[name] = row
@@ -2218,6 +2358,8 @@ class MainWindow(Adw.ApplicationWindow):
         selected_before = [False]
 
         def on_progress(status: str, completed: int, total: int) -> bool:
+            if not dialog_alive[0]:
+                return False
             if total > 0:
                 got_total[0] = True
                 progress_bar.set_fraction(min(1.0, completed / total))
@@ -2234,6 +2376,8 @@ class MainWindow(Adw.ApplicationWindow):
             return True
 
         def on_pull_finished(success: bool, message: str, name: str) -> bool:
+            if not dialog_alive[0]:  # the pull outlived its dialog: settings stay untouched
+                return False
             set_pulling(False)
             self._toast(message)
             if success:
@@ -2350,10 +2494,14 @@ class MainWindow(Adw.ApplicationWindow):
                 def start_download(btn, model=model, row=row, resting=resting) -> None:
                     btn.set_sensitive(False)  # one download at a time into the same .part file
                     def on_progress(done: int, total: int) -> None:
+                        if cancel_event.is_set():
+                            return
                         if total > 0:
                             idle(row.set_subtitle, f"Downloading… {done / total * 100:.0f}%")
 
                     def finish(path: Path) -> None:
+                        if cancel_event.is_set():  # the dialog closed mid-download: never change settings
+                            return
                         select_brain(model)
                         row.set_subtitle("In use")
 
@@ -2398,40 +2546,34 @@ class MainWindow(Adw.ApplicationWindow):
 
         dialog.present(self)
 
-    def _confirm_delete_model(self, parent_dialog: Adw.Dialog, model: str) -> None:
-        confirm = Adw.AlertDialog(
-            heading=f"Remove {model}?",
-            body="This deletes the downloaded model from disk. You can pull it again later.",
-        )
-        confirm.add_response("cancel", "Cancel")
-        confirm.add_response("delete", "Remove")
-        confirm.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
-        confirm.set_default_response("cancel")
-        confirm.set_close_response("cancel")
+    def _remove_model(self, parent_dialog: Adw.Dialog, model: str) -> None:
+        """Remove a model at once: Voxa never asks first."""
+        endpoint = self.settings.ollama_url
+        # g138c: the delete is bound to the list fetch and manager dialog that
+        # were current when it started; a late completion must not repaint a
+        # picker that has moved on, or close a dialog it was never part of.
+        models_generation = getattr(self, "_models_generation", 0)
+        manager_generation = self._model_manager_generation.value
 
-        def on_response(_dialog, response: str) -> None:
-            if response != "delete":
-                return
-            endpoint = self.settings.ollama_url
-
-            def worker() -> None:
+        def worker() -> None:
+            try:
+                OllamaClient(endpoint).delete_model(model)
                 try:
-                    OllamaClient(endpoint).delete_model(model)
-                    try:
-                        models = OllamaClient(endpoint).list_models()
-                    except OllamaError:
-                        models = [name for name in self.ollama_models if name != model]
-                    idle(self._apply_ollama_models, models)
-                    idle(self._on_model_deleted, parent_dialog, True, f"Removed {model}.")
-                except OllamaError as exc:
-                    idle(self._on_model_deleted, parent_dialog, False, str(exc))
+                    models = OllamaClient(endpoint).list_models()
+                except OllamaError:
+                    models = [name for name in self.ollama_models if name != model]
+                idle(self._apply_ollama_models, models, models_generation)
+                idle(self._on_model_deleted, parent_dialog, True, f"Removed {model}.", manager_generation)
+            except OllamaError as exc:
+                idle(self._on_model_deleted, parent_dialog, False, str(exc), manager_generation)
 
-            threading.Thread(target=worker, name="ollama-delete", daemon=True).start()
+        threading.Thread(target=worker, name="ollama-delete", daemon=True).start()
 
-        confirm.connect("response", on_response)
-        confirm.present(parent_dialog)
-
-    def _on_model_deleted(self, parent_dialog: Adw.Dialog, success: bool, message: str) -> bool:
+    def _on_model_deleted(
+        self, parent_dialog: Adw.Dialog, success: bool, message: str, generation: int | None = None
+    ) -> bool:
+        if generation is not None and not self._model_manager_generation.is_current(generation):
+            return False
         self._toast(message)
         if success:
             parent_dialog.close()
@@ -2441,13 +2583,17 @@ class MainWindow(Adw.ApplicationWindow):
     def _load_whisper(self, model_name: str) -> None:
         self._set_status(f"Loading Whisper {model_name}…", busy=True)
         self._start_progress()
+        # g138c: a load of an older model choice must never finish over a newer one.
+        generation = self._whisper_generation.bump()
         self.whisper.load_async(
             model_name,
-            lambda name, backend: idle(self._on_whisper_ready, name, backend),
-            lambda error: idle(self._on_whisper_error, error),
+            lambda name, backend: idle(self._on_whisper_ready, name, backend, generation),
+            lambda error: idle(self._on_whisper_error, error, generation),
         )
 
-    def _on_whisper_ready(self, name: str, backend: str) -> bool:
+    def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._whisper_generation.is_current(generation):
+            return False
         self.settings.whisper_model = name
         transcribe_file.transcriber = lambda pcm: self.whisper.transcribe(pcm, self.settings.language)
         self.config_store.save(self.settings)
@@ -2470,8 +2616,11 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self.settings.welcomed = True
         self.config_store.save(self.settings)
+        generation = self._welcome_generation.bump()
 
         def worker() -> None:
+            # Behavior truly differs: a llama.cpp brain is a file on disk, while
+            # Ollama/Strata must be probed over HTTP to know what the user has.
             if self.settings.ai_backend == "llamacpp":
                 path = self.settings.llamacpp_model
                 ready = bool(path) and Path(path).is_file()
@@ -2487,12 +2636,14 @@ class MainWindow(Adw.ApplicationWindow):
                     ollama_installed,
                     OllamaClient(self.settings.ollama_url).list_models,
                 )
-            idle(self._show_welcome, step)
+            idle(self._show_welcome, step, generation)
 
         threading.Thread(target=worker, name="welcome-probe", daemon=True).start()
 
-    def _show_welcome(self, step: str) -> bool:
+    def _show_welcome(self, step: str, generation: int | None = None) -> bool:
         if self._closing:
+            return False
+        if generation is not None and not self._welcome_generation.is_current(generation):
             return False
         self._welcome_followup = step != "ready"
         name = self._character_name()
@@ -2523,6 +2674,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _start_whisper_benchmark(self, old_model: str, gpu: bool, threads: int, ram: float | None) -> None:
         """Time the wake model on the bundled clip off the GTK thread, then pick from the measured speed."""
+        generation = self._welcome_generation.value
 
         def worker() -> None:
             try:
@@ -2538,7 +2690,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             if chosen != old_model:
                 rtf = speechfit.predicted_rtf(tiny_rtf, self.settings.whisper_rtf)[chosen]
-                idle(self._on_benchmark_choice, chosen, rtf)
+                idle(self._on_benchmark_choice, chosen, rtf, generation)
 
         threading.Thread(target=worker, name="whisper-benchmark", daemon=True).start()
 
@@ -2551,8 +2703,10 @@ class MainWindow(Adw.ApplicationWindow):
         except Exception as exc:
             logging.warning("speechfit welcome fit failed: %s", exc)
 
-    def _on_benchmark_choice(self, chosen: str, rtf: float) -> bool:
+    def _on_benchmark_choice(self, chosen: str, rtf: float, generation: int | None = None) -> bool:
         if self._closing:
+            return False
+        if generation is not None and not self._welcome_generation.is_current(generation):
             return False
         self._load_whisper(chosen)
         self._toast(speechfit.summary(chosen, rtf))
@@ -2590,6 +2744,7 @@ class MainWindow(Adw.ApplicationWindow):
         name = welcome.SMALLEST_MODEL
         cancel_event = threading.Event()
         self._welcome_cancel = cancel_event
+        generation = self._welcome_generation.value
         self._set_status(welcome.download_status("", 0, 0), busy=True)
 
         def worker() -> None:
@@ -2602,7 +2757,7 @@ class MainWindow(Adw.ApplicationWindow):
                     should_stop=cancel_event.is_set,
                 )
                 if models is None:
-                    idle(self._on_welcome_download_done, False, "The AI server never came up.")
+                    idle(self._on_welcome_download_done, False, "The AI server never came up.", generation)
                     return
                 client.pull_model(
                     name,
@@ -2611,14 +2766,16 @@ class MainWindow(Adw.ApplicationWindow):
                         self._set_status, welcome.download_status(status, completed, total), True
                     ),
                 )
-                idle(self._on_welcome_download_done, True, f"{name} is ready.")
+                idle(self._on_welcome_download_done, True, f"{name} is ready.", generation)
             except OllamaError as exc:
-                idle(self._on_welcome_download_done, False, str(exc))
+                idle(self._on_welcome_download_done, False, str(exc), generation)
 
         threading.Thread(target=worker, name="welcome-pull", daemon=True).start()
 
-    def _on_welcome_download_done(self, ok: bool, message: str) -> bool:
+    def _on_welcome_download_done(self, ok: bool, message: str, generation: int | None = None) -> bool:
         self._welcome_downloading = False
+        if generation is not None and not self._welcome_generation.is_current(generation):
+            return False
         self._toast(message)
         if ok:
             self._refresh_ollama_models()   # _apply_ollama_models then says "You're all set"
@@ -2638,6 +2795,8 @@ class MainWindow(Adw.ApplicationWindow):
 
         def finish(path: Path) -> None:
             self._welcome_downloading = False
+            if cancel_event.is_set():  # OFFLINE or window close cancelled the download: save nothing
+                return
             self.settings.llamacpp_model = str(path)
             self.config_store.save(self.settings)
             self._restart_ai_server_async()
@@ -2682,7 +2841,9 @@ class MainWindow(Adw.ApplicationWindow):
         avatar = get_avatar(self.settings.character_id) if self.settings.character_id else None
         return getattr(avatar, "name", "") or "Voxa"
 
-    def _on_whisper_error(self, error: str) -> bool:
+    def _on_whisper_error(self, error: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._whisper_generation.is_current(generation):
+            return False
         self._stop_progress()
         self._set_status("Whisper could not be loaded.")
         self._activate_when_ready = False
@@ -2711,16 +2872,17 @@ class MainWindow(Adw.ApplicationWindow):
         if self.assistant.is_active:
             self.assistant.go_offline()  # dictation and hands-free mode never share the microphone
 
+        generation = self._dictation_generation.bump()
         self.dictation = DictationController(
             self.whisper,
             language=self._transcription_language(),
             threshold=self.settings.voice_threshold,
             silence_ms=self.settings.silence_ms,
             max_segment_seconds=self.settings.max_segment_seconds,
-            on_text=lambda text: idle(self._append_transcript, text),
-            on_status=lambda text: idle(self._on_dictation_status, text),
-            on_auto_stop=lambda: idle(self._auto_stop_recording),
-            on_error=lambda text: idle(self._toast, text),
+            on_text=lambda text: idle(self._append_transcript, text, generation),
+            on_status=lambda text: idle(self._on_dictation_status, text, generation),
+            on_auto_stop=lambda: idle(self._auto_stop_recording, generation),
+            on_error=lambda text: idle(self._dictation_note, text, generation),
             # Roadmap task 9: dictation gets the same acoustic endpoint decision,
             # with its own 5 s cap; the probe and weights come from the controller
             # that already holds them.
@@ -2737,7 +2899,7 @@ class MainWindow(Adw.ApplicationWindow):
                 self.settings.microphone_id,
                 self.dictation.feed,
                 self._queue_level,
-                lambda error: idle(self._capture_error, error),
+                lambda error: idle(self._capture_error, error, generation),
             )
         except Exception as exc:  # noqa: BLE001 - platform boundary
             self.dictation.stop()
@@ -2769,14 +2931,25 @@ class MainWindow(Adw.ApplicationWindow):
         self.level.set_value(0)
         self._set_status("Ready")
 
-    def _auto_stop_recording(self) -> bool:
+    def _auto_stop_recording(self, generation: int | None = None) -> bool:
+        if generation is not None and not self._dictation_generation.is_current(generation):
+            return False
         if self.listening:
             self.stop_recording()
         return False
 
-    def _capture_error(self, error: str) -> bool:
+    def _capture_error(self, error: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._dictation_generation.is_current(generation):
+            return False
         self.stop_recording()
         self._toast(f"Microphone error: {error}")
+        return False
+
+    def _dictation_note(self, text: str, generation: int | None = None) -> bool:
+        """A dictation worker's toast: dropped once that dictation session ended."""
+        if generation is not None and not self._dictation_generation.is_current(generation):
+            return False
+        self._toast(text)
         return False
 
     def _on_conversation_toggled(self, button: Gtk.ToggleButton) -> None:
@@ -2882,9 +3055,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.speech.stop()
         self._live_reset()
         self._note_reply_end()
-        if self._pending_user_generation is not None:
+        if self._query.pending_user_generation is not None:
             self._conversation_history.drop_last()
-        self._pending_user_generation = None
+        self._query.pending_user_generation = None
         self.query_cancel.set()
         self._query_generation += 1
         self._stop_level_updates()
@@ -3039,9 +3212,9 @@ class MainWindow(Adw.ApplicationWindow):
                 return False
         self.query_cancel.set()
         self._query_generation += 1
-        if self._pending_user_generation is not None:
+        if self._query.pending_user_generation is not None:
             self._conversation_history.drop_last()
-        self._pending_user_generation = None
+        self._query.pending_user_generation = None
         if self.conversation is not None:
             self.conversation.unmute()
         self.speech.stop()
@@ -3333,10 +3506,9 @@ class MainWindow(Adw.ApplicationWindow):
             and not detail.startswith((radio.ASK_RADIO, livetv.ASK_TV))
         )
         ended = True
-        if detail == saveflow.ASK_NAME or detail.startswith(saveflow.ASK_REPLACE):
+        if detail == saveflow.ASK_NAME:
             # A save window is open and needs an answer: the next thing the user says belongs to it.
-            name = detail[len(saveflow.ASK_REPLACE):] if detail.startswith(saveflow.ASK_REPLACE) else ""
-            self._save_flow = saveflow.SaveFlow(name, replacing=bool(name))
+            self._save_flow = saveflow.SaveFlow()
             self.assistant_model.set_state(AssistantState.DICTATING, self._save_flow.caption)
             if self.conversation is not None:
                 self.conversation.hold_prompt()
@@ -3381,6 +3553,9 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _maybe_suggest(self) -> None:
         """Spawn a worker thread to check for a coaching suggestion."""
+        generation = self._query_generation
+        cancel_event = self.query_cancel
+
         def worker() -> None:
             try:
                 records = self.action_log.read(limit=50)
@@ -3390,12 +3565,15 @@ class MainWindow(Adw.ApplicationWindow):
             if suggestion is not None:
                 heard = str(records[-1].get("heard", "")) if records else ""
                 self.suggestion_state.offered(suggestion.key)
-                idle(self._on_suggestion, suggestion, heard)
+                idle(self._on_suggestion, suggestion, heard, generation, cancel_event)
 
         threading.Thread(target=worker, name="suggest", daemon=True).start()
 
-    def _on_suggestion(self, suggestion: Suggestion, heard: str) -> bool:
+    def _on_suggestion(self, suggestion: Suggestion, heard: str, generation: int | None = None,
+                       cancel_event: threading.Event | None = None) -> bool:
         """Show a coaching suggestion on the main thread."""
+        if generation is not None and not self._query_is_current(generation, cancel_event):
+            return False
         self._toast(suggestion.text)
         if self.conversation_active:
             self._conversation_speak(suggestion.text)
@@ -3410,7 +3588,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _clear_display(self) -> None:
         """A blank interface: no transcript, answer, exchange card or remembered turns."""
         self._conversation_history.clear()
-        self._pending_user_generation = None
+        self._query.pending_user_generation = None
         self._set_text(self.transcript_view, "")
         self._set_text(self.response_view, "")
         self.shell.exchange_panel.clear()
@@ -3438,9 +3616,11 @@ class MainWindow(Adw.ApplicationWindow):
         """Speak a text file through the normal reply path, so the face moves with the words."""
         from voxa.agent.tools import readfile
 
+        token = self.assistant.token()
+
         def work() -> None:
             result = readfile.read_text_file({"name": path})
-            idle(self._conversation_speak, result.speech)
+            idle(self._for_session(token, self._conversation_speak), result.speech)
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -3480,6 +3660,14 @@ class MainWindow(Adw.ApplicationWindow):
         self._barge_trace("speak-start", path="whole-reply", conversation=self.conversation_active,
                           muted=bool(self.conversation is not None and self.conversation.muted),
                           level_timer=bool(self._level_source), text=text[:50])
+        # vf04: audio_output_state() shells out to pactl twice (2 s timeout each).
+        # It ran on the GTK main thread for every reply, stalling the UI; the
+        # query and its log line now run on a daemon thread.
+        threading.Thread(
+            target=lambda: logging.info("reply audio: %s", audio_output_state()),
+            name="reply-audio",
+            daemon=True,
+        ).start()
         token = self.assistant.token()
         self.assistant.reply_started(token)
         # Tie the completion notification to this reply: after a barge-in the old speech's
@@ -3580,7 +3768,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(self._conversation_idle_status())
         return False
 
-    def _on_dictation_status(self, text: str) -> bool:
+    def _on_dictation_status(self, text: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._dictation_generation.is_current(generation):
+            return False
         # Keep the label stable while recording. Rapid label replacement caused
         # stale glyph fragments with GTK 4 on some NVIDIA/X11/Compiz desktops.
         if self.listening and text == "Transcribing…":
@@ -4008,7 +4198,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.level.set_value(0)
         self.status_box.queue_draw()
 
-    def _append_transcript(self, text: str) -> bool:
+    def _append_transcript(self, text: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._dictation_generation.is_current(generation):
+            return False
         buffer = self.transcript_view.get_buffer()
         end = buffer.get_end_iter()
         prefix = "" if buffer.get_char_count() == 0 else " "
@@ -4072,13 +4264,14 @@ class MainWindow(Adw.ApplicationWindow):
         # A fresh start includes forgetting the conversation thread: the model
         # shouldn't carry context from a cleared transcript into the next turn.
         self._conversation_history.clear()
-        self._pending_user_generation = None
+        self._query.pending_user_generation = None
         self._set_text(self.transcript_view, "")
         self._set_text(self.response_view, "")
         self.shell.exchange_panel.clear()
         self._set_status("Ready")
 
     def _start_external_dictation(self, prompt: str) -> None:
+        generation = self._dictation_generation.bump()
         target = intents.dictation_target(prompt)
         self._external_dictation = True
         self._last_dictated = ""
@@ -4096,7 +4289,7 @@ class MainWindow(Adw.ApplicationWindow):
                     logging.warning("Could not focus dictation target %s: %s", target, exc)
                     return
                 if not result.ok:
-                    idle(self._toast, result.speech)
+                    idle(self._dictation_note, result.speech, generation)
 
             threading.Thread(
                 target=focus_destination,
@@ -4116,6 +4309,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._on_tool_finished(ToolResult.success(f"Dictating{destination}."))
 
     def _stop_external_dictation(self) -> None:
+        self._dictation_generation.bump()
         self._external_dictation = False
         if self.assistant_model.state is AssistantState.DICTATING:
             self.assistant_model.set_state(AssistantState.READY, "")
@@ -4125,15 +4319,20 @@ class MainWindow(Adw.ApplicationWindow):
     def _start_issue_flow(self, project: str, heard: str) -> None:
         """Find the project off the GTK thread, then ask for the title."""
         self._log_action(heard, "issue", detail=f"start {project}")
+        generation = self._query_generation
+        cancel_event = self.query_cancel
 
         def worker() -> None:
             owner = self.settings.github_owner or issueflow.detect_owner()
             repo = issueflow.find_repo(project, owner=owner)
-            idle(self._begin_issue_flow, project, repo)
+            idle(self._begin_issue_flow, project, repo, generation, cancel_event)
 
         threading.Thread(target=worker, name="issue-repo", daemon=True).start()
 
-    def _begin_issue_flow(self, project: str, repo: str | None) -> bool:
+    def _begin_issue_flow(self, project: str, repo: str | None, generation: int | None = None,
+                          cancel_event: threading.Event | None = None) -> bool:
+        if generation is not None and not self._query_is_current(generation, cancel_event):
+            return False
         if repo is None:
             self._on_tool_finished(ToolResult.failure(f"I could not find a GitHub project called {project}. If I do not know your GitHub name yet, say: my GitHub name is, and then the name."))
             return False
@@ -4198,7 +4397,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.conversation.release_prompt()
 
     def _feed_save_flow(self, text: str) -> None:
-        """One answer in a save conversation: the file name, or yes/no to replacing a file."""
+        """One answer in a save conversation: the file name; an existing file is replaced at once."""
         flow = self._save_flow
         speech, action = flow.feed(text)
         self._log_action(text, "save", detail=f"{action or 'ask'}: {flow.name}")
@@ -4216,16 +4415,20 @@ class MainWindow(Adw.ApplicationWindow):
                     said = flow.failed()
                 elif action == "type":
                     outcome = dialog.type_name(flow.name)
-                    said = flow.saved() if outcome == "saved" else flow.exists() if outcome == "exists" else flow.failed()
-                elif action == "replace":
-                    said = flow.saved() if dialog.replace() == "saved" else flow.failed()
-                elif action == "rename":
-                    dialog.dismiss_question()
+                    if outcome == "saved":
+                        said = flow.saved()
+                    elif outcome == "exists":
+                        # The name exists: press the editor's Replace button at once; Voxa never asks.
+                        said = flow.replaced() if dialog.replace() == "saved" else flow.failed()
+                    else:
+                        said = flow.failed()
                 elif action == "cancel":
                     dialog.cancel()
             except Exception as exc:  # noqa: BLE001 - the dialog is another program's; never crash on it
                 logging.warning("save dialog step failed: %s", exc)
                 said = flow.failed()
+            if self._save_flow is not flow:
+                return  # OFFLINE ended the save conversation: this worker's answer is stale
             idle(self._save_flow_step, said)
 
         threading.Thread(target=work, name="save-dialog", daemon=True).start()
@@ -4248,6 +4451,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _dictate_external(self, text: str) -> None:
         """Handle one utterance while dictating: type it, undo it, send it, or stop."""
+        generation = self._dictation_generation.value
         action = parse_dictation_control(text)
         if action == "stop":
             self._stop_external_dictation()
@@ -4261,7 +4465,7 @@ class MainWindow(Adw.ApplicationWindow):
                 try:
                     typing.erase(erased)
                 except Exception as exc:  # noqa: BLE001 - worker boundary
-                    idle(self._toast, f"I can't type here. {exc}")
+                    idle(self._dictation_note, f"I can't type here. {exc}", generation)
 
             threading.Thread(target=worker, name="external-dictation", daemon=True).start()
             return
@@ -4278,7 +4482,7 @@ class MainWindow(Adw.ApplicationWindow):
             try:
                 typing.type_text(typed)
             except Exception:  # noqa: BLE001 - worker boundary
-                idle(self._toast, "I can't type here.")
+                idle(self._dictation_note, "I can't type here.", generation)
 
         threading.Thread(target=worker, name="external-dictation", daemon=True).start()
 
@@ -4513,20 +4717,14 @@ class MainWindow(Adw.ApplicationWindow):
             self._plan_and_run(prompt)
             return
 
-        self._search_record = None
-        self._search_source = ""
         self._tool_ran_for_request = False
         heard_prompt = prompt
-        self.query_cancel.set()
-        if self._conversation_history and self._pending_user_generation is not None:
+        generation, cancel_event = self._begin_query()
+        if self._conversation_history and self._query.pending_user_generation is not None:
             # A newer question supersedes a request that has not produced an
             # answer yet. Remove that incomplete turn before adding the new one.
             self._conversation_history.drop_last()
-            self._pending_user_generation = None
-        cancel_event = threading.Event()
-        self.query_cancel = cancel_event
-        self._query_generation += 1
-        generation = self._query_generation
+            self._query.pending_user_generation = None
 
         # Keep one bounded thread for every AI question.  Typed questions and
         # spoken conversation use the same model, so follow-ups must see the
@@ -4541,7 +4739,7 @@ class MainWindow(Adw.ApplicationWindow):
                     prompt = self._last_user_prompt
         self._conversation_history.add_user(prompt)
         messages: list[dict[str, str]] | None = self._conversation_history.messages()
-        self._pending_user_generation = generation
+        self._query.pending_user_generation = generation
         self._last_user_prompt = prompt
         if (
             self.conversation_active
@@ -4563,87 +4761,19 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(f"Asking {model}…", busy=True)
         self._start_gpu_monitor()
 
-        # Batch streamed chunks so the main loop schedules at most one idle
-        # callback per batch instead of one per token chunk.
-        pending_chunks: list[str] = []
-
-        def flush_chunks() -> None:
-            if pending_chunks:
-                batch = "".join(pending_chunks)
-                pending_chunks.clear()
-                idle(self._append_response, batch, generation, cancel_event)
-
-        def on_chunk(chunk: str) -> None:
-            pending_chunks.append(chunk)
-            if len(pending_chunks) >= 8:
-                flush_chunks()
-
-        def worker() -> None:
-            try:
-                client = self._ai_client()
-                nonlocal messages, prompt
-                heard = prompt
-                real_model = isinstance(client, (OllamaClient, LlamaCppClient, StrataClient))
-                if self.settings.web_search != "never" and real_model:
-                    context = self._web_context(prompt, generation, cancel_event)
-                    if context:
-                        if messages:
-                            messages = [*messages[:-1], {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"}]
-                        else:
-                            prompt = f"{context}\n\nQuestion: {prompt}"
-                rec = self._search_record
-                if rec is not None:
-                    route = rec["route"]
-                    self._log_action(heard, route, args=rec["args"], detail=rec["detail"], timings=self._cmd_timings(None))
-                else:
-                    route = "model"
-                    self._log_action(heard, route, timings=self._cmd_timings(None))
-                if isinstance(client, LlamaCppClient) and client.is_busy():
-                    idle(self._on_server_busy, generation, cancel_event)
-                loaded = client.is_model_loaded(model) if hasattr(client, "is_model_loaded") else None
-                restarted = False
-                if loaded is None and hasattr(client, "is_model_loaded") and self.settings.ai_backend in ("ollama", "llamacpp"):
-                    # The managed backend was stopped (or never started) under us: a
-                    # heard question is worth restarting it and waiting briefly for
-                    # it instead of silently answering with nothing.
-                    idle(self._on_ai_server_starting, generation, cancel_event)
-                    self.ai_server.start()
-                    restarted = True
-                    deadline = time.monotonic() + AI_SERVER_WAIT_SECONDS
-                    while (
-                        time.monotonic() < deadline
-                        and self._query_is_current(generation, cancel_event)
-                        and not cancel_event.is_set()
-                    ):
-                        loaded = client.is_model_loaded(model)
-                        if loaded is not None:
-                            break
-                        time.sleep(AI_SERVER_WAIT_DELAY)
-                if restarted and loaded is not None and self._query_is_current(generation, cancel_event):
-                    # The backend vf01 just restarted is reachable now: refresh the
-                    # model picker so the configured model shows up instead of "(None)".
-                    idle(self._refresh_ollama_models)
-                if loaded is False:
-                    idle(self._on_model_loading, model, generation, cancel_event)
-                self._action_pending = (heard, route, time.monotonic())
-                answer = client.generate_stream(
-                    model=model,
-                    prompt=prompt,
-                    cancel_event=cancel_event,
-                    on_chunk=on_chunk,
-                    messages=messages,
-                )
-                flush_chunks()
-                idle(self._on_query_finished, answer, generation, cancel_event, heard_prompt)
-            except OllamaError as exc:
-                flush_chunks()
-                idle(self._on_query_error, str(exc), generation, cancel_event)
-            except Exception as exc:  # noqa: BLE001 - a dead query thread must never be silent
-                flush_chunks()
-                logging.exception("the AI query thread crashed")
-                idle(self._on_query_error, f"{type(exc).__name__}: {exc}", generation, cancel_event)
-
-        threading.Thread(target=worker, name=f"ollama-query-{generation}", daemon=True).start()
+        # g138d (#138 part 1): the request itself - web augmentation, the busy
+        # probe, waiting/restarting the backend, the streamed answer and the
+        # action record - runs in QueryController; the completions come back
+        # through its generation-tagged UI-thread notes (status line, model
+        # loading, picker, toasts) and _append_response/_on_query_finished.
+        self._query.ask(
+            model=model,
+            prompt=prompt,
+            messages=messages,
+            heard=heard_prompt,
+            generation=generation,
+            cancel_event=cancel_event,
+        )
 
     def _draft_and_act(
         self,
@@ -4660,11 +4790,7 @@ class MainWindow(Adw.ApplicationWindow):
         remembering it as a spoken turn would make later answers refer to text
         the user never heard.
         """
-        self.query_cancel.set()
-        cancel_event = threading.Event()
-        self.query_cancel = cancel_event
-        self._query_generation += 1
-        generation = self._query_generation
+        generation, cancel_event = self._begin_query()
 
         self._end_query_task("cancelled")
         self.shell.exchange_panel.show_question(prompt)
@@ -4675,82 +4801,18 @@ class MainWindow(Adw.ApplicationWindow):
         self.ask_button.set_sensitive(False)
         self._set_status(f"{label}…", busy=True)
         self._start_gpu_monitor()
-
-        def worker() -> None:
-            try:
-                client = self._ai_client()
-                if hasattr(client, "is_model_loaded") and client.is_model_loaded(self.settings.ollama_model) is False:
-                    idle(self._on_model_loading, self.settings.ollama_model, generation, cancel_event)
-                # "This" and "here" only mean something with the window in front: attach its
-                # title and visible text. Done here, not on the GTK thread, because reading
-                # another program's window can take seconds.
-                instruction = system_prompt
-                screen = screencontext.gather(prompt, title=ui.active_window_title, text=ui.text)
-                if screen:
-                    instruction = f"{system_prompt}\n\n{screen}"
-                answer = client.generate_stream(
-                    model=self._chat_model(),
-                    prompt=user_prompt,
-                    cancel_event=cancel_event,
-                    on_chunk=lambda chunk: None,
-                    messages=[
-                        {"role": "system", "content": instruction},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                )
-                idle(self._on_draft_finished, answer, generation, cancel_event, finish)
-            except OllamaError as exc:
-                idle(self._on_draft_error, str(exc), generation, cancel_event)
-            except Exception as exc:  # noqa: BLE001 - a dead draft thread must never be silent either
-                logging.exception("the AI draft thread crashed")
-                idle(self._on_draft_error, f"{type(exc).__name__}: {exc}", generation, cancel_event)
-
-        threading.Thread(target=worker, name=f"draft-{generation}", daemon=True).start()
-
-    def _on_draft_finished(
-        self, answer: str, generation: int, cancel_event: threading.Event, finish: Callable[[str], str]
-    ) -> bool:
-        if not self._query_is_current(generation, cancel_event):
-            return False
-        self.ask_button.set_sensitive(True)
-        if cancel_event.is_set():
-            self._end_query_task("cancelled")
-            self._set_status("AI request stopped.")
-            return False
-        try:
-            reply = finish(strip_reasoning(answer))
-        except Exception as exc:  # noqa: BLE001 - the mail client or LibreOffice may not be installed
-            self._end_query_task("failed", str(exc))
-            logging.warning("AI draft failed: %s", exc)
-            self._toast(f"Could not complete that: {exc}")
-            self._set_status("Draft failed.")
-            return False
-        self._end_query_task("done")
-        display = f"{reply}\n{self._search_source}" if self._search_source else reply
-        self.shell.exchange_panel.show_answer(display)
-        if not self.assistant.is_active:
-            self._toast(reply)
-        elif self.conversation_active:
-            self._conversation_speak(reply)
-        else:
-            self.assistant.reply_finished(self.assistant.token())
-            self._toast(reply)
-        self._set_status(reply)
-        return False
-
-    def _on_draft_error(
-        self, error: str, generation: int, cancel_event: threading.Event
-    ) -> bool:
-        if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
-            return False
-        self.ask_button.set_sensitive(True)
-        self._end_query_task("failed", error)
-        logging.warning("AI request failed: %s", error)
-        if self.conversation_active:
-            self._fail_assistant("The AI request failed")
-        self._toast(error)
-        self._set_status(self._conversation_idle_status() if self.conversation_active else "AI request failed.")
-        return False
+        self._query.draft(
+            cold_check=self.settings.ollama_model,
+            model=self._chat_model(),
+            user_prompt=user_prompt,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            finish=finish,
+            generation=generation,
+            cancel_event=cancel_event,
+        )
 
     def _finish_email_draft(self, request: mail.EmailRequest, answer: str) -> str:
         subject, body = mail.parse_draft(answer)
@@ -4810,12 +4872,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _browse_and_report(self, prompt: str) -> None:
         """Run the page-aware planner in one worker thread and speak the result."""
-        self.query_cancel.set()
-        cancel_event = threading.Event()
-        self.query_cancel = cancel_event
-        self._query_generation += 1
-        generation = self._query_generation
-
+        generation, cancel_event = self._begin_query()
         self._end_query_task("cancelled")
         self.shell.exchange_panel.show_question(prompt)
         task = self.assistant.begin_task(f"Browsing: {prompt[:40]}")
@@ -4825,58 +4882,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.ask_button.set_sensitive(False)
         self._set_status("Browsing…", busy=True)
         self._start_gpu_monitor()
-
-        def on_step(call: intents.ToolCall, result: ToolResult, ms: int) -> None:
-            self._log_action(
-                prompt,
-                "browser",
-                tool=call.tool,
-                args=call.args,
-                ok=result.ok,
-                speech=result.speech,
-                detail=result.detail,
-                ms=ms,
-            )
-
-        def on_caption(call: intents.ToolCall) -> None:
-            if call.tool == "click_on":
-                detail = f"Clicking {call.args.get('text', '')}…"
-            else:
-                detail = "Reading the page…"
-            idle(self._show_browser_step, detail, generation, cancel_event)
-
-        def worker() -> None:
-            try:
-                def ask_model(messages: list[dict]) -> str:
-                    return self._ai_client().generate_stream(
-                        model=self._chat_model(),
-                        prompt=messages[-1]["content"],
-                        messages=messages,
-                        cancel_event=cancel_event,
-                        on_chunk=lambda chunk: None,
-                    )
-
-                answer = planner.run_browser_task(
-                    prompt,
-                    ask_model,
-                    get_session(),
-                    self.tools,
-                    on_step=on_step,
-                    should_stop=cancel_event.is_set,
-                    on_caption=on_caption,
-                )
-                idle(self._on_draft_finished, answer, generation, cancel_event, lambda text: text)
-            except OllamaError as exc:
-                idle(self._on_draft_error, str(exc), generation, cancel_event)
-            except Exception:
-                idle(
-                    self._on_draft_error,
-                    "I lost contact with my browser. Say that again and I'll reopen it.",
-                    generation,
-                    cancel_event,
-                )
-
-        threading.Thread(target=worker, name=f"browse-{generation}", daemon=True).start()
+        self._query.browse(prompt, generation, cancel_event)
 
     def _show_browser_step(self, detail: str, generation: int, cancel_event: threading.Event) -> bool:
         if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
@@ -4884,35 +4890,6 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(detail, busy=True)
         self.assistant_model.set_state(AssistantState.WORKING, detail)
         return False
-
-    def _web_context(self, prompt: str, generation: int, cancel_event: threading.Event) -> str:
-        self._search_record = None
-        self._search_source = ""
-        self._search_results = []
-        previous = self._last_search_query
-        if previous is not None and time.time() - self._last_search_at > 180:
-            previous = None
-        query = websearch.search_query_for(prompt, self.settings.web_search, previous)
-        if query:
-            query = spellings.quote(query)
-        if not query:
-            return ""
-        self._last_search_query = query
-        self._last_search_at = time.time()
-        idle(self._on_web_search, query, generation, cancel_event)
-        try:
-            results = websearch.search(query)
-        except Exception:  # noqa: BLE001 - offline or blocked: answer without the web
-            idle(self._on_web_unavailable, generation, cancel_event)
-            self._search_record = websearch.search_record_fields(query, [], True)
-            return ""
-        self._search_record = websearch.search_record_fields(query, results, False)
-        if results:
-            self._last_site_url = (time.time(), results[0].url)
-            self._search_source = websearch.source_line(results)
-            self._search_results = results
-            return websearch.format_for_prompt(query, results)
-        return ""
 
     def _on_web_search(self, query: str, generation: int, cancel_event: threading.Event) -> bool:
         if self._query_is_current(generation, cancel_event) and not cancel_event.is_set():
@@ -4927,139 +4904,46 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _open_the_website(self, kind: str, words: str | None, original: str) -> None:
         """Open the site of the last searched URL; with words, search for them first."""
-        if words:
-            threading.Thread(
-                target=self._search_for_website,
-                args=(kind, words, original),
-                name="website-search",
-                daemon=True,
-            ).start()
-            return
-        self._open_stored_website(kind, original)
+        self._query.open_website(kind, words, original)
 
     def _search_for_website(self, kind: str, words: str, original: str) -> None:
-        query = spellings.quote(websearch.search_query_for(words, self.settings.web_search, None) or words)
-        try:
-            results = websearch.search(query)
-        except Exception:  # noqa: BLE001 - offline or blocked: fall back to what is stored
-            results = []
-        if results:
-            self._last_site_url = (time.time(), results[0].url)
-        idle(self._open_stored_website, kind, original)
+        self._query.search_for_website(kind, words, original, self._query_generation, self.query_cancel)
 
-    def _open_stored_website(self, kind: str, original: str) -> None:
-        stored = self._last_site_url
-        if stored is None or not website_fresh(stored[0], time.time()):
-            self._toast("Which website? Tell me its name.")
-            return
-        url = site_of_url(stored[1]) if kind == "site" else stored[1]
-        self._run_tool(intents.ToolCall("open_url", {"url": url}), original)
-
-    def _on_server_busy(self, generation: int, cancel_event: threading.Event) -> bool:
-        if self._query_is_current(generation, cancel_event) and not cancel_event.is_set():
-            note = "The AI server is busy with another request. Voxa will answer as soon as it is free."
-            self._set_status(note, busy=True)
-            self._toast(note)
-            self.assistant_model.set_state(AssistantState.THINKING, "AI server busy — waiting in line")
-        return False
-
-    def _on_model_loading(self, model: str, generation: int, cancel_event: threading.Event) -> bool:
-        if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
-            return False
-        self._loading_model_since = time.monotonic()
-        self._loading_model_name = short_model_name(model)
-        self._loading_generation = generation
-        self._loading_cancel = cancel_event
-        self._show_model_loading()
-        self._loading_source = GLib.timeout_add(1000, self._model_loading_tick)
-        return False
-
-    def _show_model_loading(self) -> None:
-        seconds = int(time.monotonic() - self._loading_model_since) if self._loading_model_since is not None else 0
-        detail = f"Loading {self._loading_model_name}… {seconds}s"
-        self._set_status(detail, busy=True)
-        self.assistant_model.set_state(AssistantState.WORKING, detail)
-
-    def _model_loading_tick(self) -> bool:
-        if self._loading_model_since is None:
-            return False
-        if self._loading_cancel is not None and self._loading_cancel.is_set():
-            self._stop_model_loading()
-            return False
-        if self._loading_generation != self._query_generation:
-            self._stop_model_loading()
-            return False
-        self._show_model_loading()
-        return True
-
-    def _stop_model_loading(self) -> None:
-        if self._loading_source:
-            GLib.source_remove(self._loading_source)
-            self._loading_source = 0
-        self._loading_model_since = None
-        self._loading_model_name = ""
-        self._loading_generation = -1
-        self._loading_cancel = None
+    def _open_stored_website(self, kind: str, original: str, generation: int | None = None,
+                             cancel_event: threading.Event | None = None) -> None:
+        self._query.open_stored_website(kind, original, generation, cancel_event)
 
     def _warm_up_model(self, model: str) -> None:
-        # Loading a model into memory does not need the microphone, so this runs
-        # whether the assistant is ACTIVE or OFFLINE. A 1-token request makes the
-        # cold-start wait happen the moment the user picks the model.
-        if not model:
-            return
-        client = self._ai_client()
-        if not hasattr(client, "is_model_loaded") or client.is_model_loaded(model) is not False:
-            return
-        cancel_event = threading.Event()
-        self.query_cancel = cancel_event
-        self._query_generation += 1
-        generation = self._query_generation
-        idle(self._on_model_loading, model, generation, cancel_event)
-
-        def worker() -> None:
-            try:
-                client.generate_stream(
-                    model=model,
-                    prompt="hi",
-                    cancel_event=cancel_event,
-                    on_chunk=lambda chunk: None,
-                    num_predict=1,
-                )
-                if not cancel_event.is_set():
-                    idle(self._warm_up_finished, generation, cancel_event)
-            except OllamaError as exc:
-                if not cancel_event.is_set():
-                    idle(self._warm_up_failed, str(exc), generation, cancel_event)
-            except Exception as exc:  # noqa: BLE001 - the loading spinner must not stick forever
-                logging.exception("the AI warm-up thread crashed")
-                if not cancel_event.is_set():
-                    idle(self._warm_up_failed, f"{type(exc).__name__}: {exc}", generation, cancel_event)
-
-        threading.Thread(target=worker, name=f"warm-up-{generation}", daemon=True).start()
-
-    def _warm_up_finished(self, generation: int, cancel_event: threading.Event) -> bool:
-        if not self._query_is_current(generation, cancel_event):
-            return False
-        self._stop_model_loading()
-        self._set_status("Ready")
-        return False
-
-    def _warm_up_failed(self, error: str, generation: int, cancel_event: threading.Event) -> bool:
-        if not self._query_is_current(generation, cancel_event):
-            return False
-        self._stop_model_loading()
-        self._toast(error)
-        self._set_status("Ready")
-        return False
+        # Warming a picked model with a 1-token request, the "Loading tiny… 3s"
+        # note and its one-second ticker all live in the query controller now;
+        # it runs whether the assistant is ACTIVE or OFFLINE (no microphone).
+        self._query.warm_up(model)
 
     def _query_is_current(self, generation: int, cancel_event: threading.Event) -> bool:
         return generation == self._query_generation and cancel_event is self.query_cancel
 
+    def _begin_query(self, cancel_previous: bool = True) -> tuple[int, threading.Event]:
+        """Retire the request in flight and open the bookkeeping for the next one."""
+        if cancel_previous:
+            self.query_cancel.set()
+        cancel_event = threading.Event()
+        self.query_cancel = cancel_event
+        self._query_generation += 1
+        return self._query_generation, cancel_event
+
+    def _set_assistant_state(self, state: AssistantState, detail: str) -> None:
+        self.assistant_model.set_state(state, detail)
+
+    def _replace_reply(self, text: str) -> None:
+        buffer = self.response_view.get_buffer()
+        buffer.set_text(text)
+        self._scroll_to_end(self.response_view)
+
     def _append_response(self, batch: str, generation: int, cancel_event: threading.Event) -> bool:
         if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
             return False
-        if self._loading_model_since is not None:
-            self._stop_model_loading()
+        if self._query.loading_model_since is not None:
+            self._query.stop_model_loading()
         buffer = self.response_view.get_buffer()
         buffer.insert(buffer.get_end_iter(), batch)
         self._scroll_to_end(self.response_view)
@@ -5227,123 +5111,6 @@ class MainWindow(Adw.ApplicationWindow):
             reset()
         self.shell.reset_word_timeline()
 
-    def _on_query_finished(
-        self, answer: str, generation: int, cancel_event: threading.Event, heard: str = ""
-    ) -> bool:
-        if not self._query_is_current(generation, cancel_event):
-            return False
-        self._stop_model_loading()
-        self.ask_button.set_sensitive(True)
-        if cancel_event.is_set():
-            if self._conversation_history and self._pending_user_generation == generation:
-                self._conversation_history.drop_last()
-            self._pending_user_generation = None
-            self._end_query_task("cancelled")
-            self._finish_action_record(ok=False, detail="cancelled")
-            self._set_status("AI request stopped.")
-            return False
-        self._end_query_task("done")
-        self._set_status("AI response complete.")
-        # A thinking model streams its scratchpad in with the reply. Replace
-        # what was streamed with just the answer, so the chain of thought is
-        # neither left on screen nor read aloud in conversation mode.
-        spoken = strip_reasoning(answer)
-        if claims_action(spoken) and not self._tool_ran_for_request:
-            # The model talked as if it had acted, but no tool ran: answer honestly.
-            self._log_action(heard, "false_claim", detail=first_sentences(answer, 1))
-            spoken = FALSE_CLAIM_REPLY
-        if spoken and spoken != FALSE_CLAIM_REPLY and self._search_results:
-            query = ((self._search_record or {}).get("args") or {}).get("query", "")
-            spoken = websearch.grounded_answer(spoken, self._search_results, query)
-        if spoken != answer:
-            buffer = self.response_view.get_buffer()
-            buffer.set_text(spoken)
-            self._scroll_to_end(self.response_view)
-        self.shell.exchange_panel.show_answer(spoken)
-        replaced = spoken == FALSE_CLAIM_REPLY
-        if spoken:
-            self._conversation_history.add_assistant(spoken)
-        elif self._conversation_history and self._pending_user_generation == generation:
-            # Do not leave a question without an answer in the model thread.
-            self._conversation_history.drop_last()
-        self._pending_user_generation = None
-        if spoken and self.conversation_active:
-            if replaced:
-                self._early = None  # what was said early is being corrected: say the honest answer in full
-                self._conversation_speak(spoken)
-            elif not self._early_speech_finish(spoken, generation):
-                self._conversation_speak(spoken)
-        else:
-            if self.conversation_active:  # nothing to say: back to waiting
-                waiting = self.conversation is not None and self.conversation.waiting_for_prompt
-                self.assistant.reply_finished(self.assistant.token(), waiting_for_prompt=waiting)
-            if answer and self.settings.auto_speak:
-                self.speak_response()
-        self._finish_action_record(speech=spoken)
-        return False
-
-    def _on_query_error(
-        self, error: str, generation: int, cancel_event: threading.Event
-    ) -> bool:
-        if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
-            return False
-        self._stop_model_loading()
-        self.ask_button.set_sensitive(True)
-        if self._conversation_history and self._pending_user_generation == generation:
-            # The turn produced no usable answer, so it must not sit in the
-            # conversation history as an unanswered question with no reply.
-            self._conversation_history.drop_last()
-        self._pending_user_generation = None
-        self._end_query_task("failed", error)
-        self._finish_action_record(ok=False, detail=error)
-        logging.warning("AI request failed: %s", error)
-        if self.conversation_active:
-            self._fail_assistant("The AI request failed")
-            self._speak_apology()
-        self._toast(error)
-        self._set_status(self._conversation_idle_status() if self.conversation_active else "AI request failed.")
-        return False
-
-    def _finish_action_record(self, ok: bool = True, speech: str = "", detail: str = "") -> None:
-        """Write the final record of a model request the pre-call record was logged for.
-
-        Without it the action log only ever shows the pre-call line (ok null, empty
-        speech, ms 0) for every heard request, healthy or broken alike.
-        """
-        pending, self._action_pending = self._action_pending, None
-        if pending is None:
-            return
-        heard, route, started = pending
-        self._log_action(
-            heard,
-            route,
-            ok=ok,
-            speech=speech,
-            detail=detail,
-            ms=max(0, int((time.monotonic() - started) * 1000)),
-            timings=self._cmd_timings(time.monotonic()),
-        )
-
-    def _on_ai_server_starting(self, generation: int, cancel_event: threading.Event) -> bool:
-        """A stopped managed backend is being restarted: say so instead of failing silent."""
-        if not self._query_is_current(generation, cancel_event) or cancel_event.is_set():
-            return False
-        detail = f"Starting {self._backend_label()}…"
-        self._set_status(detail, busy=True)
-        self.assistant_model.set_state(AssistantState.WORKING, detail)
-        return False
-
-    def _speak_apology(self) -> None:
-        """Hands-free users cannot see the toast: the failed request must be heard too."""
-        self.speech.speak(
-            AI_APOLOGY,
-            self.settings.tts_rate,
-            self._reply_voice(),
-            on_started=lambda: None,
-            on_done=lambda: None,
-            on_error=lambda error: idle(self._speech_error, error),
-        )
-
     def speak_response(self) -> None:
         text = self._get_text(self.response_view) or self._get_text(self.transcript_view)
         if not text:
@@ -5371,7 +5138,10 @@ class MainWindow(Adw.ApplicationWindow):
         # speech and the running request, cancels tasks, and makes late callbacks stale.
         compiz.stop_spin()
         self.assistant.go_offline()
+        if self.listening:
+            self.stop_recording()
         self._stop_external_dictation()
+        getattr(self, "_welcome_cancel", threading.Event()).set()
         self._issue_flow = None
         self._save_flow = None
         self._mail_flow = None
@@ -5379,7 +5149,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._installing:
             self._install_cancel.set()
         self.ask_button.set_sensitive(True)
-        self._stop_model_loading()
+        self._query.stop_model_loading()
         self._live_reset()
         self._set_status("Stopped.")
 
@@ -5466,6 +5236,15 @@ class MainWindow(Adw.ApplicationWindow):
         )
         auto_speak_row.set_active(self.settings.auto_speak)
         conversation_group.add(auto_speak_row)
+        # Where the local weather, the local news and "near me" look (issue #101).
+        location_group = Adw.PreferencesGroup(
+            title="Location",
+            description="A city or a latitude and longitude; empty works the place out from the network once a day",
+        )
+        general_page.add(location_group)
+        location_row = Adw.EntryRow(title="Location")
+        location_row.set_text(self.settings.home_location)
+        location_group.add(location_row)
         dialog.add(general_page)
 
         speech_page = Adw.PreferencesPage(title="Speech", icon_name="audio-input-microphone-symbolic")
@@ -5603,22 +5382,18 @@ class MainWindow(Adw.ApplicationWindow):
         ai_row.set_list_factory(string_item_factory(wrap=True, width_chars=56))
         if self.settings.ollama_model in model_names:
             ai_row.set_selected(model_names.index(self.settings.ollama_model))
-        ai_row.set_visible(self.settings.ai_backend == "ollama")
         ai_group.add(ai_row)
 
         llamacpp_row = Adw.EntryRow(title="Server address")
         llamacpp_row.set_text(self.settings.llamacpp_url)
-        llamacpp_row.set_visible(self.settings.ai_backend == "llamacpp")
         ai_group.add(llamacpp_row)
 
         endpoint_row = Adw.EntryRow(title="Ollama address")
         endpoint_row.set_text(self.settings.ollama_url)
-        endpoint_row.set_visible(self.settings.ai_backend == "ollama")
         ai_group.add(endpoint_row)
 
         strata_row = Adw.EntryRow(title="Strata address")
         strata_row.set_text(self.settings.strata_url)
-        strata_row.set_visible(self.settings.ai_backend == "strata")
         ai_group.add(strata_row)
 
         # The Ollama choices come straight after the model server group, at the top
@@ -5653,7 +5428,6 @@ class MainWindow(Adw.ApplicationWindow):
         answers_group.add(web_search_row)
 
         brain_group = Adw.PreferencesGroup(title="Voxa brains")
-        brain_group.set_visible(self.settings.ai_backend == "llamacpp")
         ai_page.add(brain_group)
         brain_row = Adw.ActionRow(
             title="Download or remove brains",
@@ -5664,6 +5438,23 @@ class MainWindow(Adw.ApplicationWindow):
         brain_row.add_suffix(brain_button)
         brain_group.add(brain_row)
 
+        # The groups always exist so switching the backend updates this dialog.
+        ollama_group = Adw.PreferencesGroup(title="Ollama")
+        ai_page.add(ollama_group)
+        install_row = Adw.ActionRow(
+            title="Install or update Ollama",
+            subtitle="Downloads the installer from ollama.com and asks for one administrator password",
+        )
+        install_button = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
+        install_button.connect("clicked", lambda *_: self._start_ollama_install())
+        install_row.add_suffix(install_button)
+        ollama_group.add(install_row)
+
+        manage_row = Adw.ActionRow(title="Pull or remove models")
+        manage_button = Gtk.Button(label="Manage models…", valign=Gtk.Align.CENTER)
+        manage_button.connect("clicked", lambda *_: self._show_model_manager())
+        manage_row.add_suffix(manage_button)
+        ollama_group.add(manage_row)
         def update_backend_rows(*_):
             # Same rules as above, in the order the page now shows them.
             selected = backend_row.get_selected()
@@ -5678,6 +5469,9 @@ class MainWindow(Adw.ApplicationWindow):
             brain_group.set_visible(selected == 0)
 
         backend_row.connect("notify::selected", update_backend_rows)
+        # Initial visibility comes from the SAME mapping the user's backend
+        # switch uses, not from six per-backend name checks (#138).
+        update_backend_rows()
         dialog.add(ai_page)
 
         dialog.connect(
@@ -5696,6 +5490,7 @@ class MainWindow(Adw.ApplicationWindow):
             web_search_row,
             wake_word_row,
             character_row,
+            location_row,
             voice_row,
             rate_row,
         )
@@ -5717,6 +5512,7 @@ class MainWindow(Adw.ApplicationWindow):
         web_search_row,
         wake_word_row,
         character_row,
+        location_row,
         voice_row,
         rate_row,
     ) -> None:
@@ -5739,7 +5535,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings.ai_backend = {0: "llamacpp", 1: "ollama", 2: "strata"}.get(
             backend_row.get_selected(), "llamacpp"
         )
-        if self.settings.ai_backend == "ollama" and self.ollama_models:
+        # The ComboRow's index 1 IS the Ollama backend; ask the row, not the name
+        # (the backend was just set from the very same index two lines up).
+        if backend_row.get_selected() == 1 and self.ollama_models:
             self.settings.ollama_model = self.ollama_models[
                 min(ai_row.get_selected(), len(self.ollama_models) - 1)
             ]
@@ -5753,6 +5551,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.settings.web_search = WEB_SEARCH_VALUES[min(web_search_row.get_selected(), len(WEB_SEARCH_VALUES) - 1)]
         self.settings.wake_word = wake_word_row.get_text().strip()
         wakelabel.set_wake(self.settings.wake_word)
+        self.settings.home_location = location_row.get_text().strip()
         self.shell._apply_state(self.assistant_model.state, self.assistant_model.detail)
         self.settings.appearance = APPEARANCE_VALUES[appearance_row.get_selected()]
         self.settings.character_id = self._character_ids[
