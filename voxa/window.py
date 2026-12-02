@@ -21,6 +21,7 @@ from . import (  # noqa: E402
     documents,
     faceinstall,
     mail,
+    p2p,
     smallbrain,
     speechfit,
     spellings,
@@ -349,6 +350,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
 
         self.config_store = ConfigStore()
         self.settings = self.config_store.load()
+        # Task vd02b (crhy/voxa#117): the swarm fetch and the seeding cap read the
+        # p2p_seed / p2p_upload_kbps settings; smallbrain downloads stay pure.
+        p2p.configure(self.settings.p2p_seed, self.settings.p2p_upload_kbps)
         server_logs = Path(GLib.get_user_cache_dir()) / "voxa" / "server"
         self.ai_server = AiServerManager(self.settings, log_dir=server_logs)
         self._server_action_lock = threading.Lock()

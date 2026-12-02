@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import engine
+from . import engine, p2p
 from .hardware import _HEADROOM_FACTOR, _HEADROOM_FLOOR_GB
 
 BLOCK = 1024 * 1024
@@ -35,6 +35,10 @@ class ModelFile:
     bytes: int
     sha256: str
     direct_url: str = ""
+    # The release asset "<filename>.torrent" of a GitHub release (task vd02b,
+    # crhy/voxa#117): when set, download() fetches the file over the BitTorrent
+    # swarm with the release file as web seed and seeds it back while Voxa runs.
+    torrent_url: str = ""
 
     @property
     def url(self) -> str:
@@ -64,6 +68,9 @@ SPACED_BRAIN = ModelFile(
     684935520,
     "6d52334c0ba9a8f6f38e785b5b9c45997ea5ad537fd9776d8b665ff8d0384377",
     "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-12.26-Q4_K_M.gguf",
+    # The swarm pin (task vd02b): the .torrent published next to the asset. Its
+    # web seed is the asset URL above, so the download works even with no peers.
+    "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-12.26-Q4_K_M.gguf.torrent",
 )
 
 SMALL_BRAIN = ModelFile(
@@ -263,16 +270,20 @@ def download(
     directory: Path | None = None,
     opener=urllib.request.urlopen,
 ) -> Path:
+    """Fetch one brain. With a published ``torrent_url`` the bytes come over the
+    BitTorrent swarm (voxa/p2p.py, task vd02b) and the finished file seeds back
+    while Voxa runs; everything else is today's plain HTTPS download."""
+    if model.torrent_url:
+        return _download_p2p(model, on_progress, cancel, directory, opener)
     if cancel.is_set():
         raise DownloadCancelled()
     directory = directory or engine.models_dir()
-    directory.mkdir(parents=True, exist_ok=True)
     final = path_for(model, directory)
     part = final.with_name(final.name + ".part")
     total = model.bytes
 
     resume_from = part.stat().st_size if part.is_file() else 0
-    if resume_from >= total:
+    if total and resume_from >= total:
         if resume_from == total and _sha256(part) == model.sha256:
             if cancel.is_set():
                 raise DownloadCancelled()
@@ -320,9 +331,29 @@ def download(
         except OSError as exc:
             raise DownloadError("The download failed; please try again.") from exc
 
-    if part.stat().st_size != model.bytes or _sha256(part) != model.sha256:
+    if (total and part.stat().st_size != total) or _sha256(part) != model.sha256:
         part.unlink(missing_ok=True)
         raise DownloadError("The download was damaged; please try again.")
 
     part.replace(final)
     return final
+
+
+def _download_p2p(
+    model: ModelFile,
+    on_progress: Callable[[int, int], None],
+    cancel: threading.Event,
+    directory: Path | None,
+    opener,
+) -> Path:
+    """The swarm path (voxa/p2p.py): fetch over the swarm, verify, seed back while
+    Voxa runs. p2p.fetch itself falls back to this module's plain HTTPS download
+    when aria2c is missing or the swarm stays silent; the caller's progress line
+    and cancellation are unchanged either way. Whether and how hard to seed comes
+    from p2p.configure() at startup (p2p_seed, p2p_upload_kbps)."""
+    dest_dir = directory or engine.models_dir()
+    path = p2p.fetch(model.torrent_url, dest_dir, model.sha256, on_progress, cancel, opener=opener)
+    seed, kbps = p2p.seed_policy()
+    if seed:
+        p2p.start_seeding(model.torrent_url, path, kbps)
+    return path

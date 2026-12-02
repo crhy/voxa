@@ -113,6 +113,10 @@ class Settings:
     big_brain_url: str = "http://127.0.0.1:8080/v1"
     big_brain_model: str = ""
     big_brain_first_token_s: float = 2.5
+    # Issue #117 (task vd02b): models fetched over the BitTorrent swarm are seeded
+    # back while Voxa runs, at an upload cap. Never on a metered connection.
+    p2p_seed: bool = True
+    p2p_upload_kbps: int = 2048
     language: str = "en"
     character_id: str = ""
     face_mode: str = "prerendered"

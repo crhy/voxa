@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, APP_NAME, APP_VERSION  # noqa: E402
+from . import APP_ID, APP_NAME, APP_VERSION, p2p  # noqa: E402
 from .window import MainWindow  # noqa: E402
 
 
@@ -61,6 +61,12 @@ class VoxaApplication(Adw.Application):
                     echo.disable()
             except Exception:  # noqa: BLE001 - never block quitting
                 pass
+        try:
+            # Task vd02b: the model this machine fetched stays seeded only while
+            # Voxa runs; quitting must not leave an orphan aria2c behind.
+            p2p.stop_seeding()
+        except Exception:  # noqa: BLE001 - never block quitting
+            pass
         Adw.Application.do_shutdown(self)
 
     def _show_about(self, *_args) -> None:
