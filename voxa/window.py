@@ -43,6 +43,7 @@ from .agent import (  # noqa: E402
 )
 from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
 from .agent.bigbrain import BigBrain  # noqa: E402
+from .agent.brainreview import ReviewCaseLog, Reviewer  # noqa: E402
 from .agent.host import host_command  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
@@ -455,6 +456,12 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # the two brains and record which of them answered.
         self._big_brain = BigBrain(self.settings)
         self._turn_log = TurnLog(enabled=bool(self.settings.turn_log))
+        # vb04: the big brain reviews the little brain's spoken answers in the
+        # background; every disagreement is logged for spaced-0.8b's training data.
+        self._reviewer = Reviewer(
+            lambda question, answer, context: self._big_brain.review_verdict(question, answer, context),
+            case_logger=ReviewCaseLog(),
+        )
         self._query = QueryController(
             backend=lambda: self._ai_client(),
             ui=QueryHooks(
@@ -504,10 +511,18 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
                 open_url=lambda url, original: self._run_tool(
                     intents.ToolCall("open_url", {"url": url}), original
                 ),
+                # vb04: a review correction is spoken only when she is idle: not
+                # THINKING/WORKING/SPEAKING mid-reply; the conversation's own mute
+                # and echo filter cover the microphone while she speaks.
+                reply_running=lambda: (
+                    self.assistant.model.state
+                    in (AssistantState.THINKING, AssistantState.SPEAKING, AssistantState.WORKING)
+                ),
             ),
             history=self._conversation_history,
             big_brain=self._big_brain,
             turn_log=self._turn_log,
+            reviewer=self._reviewer,
         )
         self._hardware_summary = "Detecting your hardware…"
         self._suggested_models: list[str] = []

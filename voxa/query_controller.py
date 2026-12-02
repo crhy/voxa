@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from . import websearch
 from .agent import intents, planner
 from .agent.bigbrain import BigBrainUnavailable
+from .agent.brainreview import ReviewCase, Reviewer
 from .agent.brains import choose_brain
 from .agent.claims import claims_action, first_sentences
 from .agent.result import ToolResult
@@ -146,6 +147,9 @@ class QueryHooks:
     browser_step: Callable[[str, int, threading.Event], None]
     # opening the site of the last searched web result
     open_url: Callable[[str, str], None]
+    # vb04 §2: is the user talking or a reply mid-flight? A background review's
+    # correction waits for her to be idle, so it is never said over anyone.
+    reply_running: Callable[[], bool] = lambda: False
 
 
 class QueryController:
@@ -159,6 +163,7 @@ class QueryController:
         history: ConversationHistory | None = None,
         big_brain: object | None = None,
         turn_log: TurnLog | None = None,
+        reviewer: Reviewer | None = None,
     ) -> None:
         self._backend = backend
         self._ui = ui
@@ -169,6 +174,13 @@ class QueryController:
         # opt-in local turn log the reply path records every free-form turn into.
         self._big_brain = big_brain
         self._turn_log = turn_log
+        # vb04 §2: the big brain reviewing the small brain's answers in the
+        # background. A real disagreement is queued and spoken when she is idle;
+        # _pending_correction holds that queue (one latest correction per turn).
+        self._reviewer = reviewer
+        if reviewer is not None:
+            reviewer.add_case_handler(self._on_review_case)
+        self._pending_correction = ""
         # The brain that answered the LAST free-form turn; the follow-up rules of
         # brains.py keep a short "what about ..." on the brain that just answered.
         self.last_brain: str | None = None
@@ -234,6 +246,7 @@ class QueryController:
                 # the contract marks the real ones with capabilities(); a
                 # client that predates the contract gets the question as
                 # asked, exactly like the old isinstance guard did (#138).
+                context = ""
                 if self._ui.web_enabled() and hasattr(client, "capabilities"):
                     context = self.web_context(prompt, generation, cancel_event)
                     if context:
@@ -325,6 +338,10 @@ class QueryController:
                     self._record_turn(
                         LITTLE_BRAIN, escalated=wants_big, first_batch_at=first_batch_at, turn_started=turn_started
                     )
+                    # vb04 §2: the reply is finished and on its way to the ear, so
+                    # the big brain may start checking it now - on its own worker,
+                    # never delaying anything this thread still does.
+                    self._review_small_answer(heard, answer, escalated=wants_big, context=context)
             except BackendError as exc:
                 # vf02/vf04: every client now says the same normalized thing for a
                 # dead backend, a missing model, an out-of-memory or a too-long
@@ -466,6 +483,53 @@ class QueryController:
                 escalate_reason="rules" if escalated else "",
             )
         )
+
+    # ---- the big brain reviewing the little brain (crhy/voxa#116 §6, task vb04) ----
+
+    def _review_small_answer(self, question: str, answer: str, *, escalated: bool, context: str) -> None:
+        """Start the background check of a spoken small-brain answer.
+
+        Only when the user wants a big brain and it answers (vb04 §2); the review
+        runs on the Reviewer's own worker thread, so this reply thread never
+        waits for it and a dead big brain costs nothing here but the cached probe.
+        """
+        if self._reviewer is None or not answer:
+            return
+        big = self._big_brain
+        if big is None or not getattr(big, "enabled", False) or not big.available():
+            return
+        self._reviewer.request(
+            question=question,
+            answer=answer,
+            kind="model",
+            escalated=escalated,
+            key=question,
+            context=context,
+        )
+
+    def _on_review_case(self, case: ReviewCase) -> None:
+        """A real disagreement landed off the reply path (the Reviewer's thread).
+
+        Queue the correction; ``_say_pending_correction`` says it the moment Voxa
+        is idle, and never over the user or mid-reply.
+        """
+        if case.correction:
+            self._pending_correction = case.correction
+            self._ui.schedule(self._say_pending_correction)
+
+    def _say_pending_correction(self) -> bool:
+        """Speak the queued correction when (only when) nobody is talking."""
+        correction = self._pending_correction
+        if not correction:
+            return False
+        if self._ui.reply_running():
+            return False  # over the user or mid-reply: she waits, this can hold
+        self._pending_correction = ""
+        if self._ui.conversation_active():
+            self._ui.speak(correction)
+        else:
+            self._ui.show_answer(correction)
+        return False
 
     # ---- one-shot model requests whose result is an action -------------------------
 
@@ -790,6 +854,9 @@ class QueryController:
             if answer and self._ui.auto_speak_enabled():
                 self._ui.auto_speak()
         self.finish_action_record(generation, speech=spoken)
+        # vb04 §2: a review that disagreed while this reply was running gets its
+        # chance now, when she has just finished speaking.
+        self._say_pending_correction()
         return False
 
     def _on_query_error(self, error: str, generation: int, cancel_event: threading.Event,
