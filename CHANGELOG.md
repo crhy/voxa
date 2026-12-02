@@ -19,6 +19,10 @@
 
 - **Read a ride quote by voice.** "Get me a Lyft to the airport", "Call a taxi to O'Hare", "Get an Uber from home to the station at 6am tomorrow" — Voxa opens the Lyft, Uber or taxi page with the pick-up and destination pre-filled and reads the price estimate and arrival time back. Nothing is ordered, scheduled or cancelled until issue #43 decides the spend rule.
 
+### New
+
+- **Voxa downloads the smallest model for you at first run.** When Ollama is installed but has no model yet, the welcome now pulls the smallest model itself, so you reach "You're all set" without opening the model screen and clicking Download. (#76)
+
 ### Fixed
 
 - **Hearing: mid-reply she no longer hears and answers herself.** A reference tap that measures
