@@ -86,12 +86,20 @@ _TOKEN = re.compile(r"[a-z0-9.]+")
 
 
 def _words(num: str) -> list[str]:
-    """A bare digit string as spoken words; long or leading-zero runs digit by digit."""
+    """A bare digit string as spoken words; long or leading-zero runs digit by digit.
+
+    Every dot means "point" and speaks the run after it digit by digit, so a
+    misheard timestamp ("10.2.0") or a dotted thousands separator ("1.250.000")
+    is still words and never crashes on int(".").
+    """
     if not num:
         return []
     if "." in num:
-        whole, _, frac = num.partition(".")
-        return _words(whole) + ["point"] + [_DIGIT_WORDS[int(d)] for d in frac]
+        parts = num.split(".")
+        out = _words(parts[0])
+        for part in parts[1:]:
+            out += ["point"] + [_DIGIT_WORDS[int(d)] for d in part if d.isdigit()]
+        return out
     if len(num) > 3 and (num[0] == "0" or len(num) > 9):
         return [_DIGIT_WORDS[int(d)] for d in num]
     n = int(num)
