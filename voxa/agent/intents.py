@@ -16,6 +16,7 @@ from voxa.agent.helptext import topic_for
 from voxa.agent.mailflow import spoken_address
 from voxa.agent.meeting_notes import relative_span
 from voxa.agent.reservations import missing_details, parse_reservation
+from voxa.agent.rides import parse_ride_request
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
 from voxa.apps import clean_spoken_app_name
@@ -1756,6 +1757,7 @@ ROUTED_TOOLS = frozenset(
         "find_deal",
         "product_results",
         "deal_results",
+        "ride_quote",
         "set_location",
         "reservation_plan",
         "reservation_fill",
@@ -2728,6 +2730,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("deal_results", request=s)
     if _PRODUCT_READ.fullmatch(s):
         return call("product_results", request=s)
+    if parse_ride_request(s, date.today(), "") is not None:
+        return call("ride_quote", request=s)
 
     if parse_request(s, date.today()):
         return call("find_deal", request=s)

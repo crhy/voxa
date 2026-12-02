@@ -59,6 +59,7 @@ from voxa.agent.tools.receipts import receipt_tools
 from voxa.agent.tools.recite import recite_tools
 from voxa.agent.tools.reminders import reminders_tools
 from voxa.agent.tools.reservations import reservation_tools
+from voxa.agent.tools.rides import ride_tools
 from voxa.agent.tools.screenshot import screenshot_tools
 from voxa.agent.tools.slides import slides_tools
 from voxa.agent.tools.statement import statement_tools
@@ -84,6 +85,7 @@ def default_registry() -> ToolRegistry:
         *calc_tools(),
         *deal_tools(),
         *reservation_tools(),
+        *ride_tools(),
         *application_tools(),
         *desktoptheme_tools(),
         *local_music_tools(),
