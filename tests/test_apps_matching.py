@@ -1,4 +1,11 @@
-from voxa.apps import build_aliases, clean_spoken_app_name, match_app, parse_desktop_dump, phonetic_key
+from voxa.apps import (
+    build_aliases,
+    clean_spoken_app_name,
+    correct_names,
+    match_app,
+    parse_desktop_dump,
+    phonetic_key,
+)
 
 DUMP = """@@@/usr/share/applications/org.gimp.GIMP.desktop
 [Desktop Entry]
@@ -93,3 +100,24 @@ def test_build_aliases_gimp():
     gimp = next(app for app in APPS if app.name == "GNU Image Manipulation Program")
     assert gimp.aliases == ("gimp",)
     assert build_aliases("GNU Image Manipulation Program", "org.gimp.GIMP.desktop", {"Exec": "gimp-3.0 %U"}) == ("gimp",)
+
+
+NAMES = ("Spaced Monitor", "Htop", "OpenShot", "Mintstick", "Strata (pi)", "Dolphin", "Devuan")
+
+
+def _fix(text: str) -> str:
+    return correct_names(text, NAMES)
+
+
+def test_correct_names_fuzzy():
+    assert _fix("splace monitor") == "Spaced Monitor"
+    assert _fix("opendolphin again") == "open Dolphin again"
+
+
+def test_correct_names_leaves_good_text_alone():
+    assert _fix("open Spaced Monitor") == "open Spaced Monitor"
+    assert _fix("open Htop to see the processes") == "open Htop to see the processes"
+    assert _fix("set an alarm for ten minutes") == "set an alarm for ten minutes"
+    assert _fix("start dictating to Pluma") == "start dictating to Pluma"
+    assert _fix("who played the doctor on Doctor Who") == "who played the doctor on Doctor Who"
+    assert _fix("moved to number 42 Devuan Street on the fourth") == "moved to number 42 Devuan Street on the fourth"
