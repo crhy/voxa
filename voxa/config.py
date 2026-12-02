@@ -9,11 +9,66 @@ from typing import Any
 
 from voxa.ui.avatars import get_avatar
 
+from .hardware import parse_device_id
+
 FACE_MODES = ("live", "prerendered", "still")
 WEB_SEARCH_MODES = ("auto", "always", "never")
-ECHO_MODES = ("voxa", "webrtc", "off")
+ECHO_MODES = ("dtln", "voxa", "aec3", "webrtc", "off")
+# The echo modes whose reference is Voxa's OWN playback (the render timeline, voxa/timeline.py):
+# no foreign stream can ever be cancelled by them, because it is not in the reference. "webrtc"
+# is the opposite: it listens to the monitor of the whole output sink and cancels everything on
+# the speakers - another application's music AND VoxaTest's spoken test voice.
+SELF_REFERENCE_ECHO_MODES = ("dtln", "voxa", "aec3")
+# The exchanges voxa/agent/exchange.py knows how to talk to (issue #46).
+EXCHANGE_NAMES = ("kraken", "coinbase", "bitstamp")
 DEFAULT_TTS_RATE = 230
 LEGACY_DEFAULT_TTS_RATES = (180, 225, 250)
+
+
+def normalize_gpu_choice(value: object) -> str:
+    """Keep a graphics card choice to "auto", "cpu" or "gpu:<index>".
+
+    A card index that no longer exists is not repaired here: the choice is
+    remembered so a card added later still gets it, and the Preferences row
+    shows when the saved card is not present on this machine.
+    """
+    choice = str(value or "").strip().casefold()
+    if choice in {"auto", "cpu"}:
+        return choice
+    if not choice.startswith("gpu:"):
+        return "auto"
+    try:
+        index = int(choice[4:])
+    except ValueError:
+        return "auto"
+    return f"gpu:{index}" if index >= 0 else "auto"
+
+
+def gpu_choice_index(choice: str) -> int | None:
+    """The card index a choice names; None for "auto" and for "cpu"."""
+    choice = normalize_gpu_choice(choice)
+    if not choice.startswith("gpu:"):
+        return None
+    return int(choice[4:])
+
+
+def normalize_gpu_device(value: object) -> str:
+    """Keep a graphics card choice to "auto", "cpu" or "<vendor>:<index>".
+
+    The id is the one ``hardware.GpuDevice.device_id`` gives ("nvidia:1"),
+    because an index alone names different cards on the Nvidia and the AMD
+    side. Whether the id still names a card that exists is decided where the
+    server is launched, not here: hardware changes between launches, and a
+    saved card that is missing today should still be used the day it comes
+    back. Anything else (a hand-edited or stale config) becomes "auto".
+    """
+    choice = str(value or "").strip().casefold()
+    if choice in {"auto", "cpu"}:
+        return choice
+    parsed = parse_device_id(choice)
+    if parsed is None:
+        return "auto"
+    return f"{parsed[0]}:{parsed[1]}"
 
 
 @dataclass(slots=True)
@@ -29,19 +84,46 @@ class Settings:
     ai_backend: str = "llamacpp"
     llamacpp_url: str = "http://127.0.0.1:8781"
     llamacpp_model: str = ""
+    # Which graphics card the local AI runs on (crhy/voxa#9). Three forms:
+    #   "auto"   - leave it to the backend, exactly as before this feature;
+    #   "cpu"    - "Processor only": no card is used;
+    #   "gpu:<index>" - the card with that index in hardware.detect_gpus().
+    # Anything else (a hand-edited or stale config) falls back to "auto".
+    gpu_choice: str = "auto"
+    # Which graphics card Voxa's brain runs on (crhy/voxa#113). Three forms:
+    #   "auto"              - leave it to the backend, as before this feature;
+    #   "cpu"               - no card is used;
+    #   "<vendor>:<index>"  - the card ``hardware.detect_gpu_devices`` names,
+    #                           for example "nvidia:1".
+    # Empty or unknown values fall back to "auto"; the honest reason for the
+    # card actually chosen is worked out at launch and spoken by gpu_status.
+    gpu_device: str = "auto"
     strata_url: str = "http://127.0.0.1:8080"
     language: str = "en"
     character_id: str = ""
     face_mode: str = "prerendered"
     # Location override set by saying "I'm in X"; empty means detect it from the web.
     home_location: str = ""
+    # The place worked out from the network for the local weather and news, and the
+    # day it was worked out; re-detected once the day has passed. (#101)
+    location_detected: str = ""
+    location_detected_on: str = ""
     # Subtract the computer's own sound (Voxa's voice, music) from the microphone.
     echo_cancel: bool = True
-    # How to remove the computer's own sound: "voxa" = Voxa's own canceller (listens to the output's
-    # monitor; adds no device and never changes the audio output), "webrtc" = the WebRTC echo
-    # canceller inside the capture pipeline (experimental), "off" = none.
+    # How to remove the computer's own sound: "dtln" = the DTLN-aec neural echo stage (Hearing 2 h04;
+    # the strongest measured candidate - 24.41 dB echo removal for 7.86 dB of user damage; falls back
+    # to "voxa" when onnxruntime or the shipped weights are missing), "voxa" = Voxa's own canceller
+    # (listens to the output's monitor; adds no device and never changes the audio output), "aec3" =
+    # WebRTC AEC3 running in this process against Voxa's own render (roadmap task 2; falls back to
+    # "voxa" without the pywebrtc-audio binding), "webrtc" = the WebRTC echo canceller inside the
+    # GStreamer capture pipeline (experimental), "off" = none.
     # ``echo_cancel`` is a deprecated alias: False maps to "off".
-    echo_mode: str = "webrtc"  # removes music and video sound before she listens; off when unavailable
+    echo_mode: str = "dtln"  # removes music and video sound before she listens; off when unavailable
+    # True once the user has chosen an echo mode by hand (voxa/window.py). A 0.1.8 profile stored
+    # ``echo_mode: "webrtc"`` (then the default); in 0.1.9 the default is "dtln", so a profile that
+    # never picked one migrates webrtc -> dtln, but a profile that explicitly chose webrtc is left
+    # alone. The marker is what tells the two apart.
+    echo_mode_user_picked: bool = False
     # Milliseconds the lips run ahead of the reported audio position (compensates sound-card and display delay).
     lip_sync_lead_ms: int = 160
     tts_rate: int = DEFAULT_TTS_RATE
@@ -59,6 +141,13 @@ class Settings:
     wake_word: str = "voxa"
     early_silence_ms: int = 300
     early_final_pass: bool = False
+    # Roadmap task 9: the Smart Turn v3.1 endpoint model. Empty uses the
+    # packaged weights (flatpak / bench data root), "off" disables the probe,
+    # anything else is a path to the ONNX file.
+    smart_turn_model: str = ""
+    # "patience", like Siri's Pause Time: how long Voxa waits at a pause before
+    # it takes the floor. default / longer / longest.
+    endpoint_patience: str = "default"
     suggestions_enabled: bool = True
     followup_seconds: float = 10.0
     dictation_hints_given: int = 0
@@ -66,8 +155,33 @@ class Settings:
     github_owner: str = ""
     youtube_channel: str = ""
     contacts: dict[str, str] = field(default_factory=dict)
+    # The personal profile: plain facts, said out loud and read back. Anything secret
+    # (a password, a code) belongs in the system keyring, never in this file.
+    name: str = ""
+    home_address: str = ""
+    phone_number: str = ""
+    # crhy/voxa#116 §6: log every turn (request kind, which brain answered, time to
+    # the first spoken word, escalation decision, review verdict, corrections and
+    # barge-ins) so real use can be measured. Local only, nothing leaves this machine;
+    # "show my turn log" views it and "clear my turn log" deletes it.
+    turn_log: bool = False
     home_assistant_url: str = ""
     home_assistant_token: str = ""
+    # The user's own IMAP account, read hands-free by voxa/agent/mailread.py (#56).
+    # ``mail_password`` is that account's own password: ``SECRET_KEY_BASES`` in voxa/backup.py
+    # lists "password", so its value is replaced by the redaction marker in every backup.
+    # An empty triple means "mail is not set up": Voxa says so instead of connecting anywhere.
+    mail_host: str = ""
+    mail_user: str = ""
+    mail_password: str = ""
+    # Bitcoin exchange for issue #46 (issue #46's read-only slice: price, balance,
+    # recent orders). The key must be restricted to trading with withdrawals
+    # disabled - see voxa/agent/exchange.py. ``exchange_secret`` is redacted in
+    # backups by backup.py SECRET_KEY_BASES ("secret"), and ``exchange_key``
+    # was added to that rule so the key itself is redacted too.
+    exchange_name: str = ""
+    exchange_key: str = ""
+    exchange_secret: str = ""
 
     def normalized(self) -> Settings:
         self.tts_rate = max(80, min(350, int(self.tts_rate)))
@@ -86,6 +200,8 @@ class Settings:
         self.strata_url = self.strata_url.rstrip("/") or "http://127.0.0.1:8080"
         if self.ai_backend not in {"llamacpp", "ollama", "strata"}:
             self.ai_backend = "ollama"
+        self.gpu_choice = normalize_gpu_choice(self.gpu_choice)
+        self.gpu_device = normalize_gpu_device(self.gpu_device)
         self.language = (self.language or "en").strip()[:16]
         self.wake_word = (self.wake_word or "voxa").strip()[:32] or "voxa"
         self.character_id = (self.character_id or "").strip().lower()
@@ -95,10 +211,20 @@ class Settings:
             self.face_mode = "prerendered"
         if self.web_search not in WEB_SEARCH_MODES:
             self.web_search = "auto"
+        self.exchange_name = (self.exchange_name or "").strip().casefold()
+        if self.exchange_name not in EXCHANGE_NAMES:
+            self.exchange_name = ""
+        self.exchange_key = (self.exchange_key or "").strip()
+        self.exchange_secret = (self.exchange_secret or "").strip()
+
         if self.echo_mode not in ECHO_MODES:
             self.echo_mode = "voxa"
         if not self.echo_cancel:
             self.echo_mode = "off"
+        # Profile lines are short spoken facts; collapse the spaces dictation left behind.
+        self.name = " ".join(self.name.split())[:200]
+        self.home_address = " ".join(self.home_address.split())[:200]
+        self.phone_number = " ".join(self.phone_number.split())[:200]
         return self
 
 
@@ -137,6 +263,12 @@ class ConfigStore:
         # ``ai_backend`` key; those users stay on Ollama, today's behaviour.
         if "ai_backend" not in clean:
             clean["ai_backend"] = "ollama"
+        # 0.1.8 shipped "webrtc" as the echo_mode default; 0.1.9 ships "dtln" (Hearing 2 h04, the
+        # DTLN-aec neural stage). A profile that never picked an echo mode by hand (no
+        # ``echo_mode_user_picked`` marker) and still carries the old default moves to "dtln". A
+        # profile that explicitly chose "webrtc" carries the marker and is left untouched.
+        if "echo_mode_user_picked" not in payload and payload.get("echo_mode") == "webrtc":
+            clean["echo_mode"] = "dtln"
         # Profiles from before early endpointing persisted 900 ms, which was
         # then the default. Keeping that legacy value adds a perceptible pause
         # after every request. The absence of ``early_silence_ms`` identifies

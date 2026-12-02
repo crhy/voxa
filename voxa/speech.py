@@ -27,6 +27,83 @@ NATURAL_VOICE_ATTEMPTS = 2
 NATURAL_VOICE_RETRY_SECONDS = 0.35
 LOGGER = logging.getLogger(__name__)
 
+# Roadmap task 4 (voxa-hearing research report 4): keep TTS output peaks around -3 dBFS so the
+# speaker is not driven into compression - a distorted speaker creates nonlinear echo exactly
+# where the reference has no energy, which is the echo a linear canceller cannot model.
+CEILING_DBFS = -3.0
+
+
+def cap_wav_peaks(data: bytes, ceiling_dbfs: float = CEILING_DBFS) -> bytes:
+    """Scale 16-bit PCM WAV bytes down until their loudest sample sits at ``ceiling_dbfs``.
+
+    Audio whose peak is already below the ceiling is returned untouched; a cleaner synthesis
+    (Edge/Google voices) needs no cap and must not be made quieter. Only the samples move -
+    the WAV parameters round-trip.
+    """
+    import array
+    import io
+    import wave
+
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        if wav.getnchannels() < 1 or wav.getsampwidth() != 2:
+            return data
+        params = wav.getparams()
+        frames = wav.readframes(wav.getnframes())
+    samples = array.array("h")
+    samples.frombytes(frames)
+    peak = max((abs(int(s)) for s in samples), default=0)
+    ceiling = int(round(32767.0 * 10.0 ** (ceiling_dbfs / 20.0)))
+    if peak <= ceiling:
+        return data
+    scale = ceiling / peak
+    try:
+        import numpy as np  # fast path when numpy is available (it is, everywhere Voxa runs)
+    except ImportError:
+        capped = array.array(
+            "h", (max(-32768, min(32767, int(s * scale))) for s in samples)
+        ).tobytes()
+    else:
+        capped = np.clip(
+            np.frombuffer(frames, dtype="<i2") * scale, -32768, 32767
+        ).astype("<i2").tobytes()
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setparams(params)
+        wav.writeframes(capped)
+    return out.getvalue()
+
+
+# Roadmap task 8 (report 76-83, handoff 6.5): on a SUSPECT overlap Voxa ducks her OWN playback by
+# 12 dB over a 20 ms ramp, and restores it on a REJECT. Ducking (not pausing) keeps the false
+# positive inaudible without ever lowering the system volume (handoff 233: "Do not globally lower
+# system volume as a way to pass tests"). The ramp is LINEAR and pure so it can be unit-tested off
+# a device: ``duck_envelope`` returns the per-frame gain a 20 ms ramp from unity to ``duck_gain``
+# applies to Voxa's stream, and the same gain back up when she resumes.
+DUCK_DB = 12.0
+DUCK_RAMP_MS = 20.0
+# The 0..1 factor a 12 dB duck maps to (10^(-12/20) = 0.251).
+DUCK_GAIN = 10.0 ** (-DUCK_DB / 20.0)
+
+
+def duck_envelope(n_frames: int, frame_ms: float, *, duck_gain: float = DUCK_GAIN,
+                  ramp_ms: float = DUCK_RAMP_MS, up: bool = False) -> list[float]:
+    """The per-frame linear gain of a ``ramp_ms`` duck ramp (``up=False``) or restore (``up=True``).
+
+    Down: unity for the first frame, then a linear glide to ``duck_gain`` over ``ramp_ms``; frames
+    after the ramp hold ``duck_gain``. Up: the same glide in reverse back to unity. A negative or
+    zero frame count returns nothing.
+    """
+    if n_frames <= 0:
+        return []
+    steps = max(1.0, ramp_ms / max(1e-9, frame_ms))
+    gains: list[float] = []
+    start, end = (1.0, duck_gain) if not up else (duck_gain, 1.0)
+    for i in range(n_frames):
+        frac = min(1.0, i / steps)
+        gains.append(start + (end - start) * frac)
+    return gains
+
+
 FEMALE_VOICES = frozenset({
     "ar-SA-ZariyahNeural", "de-DE-KatjaNeural", "en-GB-SoniaNeural", "en-IE-EmilyNeural", "en-IN-NeerjaNeural",
     "en-NG-EzinneNeural", "en-US-AriaNeural", "en-US-JennyNeural", "es-MX-DaliaNeural", "fr-FR-DeniseNeural",
@@ -53,15 +130,64 @@ def espeak_voice(voice: str) -> str:
     return language
 
 # Speech engines may pronounce Markdown emphasis and list markers as
-# "asterisk".  Leave the displayed reply untouched, but remove those marks
+# "asterisk", and may read emoji names out loud ("smiling face with smiling
+# eyes").  Leave the displayed reply untouched, but remove emoji and Markdown
 # at the common speech boundary so streamed, prepared, and fallback voices
 # all receive the same speakable text.  An optional backslash removes the
 # Markdown escape along with the mark rather than making Voxa say "backslash".
-_ASTERISK_MARKS = re.compile(r"\\?[*\u2217\uff0a]")
+_ASTERISK_MARKS = re.compile(r"\\?[*∗＊]")
+_MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_MD_CODE = re.compile(r"`+")
+# vf04: Markdown emphasis is removed as a PAIR, never by stripping every _ and
+# ~: "snake_case" must survive intact. U+2217 (∗, ASTERISK OPERATOR) is back in
+# _ASTERISK_MARKS (vf02 dropped it). A leading ~ before a number ("~5 minutes")
+# is how models write "about": keep the meaning instead of dropping the tilde.
+_MD_UNDERSCORE = re.compile(r"(?<![\w~])(_{1,2})(?=\S)(.*?)(?<=\S)\1(?![\w~])", re.DOTALL)
+_MD_STRIKE = re.compile(r"~~(?=\S)(.*?)(?<=\S)~~", re.DOTALL)
+_MD_APPROX = re.compile(r"(?<![\w~])~(?=\d)")
+_MD_HEADING = re.compile(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+")
+_MD_BLOCKQUOTE = re.compile(r"(?m)^[ \t]*>[ \t]?")
+_MD_BULLET = re.compile(r"(?m)^[ \t]*[-+][ \t]+")
+# Emoji, pictographs, dingbats, variation selectors and the zero-width joiner
+# that stitches multi-codepoint emoji together. No ASCII and no ordinary
+# punctuation falls in these ranges, so only real emoji are removed.
+_EMOJI = re.compile(
+    "["
+    "\U0001F1E6-\U0001F1FF"  # regional indicators / flags
+    "\U0001F300-\U0001FAFF"  # pictographs, emoticons, symbols & pictographs extended
+    "\U00002600-\U000027BF"  # misc symbols and dingbats
+    "\U00002B00-\U00002BFF"  # arrows/squares block
+    "\U0000FE00-\U0000FE0F"  # variation selectors
+    "\U000020E3"  # combining enclosing keycap
+    "\U0000200D"  # zero-width joiner
+    "]+"
+)
 
 
 def _speakable_text(text: str) -> str:
-    return _ASTERISK_MARKS.sub("", text)
+    text = _EMOJI.sub(" ", text)
+    # Emoji removal can leave a double space where the pictograph sat; collapse
+    # it now, before the Markdown passes create their own spacing, so a removed
+    # emoji never makes TTS pause and the escaped-mark test's spacing is kept.
+    text = re.sub(r" {2,}", " ", text)
+    text = _MD_LINK.sub(r"\1", text)
+    text = _MD_HEADING.sub("", text)
+    text = _MD_BLOCKQUOTE.sub("", text)
+    text = _MD_BULLET.sub("", text)
+    text = _MD_CODE.sub("", text)
+    text = _ASTERISK_MARKS.sub("", text)
+    text = _MD_UNDERSCORE.sub(r"\2", text)
+    text = _MD_STRIKE.sub(r"\1", text)
+    text = _MD_APPROX.sub("about ", text)
+    # Tildes left over are still markup ("reply: ~~ emoji" must clean to "");
+    # underscores stay, because snake_case identifiers are real words.
+    text = text.replace("~", "")
+    # vf02/vf04: bare heading sigils and table pipes are still markup, even when
+    # a model writes them without the canonical spaces.
+    text = re.sub(r"(?<![\w])#(?=\w)", "", text)
+    text = text.replace("|", " ")
+    stripped = text.strip()
+    return stripped
 
 
 def _download_google_voice(text: str, path: str, lang: str = "en", tld: str = "com") -> None:
@@ -142,6 +268,38 @@ def _ensure_gstreamer() -> Any:
     return Gst
 
 
+def _audio_sink_spec() -> str:
+    """The configured output sink, e.g. ``file:/tmp/x.wav``, or "" for the user's default output."""
+    return os.environ.get("VOXA_AUDIO_SINK", "").strip()
+
+
+def _audio_sink_tail() -> str:
+    """The GStreamer elements that render speech.
+
+    Normally ``autoaudiosink`` (the user's default output device). With
+    ``VOXA_AUDIO_SINK=file:<path>`` the decoded speech is written to that file
+    instead of the speakers, which proves the whole speaking chain
+    (edge-tts -> decodebin -> ... -> sink) with no sound card and no microphone.
+    """
+    spec = _audio_sink_spec()
+    if spec.startswith("file:"):
+        path = spec[len("file:") :].strip()
+        if path:
+            return f'wavenc ! filesink location="{path}"'
+    return "autoaudiosink"
+def _file_sink_path() -> str:
+    """The WAV path VOXA_AUDIO_SINK=file:<path> asks the speech pipeline to write.
+
+    Empty when unset, in which case the pipeline uses the user's default output
+    (autoaudiosink). Only the streaming path honours it; normal use leaves the
+    sink at autoaudiosink.
+    """
+    sink = (os.environ.get("VOXA_AUDIO_SINK") or "").strip()
+    if sink.startswith("file:") and len(sink) > len("file:"):
+        return sink[len("file:"):]
+    return ""
+
+
 class Prepared:
     """One utterance whose audio is being (or has been) fetched ahead of time."""
 
@@ -170,9 +328,14 @@ class SpeechService:
         *,
         allow_online_fallback: bool = True,
         allow_offline_fallback: bool = True,
+        stream_tag: str | None = None,
     ) -> None:
         self.allow_online_fallback = allow_online_fallback
         self.allow_offline_fallback = allow_offline_fallback
+        #: Marks this player's stream in the sound server. Voxa leaves it None; VoxaTest passes
+        #: "voxatest" so Voxa's echo reference can exclude the test voice (voxa/reference.py).
+        self.stream_tag = stream_tag or None
+        self.stream_tag_applied: dict[str, bool] = {}
         self.pipeline: Any | None = None
         self.appsrc: Any | None = None
         self.temp_path: str | None = None
@@ -186,6 +349,60 @@ class SpeechService:
         self._finished = False
         self._before_play = None
         self._voice = ""
+        # Roadmap task 1: the render timeline (voxa/timeline.py) that records what this service hands
+        # the speakers. None means no tap: playback is unchanged and the capture path keeps using the
+        # monitor it has always used.
+        self.render_timeline: Any | None = None
+        # What the last tap attempt did ({"attached": bool, "error": ...}), for the log and the tests.
+        self.tap: dict[str, Any] = {}
+        self._generation: str | None = None
+        self._generation_counter = 0
+        # Roadmap task 8: True while this service's OWN stream is ducked for a suspect overlap.
+        self._ducked = False
+
+    def attach_render_timeline(self, timeline: Any | None) -> None:
+        """Give this service the render timeline to submit its own playback to (roadmap task 1)."""
+        self.render_timeline = timeline
+
+    def _open_generation(self, path: str) -> str | None:
+        """One generation per utterance: the id every sample of this playback is filed under.
+
+        A generation is what a cancel refers to. Without it, samples still queued in the sink after a
+        stop would be treated as heard, and the reference would keep cancelling audio that never left
+        the speakers.
+        """
+        timeline = self.render_timeline
+        if timeline is None:
+            return None
+        self._generation_counter += 1
+        generation = f"tts-{self._generation_counter}-{time.monotonic():.3f}"
+        timeline.open(generation, path)
+        self._generation = generation
+        return generation
+
+    def _attach_reference_tap(self, pipeline: Any, path: str) -> None:
+        """Record the PCM this playback hands the speakers, immediately before the sink.
+
+        The tap is a tee in front of the sink: it sees the decoded audio after mixing, gain and
+        ducking, which is the only thing that can be an echo. Encoded bytes at the appsrc, the text,
+        and the face animation's clock are all the wrong place to measure from. A failure here is
+        logged and carried in :attr:`tap`; it never stops speech, because the capture path falls back
+        to the monitor when the timeline has nothing in it.
+        """
+        timeline = self.render_timeline
+        if timeline is None or pipeline is None:
+            self.tap = {"attached": False, "error": "no render timeline"}
+            return
+        from .timeline import GstSinkClock, attach_render_tap
+
+        try:
+            self.tap = attach_render_tap(
+                pipeline, timeline, self._generation or path, path, Gst,
+                sink_clock=GstSinkClock(pipeline, timeline.sample_rate))
+        except Exception as exc:  # noqa: BLE001 - multimedia boundary
+            self.tap = {"attached": False, "error": str(exc)}
+        if not self.tap.get("attached"):
+            log.info("render tap unavailable for %s: %s", path, self.tap.get("error"))
 
     def speak(
         self,
@@ -200,6 +417,13 @@ class SpeechService:
         before_play=None,
     ) -> None:
         text = _speakable_text(text)
+        if not text:
+            # vf04: a reply that is ONLY emoji/markup cleans to "". Hand it to
+            # no engine at all: edge-tts would raise "returned no audio" and a
+            # silent reply would look like a speech failure. Finish at once.
+            if on_done is not None:
+                on_done()
+            return
         self.stop()
         cancel_event = threading.Event()
         self.cancel_event = cancel_event
@@ -237,6 +461,11 @@ class SpeechService:
         """
         text = _speakable_text(text)
         item = Prepared(text=text, rate=rate, voice=voice)
+        if not text:
+            # vf04: emoji/markup-only reply: ready at once, no audio, no error
+            # (speak_prepared finishes it without touching a TTS engine).
+            item.ready.set()
+            return item
 
         def worker() -> None:
             try:
@@ -284,6 +513,11 @@ class SpeechService:
             item.ready.wait(30)
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 item.discard()
+                return
+            if not item.text.strip():
+                # vf04: an emoji/markup-only reply has nothing to speak: finish
+                # at once (on_done, no TTS call, no error).
+                _ui_once(self._finish_done)
                 return
             if item.error or not item.path:
                 _ui_once(self._begin_offline_fallback, item.text, item.rate, cancel_event, item.error or "no audio")
@@ -421,15 +655,35 @@ class SpeechService:
         cancel_event: threading.Event,
     ) -> None:
         _ensure_gstreamer()
+        # Roadmap task 4: cap the peaks at -3 dBFS on the way to the speaker. The reference
+        # tap (attached immediately before the sink) then records exactly the capped audio it
+        # will be asked to cancel, so the cap and the echo reference agree. A machine without
+        # the limiter element plays uncapped, and says nothing here because playback itself
+        # must not depend on a cap.
+        cap = ""
+        if Gst.ElementFactory.make("limiter", "tts-cap") is not None:
+            cap = f"limiter name=tts_cap threshold={CEILING_DBFS:.1f} ! "
+        # vf02's _audio_sink_tail() proves the chain through a WAV sink, but leaves the live
+        # autoaudiosink unnamed; the render tap (Roadmap task 4) needs the sink named "sink" to
+        # attach in front of it, so the live path keeps the name and the file: path the WAV.
+        sink_spec = _audio_sink_spec()
+        if sink_spec.startswith("file:") and sink_spec[len("file:") :].strip():
+            sink_tail = _audio_sink_tail()
+        else:
+            sink_tail = "autoaudiosink name=sink"
         pipeline = Gst.parse_launch(
             "appsrc name=source format=bytes block=true max-bytes=1048576 ! "
             "queue max-size-bytes=2097152 ! "
-            "decodebin ! audioconvert ! audioresample ! autoaudiosink"
+            f"decodebin ! audioconvert ! audioresample ! {cap}volume name=voxa_volume ! {sink_tail}"
         )
         appsrc = pipeline.get_by_name("source")
         if appsrc is None:
             pipeline.set_state(Gst.State.NULL)
             raise RuntimeError("GStreamer appsrc is unavailable.")
+        self._tag_stream(pipeline.get_by_name("sink"))
+        self._open_generation("tts-stream")
+        self._attach_reference_tap(pipeline, "tts-stream")
+        self._log_reply_audio(pipeline, "stream")
 
         bus = pipeline.get_bus()
         bus.add_signal_watch()
@@ -448,6 +702,31 @@ class SpeechService:
             name="natural-speech-stream",
             daemon=True,
         ).start()
+
+    def _log_reply_audio(self, pipeline: Any, kind: str) -> None:
+        """One diagnostic line per reply: the output it played to, its mute and stream volume.
+
+        A silent Voxa can then be diagnosed from the log alone: a muted or zero-volume stream,
+        or a sink that is not the machine's default output, is the difference between "the model
+        answered nothing" and "the model answered but the sound went nowhere".
+        """
+        try:
+            volume = mute = None
+            element = pipeline.get_by_name("voxa_volume")
+            if element is not None:
+                volume = float(element.get_property("volume"))
+                mute = bool(element.get_property("mute"))
+            spec = _audio_sink_spec()
+            device = spec[len("file:") :] if spec.startswith("file:") else "default output (autoaudiosink)"
+            LOGGER.info(
+                "voxa reply audio: sink=%s kind=%s mute=%s stream_volume=%s",
+                device,
+                kind,
+                mute,
+                "" if volume is None else round(volume, 2),
+            )
+        except Exception:  # noqa: BLE001 - a diagnostic must never break speech
+            LOGGER.debug("could not log reply audio", exc_info=True)
 
     def _natural_worker(
         self,
@@ -658,7 +937,9 @@ class SpeechService:
                 suffix=".wav",
                 delete=False,
             ) as handle:
-                handle.write(result.stdout)
+                # Roadmap task 4: the robotic fallback is also the loudest synthesis here, and
+                # eSpeak NG renders peaks near 0 dBFS; cap it before it reaches the speaker.
+                handle.write(cap_wav_peaks(result.stdout))
                 path = handle.name
             if self._before_play is not None:
                 try:
@@ -685,6 +966,24 @@ class SpeechService:
                 os.unlink(path)
             return False
         self.temp_path = path
+        spec = _audio_sink_spec()
+        if spec.startswith("file:") and spec[len("file:") :].strip():
+            # Offline proof of the speaking chain: render the prepared audio through
+            # decodebin into the same WAV sink the live pipeline would use, no speakers.
+            sink_path = spec[len("file:") :].strip()
+            pipeline = Gst.parse_launch(
+                f'filesrc location="{path}" ! decodebin ! audioconvert ! audioresample ! '
+                f"volume name=voxa_volume ! wavenc ! filesink location=\"{sink_path}\""
+            )
+            self._log_reply_audio(pipeline, "file")
+            bus = pipeline.get_bus()
+            bus.add_signal_watch()
+            bus.connect("message::eos", self._on_eos, cancel_event)
+            bus.connect("message::error", self._on_error_message, cancel_event)
+            self.pipeline = pipeline
+            pipeline.set_state(Gst.State.PLAYING)
+            self._emit_started_for(cancel_event)
+            return False
         pipeline = Gst.ElementFactory.make("playbin")
         if pipeline is None:
             with contextlib.suppress(OSError):
@@ -692,6 +991,9 @@ class SpeechService:
             self._emit_error_for("GStreamer playback is unavailable.", cancel_event)
             return False
         pipeline.set_property("uri", Path(path).as_uri())
+        self._tag_stream(pipeline)
+        self._open_generation("tts-file")
+        self._attach_reference_tap(pipeline, "tts-file")
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::eos", self._on_eos, cancel_event)
@@ -703,6 +1005,33 @@ class SpeechService:
 
     def _is_current(self, cancel_event: threading.Event) -> bool:
         return cancel_event is self.cancel_event and not cancel_event.is_set()
+
+    def _tag_stream(self, element: Any, gst: Any = None) -> None:
+        """Mark this playback as the test voice in the sound server, when the caller asked for it.
+
+        Voxa's own playback is never tagged: it is what her echo reference must contain. VoxaTest
+        passes ``stream_tag="voxatest"``, and :mod:`voxa.reference` then keeps that stream out of the
+        reference (or says in a WARNING that it cannot).
+        """
+        if not self.stream_tag or element is None:
+            return
+        from .reference import TEST_STREAM_TAG, apply_stream_tag
+
+        if self.stream_tag != TEST_STREAM_TAG:
+            return
+        try:
+            self.stream_tag_applied = apply_stream_tag(element, gst if gst is not None else Gst)
+        except Exception:  # noqa: BLE001 - tagging is never a reason for speech to fail
+            self.stream_tag_applied = {}
+    def _finish_done(self) -> bool:
+        """Clean end for an utterance with nothing to speak: on_done, no audio, no error."""
+        if self._finished:
+            return False
+        self._finished = True
+        self._finish_media()
+        if self._on_done is not None:
+            self._on_done()
+        return False
 
     def _emit_started_for(self, cancel_event: threading.Event) -> bool:
         if not self._is_current(cancel_event) or self._started_emitted or self._finished:
@@ -743,6 +1072,7 @@ class SpeechService:
         if not self._is_current(cancel_event):
             return
         self._finished = True
+        self._close_generation("finished")
         self._finish_media()
         if self._on_done is not None:
             self._on_done()
@@ -757,6 +1087,7 @@ class SpeechService:
         if not self._is_current(cancel_event):
             return False
         self._finished = True
+        self._close_generation("error")
         self._finish_media()
         if self._on_error is not None:
             self._on_error(message)
@@ -764,7 +1095,61 @@ class SpeechService:
 
     def stop(self) -> None:
         self.cancel_event.set()
+        self._close_generation("stopped")
         self._finish_media()
+
+    def duck(self, amount_db: float = DUCK_DB) -> bool:
+        """Duck ONLY this service's own playback by ``amount_db`` (roadmap task 8).
+
+        A suspect overlap lowers Voxa's stream (never the system volume, never another app's audio):
+        the playbin's own ``volume`` is the app's stream, so lowering it is the handoff's "duck her
+        stream, keep the audio pinned", not a global mute. ``resume`` undoes it. Both are no-ops when
+        no GStreamer pipeline is playing; the return says whether the stream was actually lowered.
+        """
+        if Gst is None or self.pipeline is None:
+            return False
+        try:
+            # playbin3 exposes ``volume``; playbin2 too. The property is the app's own stream gain.
+            self.pipeline.set_property("volume", 10.0 ** (-abs(amount_db) / 20.0))
+            self._ducked = True
+            return True
+        except Exception:  # noqa: BLE001 - a duck that cannot be set must never break playback
+            return False
+
+    def resume(self) -> bool:
+        """Restore the duck applied by :meth:`duck`: this stream back to unity gain."""
+        if Gst is None or self.pipeline is None or not getattr(self, "_ducked", False):
+            return False
+        try:
+            self.pipeline.set_property("volume", 1.0)
+            self._ducked = False
+            return True
+        except Exception:  # noqa: BLE001 - the restore must never break playback
+            return False
+
+    @property
+    def ducked(self) -> bool:
+        return bool(getattr(self, "_ducked", False))
+
+
+    def _close_generation(self, reason: str) -> None:
+        """Tell the timeline this utterance is over: heard up to the play position, cancelled after.
+
+        Stopping a reply does not silence what the sink already queued, and the reference must not go
+        on cancelling audio that will never be heard. The timeline splits the generation at the play
+        position for exactly that reason.
+        """
+        timeline, generation = self.render_timeline, self._generation
+        self._generation = None
+        if timeline is None or generation is None:
+            return
+        try:
+            if reason == "finished":
+                timeline.finish(generation)
+            else:
+                timeline.cancel(generation, reason=reason)
+        except Exception as exc:  # noqa: BLE001 - the bookkeeping must never break the stop path
+            log.info("render timeline could not close %s: %s", generation, exc)
 
     def _finish_media(self) -> None:
         if Gst is None:

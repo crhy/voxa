@@ -14,5 +14,8 @@ repo/
 .local-flatpak-repo-*/
 .flatpak-validation-*/
 .tmp-validation/
+.build/
 .claude/
 .ollama-runtime/
+
+.voxa-bench/

@@ -1,17 +1,36 @@
 from __future__ import annotations
 
+import http.client
 import json
+import os
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+
+from .backend import (
+    CONTEXT_LIMIT,
+    DOWN,
+    MALFORMED,
+    MODEL_MISSING,
+    OUT_OF_MEMORY,
+    SERVER_ERROR,
+    BackendCapabilities,
+    BackendError,
+    BackendStatus,
+    classify_error_text,
+    is_memory_error,
+)
 
 
-class OllamaError(RuntimeError):
-    pass
+class OllamaError(BackendError):
+    """A backend failure that predates the contract; now a BackendError subclass
+    so the old ``except OllamaError`` callers keep working (#138)."""
 
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -111,11 +130,7 @@ def _discard_oldest_history(body: dict) -> bool:
 
 
 def _is_memory_error(detail: str) -> bool:
-    lowered = detail.casefold()
-    return any(
-        marker in lowered
-        for marker in ("out of memory", "unable to allocate", "failed to allocate", "cuda error")
-    )
+    return is_memory_error(detail)
 
 
 def strip_reasoning(text: str) -> str:
@@ -133,6 +148,89 @@ def strip_reasoning(text: str) -> str:
     return cleaned.strip()
 
 
+def ollama_models_dir() -> Path:
+    """Where Ollama keeps its models: ``$OLLAMA_MODELS`` when set, else ``~/.ollama/models``.
+
+    The same rule Ollama itself uses, so Voxa reads the store the server writes
+    to whether or not it is running.  Nothing is created here: listing installed
+    models must not leave an empty folder behind on a machine without Ollama.
+    """
+    configured = os.environ.get("OLLAMA_MODELS", "").strip()
+    if configured:
+        return Path(configured).expanduser()
+    return Path.home() / ".ollama" / "models"
+
+
+def ollama_display_name(manifest_relative: Path) -> str:
+    """The name Ollama itself shows for a manifest path under ``manifests/``.
+
+    The tree is ``<registry>/<library>/<name>/<tag>``: the default registry
+    (``registry.ollama.ai``) and the default library (``library``) are not part
+    of the name, everything else is — so a GGUF pulled from Hugging Face keeps
+    its ``hf.co/<user>/<repo>`` prefix.  The same rule ``voxa/backup.py`` uses
+    when it inventories models, and the same one ``ollama list`` prints.
+    """
+    parts = list(manifest_relative.parts)
+    if parts and parts[0] == "registry.ollama.ai":
+        parts = parts[1:]
+    if parts and parts[0] == "library":
+        parts = parts[1:]
+    if not parts:
+        return ""
+    if len(parts) == 1:
+        return parts[0]
+    return "/".join(parts[:-1]) + ":" + parts[-1]
+
+
+def installed_choice(saved: str, models: list[str]) -> str:
+    """The installed model the saved picker choice names, or "" when nothing does.
+
+    A saved choice written WITHOUT a tag means Ollama's own ``:latest`` tag
+    (``ollama pull qwen3.5-0.8b-q4km`` installs ``qwen3.5-0.8b-q4km:latest``), and
+    the picker lists tagged names: reading the untagged name as gone used to replace
+    the user's small brain with ``models[0]`` — the live v07 run booted the 11.7 GB
+    27B that way (task v07/v08). Never guess: an exact hit wins, else the ``:latest``
+    form, else nothing (the caller decides whether to fall back).
+    """
+    if not saved:
+        return ""
+    if saved in models:
+        return saved
+    latest = saved if ":" in saved else f"{saved}:latest"
+    return latest if latest in models else ""
+
+
+def disk_models(models_dir: Path | None = None) -> list[str]:
+    """The Ollama models installed on disk, with the server stopped.
+
+    Ollama keeps one JSON manifest per tag under ``<models dir>/manifests/…/<tag>``;
+    the content-addressed ``blobs/`` tree beside it carries no names.  Pure
+    filesystem: never touches the network, never raises (a missing, empty or
+    unreadable store simply means no models), so the picker can list what is
+    installed while Ollama is down (crhy/voxa#27).
+    """
+    root = Path(models_dir) if models_dir is not None else ollama_models_dir()
+    manifests = root / "manifests"
+    names: set[str] = set()
+    # os.walk skips directories it cannot read instead of raising.
+    for dirpath, _dirnames, filenames in os.walk(manifests):
+        try:
+            here = Path(dirpath).relative_to(manifests)
+        except ValueError:
+            continue
+        if len(here.parts) < 2:
+            # A file loose in manifests/, or in the registry/folder above the
+            # model name, is not the manifest of a named tag.
+            continue
+        for tag in filenames:
+            if tag.startswith("."):
+                continue  # a partial download, not an installed tag
+            name = ollama_display_name(here / tag)
+            if name:
+                names.add(name)
+    return sorted(names)
+
+
 @dataclass(slots=True, frozen=True)
 class ModelInfo:
     name: str
@@ -143,14 +241,41 @@ class OllamaClient:
     def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: float = 5.0) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self._active_cancel: threading.Event | None = None
+
+    def health(self) -> BackendStatus:
+        """Ollama answers on its base URL while it runs, even before models load."""
+        request = urllib.request.Request(f"{self.base_url}/", method="GET")
+        try:
+            with open_url(request, timeout=2.0) as response:
+                response.read(64)
+            return BackendStatus(up=True)
+        except urllib.error.HTTPError:
+            # Any status line means the daemon is listening.
+            return BackendStatus(up=True)
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            return BackendStatus(up=False, detail=str(exc))
+
+    def capabilities(self) -> BackendCapabilities:
+        """Voxa starts Ollama itself, serves many requests at once, pulls models by API."""
+        return BackendCapabilities(managed=True, serves_one_at_a_time=False, installs_by_pull=True)
+
+    def cancel(self) -> None:
+        """Stop the query this client last started, like the Active button does."""
+        if self._active_cancel is not None:
+            self._active_cancel.set()
 
     def _list_models_payload(self) -> list[dict]:
         request = urllib.request.Request(f"{self.base_url}/api/tags", method="GET")
         try:
             with open_url(request, timeout=self.timeout) as response:
                 payload = json.load(response)
-        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
-            raise OllamaError(f"Could not connect to Ollama: {exc}") from exc
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            # urllib does not wrap errors raised while reading the response
+            # status: RemoteDisconnected and friends escape as http.client
+            # exceptions, and every connection error is an OSError.
+            kind = MALFORMED if isinstance(exc, ValueError) else DOWN
+            raise OllamaError(f"Could not connect to Ollama: {exc}", kind=kind) from exc
         models = payload.get("models", []) if isinstance(payload, dict) else []
         return [item for item in models if isinstance(item, dict)]
 
@@ -166,7 +291,7 @@ class OllamaClient:
         try:
             with open_url(request, timeout=self.timeout) as response:
                 reply = json.load(response)
-        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError):
+        except (OSError, http.client.HTTPException, ValueError):
             return None
         model_info = reply.get("model_info", {}) if isinstance(reply, dict) else {}
         if not isinstance(model_info, dict):
@@ -218,9 +343,10 @@ class OllamaClient:
         messages: list[dict] | None = None,
     ) -> str:
         if not model:
-            raise OllamaError("No Ollama model is selected.")
+            raise OllamaError("No Ollama model is selected.", kind=MODEL_MISSING)
         if not prompt.strip():
-            raise OllamaError("There is no text to send.")
+            raise OllamaError("There is no text to send.", kind=MALFORMED)
+        self._active_cancel = cancel_event
 
         # With a message history we use the chat endpoint so the model keeps
         # the earlier turns of a conversation; without one the plain
@@ -235,7 +361,11 @@ class OllamaClient:
             # response, not a hidden scratchpad, so disable thinking for both
             # chat and single-shot voice requests.
             "think": False,
-            "options": {"num_predict": num_predict},
+            # Spoken answers are read aloud, so they want the same stability as a
+            # dictation: Ollama's default 0.8 temperature made small models drift into
+            # confident nonsense on plain facts ("100 minutes in an hour"). A cool 0.2
+            # keeps short spoken answers factual and repeatable.
+            "options": {"num_predict": num_predict, "temperature": 0.2},
         }
         if chat:
             body["messages"] = [dict(message) for message in messages]
@@ -246,6 +376,7 @@ class OllamaClient:
         chunks: list[str] = []
         stream_error: str | None = None
         grew_context = False
+        transient_retries = 0
         while True:
             payload = json.dumps(body).encode("utf-8")
             request = urllib.request.Request(
@@ -323,12 +454,40 @@ class OllamaClient:
                     body["options"].pop("num_ctx", None)
                     grew_context = False
                     continue
-                raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail[:300]}") from exc
-            except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-                raise OllamaError(f"Ollama request failed: {exc}") from exc
+                # Normalize what the user will be told: the same HTTP failure is
+                # a context limit, an out-of-memory, a missing model or a dead
+                # server depending on the detail Ollama sent (#138).
+                if context_error is not None:
+                    kind = CONTEXT_LIMIT
+                elif _is_memory_error(detail):
+                    kind = OUT_OF_MEMORY
+                elif exc.code == 404:
+                    kind = MODEL_MISSING
+                elif exc.code >= 500:
+                    kind = SERVER_ERROR
+                else:
+                    kind = DOWN
+                raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail[:300]}", kind=kind) from exc
+            except (http.client.HTTPException, ConnectionResetError, BrokenPipeError) as exc:
+                # A local backend can drop a streaming request without a clean
+                # close: an ``ollama serve`` that was cold-started for this
+                # question (vf01's restart path), a backend restarted mid-run, or
+                # Ollama closing the socket on a slow first token. That is transient:
+                # if nothing has been spoken yet, retry the whole request; once
+                # speech has started a retry would double-speak, so fail instead.
+                if chunks or cancel_event.is_set() or transient_retries >= 2:
+                    raise OllamaError(f"Ollama request failed: {exc}", kind=DOWN) from exc
+                transient_retries += 1
+                time.sleep(min(2.0, 0.6 * transient_retries))
+                continue
+            except (OSError, ValueError) as exc:
+                # OSError covers URLError, TimeoutError and connection resets;
+                # ValueError covers malformed JSON in a streamed line.
+                kind = MALFORMED if isinstance(exc, ValueError) else DOWN
+                raise OllamaError(f"Ollama request failed: {exc}", kind=kind) from exc
 
         if stream_error is not None:
-            raise OllamaError(stream_error)
+            raise OllamaError(stream_error, kind=classify_error_text(stream_error))
 
         return "".join(chunks).strip()
 
@@ -366,7 +525,7 @@ class OllamaClient:
                     if not isinstance(event, dict):
                         continue
                     if event.get("error"):
-                        raise OllamaError(str(event["error"]))
+                        raise OllamaError(str(event["error"]), kind=classify_error_text(str(event["error"])))
                     status = str(event.get("status", ""))
                     total = int(event.get("total", 0) or 0)
                     completed = int(event.get("completed", 0) or 0)
@@ -375,9 +534,10 @@ class OllamaClient:
                         break
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}") from exc
-        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            raise OllamaError(f"Pulling {name} failed: {exc}") from exc
+            kind = MODEL_MISSING if exc.code == 404 else (SERVER_ERROR if exc.code >= 500 else DOWN)
+            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            raise OllamaError(f"Pulling {name} failed: {exc}", kind=DOWN) from exc
 
     def delete_model(self, model: str) -> None:
         name = model.strip()
@@ -396,9 +556,10 @@ class OllamaClient:
                 response.read()
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}") from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
-            raise OllamaError(f"Could not delete {name}: {exc}") from exc
+            kind = MODEL_MISSING if exc.code == 404 else (SERVER_ERROR if exc.code >= 500 else DOWN)
+            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise OllamaError(f"Could not delete {name}: {exc}", kind=DOWN) from exc
 
     def is_model_loaded(self, model: str) -> bool | None:
         """True when ``model`` is resident in memory, False when it is not, None when unknown."""
@@ -406,7 +567,10 @@ class OllamaClient:
         try:
             with open_url(request, timeout=2.0) as response:
                 payload = json.load(response)
-        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError):
+        except (OSError, http.client.HTTPException, ValueError):
+            # A backend that drops the probe mid-handshake (RemoteDisconnected,
+            # ConnectionResetError) is just "unknown": the caller retries or
+            # restarts, it must never crash the query thread.
             return None
         if not isinstance(payload, dict):
             return None

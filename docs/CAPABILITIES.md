@@ -49,6 +49,8 @@ adaptive noise cancellation.
 | A short reply | She starts speaking while the answer is still being written | ✅ |
 | “What can you do?” / “What can you do with files?” | A short spoken list, with phrases to try | 🧪 |
 | “How do I say where is the station in Japanese?” | Translates and says it in that language's voice | 🧪 |
+| “Interpreter mode English and Spanish” | Two languages alternate: each turn is heard in one and answered in the other's voice | 🧪 |
+| “Switch languages”, “What languages am I interpreting” | Flips which side speaks next, and says which pair is open | 🧪 |
 | “Good morning” / “brief me” | Date, weather and today's reminders in one short summary | 🧪 |
 | Change the wake word in Preferences | Every hint and tip names your word instead of “Voxa” | 🧪 |
 
@@ -68,7 +70,10 @@ adaptive noise cancellation.
 | --- | --- | --- |
 | “What is Tesla's stock price?” | Speaks the current Nasdaq quote, including after-hours trading when available | ✅ |
 | “What is the British pound in USD?” | Speaks the latest GBP-to-USD reference exchange rate | ✅ |
-| “What is the current price of Bitcoin?” | Searches the web, answers from the results, shows **Source:** under the answer | 🧪 |
+| “What is the current price of Bitcoin?” | Speaks the price your exchange's public ticker reports (Kraken, Coinbase or Bitstamp); no key needed | 🧪 |
+| “How much Bitcoin do I have?” | Speaks the balance your exchange holds for your trade-only key | 🧪 |
+| “Show my recent exchange orders” | Reads out your most recent orders at the exchange | 🧪 |
+| “Buy fifty dollars of Bitcoin” | Refused out loud until issue #43 decides the spending rule; this slice never trades, withdraws or sends funds | 🧪 |
 | “Tell me about Spaced Linux” | Searches for the named thing instead of guessing | 🧪 |
 | “How many wins do they have?” (after a sports question) | Follow-up search using the previous topic | 🧪 |
 | “What's 532 plus 789?” / “15 percent of 80” / “square root of 144” | Answered instantly, exactly, without the AI model | 🧪 |
@@ -116,12 +121,21 @@ adaptive noise cancellation.
 | Try saying | What should happen | Status |
 | --- | --- | --- |
 | “Get me the cheapest ticket to Hawaii” | Expedia flight search from your current city, cheapest first | 🧪 |
+| “Read back the flights” / “what are the cheapest flights” / “compare them” | Opens the search in the browser Voxa controls, or reads the page already open, and says the top three aloud, cheapest first, with stops, duration and price | 🧪 |
 | “Find me a cheap hotel in Tokyo for 4 nights” | Expedia hotels, low to high | 🧪 |
 | “Rent a car in Denver next week” | Expedia car search by price | 🧪 |
 | “Cheapest used Toyota Tacoma under 20000” | Cars.com by list price | 🧪 |
 | “Best price on a 4070 Ti Super” | Google Shopping, price ascending | 🧪 |
+| “Track this package” with a confirmation email pasted | Reads the tracking numbers out of the pasted text, opens each carrier page, speaks the status that page states and keeps an order list; “Where is my filament order?” and “What's arriving this week?” answer from that list | 🧪 |
+| “Read back the products” / “what are the best rated” / “compare the prices” / “tell me the top three” | Product search opened in the browser Voxa controls, top three said aloud cheapest first with price and rating | 🧪 |
 | “Give me directions to the San Diego Zoo” | Google Maps directions | 🧪 |
 | “Where is the nearest gas station?” | Google Maps, nearest first | 🧪 |
+| “Book a table for four at Luigi's on Friday at seven” | The restaurant's booking page opens with party size, date and time pre-filled; nothing submitted yet | 🧪 |
+| “Where am I?” | The city you set in Preferences or that Voxa worked out from the network | 🧪 |
+| “Show the local weather” | Now, today and tomorrow from Open-Meteo, on the answer card | 🧪 |
+| “Play the local news” | Reads the top three headlines for your city (Google News RSS) | 🧪 |
+| “Open the news” | Opens the news page instead of reading it again | 🧪 |
+| “Live music tonight in my area” | A search for shows near your place | 🧪 |
 | “Show me pictures of …” | Image search | ✅ |
 
 ## Browsing
@@ -131,6 +145,9 @@ adaptive noise cancellation.
 | “Open my email” | Gmail opens | ✅ |
 | “Open Expedia” / “Open spacedlinux.com” | Site opens, known or not | 🧪 |
 | “Search Wikipedia for …”, “click History”, “go back” | Voxa drives her own browser | 🧪 |
+| “Download the annual report” | Clicks the link you name, saves the file in Downloads/Voxa and says where it went | 🧪 |
+| "Search Wikipedia for …", "click History", "go back" | Voxa drives her own browser | 🧪 |
+| “Fill in this form” | Voxa reads the form's fields, fills name, address and email from what she remembers, asks for what is missing, and sends only when you say yes | 🧪 |
 
 ## Writing and files
 
@@ -153,12 +170,43 @@ adaptive noise cancellation.
 | “Open the Downloads folder” | Opens the folder | 🧪 |
 | “What's in my Documents?” | Reads the first few names | 🧪 |
 | “Rename report in Documents to final report” | Renames the file, keeping the old extension when the new name has none | 🧪 |
-| “Create a folder called Taxes in Documents” | Makes the new folder | 🧪 |
+| "Create a folder called Taxes in Documents" | Makes the new folder | 🧪 |
+| "Make me an invoice for two office chairs to Acme, net 40 dollars freight 6 taxes 2, terms 15 days" | Numbers the invoice, writes it as a document in Documents/Voxa Drafts and opens it in LibreOffice | 🧪 |
+| "Read me the invoice back" | Speaks the last invoice's client, total and due date | 🧪 |
 | “Undo that” / “put it back” (after a file action) | Reverses the last copy, move, rename, delete or folder made | 🧪 |
 | “Post an issue to GitHub for Voxa” | Asks for a title, then a description (say “stop dictation” to finish), then opens GitHub's new-issue page filled in for you to submit | 🧪 |
 | “Send an email to my mom” | Asks for her address the first time (and remembers it), then the subject, then you dictate the message; opens the draft in your mail program for you to press Send | 🧪 |
 | “Email Bob about the meeting” | Voxa writes a draft about that topic and opens it for you to review | 🧪 |
-| “Mom's email is mom at example dot com” / “what is Mom's email?” | Remembers and reads back email addresses | 🧪 |
+| "Mom's email is mom at example dot com" / "what is Mom's email?" | Remembers and reads back email addresses | 🧪 |
+| "Any important email" / "how many unread emails?" / "what's in my inbox?" | Reads your own account over IMAP: the unread count, who it is from, what it is about, the important ones first; nothing is sent, moved or marked read (#56) | 🧪 |
+| "Read me the email from Sam" | Speaks that message aloud, without marking it read | 🧪 |
+
+## About you
+
+| Try saying | What should happen | Status |
+| --- | --- | --- |
+| “My name is Rhy” / “what is my name?” | Remembers your name and reads it back | 🧪 |
+| “My address is 12 oak street” / “what address do you have?” | Saves your home address in the settings file and reads it back | 🧪 |
+| “My phone number is 555 1212” / “what is my phone number?” | Saves and reads back your phone number | 🧪 |
+| “Forget my address” | Clears it | 🧪 |
+| A secret, such as a password | Kept in the system keyring (libsecret's `secret-tool`, or the `keyring` command); its value appears in no file Voxa writes and is never said back, only its name. No keyring on the machine means nothing is kept | 🧪 |
+
+## Meetings and calls
+
+| Try saying | What should happen | Status |
+| --- | --- | --- |
+| “Take notes on the dentist call” | Finds that recording in your usual folders, transcribes it with the local Whisper model, and saves one dated block in Documents: transcript, decisions, action items, speakers | 🧪 (#65) |
+| “What did we decide yesterday” | Searches the meeting notes for that day and reads back its decisions and action items | 🧪 (#65) |
+| “What did we agree last week” | The same, over the whole of last week | 🧪 (#65) |
+| “Read my meeting notes” | Reads back the most recent meeting notes | 🧪 (#65) |
+| “Add the action items from the dentist call to my calendar” | Writes that meeting's action items as calendar entries | 🧪 (#65) |
+| “Take notes on this call” while Voxa is recording her | ❌ consent-gated capture with a visible indicator is not built; Voxa names the recording you already have instead | ❌ (#65) |
+
+Nothing about a call leaves the machine: the recording is read from your own folders,
+the model runs locally, and the note is written into your Documents folder. The decisions
+and action items come from plain sentence rules, so they are instant and need no AI model;
+speaker names come only from “Name:” prefixes in the transcript, not from voice
+identification.
 
 ## Time and routines
 
@@ -166,6 +214,9 @@ adaptive noise cancellation.
 | --- | --- | --- |
 | “Set a timer for 5 minutes” / “Remind me at 3 pm to call Bob” | Reminder fires and is spoken | 🧪 |
 | “Cancel my reminders” | Reminders cleared | 🧪 |
+| “What bills are due this week” / “what do I have to pay for this week” | The recurring charges in your spending log that come due in the next seven days, with their amounts | 🧪 |
+| “What subscriptions do I pay for” | The charges that repeat month after month, with the amount and how often | 🧪 |
+| “Remind me about my bills” | One reminder per recurring charge, spoken on the day it comes due | 🧪 |
 | “Take a note: call the vet on Friday” | Appends to a plain text file, Voxa Notes.md in Documents | 🧪 |
 | “Read my notes” | Speaks the notes back, newest first | 🧪 |
 | “Delete my last note” | Removes the last note from the file | 🧪 |
@@ -192,7 +243,10 @@ adaptive noise cancellation.
 | "Click the Install button" | Presses the named button in the window in front | 🧪 |
 | "What buttons are there?" | Lists the buttons you can press in the window in front | 🧪 |
 | "Read this window" | Reads the text shown in the window in front | 🧪 |
-| Deleting, formatting, paying and buying are never pressed by voice. | Refused by safety rule | 🧪 |
+| "Press Save in GIMP" in a program the accessibility bus cannot see | Voxa reads the screen instead: takes a screenshot, finds the control by the text written on it, and clicks there | 🧪 |
+| Desktop accessibility off the whole time | The a11y bus is on for the length of one action only, and the value that was there before is put back when the action ends, also when it fails | 🧪 |
+| Voxa takes control of another program | She says she is operating that program, and the switch goes back as soon as the action ends | 🧪 |
+| Deleting, formatting, paying and buying are never pressed by voice. | Refused by safety rule, before either layer is tried | 🧪 |
 
 ## Hearing
 
@@ -214,8 +268,11 @@ adaptive noise cancellation.
 | Preferences → Local AI → pull a model | Moving progress bar; list refreshes when done | 🧪 |
 | Backend → Strata | Shows Strata's model when Strata is running | 🧪 |
 | Backend → llama.cpp | Lists model files even before the server starts | 🧪 |
+| Backend → llama.cpp, brains list | Suggests the largest brain this machine fits, and each rung says "Fits this machine" or "Too big for this machine (~N GB)"; no Ollama tag is ever offered (#130) | 🧪 |
 | High selected with a large model | Warns when the two will not fit on the graphics card | 🧪 |
 | Look beside the backend selector | A dot and a word: Online, Starting… or Offline | 🧪 |
+| "Show my turn log" | Speaks the summary of the turns logged on this machine (which brain answered, escalation accuracy, review hits, median time to the first spoken word) and names the file; off until switched on, and nothing leaves the machine (#116) | 🧪 |
+| "Clear my turn log" | Deletes that file and says where it was | 🧪 |
 
 ## On the screen
 
@@ -231,3 +288,14 @@ adaptive noise cancellation.
 
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
 download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67).
+For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
+phone number) said and read back; still open there: using those fields inside forms, and speaking
+a secret without its value reaching the action log.
+download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67).
+Email reading is built (#56 part 1); replying by dictation, unsubscribing, archiving in bulk and
+finding receipts, tickets and tracking numbers are not.
+The record, archive and calendar hand-off of the meeting and call notes (#65) are in; what is left there is
+consent-gated live capture with a visible indicator, speaker identification beyond “Name:” prefixes, and a
+summary written by the AI model rather than by sentence rules.
+download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67),
+and #116's big brain itself — its model choice, the GPU split and the review sampling rate stay open.

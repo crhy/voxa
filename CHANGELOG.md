@@ -1,9 +1,217 @@
 # Voxa changelog
 
-## 0.1.8 — 2026-10-26
+## Unreleased
 
 ### Fixed
 
+- **Hearing: mid-reply she no longer hears and answers herself.** A reference tap that measures
+  silence while she is speaking is the missing reference (roadmap task 1), not a near-end turn,
+  so the reference is treated as active by definition and the microphone is never credited to the
+  user on that reading — attribution abstains (degraded) and the words/joint gate decide.
+  (`voxa/attribution.py`, `voxa/window.py`, #72)
+
+## 0.1.10 — 2026-11-26
+
+Voxa always answers: restarts its model backend when it is down and says so out loud instead of staying silent.
+
+### Changed
+
+- Voxa does what you ask without confirmation prompts: no blocked buttons, no "are you sure".
+
+### Fixed
+
+- A heard question restarts a stopped Ollama or llama.cpp backend, waits briefly and answers, instead of ending with empty speech (issue #72).
+- A failed hands-free request is spoken out loud instead of leaving the user with only a toast no one could hear.
+- Every model request now writes a final action record with ok/speech/ms, so the log shows the answer rather than only the pre-call line.
+- The Local AI picker always shows the model actually in use, refreshes when the backend becomes reachable (started late or restarted), and names an unreachable backend ("Ollama not running") instead of showing nothing.
+- A configured model missing from a reachable backend's list is shown with "(not installed)" instead of being silently dropped.
+- Spoken replies drop emoji and Markdown, so text-to-speech never reads markup or emoji aloud.
+- Voxa logs one line per reply naming the output audio device, its mute state and stream volume, so a silent Voxa can be diagnosed from the log.
+
+## 0.1.9 — 2026-11-23
+
+### New
+
+- **Hearing chain: device, headphone and Bluetooth changes are explicit epochs.** The
+  canceller, the reference history and the latency measurement all restart together when the
+  output device changes, because the acoustic path (and its codec buffering) is a different
+  one. Never per sentence. (`voxa/audio.py`, `voxa/echo.py`, `voxa/align.py`, #72)
+- **Hearing chain: the exact-delay lock drives the canceller reference.** The render timeline's
+  ExactAligner lock drives the canceller's reference while it is proven, and task-3's estimate
+  keeps it pointed while it is not; degraded is visible, never silent. (`voxa/align.py`,
+  `voxa/timeline.py`, #72)
+- **Hearing chain: the joint double-talk gate.** The capture thread parks one cleaned frame per
+  window for the barge-in joint gate; the hearing worker drains the ring, runs the cleaned-stream
+  Silero and the gate, and hands the joint verdicts back to the window. No model runs on the
+  capture thread. (`voxa/audio.py`, `voxa/bargectl.py`, `voxa/bench/*`, #72)
+- **Hearing chain: the locked residual mask.** A spectral-gain residual stage rides on the
+  canceller's output; it estimates its own lag until the exact lock proves one and hands it over,
+  then predicts per band from that delay. (`voxa/refmask.py`, `voxa/audio.py`, #72)
+- **Hearing chain: the endpoint arbitrator.** Smart Turn completeness is gated on the shipped
+  joint suspect, not the probability alone; the last premature cut is withheld while gated speech
+  is still arriving at the probe's own gate. (`voxa/endpoint.py`, `voxa/window.py`, #72)
+- **Hearing: VoxaTest scores what Voxa heard against what was said, runs offline (no speakers,
+  no microphone), and keeps its soak runs from tripping over each other.** (`voxa/voxt.py`, #72)
+- **Hearing: with the microphone paused she no longer hears things that are not there.** No
+  false triggers and no wake-word misses in the paused suite. (`voxa/hearing.py`, #136)
+- **Hearing: test references are rendered from the exact TTS audio**, and the echo delay keeps
+  tracking through drift between the microphone and speaker clocks. (`voxa/timeline.py`,
+  `voxa/anc.py`, #72)
+- **Hearing: per speaker and microphone profile.** The saved filter for the pair you talk through
+  is her starting point, and what she learns during use is saved back under it.
+  (`voxa/anccal.py`, `voxa/audio.py`, #72)
+- **Hearing: clip renderer, pipeline runner, metrics report and baseline ratchet** for the hearing
+  roadmap are in the tree; the GPU/percent widgets report the exact echo delay.
+  (`voxa/bench/*`, `voxa/hardware.py`, #72)
+
+## Unreleased
+
+### New
+
+- **Voxa notices the charges you pay for.** A charge that turns up month after month in your spending log at a steady amount is recognised as a subscription: "What bills are due this week", "What do I have to pay for this week", "What subscriptions do I pay for" (#60).
+- **Bill reminders fire on the day they come due.** "Remind me about my bills" sets one reminder per recurring charge, and saying it again does not double them up (#60). Cancelling a subscription and paying a bill stay things you do yourself.
+- **Pick which graphics card the AI runs on.** Preferences → Local AI has a "Graphics card"
+  row listing the cards this machine has, plus "Automatic" and "Processor only". The choice is
+  handed to the server Voxa starts — Ollama through its environment
+  (`CUDA_VISIBLE_DEVICES`), llama.cpp through its own `--device` option — and the Local AI
+  indicator says which device is in use, e.g. "● Online · card 0". Combining cards is left to
+  the backend, and Whisper's own device choice is not part of this yet. (`voxa/hardware.py`,
+  `voxa/config.py`, `voxa/engine.py`, `voxa/server.py`, `voxa/window.py`) (#9) 🧪
+- **Voxa keeps her downloads in one folder.** "Download the annual report" clicks the link you name, saves the file
+  in your Downloads/Voxa folder, and tells you the file's name and where it went; if nothing arrives she says so
+  instead of guessing.
+- **Track a parcel from text you paste.** Paste or select a confirmation email or a shop's order page and say "Track this package" — Voxa finds the tracking numbers in the text, opens each carrier page, says the status that page actually states, and keeps a list of what is coming, so "Where is my filament order?" and "What's arriving this week?" answer from that list without opening anything.
+- **She understands "this" and "here" by reading the window in front of you.** Ask "read this to me", "what's here"
+  or "summarize this" and Voxa attaches the focused window's title and visible text to the request before the AI
+  answers it. Questions that do not refer to the screen read nothing at all, and web phrasing such as "on this page"
+  still goes to the browser.
+- **Find files by the words inside them.** "Search my documents for lease", "Find files containing invoice", "Which files mention Portland" — Voxa reads the text inside the files in the folder you name and says back the line it found. It never moves, renames or deletes anything while searching, and says so when a folder takes too long to search.
+- Saying "download the latest Spaced ISO" finds the newest Spaced Linux release, checks there is room on disk before fetching anything, saves the image, and says plainly when the release publishes no checksum to verify it against.
+- **Move an appointment and speak the free time.** "Move my dentist to Thursday at 4", "When am I free tomorrow", "When do I have an hour free" — the appointment moves to its new slot and its reminder moves with it, and Voxa names the first gap on the day that is long enough.
+- **Put a routine on a schedule.** “Schedule the movie time routine for Friday at seven”, “Put the morning routine on Thursday at 4pm”, “Every Friday at five, send me my weekly spending” — the routine runs its steps by itself at that weekday and time, says its name once, and “unschedule the movie time routine” takes it back off.
+- llama.cpp now suggests brains sized for the machine: the hardware summary names GGUF brains instead of Ollama tags, and the brain manager marks each rung "Fits this machine" or "Too big for this machine (~N GB)" (#130).
+- **Voxa names every graphics card she has and can take one of them.** "Which gpu is voxa
+  using" answers with the card her brain runs on, its vendor, its size and why that card was
+  picked. "Put voxa on the other gpu" or "keep voxa on the cpu" saves the choice, and the next
+  time her AI server starts it is handed to that server - Ollama through its environment
+  (`CUDA_VISIBLE_DEVICES`, `OLLAMA_NUM_GPU=0` for the processor), llama.cpp through
+  `--device cuda --main-gpu N`. A machine with a single card is told so out loud instead of
+  being promised a split, and a saved card that is not in the machine today falls back to
+  automatic. Running the split on real silicon is still to be measured. (`voxa/hardware.py`,
+  `voxa/config.py`, `voxa/engine.py`, `voxa/server.py`, `voxa/agent/tools/system.py`) (#113) 🧪
+- **A receipt photo or scan goes into the spending ledger.** "Log this receipt", "add the
+  receipt in my downloads to my expenses", "what did I spend according to this receipt" —
+  Voxa reads the picture with the text reader already on the desktop (tesseract, run on the
+  host, no package installed), takes the amount off the line the receipt labels TOTAL, works
+  the category out from the merchant and the items (a deli receipt is food, a fuel receipt
+  transport) and files it under the day printed on the print. A receipt whose total cannot be
+  read is refused out loud and nothing is written, and "undo the last expense" removes a
+  receipt like any other entry. Receipts arriving from email are still open: they need #56,
+  which needs #41's secrets store.
+  (`voxa/agent/receipts.py`, `voxa/agent/tools/receipts.py`, `voxa/agent/intents.py`) (#62) 🧪
+- **Read the inbox hands-free.** "Any important email?", "How many unread emails?", "What's in my inbox?" and "Read me the email from Sam" now read your own account over IMAP: the unread count, who it is from, what it is about, and one message spoken aloud. Add the IMAP server, your account and its password in Preferences; the password is redacted in every backup. Reading only — nothing is sent, deleted, moved or unsubscribed, nothing is marked as read, and "open gmail", "show my email" and "check my inbox" still open the browser. (#56)
+- **A call recording becomes a dated meeting note.** "Take notes on the dentist call" finds that recording in
+  your usual folders, transcribes it with the local Whisper model, and saves one block in Documents: the
+  transcript, the decisions heard in it, the action items heard in it and the speakers. The transcript never
+  leaves the machine. (#65)
+- **Ask what was decided.** "What did we decide yesterday", "What did we agree last week", "Read my meeting
+  notes" search the archive on your machine and read the decisions and action items back. (#65)
+- **A meeting's action items become appointments.** "Add the action items from the dentist call to my calendar"
+  writes them on the calendar you already have. (#65)
+- Bitcoin questions come from your own exchange: "what's Bitcoin at?", "how much Bitcoin do I have?" and "show my recent exchange orders" read the price, the balance and the last orders from Kraken, Coinbase or Bitstamp (issue #46). The price needs no key; the balance and the orders use a key kept in the secrets store, which must be restricted to trading with withdrawals disabled.
+- Saying "buy fifty dollars of Bitcoin" is understood and refused out loud: buying waits for the spending rule in issue #43, and nothing in this slice trades, withdraws or sends funds.
+- Gold, silver and company quotes still come from the stock-market lookup.
+## Unreleased — development build after 0.1.8
+
+
+- **Desktop accessibility stays off, and Voxa puts it back after every action.** Pressing a button in another program turns the desktop accessibility bus on for that one action only, and the value that was there before is restored when the action finishes - also when the action fails. If you had accessibility on yourself, Voxa leaves it on.
+- **Voxa can operate a window it cannot reach through the accessibility bus.** When a program has not registered with the bus (the usual case for a program that started with accessibility off), Voxa takes a screenshot, finds the control by the text written on it, and sends the click or the typing to the screen itself.
+- **You are told when Voxa takes control of another program**, and the accessibility switch goes back the moment the action ends - however it ends.
+## Unreleased — background review and the local turn log (#116)
+
+
+- **Voxa keeps a turn log you can view and delete.** "Show my turn log" sums up the turns she logged — which brain answered, how often she escalated, how often the background review disagreed, and the median time to the first spoken word — and names the file. "Clear my turn log" deletes it. The log is off until you switch it on, it lives only on this machine, and nothing in it is sent anywhere.
+- **The big brain re-checks a sample of answers in the background.** Every escalation-worthy answer is re-checked, plus a fixed fraction of the rest; a real disagreement comes back afterwards as "Correction: …" and the case is logged. The re-check runs on its own, so the answer you just heard is never delayed by it.
+
+### Still open
+
+- Which big-brain model to run, how the GPU is split between the two brains, and the review sampling rate: #116 §7 keeps these to be decided by measurement, and nothing here chooses them.
+- The escalation prompt that decides when the little brain asks the big brain.
+- The improvement loop that turns logged disagreements into VoxaTest cases and periodic reports.
+- **The High face download can arrive from more than one place.** When a release publishes a torrent, a file your machine already has is reused if it matches the published checksum, and the release's web seeds are tried alongside the GitHub download. The published checksums are checked either way, so another machine can only ever make the download faster, never different; when nothing else has the file, the plain GitHub download is used at full speed. (#117)
+
+### New
+
+- **A product search reads itself back.** "Read back the products", "what are the best rated", "compare the prices" or "tell me the top three" opens the search in the browser Voxa controls and says the top three products aloud, cheapest first, with price and rating — and the shop when the page names one. Nothing is bought and no spend rule is involved; when a page will not parse, she says what she opened and leaves it to your eyes.
+### Hearing
+
+- **Voxa starts from the hearing she learned for this speaker and microphone.** The filter her canceller ends
+  up with is saved per output/microphone pair under `$XDG_DATA_HOME/voxa/hearing/`, and the next time she listens
+  through that pair she starts from it instead of adapting from scratch; she keeps adapting quietly during use
+  and saves what she learns. A profile belonging to another speaker, or to a very different volume, is not used:
+  she says she is re-learning her hearing and adapts from scratch. Re-measuring the echo delay no longer throws
+  the learned filter away. (`voxa/anccal.py`, `voxa/audio.py`, `voxa/window.py`) (#72) 🧪
+- Installed Ollama models appear in the picker as soon as Voxa opens, even when the Ollama server is stopped: the list is read from Ollama's own model folder, and the live list replaces it the moment the server answers. The Online / Starting / Offline dot follows the server, so a full list never claims a stopped engine is running (#27).
+- The Ollama choices (install, pull or remove models) sit at the top of the Local AI menu, directly under the model server group (#27).
+- **Home control reaches doors, locks and colours.** "Open the garage door", "close
+  the blinds", "lock the front door", "unlock the door", "set the kitchen lights to
+  pink", "make the lamp warm white", "toggle the ceiling fan" and "list my home
+  devices" all resolve by rule, with no model call: covers and garage doors
+  go through open_cover/close_cover (open_garage_door/close_garage_door for a garage
+  door), a lock through lock/unlock, a colour through turn_on with color_name or
+  hs_color, and a toggle moves a cover or lock to the state it is not already in,
+  so one spoken command is one state fetch and one service call. A cover or lock
+  move is REVERSIBLE, never an external write, and "is the garage door open?" still
+  answers from the state Voxa already holds. (#44) 🧪
+- **A device name that misses says what Voxa can see.** "Turn off the kitcen lites"
+  answers "I couldn't find a light, switch, fan or plug called kitcen lites. The
+  closest I can see are Kitchen Light." — up to three nearest devices by the same
+  sound matcher that finds apps, and nothing is sent to the hub. Names that sound
+  close enough still resolve, so "kithen lites" turns the Kitchen Light off. (#44)
+- **Still open:** the Preferences page and keyring storage for the hub token wait on
+  #41, and the under-300 ms acceptance is proven only as one request per command,
+  not as measured latency on a real network.
+  (`voxa/agent/homeassistant.py`, `voxa/agent/tools/home.py`, `voxa/agent/intents.py`) (#44) 🧪
+
+### New
+
+- **A flight search reads itself back.** "Read back the flights", "what are the cheapest flights" or "compare them" opens the search in the browser Voxa controls and says the top three aloud, cheapest first, with stops, duration and price. Hotel and product searches read back their names and prices; when a page will not parse, she says what she opened and leaves it to your eyes.
+- **The morning briefing carries your bills.** "Good morning" now adds this month's spending after the reminders, and says so plainly when a budget you set is over: "You have spent 12 dollars and 50 cents this month. You are 2 dollars and 50 cents over your 10 dollar food budget this month." Nothing is said when the spending log is empty or unreadable. (`voxa/agent/briefing.py`, `voxa/agent/tools/briefing.py`) (#57) 🧪
+
+Still open on #57: important email and deliveries join the briefing only once a mail-read path and an orders/deliveries module exist — neither is on `main` yet, and nothing here pretends otherwise.
+### Changed
+
+- The Flatpak no longer carries debug symbols. Every module that installs compiled binaries now drops its `debug` directories — about 38 MB by the owner's own measurement, and nothing is lost at run time. The three bigger size questions (CUDA as an add-on, which characters ship in the core, whether the 3D avatars stay) are still open and unchanged here.
+
+### New
+
+- **Book a restaurant table by voice.** "Book a table for four at Luigi's on Friday at seven" opens the restaurant's booking page (OpenTable, Resy, Tock or a web search) and types the party size, date, time and restaurant into the fields that page offers. Nothing is submitted: pressing Book stays a separate, confirmed step.
+
+### Fixed
+
+- **Installing Ollama no longer runs unreviewed web content as root.** Voxa hashes the installer it downloads from ollama.com and only hands it to the password prompt when that hash is on its reviewed list; otherwise it says so plainly and gives the terminal command to run yourself (#132).
+- **The reviewed list starts empty on purpose**, so the install button explains itself until a hash is pinned; `python tools/pin_ollama_installer.py` prints the hash of the script ollama.com currently serves, to paste in after reading it (#132).
+
+## 0.1.8 — 2026-10-26
+
+### New
+
+- **Your name, home address and phone number by voice.** “My address is 12 oak street”,
+  “what address do you have?”, “forget my address” — the same three for your name and your
+  phone number. They are saved in the settings file with the other preferences and read back
+  out loud. (`voxa/agent/profile.py`, `voxa/agent/tools/profile.py`, `voxa/config.py`,
+  `voxa/agent/intents.py`) (#41) 🧪
+- **Secrets live in the system keyring.** libsecret's `secret-tool` is used when it is there,
+  otherwise the `keyring` command; a machine with neither is told so and nothing is kept. Keys
+  are namespaced `voxa/<name>` and labelled “Voxa <name>”. A secret's value appears in no file
+  Voxa writes — not the settings, not the action log — and only its name is ever read back.
+  (`voxa/agent/secrets.py`) (#41) 🧪
+- **An invoice from one sentence.** "Make me an invoice for two office chairs to Acme, net 40 dollars freight 6 taxes 2, terms 15 days" — Voxa works out the client, what is being delivered, the net, freight and taxes, numbers the invoice, writes it as a document in your Voxa Drafts folder and opens it in LibreOffice; "read me the invoice back" repeats the client, the total and when it is due. (#54) 🧪
+
+### Fixed
+
+- A source-only install without `aiohttp` no longer fails on import: only the browser tools
+  need it, and they say so when it is missing.
 - Follow-up questions keep the earlier question and answer as context for both typed and spoken conversations.
 - Plain music requests search the Music folder before opening an online stream, and named desktop players still receive the requested local tracks.
 - “Play the currently loaded playlist in Audacious” resumes that player instead of searching for a file named “currently loaded playlist”.
@@ -12,6 +220,7 @@
 - Preferences exposes the bundled llama.cpp brain manager, including download, selection, and removal, without an Ollama installation or password prompt.
 - Preferences keeps llama.cpp and Ollama model choices separate, and recognizes Intel integrated graphics as shared-memory acceleration.
 - The desktop launcher uses the `voxa` icon name and the Flatpak installs the matching icon alias.
+- Panels and menus draw Voxa as a two-tone symbolic icon that takes the desktop theme's colours; the app grid keeps the colour medallion.
 
 ## 0.1.7 — 2026-10-25
 

@@ -6,3 +6,14 @@ PyOpenGL>=3.1,<4
 pygltflib>=1.16,<2
 yt-dlp
 yt-dlp-ejs==0.8.0
+# WebRTC AEC3 echo canceller (roadmap hearing task 2). Imported lazily by voxa/anc.py: without it
+# Voxa falls back to her own NLMS canceller and says so. Apache-2.0, prebuilt wheels for Linux
+# x86_64/aarch64; it statically links WebRTC AEC3 (verified by symbol table, see voxa/anc.py).
+pywebrtc-audio>=0.2,<0.3
+# Smart Turn v3.1 endpoint model (roadmap hearing task 9): the 8 MB ONNX classifier voxa/endpoint.py
+# runs on the whole turn at a pause. Imported lazily; without it the pause rules fall back to the
+# 700 ms silence they had before. MIT, prebuilt manylinux wheels.
+# DTLN-aec neural echo stage (Hearing 2 h04, the default echo_mode). Imported lazily by voxa/dtln.py:
+# without onnxruntime or the shipped weights Voxa falls back to her own NLMS canceller and says so.
+# MIT, prebuilt manylinux wheels; the weights themselves are in voxa/data/dtln (see SOURCES.md there).
+onnxruntime>=1.30,<2

@@ -12,8 +12,10 @@ from difflib import SequenceMatcher
 
 from . import spellings
 from .agent.intents import is_start_dictation
+from .capture import CaptureRing, Frame
 from .dictation import DICTATION_CHUNK_SECONDS, segment_stream
-from .endpoint import is_complete, is_followup
+from .endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling, is_complete,
+                       is_followup, smart_turn_model_path)
 from .transcription import WhisperService
 from .vocabulary import build_hint, refresh_app_names
 
@@ -187,6 +189,20 @@ class ConversationHistory:
         if self._turns:
             self._turns.pop()
 
+    def truncate_last_assistant(self, kept: str) -> bool:
+        """Rewrite the last assistant turn to what was actually audibly played (roadmap task 8).
+
+        On a confirmed interruption the LLM context must describe only the words Voxa actually
+        said out loud, not the whole reply she meant to speak. The caller computes ``kept`` with
+        ``voxa.bargein.truncate_to_heard``; this just rewrites that turn in place. Returns whether
+        an assistant turn was found to rewrite.
+        """
+        for turn in reversed(self._turns):
+            if turn.get("role") == "assistant":
+                turn["content"] = kept
+                return True
+        return False
+
     def clear(self) -> None:
         self._turns.clear()
 
@@ -226,6 +242,8 @@ class ConversationController:
         early_silence_ms: int = 300,
         early_final_pass: bool = False,
         voice_detector: bool = True,
+        smart_turn_model: str = "",
+        endpoint_patience: str = "default",
         on_woken: Callable[[], None],
         on_prompt: Callable[[str], None],
         on_status: Callable[[str], None],
@@ -241,6 +259,10 @@ class ConversationController:
         self.wake_whisper = wake_whisper
         self.prompt_whisper = prompt_whisper
         self.language = language
+        # Interpreter mode (#66): the language of the side speaking now. Only the
+        # prompt (real) model follows it; the wake phase keeps listening in `language`,
+        # so the wake word is still recognised whatever language is interpreted.
+        self.prompt_language: str | None = None
         self.wake_word = wake_word
         self.threshold = threshold
         self.silence_seconds = silence_ms / 1000.0
@@ -261,6 +283,27 @@ class ConversationController:
             except Exception as exc:  # noqa: BLE001 - optional detector
                 logging.debug("voice detector unavailable: %s", exc)
                 self._voice_detector = None
+        # Roadmap task 9: the acoustic endpoint decision. The weights ship with the
+        # flatpak (or the bench data root); without them the pause rules stay as
+        # they were. The session is shared process-wide, inference stays off the
+        # UI thread (this controller's worker thread segments).
+        self._endpoint_policy = EndpointPolicy(endpoint_patience)
+        self._smart_turn: SmartTurn | None = None
+        model_path = smart_turn_model_path(smart_turn_model)
+        if model_path:
+            engine = SmartTurn.shared(model_path)
+            if engine.available:
+                self._smart_turn = engine
+            else:
+                logging.debug("smart turn model unavailable: %s", engine.error)
+        # f178: the shipped joint double-talk suspect (f173) and the explicit turn
+        # state (f174), pushed by the live path (voxa/window.py) so the endpoint
+        # probe can gate is_complete on them - never on the Smart Turn probability
+        # alone. ``None`` joint suspect = INDETERMINATE/degraded, which adds no
+        # veto (f136's pure-model behaviour is preserved on the degraded path).
+        self._joint_suspect: bool | None = None
+        self._turn_suspect = False
+        self._more_speech_arriving = False
         self.on_woken = on_woken
         self.on_prompt = on_prompt
         self.on_status = on_status
@@ -297,14 +340,49 @@ class ConversationController:
         # The raw utterance most recently heard (before wake-word stripping), so
         # the caller can still see the wake word for pause/resume phrasing.
         self.last_heard: str = ""
-        # Rolling window of the mic kept while muted (echo cancellation has
-        # already removed her own voice), so the UI can transcribe what a
-        # level-based barge-in heard before stopping her reply (candidate_text).
+        # Bounded timestamped capture of the microphone with pinning (voxa/capture.py):
+        # every frame gets a sequence id, speech onset pins the span, and reading it never
+        # consumes it. This replaces the old five-second ``_barge_buf``, which ``candidate_text()``,
+        # ``mute()`` and ``unmute()`` all destroyed, so the words that proved an interruption
+        # never reached the request (handoff 5.1).
+        self.capture = CaptureRing(clock=time.monotonic)
+        # The transcript of the pinned span last inspected, with the span it came from, so the
+        # same audio is never transcribed twice while nothing new has arrived.
+        self._candidate_cache: tuple[int, int, str] | None = None
+        # Transcript of the captured span before her own words were stripped, so the caller
+        # can see what the echo filter removed (the barge-in trace and the bench keep it).
         self.last_candidate_raw = ""
+        # Word timings of that same candidate pass, when the transcription service reports them.
+        self.last_candidate_words: list[dict] = []
+        # Roadmap task 7 (f175): the arrival time the candidate's word times are relative to
+        # (the capture ring's clock), so the word-timed playback timeline can meet them.
+        self.last_candidate_span_start: float | None = None
+        # The candidate's own words, so promoting the span can carry them into the turn once.
+        self._candidate_text = ""
+        # What the capture path currently knows about the source of the microphone (a
+        # voxa.attribution.SourceDecision, or None when there is no reference to compare with).
+        # The own-speech filter reads it, so a span the audio attributes to a second source is
+        # never rewritten by a text match.
+        self.audio_evidence = None
+        # The own-speech filter's text-overlap diagnostic for the last transcript (traced, never
+        # used to delete anything on its own).
+        self.last_filter_features: dict = {}
+        # The turn in progress that began with a promoted span: its stable transcript prefix
+        # and how many bytes of audio that prefix already accounts for.
+        self._turn_prefix_text = ""
+        self._turn_prefix_bytes = 0
+        self._turn_prefix_words: list[dict] = []
+        # f189: True while the prompt about to be handed to ``on_prompt`` began from an ACCEPTED
+        # overlap - a span the barge-in decision promoted (the joint-open / confirmed_user path).
+        # handoff 6.4: an accepted overlap becomes the request exactly once, so the f184
+        # self-command hold (window._prompt_is_self_echo) must never hold it; a raw wake/followup
+        # utterance (not promoted) is not an accepted overlap and can be. Mirrored in the bench by
+        # ``ClipRunner._delivered_span_accepted``.
+        self.turn_from_accepted_overlap = False
+        # The prefix belongs to the turn in progress: the UI thread promotes while the worker
+        # thread takes, so the handover is guarded.
+        self._turn_lock = threading.Lock()
         self.on_ignored = None
-        self._barge_buf: list[bytes] = []
-        self._barge_bytes = 0
-        self._barge_max_bytes = 160_000  # ~5 s of 16 kHz 16-bit mono
         # Optional echo filter (see voxa/ownspeech.py): set by the window so a
         # transcript that is (part of) what Voxa was saying is dropped, not fed
         # to the wake check, the prompt or a barge-in candidate. None = off.
@@ -328,19 +406,29 @@ class ConversationController:
         except Exception as exc:  # noqa: BLE001 - hint boundary, never fatal
             logging.debug("prompt hint build failed: %s", exc)
 
-    def feed(self, pcm: bytes, level: float) -> None:
-        # Dropped while muted so the assistant's own spoken reply, played
-        # through the speakers, is never picked back up as a new utterance.
+    def feed(self, pcm: bytes, level: float, seq: int | None = None, *,
+             raw: bytes | None = None) -> None:
+        """Capture one frame, then queue it only when the microphone is open.
+
+        Capture runs in EVERY state (handoff 6.5: AEC/capture keep running across turn
+        states): while muted the frame still gets a sequence id and stays in the ring, so
+        the audio of an interruption survives the decision about what to do with it. Only
+        the QUEUE is gated: her own spoken reply is never picked back up as an utterance
+        until the caller promotes the pinned span into one.
+        """
         if self.stop_event.is_set():
-            return
+            return None
+        frame = self.capture.add(pcm, level, seq=seq, raw=raw)
         if self._muted.is_set():
-            # Keep only a short rolling window: the UI may transcribe it to
-            # check a barge-in, but it must never become a queued utterance.
-            self._barge_buf.append(pcm)
-            self._barge_bytes += len(pcm)
-            while self._barge_bytes > self._barge_max_bytes and self._barge_buf:
-                self._barge_bytes -= len(self._barge_buf.pop(0))
-            return
+            return frame
+        if self.capture.was_consumed(frame.seq):
+            # Already handed to the user turn by promote_pinned(): appending it twice
+            # would make the user's words reach the request twice.
+            return frame
+        self._enqueue(frame.pcm, frame.level)
+        return frame
+
+    def _enqueue(self, pcm: bytes, level: float) -> None:
         try:
             self.queue.put_nowait((pcm, level))
         except queue.Full:
@@ -354,14 +442,49 @@ class ConversationController:
                 pass
 
     def mute(self) -> None:
+        """Stop queueing the microphone. Capture and any pinned span are untouched."""
         self._muted.set()
-        self._barge_buf = []
-        self._barge_bytes = 0
 
     def unmute(self) -> None:
+        """Let the microphone through again. A pinned span is never dropped here:
+        the audio that proved the interruption is still owed to the user turn.
+        """
         self._muted.clear()
-        self._barge_buf = []
-        self._barge_bytes = 0
+
+    def note_onset(self, seq: int | None = None, *, level_floor: float | None = None,
+                   onset_audio_ms: float | None = None) -> bool:
+        """Speech onset: pin the span, from the onset back over the run of speech it belongs
+        to, plus :data:`voxa.capture.PRE_ROLL_SECONDS` before it.
+
+        Called by the UI and the bench when the barge-in gate opens. Pinning is what stops a
+        rolling trim from overwriting an utterance that is still being judged.
+
+        ``onset_audio_ms`` (roadmap task 6 re-plan, f177) is the run of the user's OWN sound the
+        onset rule had to hold before confirming; the pin starts at the suspect onset that run
+        began at, over the cleaned (post-AEC) frames, so the first word of an interruption that
+        started with her playback is not lost behind the confirming frame.
+        """
+        return self.capture.pin(seq, level_floor=level_floor, onset_audio_ms=onset_audio_ms)
+
+    def note_rejected(self) -> None:
+        """A candidate the classifier did not accept: its audio stays for the evidence window.
+
+        Rejection releases the PIN after that window; it never deletes the frames.
+        """
+        self.capture.note_rejected()
+
+    def promote_pinned(self) -> int:
+        """Make the pinned span the beginning of the user turn, exactly once.
+
+        The frames keep their sequence ids and are marked consumed, so the frames that arrive
+        after the interruption are appended as the continuation of the SAME utterance instead
+        of the span being transcribed again or the same audio queued twice. Returns the number
+        of frames promoted (0 when nothing is pinned).
+        """
+        frames = self.capture.promote_pinned()
+        for frame in frames:
+            self._enqueue(frame.pcm, frame.level)
+        return len(frames)
 
     def arm_prompt(self) -> None:
         """Skip the wake word: the next utterance becomes a prompt directly.
@@ -433,9 +556,53 @@ class ConversationController:
             early_silence_seconds=self.early_silence_seconds if early else None,
             early_check=early_check if early else None,
             is_voice=self._voice_check if self._voice_detector is not None else None,
+            endpoint_probe=self._endpoint_probe if self._smart_turn is not None else None,
+            endpoint_policy=self._endpoint_policy,
         ):
             return segment
         return None
+
+    def note_endpoint_evidence(self, *, joint_suspect: "bool | None" = None,
+                               turn_suspect: bool = False,
+                               more_speech_arriving: bool = False) -> None:
+        """Push the shipped joint double-talk suspect (f173) and turn state (f174)
+        to the endpoint probe, so it can gate ``is_complete`` on them (f178).
+
+        Called from the live hearing worker (voxa/window.py), the same place that
+        already drains the joint frame ring; no inference runs here. A ``None``
+        joint suspect means INDETERMINATE/degraded and adds no veto.
+        """
+        self._joint_suspect = joint_suspect
+        self._turn_suspect = turn_suspect
+        self._more_speech_arriving = more_speech_arriving
+
+    def _endpoint_probe(self, segment: bytes) -> "bool | None":
+        """Roadmap task 9: is the WHOLE turn heard so far acoustically finished?
+
+        Smart Turn v3.1's own verdict decides; a transcript ending on a
+        conjunction, filler or preposition (report 186) vetoes a "complete"
+        answer, because a first valid command match is not completeness. The
+        small always-loaded model does the text check, exactly like
+        :meth:`_early_check`. The f178 endpoint ARBITRATOR then gates that verdict
+        on the shipped joint suspect / turn state / still-arriving speech, without
+        ever retuning the model probability.
+        """
+        if self._smart_turn is None:
+            return None
+        complete = self._smart_turn.is_complete(segment)
+        if complete is not True:
+            return complete
+        try:
+            text = self.wake_whisper.transcribe(segment, self.language,
+                                                f"{self.wake_word.strip().capitalize()}.")
+        except Exception as exc:  # noqa: BLE001 - a probe must not lose the turn
+            logging.debug("endpoint probe transcript failed: %s", exc)
+            return True
+        model_verdict = not ends_dangling(text)
+        return arbitrate_endpoint(model_verdict,
+                                  joint_suspect=self._joint_suspect,
+                                  turn_suspect=self._turn_suspect,
+                                  more_speech_arriving=self._more_speech_arriving)
 
     def _voice_check(self, pcm: bytes, level: float) -> bool:
         """Detector verdict for one chunk; falls back to the loudness rule on error.
@@ -452,20 +619,36 @@ class ConversationController:
             logging.debug("voice detector failed; using the loudness rule: %s", exc)
             return level >= self.threshold
 
-    def _filter_own_speech(self, text: str) -> str | None:
+    def _filter_own_speech(self, text: str, *, evidence=None, confirmed_user: bool = False,
+                           heard_with_times=None, joint_closed_at=None) -> str | None:
         """Strip echoes of Voxa's own voice from a transcript.
 
-        Returns the text to use, or ``None`` when the whole utterance is her own
-        voice (drop it). Never raises: a filter bug must not lose the user's
-        speech, so the original text is returned and the failure logged.
+        Returns the text to use, or ``None`` when the whole utterance is her own voice (drop it).
+        Never raises: a filter bug must not lose the user's speech, so the original text is
+        returned and the failure logged.
+
+        ``evidence`` is the attribution decision for that span and ``confirmed_user`` marks an
+        utterance already established as the user's: either one of them stops a text match from
+        rewriting anything (handoff 5.3 - the user may repeat Voxa's words on purpose). The
+        overlap is still measured and kept in :attr:`last_filter_features` as a diagnostic.
+        With ``heard_with_times`` (roadmap task 7's re-plan, f175) the deletion narrows to the
+        word-timed rule: only a word that time-matches one of her played words while the joint
+        double-talk gate measured echo is dropped; without word times the text path is
+        unchanged (the degraded path, handoff 6.5).
         """
         if self.own_speech is None or not self.own_speech.active():
             return text
         try:
-            if self.own_speech.is_echo(text, protect=[self.wake_word]):
+            ev = evidence if evidence is not None else self.audio_evidence
+            self.last_filter_features = self.own_speech.features(text, protect=[self.wake_word])
+            if self.own_speech.is_echo(text, protect=[self.wake_word],
+                                        evidence=ev, confirmed_user=confirmed_user):
                 logging.debug("ignored her own words: %s", text)
                 return None
-            stripped, _share = self.own_speech.strip(text, protect=[self.wake_word])
+            stripped, _share = self.own_speech.strip(text, protect=[self.wake_word],
+                                                     evidence=ev, confirmed_user=confirmed_user,
+                                                     heard_with_times=heard_with_times,
+                                                     joint_closed_at=joint_closed_at)
             return stripped
         except Exception as exc:  # noqa: BLE001 - echo filter must never lose speech
             logging.debug("own-speech filter failed: %s", exc)
@@ -496,6 +679,9 @@ class ConversationController:
         normalized = " ".join(re.sub(r"[^a-z0-9'\s]", " ", text.casefold()).split())
         if normalized == self.wake_word.strip().casefold():
             self._woken_early = True
+            # The caller's pause gate reads last_heard to decide whether this wake
+            # word ends a pause: it must see THIS utterance, not the previous one.
+            self.last_heard = text
             self.on_woken()
             self._early_text = text
             return True
@@ -508,7 +694,8 @@ class ConversationController:
             self.on_status("Transcribing…")
             prompt_model = whisper is self.prompt_whisper
             start = time.perf_counter() if prompt_model else 0.0
-            text = whisper.transcribe(segment, self.language, hint) if hint else whisper.transcribe(segment, self.language)
+            language = self.prompt_language if prompt_model and self.prompt_language else self.language
+            text = whisper.transcribe(segment, language, hint) if hint else whisper.transcribe(segment, language)
             if prompt_model:
                 self._report_timing(whisper, len(segment) / 32000.0, time.perf_counter() - start)
         except Exception as exc:  # noqa: BLE001 - worker boundary
@@ -551,15 +738,20 @@ class ConversationController:
         if wake_remainder is None:
             # Neither model found the wake word: preserve the original text so
             # follow-up handling and missed-wake diagnostics remain unchanged.
-            if refined_remainder is None and hint != self._wake_hint():
+            if refined_remainder is None:
                 # The vocabulary hint itself can pull the wake word towards a listed name
-                # ("Bazaar, what windows…"). One more pass with only the wake word as the hint.
-                plain = self._transcribe(segment, self.prompt_whisper, hint=self._wake_hint())
-                plain = self._filter_own_speech(plain) if plain else None
-                if plain:
-                    plain_remainder = strip_wake_word(plain, self.wake_word)
-                    if plain_remainder is not None:
-                        return plain, plain_remainder
+                # ("Bazaar, what windows…"), and with VAD in the way even the short wake
+                # hint can make Whisper swallow the wake word outright ("Voxa, nice to
+                # meet you" -> "Nice to meet you"). vf04: ONE retry, with no hint, and
+                # only when the first pass used a hint -- the two vf02 retries doubled
+                # the prompt-model Whisper cost of every TV/background segment.
+                if hint:
+                    plain = self._transcribe(segment, self.prompt_whisper, hint="")
+                    plain = self._filter_own_speech(plain) if plain else None
+                    if plain:
+                        plain_remainder = strip_wake_word(plain, self.wake_word)
+                        if plain_remainder is not None:
+                            return plain, plain_remainder
             if refined_remainder is None:
                 return wake_text, wake_remainder
             return refined, refined_remainder
@@ -583,20 +775,110 @@ class ConversationController:
             pass
 
     def candidate_text(self) -> str:
-        """Transcribe the mic window captured while muted, as a prompt would be.
+        """Transcribe a SNAPSHOT of the captured span, as a prompt would be.
 
-        Called by the UI when the level gate opens, to check the words before
-        her reply is stopped. The window is consumed: a checked candidate is
-        never checked again. "" when nothing was captured.
+        Called by the UI when the level gate opens, to check the words before her reply is
+        stopped. Reading is non-destructive: the span stays in the ring, keeps its sequence
+        ids, and becomes the request when the interruption is accepted (handoff 5.1: the
+        words that proved the interruption must not be consumed by the check). The snapshot is
+        the part of the span not yet handed to a user turn, so a second candidate judges only
+        the audio that arrived since the first was accepted. "" when nothing was captured; the
+        same span is not transcribed twice while no new frame arrived.
         """
-        if not self._barge_buf:
+        start, end = self.capture.span_bounds()
+        segment = self.capture.snapshot()
+        if not segment:
+            self.last_candidate_raw = ""
+            self.last_candidate_words = []
+            self.last_candidate_span_start = self.capture.span_start_time()
             return ""
-        segment = b"".join(self._barge_buf)
-        self._barge_buf = []
-        self._barge_bytes = 0
-        raw = self._transcribe(segment, self.prompt_whisper, hint=self._prompt_hint)
+        cached = self._candidate_cache
+        if cached is not None and cached[0] == start and cached[1] == end:
+            return cached[2]
+        raw, words = self._transcribe_span(segment)
+        self.last_candidate_span_start = self.capture.span_start_time()
         self.last_candidate_raw = raw or ""
-        return self._filter_own_speech(raw) or ""
+        self.last_candidate_words = words
+        # The candidate is judged on the WHOLE transcript: her own words are not stripped out of
+        # it first, because the stripping is a decision about a SOURCE and the source is exactly
+        # what is still being decided (handoff 5.3: the user may repeat Voxa's words, and a
+        # repetition stripped here can never be attributed afterwards).
+        text = raw or ""
+        self._candidate_cache = (start, end, text)
+        self._candidate_text = text
+        return text
+
+    def _transcribe_span(self, segment: bytes) -> tuple[str, list[dict]]:
+        """One ASR pass over a captured span, keeping word timings when the service reports them.
+
+        The candidate pass and the turn prefix want the same audio transcribed once, with its
+        words; a service that only returns text (the live ``WhisperService`` today) simply yields
+        no timings, and nothing else changes.
+        """
+        hook = getattr(self.prompt_whisper, "transcribe_words", None)
+        if hook is not None:
+            try:
+                found = hook(segment, self._prompt_hint)
+                return str(found.get("text") or ""), list(found.get("words") or [])
+            except Exception as exc:  # noqa: BLE001 - word-timed pass is optional, text is not
+                logging.debug("word-timed pass failed: %s", exc)
+        return self._transcribe(segment, self.prompt_whisper, hint=self._prompt_hint), []
+
+    def promote_pinned(self, *, enqueue: bool = True, force: bool = False) -> list[Frame]:
+        """Make the pinned span the beginning of the user turn, exactly once.
+
+        The frames keep their sequence ids and are marked consumed, so the frames that arrive
+        after the interruption are appended as the continuation of the SAME utterance instead
+        of the span being transcribed again or the same audio queued twice. The words already
+        recognised from exactly that audio become the turn's stable transcript prefix (handoff
+        6.4: a stable prefix and a revisable suffix, never a second command from partial ASR),
+        and only the audio after the span is transcribed from now on.
+
+        ``enqueue=False`` is for a caller that drives the speech-pause rules itself (the hearing
+        bench) and wants the frames back to feed them onward instead of putting them on the
+        worker queue. Returns the promoted frames, oldest first, ids intact.
+
+        Roadmap task 9 re-plan (f181): the live twin of the promote_wait. The endpoint
+        evidence f178 already pushes here (:meth:`note_endpoint_evidence`, refreshed every
+        frame by the hearing worker) now gates the PROMOTION too, not just the endpoint:
+        while the joint double-talk suspect is open, the turn is in a suspect/duck state, or
+        gated speech is still arriving, a never-completed pinned span is NOT handed over
+        mid-speech - the call returns nothing and consumes nothing, and the same call hands
+        the span over once when the suspect closes. A caller whose decision is already made
+        (the accepted barge-in, the hard cap) passes ``force=True``: the wait never holds an
+        accepted decision, and it never drops a span.
+        """
+        frames = self.capture.promote_pinned(
+            joint_suspect=self._joint_suspect, turn_suspect=self._turn_suspect,
+            more_speech_arriving=self._more_speech_arriving, force=force)
+        if not frames:
+            return frames
+        for frame in frames:
+            if enqueue:
+                self._enqueue(frame.pcm, frame.level)
+        with self._turn_lock:
+            self._turn_prefix_bytes += sum(len(frame.pcm) for frame in frames)
+            self._turn_prefix_text = f"{self._turn_prefix_text} {self._candidate_text}".strip()
+            self._turn_prefix_words = [*self._turn_prefix_words, *self.last_candidate_words]
+        return frames
+
+    def promote_waiting(self) -> bool:
+        """A pinned span still owed to the user turn or the record (f181): the promote_wait
+        holds its handover while a shipped verdict is open; this says the span is waiting."""
+        return self.capture.promote_waiting()
+
+    def take_turn_prefix(self) -> tuple[str, int, list[dict]]:
+        """Take the stable prefix of the turn in progress (empty when the turn started normally).
+
+        Text, the number of audio bytes it already accounts for, and its word timings when the
+        transcription service reported them. Taken once: the same prefix never heads two turns.
+        """
+        with self._turn_lock:
+            prefix = (self._turn_prefix_text, self._turn_prefix_bytes, self._turn_prefix_words)
+            self._turn_prefix_text = ""
+            self._turn_prefix_bytes = 0
+            self._turn_prefix_words = []
+        return prefix
 
     def _run(self) -> None:
         while not self.stop_event.is_set():
@@ -617,7 +899,28 @@ class ConversationController:
 
             self.on_timing("speech_end")
 
-            if not self.early_final_pass and self._early_text is not None:
+            prefix_text, prefix_bytes, _prefix_words = self.take_turn_prefix()
+            prefixed = bool(prefix_text)
+            # f189: the prompt this utterance will hand to on_prompt rides an accepted overlap only
+            # when it began from a promoted span (prefixed). The f184 self-command hold skips it.
+            self.turn_from_accepted_overlap = prefixed
+            if prefixed:
+                # The turn began with audio promoted out of the capture ring: its words were
+                # already recognised once, from exactly that audio, at the moment the interruption
+                # was accepted. Only the audio that arrived AFTER the span is transcribed here,
+                # so the user's words reach the request once - not twice, and not not at all
+                # (handoff 6.4: a stable transcript prefix and a revisable suffix).
+                tail = segment[prefix_bytes:] if len(segment) >= prefix_bytes else b""
+                whisper = self.prompt_whisper if waiting_for_prompt else self.wake_whisper
+                tail_raw = self._transcribe(
+                    tail,
+                    whisper,
+                    hint=self._prompt_hint if waiting_for_prompt else f"{self.wake_word.strip().capitalize()}.",
+                ) if tail else ""
+                tail_text = (self._filter_own_speech(tail_raw, confirmed_user=True)
+                             or "") if tail_raw else ""
+                text = f"{prefix_text} {tail_text}".strip()
+            elif not self.early_final_pass and self._early_text is not None:
                 text = self._early_text
             else:
                 whisper = self.prompt_whisper if waiting_for_prompt else self.wake_whisper
@@ -630,12 +933,13 @@ class ConversationController:
                 continue
             self.on_timing("transcribed")
             self.last_heard = text
-            filtered = self._filter_own_speech(text)
-            if filtered is None:
-                continue
-            text = filtered
-            if not text:
-                continue
+            if not prefixed:
+                filtered = self._filter_own_speech(text)
+                if filtered is None:
+                    continue
+                text = filtered
+                if not text:
+                    continue
             if self.stop_event.is_set():
                 break
 

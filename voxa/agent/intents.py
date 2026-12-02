@@ -4,14 +4,18 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from voxa.agent import calc, dates, livetv, lookups, radio, worldtime
+from voxa.agent import calc, dates, interpreter, livetv, lookups, radio, worldtime
 from voxa.agent.calendar_local import parse_time, split_when, spoken_time
 from voxa.agent.convert import target_extension
 from voxa.agent.deals import parse_request
+from voxa.agent.expenses import parse_amount
 from voxa.agent.filematch import folder_key
 from voxa.agent.hearing import normalize
+from voxa.agent.homeassistant import colour_payload
 from voxa.agent.helptext import topic_for
 from voxa.agent.mailflow import spoken_address
+from voxa.agent.meeting_notes import relative_span
+from voxa.agent.reservations import missing_details, parse_reservation
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
 from voxa.apps import clean_spoken_app_name
@@ -49,6 +53,26 @@ _QUESTION = re.compile(r"(?:how|what|why|when|where|who)\b", re.IGNORECASE)
 
 _OPEN_MAIL = re.compile(
     r"(?:open|check|go to|show|look at)\s+(?:my\s+)?(?:gmail|google mail|e-?mail|mail|inbox)",
+    re.IGNORECASE,
+)
+# "any important email?", "how many unread emails?", "what's in my inbox?": read the
+# inbox hands-free instead of opening it in the browser (#56, part 1). "show my email"
+# and "check my inbox" deliberately stay with the browser, so their verbs are not here.
+_MAIL_SUMMARY = re.compile(
+    r"\b[^.?!]*\b(?:unread|important|latest|recent)\s+(?:e-?mails?|mail|messages?|inbox)s?\b[^.?!]*"
+    r"|\b(?:any|how many|how much|number of|count|what(?:'s|s)?|read|tell me)\b[^.?!]*"
+    r"\b(?:in|from|to|in my|my)\s+(?:e-?mail|mail|inbox|mailing)s?\b(?!\s+address)[^.?!]*",
+    re.IGNORECASE,
+)
+# "read me the email from Sam": the body is spoken. Without a person or subject
+# named it falls back to the summary.
+_MAIL_READ = re.compile(
+    r"(?:"
+    r"read\s+(?:me\s+)?(?:(?:the|an|that|this|my|your)\s+)?(?:e-?mail|mail|message)s?\b"
+    r"|(?:read|open)\s+(?:me\s+)?(?:the|an|that|this)\s+(?:e-?mail|mail|message)s?\b"
+    r"|read\s+(?:it|them|these)\b"
+    r")"
+    r"(?:\s+(?:from|about|regarding|for)\s+(?P<who>.+))?",
     re.IGNORECASE,
 )
 _COMPOSE = re.compile(
@@ -104,6 +128,21 @@ _GPU_STATUS = re.compile(
     r"|what(?:'s| is) (?:my|the) (?:gpu|graphics card) (?:temperature|temp|usage|doing|status)"
     r"|how is (?:my|the) (?:gpu|graphics card)(?: doing)?"
     r"|gpu (?:temperature|status|usage)",
+    re.IGNORECASE,
+)
+# Which card Voxa's own brain runs on, and asking for it to be moved (crhy/voxa#113).
+# Kept apart from _GPU_STATUS, which is about the card's temperature and load.
+_GPU_BRAIN_WHERE = re.compile(
+    r"(?:which|what|where) (?:gpu|graphics card|card) (?:is )?voxa(?:'s)?(?: (?:brain|ai|model))?(?: (?:using|used|on|running|sitting|going))?"
+    r"|voxa(?:'s)? (?:brain|ai|model) (?:gpu|graphics card|card)"
+    r"|voxa(?:'s)? (?:brain|ai|model) on (?:a |the |which |another |other )?(?:gpu|graphics card|card)"
+    r"|(?:which|what) (?:gpu|graphics card|card) (?:does|is) voxa (?:use|using|run|running)",
+    re.IGNORECASE,
+)
+_GPU_BRAIN_MOVE = re.compile(
+    r"(?:put|move|switch|change|set) voxa(?:'s)?(?: (?:brain|ai|model))?(?: (?:on|onto|to|in))?(?: (?:the |a |an |another |her |discrete ))?(?:other|second|different|free|spare|discrete|main)? ?(?:gpu|graphics card|card)"
+    r"|(?:keep|put|move|switch|set|use) voxa(?:'s)?(?: (?:brain|ai|model))?(?: on)? (?:on |to |in )?(?:the |her )?cpu"
+    r"|(?:is )?voxa(?:'s)? (?:brain|ai|model) on (?:the |a |another )?(?:other |different |free |spare )?(?:gpu|graphics card|cpu)",
     re.IGNORECASE,
 )
 _CPU_STATUS = re.compile(
@@ -165,6 +204,35 @@ _NOISE_GET = re.compile(
 _SET_EMAIL = re.compile(r"(?:my )?(.+?)(?:'s|s')? e-?mail(?: address)? is (.+)", re.IGNORECASE)
 _GET_EMAIL = re.compile(r"what(?:'s| is) (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
 _FORGET_EMAIL = re.compile(r"forget (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
+# The personal profile (#41): your name, your home address, your phone number. Plain
+# facts, kept in the settings file, so they may be read back out loud; a secret goes
+# to the keyring instead and is never said back.
+_SET_NAME = re.compile(r"(?:please )?my name is (.+)", re.IGNORECASE)
+_GET_NAME = re.compile(
+    r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the )?name(?: do (?:you|i) have)?",
+    re.IGNORECASE,
+)
+_FORGET_NAME = re.compile(r"(?:please )?forget (?:my |the )?name", re.IGNORECASE)
+_SET_ADDRESS = re.compile(r"(?:my )?(?:home )?address is (.+)", re.IGNORECASE)
+_GET_ADDRESS = re.compile(
+    r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the |your )?(?:home )?address"
+    r"(?: do (?:you|i) have)?",
+    re.IGNORECASE,
+)
+_FORGET_ADDRESS = re.compile(r"(?:please )?forget (?:my |the |your )?(?:home )?address", re.IGNORECASE)
+_SET_PHONE = re.compile(
+    r"(?:my )?(?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)? is (.+)",
+    re.IGNORECASE,
+)
+_GET_PHONE = re.compile(
+    r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the |your )?(?:home |cell |mobile )?"
+    r"(?:phone|telephone|landline)(?: number)?(?: do (?:you|i) have)?",
+    re.IGNORECASE,
+)
+_FORGET_PHONE = re.compile(
+    r"(?:please )?forget (?:my |the |your )?(?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)?",
+    re.IGNORECASE,
+)
 _PLAY_YT_ON = re.compile(r"(?:play|watch|put on)\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
 # "play boz skaggs on my audacious", "play UFO in my Audacious player" -> the Music folder, in that app (#109).
 _PLAY_ON_APP = re.compile(
@@ -197,10 +265,54 @@ _SAY_IN = re.compile(
     r"(?:how\s+(?:do\s+(?:i|you)|would\s+(?:i|you))\s+say|say|translate|what(?:'s|\s+is))\s+(.+?)\s+(?:in|into|to)\s+([a-z]+)",
     re.IGNORECASE,
 )
+# Interpreter mode (#66): one session alternating two languages live. The pair may
+# be named in the request ("interpreter mode english and spanish") or left out, in
+# which case the tool asks for it.
+_INTERPRETER_START = re.compile(
+    r"(?:(?:start|begin|resume|enter|use|try)\s+(?:live\s+)?|(?:live\s+)?)"
+    r"(?:interpreter(?:\s+mode)?|interpreting|interpret)(?:\s+(.*))?",
+    re.IGNORECASE,
+)
+# Words that carry no language, so "interpreter mode now" still asks for the pair.
+_INTERPRETER_TAIL_FILLERS = frozenset({"mode", "live", "real", "time", "now", "please", "again", "session", "for", "me", "on"})
+_INTERPRETER_STOP = re.compile(
+    r"(?:stop|end|leave|exit|quit|disable|(?:turn|switch)\s+off)\s*(?:(?:the|my|live)\s+)?"
+    r"(?:interpreter\s+mode|interpreting|interpreter|interpretation)(?:\s+(?:now|mode))?",
+    re.IGNORECASE,
+)
+# Only the plural object: "switch languages" flips the pair, while "switch to Spanish"
+# stays a reply-language request.
+_INTERPRETER_SWITCH = re.compile(
+    r"(?:switch|swap|change|flip|alternate)\s*(?:(?:the|my|our)\s+)?"
+    r"(?:interpreter\s+|interpreting\s+)?(?:languages|sides)(?:\s+(?:now|back|again|in\s+interpreter\s+mode))?",
+    re.IGNORECASE,
+)
+_INTERPRETER_STATUS = re.compile(
+    r"(?:what|which)\s+(?:the\s+|my\s+)?(?:languages?|sides?|language\s+pair)"
+    r"(?:\s+(?:am\s+i|do\s+i|are\s+we)\s+(?:interpreting|interpreter(?:\s+mode)?|in\s+interpreter\s+mode)"
+    r"|\s+(?:in|of|now|this|mode|pair)\b(?:\s+.*)?|\s+it\s+(?:interpreting|in\s+interpreter\s+mode))?"
+    r"|(?:what|how)\s+(?:'s|is|are)\s+(?:the\s+|my\s+)?interpreter(?:\s+mode)?(?:\s+.*)?"
+    r"|(?:is|am\s+i)\s+(?:the\s+|my\s+)?interpreter(?:\s+mode)?\s+(?:on|active|running|in\s+use)"
+    r"|(?:interpreter(?:\s+mode)?)\s+(?:status|state)"
+    r"|(?:which|what)\s+side\s+(?:speaks|is\s+it|goes|answers)\b(?:\s+.*)?",
+    re.IGNORECASE,
+)
 _RADIO_PLAY = re.compile(
     r"(?:play|put\s+on|turn\s+on|listen\s+to|tune\s+(?:in\s+)?to)\s+(?:the\s+|some\s+|me\s+some\s+)?"
     r"(?:(.+?)\s+)?(?:internet\s+)?radio(?:\s+station)?",
     re.IGNORECASE,
+)
+# A bare station request with no verb at all: "Business Lounge Radio" (#134). It is a noun
+# phrase ending in radio, so words like "I heard it on the radio" stay in the chat.
+_RADIO_BARE = re.compile(r"([a-z][a-z0-9'-]*(?:\s+[a-z0-9'-]+){0,3})\s+(?:internet\s+)?radio(?:\s+station)?",
+                         re.IGNORECASE)
+_RADIO_BARE_STOP = frozenset(
+    {"i", "you", "we", "they", "it", "this", "that", "on", "in", "at", "to", "of", "for", "from",
+     "with", "about", "was", "is", "are", "be", "and", "or", "but", "the", "a", "an", "my",
+     "your", "his", "her", "its", "our", "their", "me", "us", "him", "them", "internet", "fm",
+     "what", "how", "why", "when", "where", "who",
+     "list", "hear", "heard", "play", "put", "listen", "turn", "watch", "change", "stop",
+     "pause", "resume", "switch", "start", "say", "find", "search", "volume", "louder", "quieter"}
 )
 # "change to Windows 7 dark theme", "switch the desktop theme to mac", "use the ubuntu theme" (#115)
 _CHANGE_THEME = re.compile(
@@ -308,6 +420,10 @@ _LOCAL_NEWS = re.compile(
     r"(?:\s+(?:today|tonight|now|near\s+me|in\s+my\s+area))?",
     re.IGNORECASE,
 )
+_NEWS_PAGE = re.compile(
+    r"(?:open|show|go\s+to)(?:\s+to)?\s+the\s+news(?:\s+page)?|open\s+the\s+local\s+news\s+page",
+    re.IGNORECASE,
+)
 _LOCAL_EVENTS = re.compile(
     r"(?:(?:show(?:\s+me)?|find(?:\s+me)?|what(?:'s| is)|is\s+there(?:\s+any)?|any)\s+)?(?:the\s+|some\s+)?"
     r"(live\s+music|concerts?|events|shows|things\s+to\s+do|comedy(?:\s+shows?)?|farmers\s+markets?)"
@@ -323,6 +439,13 @@ _NEAREST = re.compile(
     re.IGNORECASE,
 )
 _NEAR_ME = re.compile(r"(?:find\s+(?:me\s+)?|show\s+(?:me\s+)?|where(?:'s| is| are)\s+)?(?:a\s+|an\s+|the\s+)?(.+?)\s+(?:near me|nearby|around here|close to me)", re.IGNORECASE)
+# "book a table for four at Luigi's on Friday at seven": the restaurant's booking page, pre-filled.
+# A booking with everything said opens the page; a partial one is said back and asked for.
+_RESERVATION_PAGE = re.compile(
+    r"(?:(?:fill|pre[- ]?fill|open|show|load|go\s+to)\s+(?:the\s+|her\s+|a\s+|his\s+|their\s+)?)?"
+    r"(?:restaurant\s+|online\s+|booking\s+|reservation\s+)*(?:booking|reservation)\s+page",
+    re.IGNORECASE,
+)
 _IMAGE_OF = re.compile(
     r"(?:show\s+me|find|look\s+for|search\s+for|get)\s+(?:\w+\s+)?"
     r"(?:images|pictures|photos|pics)\s+of\s+(.+)",
@@ -415,6 +538,16 @@ _LARGE_FILES = re.compile(
 _FIND_FILE = re.compile(
     r"(?:find|locate|where is|where's) (?:the |my |a )?file (?:called |named? )?(.+)", re.IGNORECASE
 )
+_FILE_CONTENTS = re.compile(
+    r"(?:search|look in|look through)(?: my | the | all )?(?:(?:all |any |every |the |my )*"
+    r"(documents?|downloads?|files?|folders?|my computer|my machine))\s+for\s+(.+)"
+    r"|(?:find|locate|show)(?: me)?(?: all)?(?: the)? files? "
+    r"(?:(?:containing|mentioning)|(?:that|which) (?:contains?|mentions?|contain|mention)|with)"
+    r"(?: the words?| the phrase| the text)?\s+(.+)"
+    r"|which files? (?:that |the |any )?(?:contains?|mentions?|containing|mentioning)"
+    r"(?: the words?| the phrase| the text)?\s+(.+)",
+    re.IGNORECASE,
+)
 _OPEN_FOLDER = re.compile(
     r"(?:open|show)(?: me)? (?:my |the )?(.+?) (?:folder|directory)", re.IGNORECASE
 )
@@ -470,6 +603,34 @@ _HOME_SET = re.compile(r"set\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%|degrees?|\u00b0
 _HOME_SCENE = re.compile(r"(?:run|start|activate)\s+(?:the\s+)?(.+?)\s+scene", re.IGNORECASE)
 _HOME_STATUS = re.compile(r"is\s+(?:the\s+)?(.+?)\s+(on|off|open|closed|locked)", re.IGNORECASE)
 _HOME_APP_NOUNS = frozenset({"computer", "pc", "laptop", "it", "the computer"})
+_HOME_COVER = re.compile(r"(open|close)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+# "open the door" is a home command only when the words name something a cover
+# moves, so "open the browser" and "close the text editor" still mean apps.
+_HOME_COVER_NOUNS = frozenset(
+    {
+        "door", "doors", "gate", "gates", "garage", "garages", "cover", "covers",
+        "blind", "blinds", "shutter", "shutters", "curtain", "curtains", "hatch",
+        "hatches",
+    }
+)
+_HOME_LOCK = re.compile(r"(lock|unlock)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_LOCK_NOUNS = frozenset(
+    {"door", "doors", "lock", "locks", "gate", "gates", "garage", "deadbolt", "latch", "padlock"}
+)
+_HOME_TOGGLE = re.compile(r"toggle\s+(?:the\s+)?(.+)", re.IGNORECASE)
+# "list my home devices" is the way to ask what Voxa can see; a "what …" question
+# is answered by the web rules before the home rules are tried.
+_HOME_DEVICES = re.compile(r"(?:list|show)\s+(?:my\s+|the\s+)?(?:home\s+)?devices?", re.IGNORECASE)
+_HOME_COLOUR = re.compile(r"(?:set|change|make)\s+(?:the\s+)?(.+?)\s+(?:to|in)\s+(.+)", re.IGNORECASE)
+# A colour command needs a device to colour in: these names belong to other rules
+# even when the word after "to" happens to be a colour.
+_HOME_COLOUR_STOPS = frozenset(
+    {
+        "character", "characters", "theme", "volume", "level", "mode", "language",
+        "temperature", "thermostat", "screen", "desktop", "it", "this", "that",
+        "yourself", "myself", "name", "colour", "color",
+    }
+)
 _PRESS_KEY = re.compile(
     r"press\s+(enter|tab|escape|backspace|space|home|end|delete)", re.IGNORECASE
 )
@@ -488,6 +649,22 @@ _SAY_TEXT = re.compile(r"say\s+(.+)", re.IGNORECASE)
 _REPEAT_AFTER_ME = re.compile(r"repeat\s+after\s+me\s+(.+)", re.IGNORECASE)
 _REPEAT_LAST = re.compile(
     r"(?:say|repeat)\s+that(?:\s+again)?|what\s+did\s+you\s+say",
+    re.IGNORECASE,
+)
+# The local, opt-in turn log of crhy/voxa#116 §6: "show my turn log" speaks the
+# summary and names the file, "clear my turn log" deletes it. Deliberately narrow,
+# and matched before the generic delete/cancel rules further down.
+_TURN_LOG_SHOW = re.compile(
+    r"(?:"
+    r"(?:show|display|read|print|summarize|summarise|review)(?: me)?(?: my| the| voxa'?s| her)? turn logs?"
+    r"|turn logs?(?: summary)?"
+    r"|what (?:did )?(?:i|you) log (?:about )?turns?"
+    r"|how many turns (?:are|were|have been) logged)",
+    re.IGNORECASE,
+)
+_TURN_LOG_CLEAR = re.compile(
+    r"(?:clear|delete|erase|remove|wipe|forget)(?: my| the| voxa'?s| her)? turn logs?"
+    r"|turn log (?:clear|delete|reset)",
     re.IGNORECASE,
 )
 _COPY_THAT = re.compile(r"copy (?:that|this)", re.IGNORECASE)
@@ -677,6 +854,21 @@ _LIST_ADD = re.compile(rf"(?:add|ad|at|put) (?P<item>.+?) (?:to|on) (?P<list>{_L
 # the words name a list, so the item is being added, not marked done.
 _LIST_ADDED = re.compile(
     rf"(?:i(?:'?ve| have)? (?:just )?)finished (?P<item>.+?) (?:to|on|in) (?P<list>{_LIST})",
+    re.IGNORECASE,
+)
+# Ordering/delivering groceries is its own intent, not the shopping list: it must not
+# steal "add X to my shopping list" (which stays on list_add) or any list phrase.
+_GROCERY_ORDER = re.compile(
+    r"(?:"
+    r"(?:order|deliver|delivery)\s+(?:my\s+|the\s+|some\s+)?"
+    r"(?P<items>.+?)"
+    r"(?:\s+(?:from|at)\s+(?P<store>.+?))?"
+    r"(?:\s+(?:for\s+(?:home\s+)?(?:grocery\s+)?delivery|to\s+be\s+delivered))?"
+    r"|"
+    r"(?:get|have)\s+(?:my\s+|the\s+|some\s+)?"
+    r"(?P<gitems>groceries|grocery|food|produce)\s+delivered"
+    r"(?:\s+(?:from|at)\s+(?P<gstore>.+))?"
+    r")",
     re.IGNORECASE,
 )
 _PRESENTATION = re.compile(
@@ -895,6 +1087,49 @@ _TRANSCRIBE = re.compile(
     r"(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
     re.IGNORECASE,
 )
+# crhy/voxa#65: notes on a call, and what was decided in one already taken.
+_MEETING_NOTE_SAVE = re.compile(
+    r"(?:take|make|keep|record|note|write|summariz(?:e|ing)|transcrib(?:e|ing))"
+    r" (?:me |my |a |an )?(?:meeting |call |conversation |recording |voice ?memo )?notes?"
+    r"(?: (?:on|about|for|from) (?:the |my |this |that )?(?P<name>.+?))?"
+    r"(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
+    re.IGNORECASE,
+)
+_MEETING_NOTE_DECIDED = re.compile(
+    r"what (?:did we|was|were) (?:decid\w*|agree\w*|settle\w*)(?: on| about)? (?P<scope>.+)",
+    re.IGNORECASE,
+)
+_MEETING_NOTE_READ = re.compile(
+    r"(?:read|show|open|list) (?:me |my |the )?(?:meeting |call |conversation )notes?"
+    r"(?: (?:on|about|for) (?:the |my )?(?P<keyword>.+?))?",
+    re.IGNORECASE,
+)
+_MEETING_NOTE_ACTIONS = re.compile(
+    r"(?:(?:turn|make|take|put|add|save|schedule|move) )?"
+    r"(?:(?:the |my |our )|(?P<lead>\w+'s) )?"
+    r"(?P<items>action items?|actions?|to dos?|todos?)"
+    r"(?: (?:from|of|in|for) (?:my |the )?(?P<name>.+?))?"
+    r"(?: (?:on|to|in|into|for|onto) (?:my |the )?calendar(?: (?:entries?|items?|appointments?)|(?P<when>.+))?)?",
+    re.IGNORECASE,
+)
+_NOTE_CONNECTIVE = re.compile(r"(?:on|about|of|for|regarding)", re.IGNORECASE)
+
+
+def _note_scope(scope: str) -> tuple[str, str]:
+    """Split a scope such as "the dentist call yesterday at 3" into its day phrase and its keyword."""
+    text = " ".join(scope.strip().split())
+    tail = re.search(r" at (?P<time>.+)$", text)
+    if tail is not None and parse_time(tail.group("time")) is not None:
+        text = text[: tail.start()]
+    words = text.split()
+    for cut in range(1, len(words) + 1):
+        phrase = " ".join(words[cut - 1 :])
+        if relative_span(phrase, date.today()) is not None:
+            keyword = " ".join(words[: cut - 1])
+            return (phrase, "" if _NOTE_CONNECTIVE.fullmatch(keyword) else keyword)
+    if _NOTE_CONNECTIVE.fullmatch(text):
+        return ("", "")
+    return ("", text)
 _FOCUS_DURATION = r"(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)[\s-]+(?:minutes?|hours?)"
 _FOCUS_START = re.compile(
     rf"(?:start|begin)\s+(?:a |an |at )?(?:(?P<dur1>{_FOCUS_DURATION})\s+)?focus\s+(?:session|time|timer|block)"
@@ -981,6 +1216,18 @@ _CAL_NEXT = re.compile(
     r"what(?:'s| is) (?:my )?next(?: appointment| meeting| event)?|what(?:'s| is) next on my calendar",
     re.IGNORECASE,
 )
+_CAL_FREE_NEED = r"(?:half |half an |a |an |one |two |three |four |five |six |seven |eight |nine |ten |eleven |twelve |fifteen |twenty |thirty |forty |\d+)?\s*(?:hour|hours|minute|minutes)"
+_CAL_FREE = re.compile(
+    rf"(?:when|what time) (?:am i|do i have|will i be|are i) (?:any |some )?free(?: time)?"
+    rf"(?: (?:for|in) (?P<need1>{_CAL_FREE_NEED}))?(?: (?P<day1>.+))?"
+    rf"|(?:find|show|check|get) (?:me )?(?:some |any |my )?free time(?: (?P<day2>.+))?"
+    rf"|when (?:do|does) i have (?P<need3>{_CAL_FREE_NEED}) free(?: (?P<day3>.+))?",
+    re.IGNORECASE,
+)
+_CAL_MOVE = re.compile(
+    r"(?:move|reschedule|change) (?:my |the )?(?P<title>.+?) (?:to|for|on) (?P<when>.+)",
+    re.IGNORECASE,
+)
 _CAL_CANCEL = re.compile(
     r"(?:cancel|remove|delete) (?:my |the )?(?P<title>.+?)(?: appointment| meeting)?(?: from my calendar)?",
     re.IGNORECASE,
@@ -988,6 +1235,25 @@ _CAL_CANCEL = re.compile(
 _CAL_NAMED = re.compile(r"calendar|appointment|meeting", re.IGNORECASE)
 _EXPENSE_CATEGORY = r"food|transport|home|fun|health|other"
 _EXPENSE_PERIOD = r"today|this week|this month|this year"
+# Where a receipt lives: a folder word, or a file name with a picture's ending.
+_RECEIPT_EXT = r"\.(?:png|jpe?g|tif|tiff|webp|bmp|gif)"
+_RECEIPT_FILE = rf"[^ ]+{_RECEIPT_EXT}"
+_RECEIPT_WHERE = (
+    r"(?:my |the )?(?:downloads?|download folder|documents?|desktop|pictures|photos)(?: folder)?"
+    rf"|{_RECEIPT_FILE}"
+)
+_RECEIPT_LOG = re.compile(
+    r"(?:"
+    r"(?:log|add|file|record|read|scan) (?:this |the |my |an? )?(?:photo |scan |image )?"
+    rf"(?P<f1>receipt(?:{_RECEIPT_EXT})?)"
+    rf"(?: (?:from|in|off|of) (?P<w1>{_RECEIPT_WHERE}))?"
+    rf"(?: (?P<w3>{_RECEIPT_FILE}))?"
+    rf"(?: (?:to|into|as|for) (?:my |the )?(?:expenses?|spending|ledger))?"
+    r"|(?:what|how much) (?:did )?i spen[dt] according to (?:this |the |my |an? )?receipt"
+    rf"(?: (?:from|in) (?P<w2>{_RECEIPT_WHERE}))?"
+    r")",
+    re.IGNORECASE,
+)
 _EXPENSE_ADD = re.compile(
     r"i spent (?P<a1>.+?) on (?P<w1>.+)|i paid (?P<a2>.+?) for (?P<w2>.+)"
     r"|add an expense of (?P<a3>.+?) for (?P<w3>.+)|log (?P<a4>.+?) for (?P<w4>.+)",
@@ -1024,6 +1290,23 @@ _TRIP_ADD = re.compile(r"i spent (?P<a1>.+?) on (?P<w1>.+?) (?:for|on) the (?P<t
 _TRIP_COST = re.compile(
     r"how much (?:did|has) the (?P<n1>.+?) trip cost(?: so far)?"
     r"|what did i spend on the (?P<n2>.+?) trip",
+    re.IGNORECASE,
+)
+_INVOICE_KIND = r"(?:invoice|delivery\s+slip)s?"
+_INVOICE_MADE = re.compile(
+    rf"(?:make|create|generate|write|draft|issue|build)\s+(?:me\s+)?(?:an?|the|one)?\s*(?:new\s+)?{_INVOICE_KIND}"
+    rf"\b(?:[\s,:]+(?P<rest>.*))?",
+    re.IGNORECASE,
+)
+_INVOICE_BARE = re.compile(
+    rf"{_INVOICE_KIND}\s+(?P<rest>(?:net|freight|taxes|tax|for)\b.*|[$\u00a3\u00a4\u00a5\u20ac].*)",
+    re.IGNORECASE,
+)
+_INVOICE_READ = re.compile(
+    r"(?:read|repeat|say)\s+(?:me\s+)?(?:the\s+)?invoice\s+(?:back|again)(?:\s+to\s+me)?"
+    r"|read\s+(?:me\s+)?(?:the\s+)?(?:last|newest|most recent)\s+invoice(?:\s+back)?"
+    r"|(?:what|how) (?:did\s+)?(?:the\s+)?invoice (?:say|read)"
+    r"|invoice\s+back",
     re.IGNORECASE,
 )
 _DATE_KIND = r"birthday|anniversary"
@@ -1081,10 +1364,54 @@ _DATE_WHEN_RENEW = re.compile(
 )
 
 
+# #60: bills and subscriptions found in the spending log. These come before the date rules
+# because "this week" means "what the spending log says is due", while "this month" keeps
+# answering from the dates you remembered by hand.
+_BILLS_DUE = re.compile(
+    r"(?:what|which) (?:bills?|charges?|payments?) (?:is|are|do i have)(?: due)? this week"
+    r"|what do i (?:all )?have to pay for this week"
+    r"|(?:am i|will i be) charged this week",
+    re.IGNORECASE,
+)
+_SUBSCRIPTIONS_LIST = re.compile(
+    r"(?:what|which) subscriptions? do i pay for"
+    r"|(?:what|which) subscriptions? (?:am i|do i) pay(?: for)?"
+    r"|(?:list|show) (?:the )?subscriptions i pay for",
+    re.IGNORECASE,
+)
+_BILLS_REMIND = re.compile(
+    r"(?:remind me about|watch|track|keep an eye on) (?:my |the )?(?:bills?|subscriptions?|charges?)"
+    r"|(?:set up|create|add|get) (?:bill|subscription|recurring charge)(?:s)? reminders?",
+    re.IGNORECASE,
+)
+
+
 def _date_name(phrase: str) -> str:
     """"my mom" -> "mom": the bare name the date tools expect."""
     out = re.sub(r"^(?:remember|note|keep in mind|don'?t forget)(?: that)?\s+", "", (phrase or "").strip(), flags=re.IGNORECASE)
     return re.sub(r"^(?:my|the)\s+", "", out, flags=re.IGNORECASE)
+
+
+_FREE_DAY_HEAD = re.compile(r"^(?:on|in|at|for|during|by)\s+", re.IGNORECASE)
+_FREE_DAY_TAIL = re.compile(
+    r"(?:\b(?:in|at|during|this|the|a|any)\b\s+)*(?:morning|afternoon|evening|night)\b\s*$",
+    re.IGNORECASE,
+)
+
+
+def _free_day_phrase(spoken: str) -> str:
+    """The day part of a free-time question: "on friday" -> "friday", "this afternoon" -> "" (today)."""
+    phrase = " ".join((spoken or "").strip().split())
+    today = date.today()
+    head = _FREE_DAY_HEAD.sub("", phrase, count=1)
+    for candidate in (phrase, head):
+        if split_when(candidate, today) is not None:
+            return candidate
+    for candidate in (phrase, head):
+        trimmed = " ".join(_FREE_DAY_TAIL.sub("", candidate).split())
+        if not trimmed or split_when(trimmed, today) is not None:
+            return trimmed
+    return phrase
 
 
 def _list_word(phrase: str | None) -> str:
@@ -1158,12 +1485,34 @@ _CHECK_VERSION = re.compile(
     r"|is spaced(?: linux)? up to date",
     re.IGNORECASE,
 )
+_ISO_ARCH_WORD = r"(?:amd64|x86_?64|arm64|aarch64|i386|(?:32|64)[-_ ]?bit)"
+_DOWNLOAD_ISO = re.compile(
+    r"(?:download|fetch|get|save|grab) (?:the |a |my )?(?:latest |newest |most recent )?"
+    r"(?:spaced(?: linux)? |linux )?"
+    r"(?:(?P<arch>" + _ISO_ARCH_WORD + r") )?"
+    r"(?:spaced(?: linux)? )?"
+    r"(iso|iso image|disk image|boot image|linux image|image)"
+    r"(?: (?:for|of) (?P<arch2>" + _ISO_ARCH_WORD + r"))?"
+    r"(?: (?:to|in|into|for) (?P<folder>.+))?",
+    re.IGNORECASE,
+)
+_ISO_ARCH_NAMES = {
+    "amd64": "amd64",
+    "x8664": "amd64",
+    "64bit": "amd64",
+    "arm64": "arm64",
+    "aarch64": "arm64",
+    "i386": "i386",
+    "32bit": "i386",
+}
 
 ROUTED_TOOLS = frozenset(
     {
         "open_site",
         "open_url",
         "compose_gmail",
+        "mail_read",
+        "mail_summary",
         "play_youtube",
         "play_video",
         "play_music",
@@ -1179,6 +1528,15 @@ ROUTED_TOOLS = frozenset(
         "set_contact_email",
         "get_contact_email",
         "forget_contact_email",
+        "set_name",
+        "get_name",
+        "forget_name",
+        "set_home_address",
+        "get_home_address",
+        "forget_home_address",
+        "set_phone_number",
+        "get_phone_number",
+        "forget_phone_number",
         "media_control",
         "system_volume",
         "compiz_control",
@@ -1191,6 +1549,7 @@ ROUTED_TOOLS = frozenset(
         "empty_trash",
         "find_file",
         "find_large_files",
+        "search_file_contents",
         "open_file",
         "open_folder",
         "install_app",
@@ -1211,6 +1570,7 @@ ROUTED_TOOLS = frozenset(
         "minimize_app",
         "update_system",
         "check_system_version",
+        "download_iso",
         "maximize_app",
         "restore_app",
         "minimize_all",
@@ -1218,6 +1578,8 @@ ROUTED_TOOLS = frozenset(
         "maximize_self",
         "change_character",
         "list_characters",
+        "turn_log_show",
+        "turn_log_clear",
         "list_open_windows",
         "active_window_name",
         "browse",
@@ -1266,10 +1628,17 @@ ROUTED_TOOLS = frozenset(
         "model_status",
         "flight_status",
         "track_package",
+        "track_order",
+        "order_status",
+        "orders_arriving",
         "compare_prices",
         "look_up",
         "market",
         "exchange_rate",
+        "bitcoin_price",
+        "bitcoin_balance",
+        "bitcoin_orders",
+        "bitcoin_buy",
         "fact_check",
         "convert_file",
         "list_done",
@@ -1288,6 +1657,8 @@ ROUTED_TOOLS = frozenset(
         "calendar_add",
         "calendar_day",
         "calendar_next",
+        "calendar_move",
+        "calendar_free",
         "calendar_cancel",
         "calendar_conflicts",
         "calendar_add_weekly",
@@ -1295,12 +1666,18 @@ ROUTED_TOOLS = frozenset(
         "calendar_week",
         "expense_add",
         "expense_total",
+        "bills_due",
+        "bills_remind",
+        "subscriptions_list",
         "expense_breakdown",
         "expense_undo",
         "expense_spreadsheet",
+        "receipt_log",
         "budget_set",
         "budget_status",
         "trip_cost",
+        "make_invoice",
+        "invoice_read",
         "date_remember",
         "date_when",
         "date_upcoming",
@@ -1312,6 +1689,10 @@ ROUTED_TOOLS = frozenset(
         "take_screenshot",
         "take_picture",
         "say_in_language",
+        "interpreter_start",
+        "interpreter_stop",
+        "interpreter_status",
+        "interpreter_switch",
         "daily_briefing",
         "play_radio",
         "list_radio",
@@ -1327,10 +1708,22 @@ ROUTED_TOOLS = frozenset(
         "home_set",
         "home_scene",
         "home_status",
+        "home_cover",
+        "home_lock",
+        "home_toggle",
+        "home_colour",
+        "home_devices",
         "find_deal",
+        "product_results",
+        "deal_results",
         "set_location",
+        "reservation_plan",
+        "reservation_fill",
         "tell_time",
         "transcribe_file",
+        "meeting_note_actions",
+        "meeting_note_from_recording",
+        "meeting_note_recall",
         "tell_date",
         "world_time",
         "time_difference",
@@ -1338,6 +1731,7 @@ ROUTED_TOOLS = frozenset(
         "disk_space",
         "memory_free",
         "gpu_status",
+        "gpu_choose",
         "cpu_status",
         "system_health",
         "battery_level",
@@ -1435,6 +1829,21 @@ _TRACK_PACKAGE = re.compile(
     r"|where is (?:my )?(?:package|parcel) (?P<tracking2>.+)",
     re.IGNORECASE,
 )
+_TRACK_ORDER = re.compile(
+    r"track (?:this|these|those) (?:package|parcel|order|delivery|shipment)s?(?: number)? ?(?P<text>.*)",
+    re.IGNORECASE,
+)
+_ORDER_NOTE = re.compile(
+    r"where(?:'s| is) (?P<note>.*?)(?:'s|s)? order"
+    r"|what(?:'s| is) (?P<note2>.*?)(?:'s|s)? order",
+    re.IGNORECASE,
+)
+_ARRIVING = re.compile(
+    r"what(?:'s|s| is)? arriving(?: (?P<when>this week|today|soon|tomorrow|this month))?"
+    r"|(?:when|what) (?:'s|s|is) (?:my |the )?(?:next |any )?(?:order|package|parcel|delivery|shipment)s?"
+    r" (?:is |was )?(?:arriving|arrives|due)(?: (?P<when2>this week|today|soon|tomorrow|this month))?",
+    re.IGNORECASE,
+)
 _COMPARE_PRICES = re.compile(
     r"compare prices (?:for |of |on )?(?P<item>.+)"
     r"|who has the (?:best |lowest |cheapest )?price (?:for |on )?(?P<item2>.+)"
@@ -1454,6 +1863,39 @@ _EXCHANGE_RATE = re.compile(
     r"(?:what(?:'s| is) (?:the )?(?:price|value) of|what(?:'s| is)|how much is|convert) "
     r"(?:one |a |the )?(?P<base>.+?) (?:worth )?(?:in|to) (?P<quote>.+)"
     r"|(?:what(?:'s| is) )?(?:the )?exchange rate (?:from |for )?(?P<base2>.+?) (?:to|in) (?P<quote2>.+)",
+    re.IGNORECASE,
+)
+# Bitcoin questions go to the user's own exchange (issue #46, read-only slice). They
+# are matched before _EXCHANGE_RATE and _MARKET so "what's Bitcoin at?" never falls
+# into the stock-market rule, while gold, silver and company quotes keep going there.
+_BITCOIN_PRICE = re.compile(
+    r"what(?:'s| is) (?:the )?(?:current )?(?:price|spot price)(?: of)?(?: the)? bitcoin(?: in (?P<cur1>.+))?"
+    r"|what(?:'s| is) bitcoin(?: (?:price|at|right now|today|currently))?(?: in (?P<cur2>.+))?"
+    r"|how much is (?:a |one )?bitcoin(?: in (?P<cur3>.+))?"
+    r"|what(?:'s| is) (?:the )?(?:current )?bitcoin(?: (?:price|spot price))?(?: in (?P<cur4>.+))?"
+    r"|(?:tell me )?(?:the )?(?:current )?bitcoin (?:price|spot price)(?: in (?P<cur5>.+))?",
+    re.IGNORECASE,
+)
+_BITCOIN_BALANCE = re.compile(
+    r"how much bitcoin (?:do i have|have i got|do i hold|i (?:have|hold))"
+    r"|what(?:'s| is) my bitcoin (?:balance|holdings?|wallet)"
+    r"|(?:show|read|tell me) (?:me )?my bitcoin (?:balance|holdings?)"
+    r"|my bitcoin (?:balance|holdings?)",
+    re.IGNORECASE,
+)
+_BITCOIN_ORDERS = re.compile(
+    r"(?:show|read|list|tell me|what are) (?:me )?(?:my |the |your )?"
+    r"(?:recent|latest|last|newest) (?:bitcoin |exchange )?(?:orders?|trades?|purchases?)"
+    r"|my (?:bitcoin |exchange )?(?:recent|latest|last) (?:orders?|trades?)"
+    r"|(?:bitcoin|exchange) (?:recent |latest |last )?(?:orders?|trades?|history)",
+    re.IGNORECASE,
+)
+# Recognised so the phrase reaches the tool, which refuses it: how much may be spent
+# is the decision issue #43 records, and it is not made yet.
+_BITCOIN_BUY = re.compile(
+    r"(?:buy|spend) (?:(?P<amount1>.*?)\s+)?(?:dollars?|bucks|pounds?|euros?|yen) of bitcoin"
+    r"|buy bitcoin"
+    r"|(?:buy|spend) (?P<amount2>.+?) bitcoin",
     re.IGNORECASE,
 )
 _MARKET = re.compile(
@@ -1478,18 +1920,72 @@ _FACT_CHECK = re.compile(
     re.IGNORECASE,
 )
 
+# Reading a product search back aloud instead of only opening it (crhy/voxa#51).
+# The whole phrase has to end at the price noun, so "compare prices for a PS5"
+# still goes to compare_prices and "best price on a 4070 Ti Super" to find_deal.
+_PRODUCT_NOUN = r"(?:products?|prices?|deals?|ones?|rated|results?|options?|choices?)"
+_PRODUCT_COUNT = r"(?:top|best|first|cheapest|three|two|few|several|\d+)"
+_PRODUCT_READ = re.compile(
+    r"(?:read|recite|say|tell)(?:\s+back)?\s+(?:me\s+)?(?:the\s+|these\s+|those\s+)?"
+    rf"(?:{_PRODUCT_COUNT}\s+)*(?:{_PRODUCT_NOUN}|{_PRODUCT_COUNT}|them|these|those)\b"
+    rf"|(?:what|how|who|where)\w*\b\s+(?:are|is)\s+(?:the\s+|these\s+|those\s+|their\s+)?"
+    rf"(?:{_PRODUCT_COUNT}\s+)*(?:{_PRODUCT_NOUN}|{_PRODUCT_COUNT})\b"
+    rf"|(?:compare|rank)\s+(?:the\s+|these\s+|those\s+|their\s+)?"
+    rf"(?:{_PRODUCT_COUNT}\s+)*(?:{_PRODUCT_NOUN}|{_PRODUCT_COUNT}|them|these|those)\b",
+    re.IGNORECASE,
+)
+
+
+def _iso_arch(spoken: str) -> str:
+    """The architecture name Spaced uses for a spoken arch word ("" when unknown)."""
+    key = re.sub(r"[^a-z0-9]", "", spoken.casefold())
+    return _ISO_ARCH_NAMES.get(key, key)
+
+
+def _route_iso_download(s: str) -> ToolCall | None:
+    """download_iso for an ISO request, tried only after every other rule has failed.
+
+    The request must name an ISO, Spaced, Linux or an architecture, so "download the
+    image" is left to the model instead of fetching a multi-gigabyte file.
+    """
+    match = _DOWNLOAD_ISO.fullmatch(s)
+    if match is None:
+        return None
+    folded = s.casefold()
+    if not re.search(r"(?:iso|spaced|linux)", folded) and not re.search(_ISO_ARCH_WORD, folded):
+        return None
+    arch = _iso_arch(match.group("arch") or match.group("arch2") or "") or "amd64"
+    args = {"arch": arch}
+    folder = (match.group("folder") or "").strip()
+    if folder:
+        args["folder"] = folder
+    return ToolCall("download_iso", args)
+# Reading a price or booking search back aloud instead of only opening it (crhy/voxa#48).
+_DEAL_NOUN = r"(?:results?|options?|choices?|fares?|flights?|hotels?|tickets?|deals?|prices?|ones?)"
+_DEAL_COUNT = r"(?:top|best|first|cheapest|three|two|few|several|\d+)"
+_DEAL_READ = re.compile(
+    r"(?:read|recite|speak|tell)(?:\s+back)?\s+(?:me\s+)?(?:the\s+|these\s+|those\s+|my\s+)?"
+    rf"(?:{_DEAL_COUNT}\s+)*(?:{_DEAL_NOUN}|{_DEAL_COUNT})\b"
+    rf"|(?:what|how)\b.*?\b(?:are|is)\s+(?:the\s+)?(?:{_DEAL_COUNT}\s+)*{_DEAL_NOUN}\b"
+    rf"|(?:compare|rank)\s+(?:the\s+|these\s+|my\s+|both\s+)?"
+    rf"(?:{_DEAL_COUNT}\s+)*(?:{_DEAL_NOUN}|them|these|those)\b",
+    re.IGNORECASE,
+)
 
 def route(text: str) -> ToolCall | None:
     """Map a spoken command to a tool call, or None when no rule matches."""
     call = _route_command(text)
     if call is not None:
         return call
+    s = _prepare(normalize(text))
+    iso_call = _route_iso_download(s)
+    if iso_call is not None:
+        return iso_call
     # Tried only when the whole text matched nothing, so a command that already
     # routed can never change meaning by having a greeting cut off its first word.
-    s = _prepare(normalize(text))
     glued = _GLUED_LEADING.sub("", s, count=1).strip(" .,!?").strip()
     if glued and glued != s:
-        return _route_command(glued)
+        return _route_command(glued) or _route_iso_download(glued)
     return None
 
 
@@ -1515,6 +2011,24 @@ def _route_command(text: str) -> ToolCall | None:
 
     if _REPEAT_LAST.fullmatch(s):
         return call("repeat_last")
+    interpreter_start = _INTERPRETER_START.fullmatch(s)
+    if interpreter_start:
+        sides = interpreter.pair_in(interpreter_start.group(1) or "")
+        if sides is not None:
+            return call("interpreter_start", language_a=sides[0], language_b=sides[1])
+        tail = " ".join(re.findall(r"[a-z']+", (interpreter_start.group(1) or "").lower()))
+        if not tail or all(word in _INTERPRETER_TAIL_FILLERS for word in tail.split()):
+            return call("interpreter_start", language_a="", language_b="")
+    if _INTERPRETER_STOP.fullmatch(s):
+        return call("interpreter_stop")
+    if _INTERPRETER_STATUS.fullmatch(s):
+        return call("interpreter_status")
+    if _INTERPRETER_SWITCH.fullmatch(s):
+        return call("interpreter_switch")
+    if _TURN_LOG_CLEAR.fullmatch(s):
+        return call("turn_log_clear")
+    if _TURN_LOG_SHOW.fullmatch(s):
+        return call("turn_log_show")
     say_in_match = _SAY_IN.fullmatch(s)
     if say_in_match and translate.language_name(say_in_match.group(2)) is not None:
         return call("say_in_language", phrase=say_in_match.group(1).strip("\"'“”"), language=say_in_match.group(2))
@@ -1538,6 +2052,12 @@ def _route_command(text: str) -> ToolCall | None:
         return call("list_reminders")
     if _CANCEL_REMINDERS.fullmatch(s):
         return call("cancel_reminders")
+    if _BILLS_DUE.fullmatch(s):
+        return call("bills_due")
+    if _SUBSCRIPTIONS_LIST.fullmatch(s):
+        return call("subscriptions_list")
+    if _BILLS_REMIND.fullmatch(s):
+        return call("bills_remind")
     date_remember = _DATE_REMEMBER.fullmatch(s)
     if date_remember:
         return call("date_remember", kind=date_remember.group("kind").lower(), name=_date_name(date_remember.group("name")), when=date_remember.group("when"))
@@ -1627,12 +2147,44 @@ def _route_command(text: str) -> ToolCall | None:
         return call("expense_undo")
     if _EXPENSE_SHEET.fullmatch(s):
         return call("expense_spreadsheet")
+    invoice_made = _INVOICE_MADE.fullmatch(s)
+    if invoice_made:
+        return call("make_invoice", line=s)
+    invoice_bare = _INVOICE_BARE.fullmatch(s)
+    if invoice_bare:
+        return call("make_invoice", line=s)
+    invoice_read = _INVOICE_READ.fullmatch(s)
+    if invoice_read:
+        return call("invoice_read")
+    receipt_log = _RECEIPT_LOG.fullmatch(s)
+    if receipt_log:
+        named = receipt_log.group("f1") or ""
+        path = (
+            receipt_log.group("w1")
+            or receipt_log.group("w2")
+            or receipt_log.group("w3")
+            or (named if "." in named else "")
+        )
+        return call("receipt_log", path=path.strip())
     event_plan = _EVENT_PLAN.fullmatch(s)
     if event_plan:
         event = event_plan.group("event").strip()
         tail = event_plan.group("tail").strip()
         when = re.sub(r"^(?:for|on)\s+", "", tail, flags=re.IGNORECASE).strip()
         return call("event_plan", event=event, when=when)
+    # crhy/voxa#65 step 2: the action items of a meeting note become calendar entries. It sits
+    # before the calendar rules so "add the action items ... to my calendar" is not read as an
+    # appointment called "the action items"; the rules above keep spending intact.
+    note_actions = _MEETING_NOTE_ACTIONS.fullmatch(s)
+    if note_actions:
+        spoken = note_actions.group("name") or (note_actions.group("lead") or "").removesuffix("'s")
+        day, keyword = _note_scope(spoken)
+        return call(
+            "meeting_note_actions",
+            name=keyword,
+            day=day,
+            when=(note_actions.group("when") or "").strip(),
+        )
     for _cal_add in (_CAL_ADD1, _CAL_ADD2, _CAL_ADD3, _CAL_ADD4):
         _cal_m = _cal_add.fullmatch(s)
         if _cal_m and _cal_m.group("when") and split_when(_cal_m.group("when"), date.today()) is not None:
@@ -1642,6 +2194,20 @@ def _route_command(text: str) -> ToolCall | None:
         return call("calendar_day", day=cal_day.group("day") or "")
     if _CAL_NEXT.fullmatch(s):
         return call("calendar_next")
+    cal_free = _CAL_FREE.fullmatch(s)
+    if cal_free:
+        free_day = _free_day_phrase(cal_free.group("day1") or cal_free.group("day2") or cal_free.group("day3") or "")
+        if free_day and split_when(free_day, date.today()) is None:
+            cal_free = None
+    if cal_free:
+        return call(
+            "calendar_free",
+            day=free_day,
+            minutes=(cal_free.group("need1") or cal_free.group("need3") or "").strip(),
+        )
+    cal_move = _CAL_MOVE.fullmatch(s)
+    if cal_move and cal_move.group("when") and split_when(cal_move.group("when"), date.today()) is not None:
+        return call("calendar_move", title=cal_move.group("title").strip(), when=cal_move.group("when").strip())
     cal_cancel = _CAL_CANCEL.fullmatch(s)
     if cal_cancel and _CAL_NAMED.search(s):
         return call("calendar_cancel", title=cal_cancel.group("title"))
@@ -1705,6 +2271,24 @@ def _route_command(text: str) -> ToolCall | None:
     transcribe = _TRANSCRIBE.fullmatch(s)
     if transcribe:
         return call("transcribe_file", name=transcribe.group("name"), folder=transcribe.group("folder") or "")
+    note_save = _MEETING_NOTE_SAVE.fullmatch(s)
+    if note_save:
+        return call(
+            "meeting_note_from_recording",
+            name=note_save.group("name") or "",
+            folder=note_save.group("folder") or "",
+        )
+    note_decided = _MEETING_NOTE_DECIDED.fullmatch(s)
+    if note_decided:
+        day, keyword = _note_scope(note_decided.group("scope"))
+        # "what did we decide" on its own stays the conversation summary; only a day
+        # or a topic asks the meeting archive.
+        if day or keyword:
+            return call("meeting_note_recall", day=day, keyword=keyword)
+    note_read = _MEETING_NOTE_READ.fullmatch(s)
+    if note_read:
+        day, keyword = _note_scope(note_read.group("keyword") or "")
+        return call("meeting_note_recall", day=day, keyword=keyword)
     if _CAL_CONFLICTS.fullmatch(s):
         return call("calendar_conflicts")
     for _cal_weekly in (_CAL_WEEKLY1, _CAL_WEEKLY2, _CAL_WEEKLY3):
@@ -1847,6 +2431,20 @@ def _route_command(text: str) -> ToolCall | None:
             topic=presentation.group("topic").strip(),
             count=presentation.group("count") or "",
         )
+    grocery = _GROCERY_ORDER.fullmatch(s)
+    if grocery:
+        found = grocery.groupdict()
+        if found["items"]:
+            return call(
+                "grocery_order",
+                items=found["items"].strip(),
+                store=(found["store"] or "").strip(),
+            )
+        return call(
+            "grocery_order",
+            items=(found["gitems"] or "").strip(),
+            store=(found["gstore"] or "").strip(),
+        )
     list_add = _LIST_ADD.fullmatch(s)
     if list_add:
         return call("list_add", item=list_add.group("item"), list=_list_word(list_add.group("list")))
@@ -1970,6 +2568,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("where_am_i")
     if _LOCAL_NEWS.fullmatch(s):
         return call("local_news")
+    if _NEWS_PAGE.fullmatch(s):
+        return call("local_news", page="1")
     events_match = _LOCAL_EVENTS.fullmatch(s)
     if events_match:
         when = (events_match.group(2) or events_match.group(3) or "").casefold()
@@ -1979,6 +2579,12 @@ def _route_command(text: str) -> ToolCall | None:
         return call("local_weather", place=weather_in.group(1).strip())
     if _LOCAL_WEATHER.fullmatch(s) or weather_in:
         return call("local_weather")
+
+    reservation = parse_reservation(s, date.today())
+    if reservation is not None:
+        if _RESERVATION_PAGE.search(s) or not missing_details(reservation):
+            return call("reservation_fill", request=s)
+        return call("reservation_plan", request=s)
 
     from_match = _DIRECTIONS_FROM.fullmatch(s)
     if from_match:
@@ -2020,6 +2626,39 @@ def _route_command(text: str) -> ToolCall | None:
     if _LOCATION_FORGET.fullmatch(s):
         return call("set_location", city="")
 
+    # Bitcoin questions go to the user's own exchange (issue #46, read-only slice). They
+    # are matched before the deal, currency and stock-market rules below, so "what's
+    # Bitcoin at?" never falls into the stock-market rule while gold, silver and company
+    # quotes keep going there.
+    bitcoin_price_match = _BITCOIN_PRICE.fullmatch(s)
+    spoken_currency = ""
+    if bitcoin_price_match:
+        spoken_currency = (bitcoin_price_match.group("cur1") or bitcoin_price_match.group("cur2")
+                           or bitcoin_price_match.group("cur3") or bitcoin_price_match.group("cur4")
+                           or bitcoin_price_match.group("cur5") or "")
+        if spoken_currency and lookups.currency_code(spoken_currency) is None:
+            bitcoin_price_match = None
+    if bitcoin_price_match:
+        return call("bitcoin_price",
+                    currency=(lookups.currency_code(spoken_currency) or ""))
+    if _BITCOIN_BALANCE.fullmatch(s):
+        return call("bitcoin_balance")
+    if _BITCOIN_ORDERS.fullmatch(s):
+        return call("bitcoin_orders")
+    bitcoin_buy_match = _BITCOIN_BUY.fullmatch(s)
+    if bitcoin_buy_match:
+        spoken_amount = (bitcoin_buy_match.group("amount1")
+                         or bitcoin_buy_match.group("amount2") or "")
+        value = parse_amount(spoken_amount)
+        return call("bitcoin_buy", amount=(f"{value:g}" if value is not None else ""))
+    # strata/f160: #48's read-back reader and #51's product reader share these phrases;
+    # the older, broader flight/booking rule is tried first, and #51 keeps the phrases
+    # only it matches ("products", "standing desk" style requests).
+    if _DEAL_READ.fullmatch(s):
+        return call("deal_results", request=s)
+    if _PRODUCT_READ.fullmatch(s):
+        return call("product_results", request=s)
+
     if parse_request(s, date.today()):
         return call("find_deal", request=s)
 
@@ -2057,6 +2696,28 @@ def _route_command(text: str) -> ToolCall | None:
     if forget_email_match:
         return call("forget_contact_email", name=forget_email_match.group(1))
 
+    name_match = _SET_NAME.fullmatch(s)
+    if name_match:
+        return call("set_name", name=name_match.group(1).strip())
+    if _GET_NAME.fullmatch(s):
+        return call("get_name")
+    if _FORGET_NAME.fullmatch(s):
+        return call("forget_name")
+    address_match = _SET_ADDRESS.fullmatch(s)
+    if address_match:
+        return call("set_home_address", home_address=address_match.group(1).strip())
+    if _GET_ADDRESS.fullmatch(s):
+        return call("get_home_address")
+    if _FORGET_ADDRESS.fullmatch(s):
+        return call("forget_home_address")
+    phone_match = _SET_PHONE.fullmatch(s)
+    if phone_match:
+        return call("set_phone_number", phone_number=phone_match.group(1).strip())
+    if _GET_PHONE.fullmatch(s):
+        return call("get_phone_number")
+    if _FORGET_PHONE.fullmatch(s):
+        return call("forget_phone_number")
+
     if _RADIO_LIST.fullmatch(s):
         return call("list_radio")
     if _RADIO_WHAT.fullmatch(s):
@@ -2088,6 +2749,10 @@ def _route_command(text: str) -> ToolCall | None:
     if _MEMORY_FREE.fullmatch(s):
         return call("memory_free")
     if _GPU_STATUS.fullmatch(s):
+        return call("gpu_status")
+    if _GPU_BRAIN_MOVE.fullmatch(s):
+        return call("gpu_choose", move="cpu" if "cpu" in s else "other")
+    if _GPU_BRAIN_WHERE.fullmatch(s):
         return call("gpu_status")
     if _CPU_STATUS.fullmatch(s):
         return call("cpu_status")
@@ -2126,6 +2791,30 @@ def _route_command(text: str) -> ToolCall | None:
 
     if _NOW_PLAYING.fullmatch(s):
         return call("now_playing")
+
+    order_note_match = _ORDER_NOTE.fullmatch(s)
+    if order_note_match:
+        return call(
+            "order_status",
+            note=order_note_match.group("note") or order_note_match.group("note2") or "",
+        )
+    arriving_match = _ARRIVING.fullmatch(s)
+    if arriving_match:
+        return call(
+            "orders_arriving",
+            when=arriving_match.group("when") or arriving_match.group("when2") or "",
+        )
+    # Reading the inbox hands-free (#56, part 1) must be seen before the general-question
+    # handoff below, because "how many unread emails?" and "what's in my inbox?" are questions.
+    # "open gmail", "show my email" and "check my inbox" still open the browser further down.
+    mail_read_match = _MAIL_READ.fullmatch(s)
+    if mail_read_match:
+        who = (mail_read_match.group("who") or "").strip()
+        if who:
+            return call("mail_read", who=who)
+        return call("mail_summary")
+    if _MAIL_SUMMARY.fullmatch(s):
+        return call("mail_summary")
 
     if _QUESTION.match(s):
         return None
@@ -2175,6 +2864,11 @@ def _route_command(text: str) -> ToolCall | None:
     station_match = _PLAY_ANY.fullmatch(s)
     if station_match and radio.is_station(station_match.group(1)):
         return call("play_radio", name=radio.clean_request(station_match.group(1)))
+    bare_radio = _RADIO_BARE.fullmatch(s)
+    if bare_radio:
+        wanted = radio.clean_request(s)
+        if wanted and not any(w in _RADIO_BARE_STOP for w in wanted.split()):
+            return call("play_radio", name=wanted)
 
     for pattern, tool in (
         (_PLAY_YT_MUSIC, "play_youtube"),
@@ -2358,6 +3052,28 @@ def _route_command(text: str) -> ToolCall | None:
     status_match = _HOME_STATUS.fullmatch(s)
     if status_match:
         return call("home_status", name=status_match.group(1))
+    if _HOME_DEVICES.fullmatch(s):
+        return call("home_devices")
+    cover_match = _HOME_COVER.fullmatch(s)
+    if cover_match:
+        name = cover_match.group(2).strip()
+        words = name.split()
+        if words and words[-1] in _HOME_COVER_NOUNS:
+            return call("home_cover", name=name, action=cover_match.group(1).casefold())
+    lock_match = _HOME_LOCK.fullmatch(s)
+    if lock_match:
+        name = lock_match.group(2).strip()
+        words = name.split()
+        if words and words[-1] in _HOME_LOCK_NOUNS:
+            return call("home_lock", name=name, action=lock_match.group(1).casefold())
+    toggle_match = _HOME_TOGGLE.fullmatch(s)
+    if toggle_match:
+        return call("home_toggle", name=toggle_match.group(1).strip())
+    colour_match = _HOME_COLOUR.fullmatch(s)
+    if colour_match:
+        name, colour = colour_match.group(1).strip(), colour_match.group(2).strip()
+        if name.casefold() not in _HOME_COLOUR_STOPS and colour_payload(colour):
+            return call("home_colour", name=name, colour=colour)
 
     if _CLOSE_YOURSELF.fullmatch(s) or _CLOSE_YOURSELF.fullmatch(_prepare(text)):
         return call("close_yourself")
@@ -2436,6 +3152,10 @@ def _route_command(text: str) -> ToolCall | None:
         return call("trash_file", name=trash_match.group(1), folder=trash_match.group(2))
     if _EMPTY_TRASH.fullmatch(s):
         return call("empty_trash")
+    contents_match = _FILE_CONTENTS.fullmatch(s)
+    if contents_match:
+        words = next((group for group in contents_match.groups()[1:] if group), "")
+        return call("search_file_contents", text=words, folder=contents_match.group(1) or "documents")
     large_match = _LARGE_FILES.fullmatch(s)
     if large_match:
         return call("find_large_files", amount=large_match.group(1), unit=large_match.group(2))
@@ -2499,6 +3219,9 @@ def _route_command(text: str) -> ToolCall | None:
     package_match = _TRACK_PACKAGE.fullmatch(s)
     if package_match:
         return call("track_package", tracking=package_match.group("tracking") or package_match.group("tracking2"))
+    order_text_match = _TRACK_ORDER.fullmatch(s)
+    if order_text_match:
+        return call("track_order", text=order_text_match.group("text"))
     price_match = _COMPARE_PRICES.fullmatch(s)
     if price_match:
         return call("compare_prices",

@@ -40,6 +40,40 @@ def _no_playback_delay(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_desktop_control(monkeypatch):
+    """No test may touch the desktop's accessibility or send real input to the screen.
+
+    A test that reached the real a11y bus would switch the developer's desktop accessibility on and could leave it
+    there; a real screenshot or click would drive the desktop behind rhY's back. Both layers take their D-Bus client,
+    screenshot, OCR, window lookup and input sink from module attributes, so every test gets harmless ones.
+    """
+    import subprocess
+
+    from voxa.agent import a11y_scope, ui, visual_control
+
+    class DeadBus:
+        def is_enabled(self):
+            return False
+
+        def set_enabled(self, value):
+            return False
+
+    class RefusedSink:
+        def click(self, x, y):
+            return False
+
+        def type_text(self, text):
+            return False
+
+    monkeypatch.setattr(a11y_scope, "GdbusBus", DeadBus)
+    monkeypatch.setattr(ui, "a11y_bus", DeadBus())
+    monkeypatch.setattr(visual_control, "capture_screen", lambda: "")
+    monkeypatch.setattr(visual_control, "ocr_words", lambda path: [])
+    monkeypatch.setattr(visual_control, "window_region", lambda app, runner=subprocess.run: None)
+    monkeypatch.setattr(visual_control, "XTestSink", lambda: RefusedSink())
+
+
+@pytest.fixture(autouse=True)
 def _no_real_media_player(monkeypatch):
     """A player that happens to be running on the developer's desktop must not steer a test."""
     import sys
@@ -47,3 +81,62 @@ def _no_real_media_player(monkeypatch):
     window = sys.modules.get("voxa.window")
     if window is not None and hasattr(window, "active_player"):
         monkeypatch.setattr(window, "active_player", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_state_dir(monkeypatch, tmp_path):
+    """Never read or write the developer's own state dir.
+
+    The window's coaching state (suggestions.json) and the default action log live
+    under XDG_STATE_HOME, which this shell may point somewhere real: a run that
+    offered a coaching suggestion used to leave the next run convinced it had
+    already been offered twice.
+    """
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+
+
+# Every attribute MainWindow wires on a tool module when it is built.
+_WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT")),
+    ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard")),
+    ("voxa.agent.tools.media", ("get_my_channel", "set_my_channel")),
+    ("voxa.agent.tools.github", ("set_owner",)),
+    ("voxa.agent.ui", ("say",)),
+    ("voxa.agent.tools.contacts", ("get_contacts", "save_contacts")),
+    ("voxa.agent.tools.translate", ("ask_model", "speak_in")),
+    ("voxa.agent.tools.events", ("ask_model",)),
+    ("voxa.agent.tools.convosummary", ("ask_model", "get_history")),
+    ("voxa.agent.tools.projectsteps", ("ask_model",)),
+    ("voxa.agent.tools.interpreter", ("ask_model", "speak_in")),
+    ("voxa.agent.tools.profile", ("get_profile", "save_profile")),
+    ("voxa.agent.tools.trips", ("ask_model",)),
+    ("voxa.agent.tools.extract", ("ask_model",)),
+    ("voxa.agent.tools.rebook", ("ask_model",)),
+    ("voxa.agent.tools.slides", ("ask_model",)),
+    ("voxa.agent.tools.briefing", ("get_location",)),
+    ("voxa.agent.tools.anc", ("get_echo_mode", "set_echo_mode")),
+    ("voxa.agent.tools.transcribe_file", ("transcriber",)),
+    ("voxa.agent.tools.typing", ("LAST_REPLY",)),
+)
+
+
+@pytest.fixture(autouse=True)
+def _window_hooks_are_restored():
+    """A test that builds a MainWindow hands its own lambdas to the tool modules.
+
+    Those are module globals, so they outlived the test: a later test that asked
+    whether the clipboard hook is installed found the dead window's lambda and
+    answered about a window that no longer existed.  Put the old values back.
+    """
+    import sys
+
+    saved = []
+    for name, attrs in _WINDOW_HOOKS:
+        module = sys.modules.get(name)
+        if module is None:
+            continue
+        for attr in attrs:
+            saved.append((module, attr, getattr(module, attr, None)))
+    yield
+    for module, attr, value in reversed(saved):
+        setattr(module, attr, value)

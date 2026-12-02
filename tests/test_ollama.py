@@ -139,6 +139,49 @@ def test_is_model_loaded_none_when_unreachable() -> None:
         assert OllamaClient().is_model_loaded("qwen2.5:7b") is None
 
 
+def test_dropped_connection_mid_handshake_is_unknown_not_a_crash() -> None:
+    # vf04 (#72): urllib leaves errors raised while reading the response
+    # status bare: a backend that closes the socket without answering raises
+    # http.client.RemoteDisconnected.  Every probe must read that as
+    # "unknown", never let it escape (the gate failure was exactly this).
+    import http.client
+
+    error = http.client.RemoteDisconnected("Remote end closed connection without response")
+    with patch("voxa.ollama.open_url", side_effect=error):
+        assert OllamaClient().is_model_loaded("qwen2.5:7b") is None
+        assert OllamaClient()._model_context_limit("qwen2.5:7b") is None
+        with pytest.raises(OllamaError):
+            OllamaClient().list_models()
+        with pytest.raises(OllamaError):
+            OllamaClient().delete_model("qwen2.5:7b")
+
+
+def test_generate_stream_retries_a_dropped_response_status_line() -> None:
+    # The retry rule must cover the bare http.client error too: first request
+    # dies on RemoteDisconnected while reading the status, second answers.
+    import http.client
+
+    answer = FakeResponse(b'{"response":"Paris.","done":true}\n')
+
+    calls = []
+
+    def flaky(request, timeout):
+        if not calls:
+            calls.append(1)
+            raise http.client.RemoteDisconnected("Remote end closed connection without response")
+        return answer
+
+    with patch("voxa.ollama.time.sleep", lambda _seconds: None), \
+            patch("voxa.ollama.open_url", side_effect=flaky):
+        reply = OllamaClient().generate_stream(
+            model="qwen2.5:7b",
+            prompt="What is the capital of France?",
+            cancel_event=threading.Event(),
+            on_chunk=lambda _chunk: None,
+        )
+    assert reply == "Paris."
+
+
 def test_is_model_loaded_none_when_reply_is_not_json() -> None:
     response = FakeResponse(b"not json at all")
     with patch("voxa.ollama.open_url", return_value=response):
@@ -194,6 +237,56 @@ def test_generate_stream_uses_chat_endpoint_when_messages_are_given() -> None:
     assert body["think"] is False
     assert body["messages"] == history
     assert "prompt" not in body
+
+
+def test_generate_stream_retries_a_dropped_connection_before_first_chunk(monkeypatch) -> None:
+    # A cold-started or restarted ollama serve can drop the streaming request
+    # before any token (RemoteDisconnected). If nothing was spoken yet, the whole
+    # request is retried instead of ending the heard question with empty speech.
+    import http.client
+
+    monkeypatch.setattr("voxa.ollama.time.sleep", lambda _seconds: None)
+    calls = {"n": 0}
+
+    def flaky(*_args, **_kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise http.client.RemoteDisconnected("Remote end closed connection without response")
+        return FakeResponse(b'{"response":"There are 60 minutes in an hour","done":true}\n')
+
+    chunks: list[str] = []
+    with patch("voxa.ollama.open_url", side_effect=flaky):
+        answer = OllamaClient().generate_stream(
+            model="test",
+            prompt="how many minutes are in an hour",
+            cancel_event=threading.Event(),
+            on_chunk=chunks.append,
+        )
+    assert calls["n"] == 2
+    assert answer == "There are 60 minutes in an hour"
+
+
+def test_generate_stream_does_not_retry_after_speech_started() -> None:
+    # Once speech has begun a retry would double-speak, so a dropped connection
+    # surfaces as an OllamaError (the apology path) rather than a second request.
+    import http.client
+
+    class _HalfStream(FakeResponse):
+        def __iter__(self):
+            yield b'{"response":"Half","done":false}\n'
+            raise http.client.RemoteDisconnected("dropped")
+
+    chunks: list[str] = []
+    with patch("voxa.ollama.open_url", return_value=_HalfStream()) as mocked:
+        with pytest.raises(OllamaError):
+            OllamaClient().generate_stream(
+                model="test",
+                prompt="start speaking",
+                cancel_event=threading.Event(),
+                on_chunk=chunks.append,
+            )
+    assert chunks == ["Half"]
+    assert mocked.call_count == 1
 
 
 def test_generate_stream_disables_thinking_for_single_shot_requests() -> None:
@@ -352,3 +445,18 @@ def test_open_url_uses_plain_urlopen_for_remote_urls():
     with patch("urllib.request.urlopen", return_value=response) as mocked:
         open_url(urllib.request.Request("http://example.invalid/api/tags"), timeout=1)
     assert mocked.called
+
+
+def test_generate_stream_keeps_spoken_answers_cool() -> None:
+    """Issue #72 offline: Ollama's default 0.8 temperature made small models invent facts."""
+    response = FakeResponse(b'{"message":{"content":"Sixty."},"done":true}\n')
+    with patch("voxa.ollama.open_url", return_value=response) as mocked:
+        OllamaClient().generate_stream(
+            model="qwen3.5:0.8b",
+            prompt="how many minutes are in an hour",
+            cancel_event=threading.Event(),
+            on_chunk=lambda _chunk: None,
+            messages=[{"role": "user", "content": "how many minutes are in an hour"}],
+        )
+    body = json.loads(mocked.call_args[0][0].data)
+    assert body["options"]["temperature"] == 0.2

@@ -90,6 +90,8 @@ def test_switch_row_exists_in_preferences(tmp_path, monkeypatch):
     from voxa.window import MainWindow
 
     monkeypatch.setattr(window_module, "install_styles", lambda *args: None)
+    monkeypatch.setattr(window_module, "aec3_available", lambda: False, raising=False)
+    monkeypatch.setattr(window_module, "dtln_available", lambda: (False, ""), raising=False)
     monkeypatch.setattr(window_module, "webrtc_available", lambda: False, raising=False)
 
     def pump(iterations: int = 150) -> None:

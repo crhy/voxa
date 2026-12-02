@@ -10,10 +10,16 @@ model and take a few seconds.
 | Say | Voxa does |
 |---|---|
 | "open gmail", "show my email", "check my inbox" | Opens Gmail in your browser |
+| "any important email", "how many unread emails?", "what's in my inbox?" | Reads your inbox over IMAP: the unread count, who it is from, what it is about, and the important ones first |
+| "read me the email from Sam" | Speaks that message aloud without marking it read |
 | "open https://example.com" | Opens that exact web page |
 | "search the web for the weather today" | Runs a web search for the phrase you said |
 | "compose an email" | Opens a new Gmail compose window |
 | "send it" | Sends the email you have just dictated |
+| "what's Bitcoin at?", "how much is Bitcoin in euros" | Speaks the current Bitcoin price from your exchange's public ticker (no key needed) |
+| "how much Bitcoin do I have?", "what's my Bitcoin balance" | Speaks the Bitcoin balance your exchange holds for your key |
+| "show my recent exchange orders", "show recent Bitcoin trades" | Reads out your most recent orders at the exchange |
+| "buy fifty dollars of Bitcoin" | Refused out loud: buying waits for the spending rule in issue #43, and the key in use must have withdrawals disabled |
 
 ## YouTube and media
 
@@ -35,6 +41,25 @@ model and take a few seconds.
 | "close spotify" | Closes the application by name |
 | "close this window" | Closes the window that is currently focused |
 | "switch to spotify" | Focuses the window of the named application |
+
+## Personal details
+
+| Say | Voxa does |
+|---|---|
+| "my name is Rhy" | Remembers your name |
+| "my address is 12 oak street" | Saves your home address |
+| "what address do you have?" / "what is my address?" | Reads your saved home address back |
+| "my phone number is 555 1212" / "what is my phone number?" | Saves and reads back your phone number |
+| "forget my address" | Clears it |
+
+These are the plain facts Voxa keeps about you: name, home address, phone number. They
+are stored in `~/.config/voxa/config.json`, the same file as the other preferences, and
+they may be read back out loud.
+
+Anything secret — a password, a code — never goes in that file. Voxa keeps secrets in
+the system keyring (libsecret's `secret-tool`, or the `keyring` command), says only the
+name of a secret back and never its value, and on a machine with no keyring it refuses
+and keeps nothing.
 
 ## Typing and dictation
 
@@ -63,6 +88,30 @@ finishes the message wherever you are typing.
 
 Any key you can name, Voxa can press.
 
+## Documents
+
+| Say | Voxa does |
+|---|---|
+| "make me an invoice for two office chairs to Acme, net 40 dollars freight 6 taxes 2, terms 15 days" | Numbers the invoice, writes it into your Voxa Drafts folder and opens it in LibreOffice |
+| "invoice for Acme net 40 dollars freight 6 taxes 2" | The same invoice, without the lead-in words |
+| "read me the invoice back" | Speaks the client, the total and when it is due |
+
+The invoice is an ODF document, the way every Voxa draft is written, and it is opened in LibreOffice there for you to
+edit, print, keep or delete. Nothing is sent anywhere: sending an invoice is a later step.
+
+## Spending and bills
+
+| Say | Voxa does |
+|---|---|
+| "what bills are due this week" | Names the recurring charges in your spending log that come due in the next seven days, with their amounts |
+| "what do I have to pay for this week" | The same answer in other words |
+| "what subscriptions do I pay for" | Lists the charges that repeat month after month, with the amount and how often |
+| "remind me about my bills" | Sets a reminder for each recurring charge; it is spoken on the day it comes due |
+
+Recurring charges are found in the spending log you build with "I spent 12 dollars on lunch":
+a charge seen in at least three different months at a steady amount counts as one you pay for.
+Nothing is sent anywhere and no bill is ever paid or cancelled by voice.
+
 ## Multi-step requests
 
 You can chain actions in one sentence and Voxa carries them out in order:
@@ -87,6 +136,25 @@ seconds before the first action runs.
 Questions are handled by the local model and answered out loud; they do not
 touch your desktop.
 
+## Meetings and calls
+
+| Say | Voxa does |
+|---|---|
+| "take notes on the dentist call" | Transcribes that recording with the local Whisper model and saves a dated meeting note |
+| "make meeting notes from the dentist call in documents" | The same, looking for the recording in your Documents folder |
+| "what did we decide yesterday" | Searches the meeting notes for that day and reads back its decisions and action items |
+| "what did we agree last week" | The same, over the whole of last week |
+| "read my meeting notes" | Reads back the most recent meeting notes |
+| "add the action items from the dentist call to my calendar" | Writes that meeting's action items as calendar entries |
+
+A meeting note is one dated block: the transcript, the decisions heard in it, the
+action items heard in it and the speakers whose names open the transcript lines.
+The decisions and action items are found by plain sentence rules, not by a model,
+so they are instant and repeatable. Nothing is uploaded: the recording is read
+from your own folders, the model runs on your own machine, and the note is written
+there. "What did we decide" on its own still summarises the conversation you are
+having with Voxa; naming a day or a topic asks the meeting notes instead.
+
 ## Instant versus planned
 
 Single commands ("open gmail", "press enter") are matched directly and run
@@ -96,9 +164,16 @@ takes a few seconds.
 
 ## Where the data goes
 
-Every action Voxa performs is written to an action log on your machine:
+Every action Voxa performs is written to an action log on your machine, and nothing
+about you leaves the machine:
 
 - `~/.local/state/voxa/actions.jsonl` — one line per action, what was said
   and what was done. It stays local.
+- `~/.config/voxa/config.json` — your preferences and your plain profile (name,
+  home address, phone number). It stays local.
+- The system keyring — anything secret. Its value appears in no file Voxa writes,
+  not the settings and not the action log.
+- `Documents/Voxa Meeting Notes.md` — one dated block per call: transcript, decisions,
+  action items, speakers. Written by the meeting note tools and read back by them.
 - `voxatest commands` — the test suite's catalog of the commands above, used
   to verify that phrasings map to the right tools.

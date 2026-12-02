@@ -37,9 +37,11 @@ def test_status_dot_follows_engine_health_for_llamacpp():
     assert ai_status_for_backend("llamacpp", [], SERVER_READY) == "online"
 
 
-def test_other_backends_keep_the_list_rule():
-    assert ai_status_for_backend("ollama", ["qwen2.5:0.5b"], SERVER_FAILED) == "online"
-    assert ai_status_for_backend("ollama", [], SERVER_READY) == "offline"
+def test_ollama_follows_health_and_unmanaged_backends_keep_the_list_rule():
+    # Ollama now lists models read from disk, so like llama.cpp its dot follows
+    # the server's health; only a backend Voxa does not manage keeps the list rule.
+    assert ai_status_for_backend("ollama", ["qwen2.5:0.5b"], SERVER_FAILED) == "offline"
+    assert ai_status_for_backend("ollama", [], SERVER_READY) == "online"
     assert ai_status_for_backend("strata", ["Strata is not running"], SERVER_READY) == "offline"
 
 
@@ -67,15 +69,17 @@ SERVER_IDLE_SENTINEL = "IDLE"
 
 
 def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=SERVER_IDLE_SENTINEL, welcome=False):
-    settings = SimpleNamespace(ai_backend=backend, llamacpp_model=llamacpp_model, ollama_model=ollama_model)
+    settings = SimpleNamespace(ai_backend=backend, llamacpp_model=llamacpp_model, ollama_model=ollama_model, gpu_choice="auto")
     saved: list[object] = []
     restarted: list[str] = []
 
     class Selector:
         status = None
+        detail = None
 
-        def set_status(self, value):
+        def set_status(self, value, detail=""):
             self.status = value
+            self.detail = detail
 
     class Shell:
         def __init__(self):
@@ -94,10 +98,12 @@ def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=S
     return SimpleNamespace(
         settings=settings,
         _welcome_followup=welcome,
+        _models_unreachable=False,
         _say_welcome_how_to=lambda: None,
         shell=Shell(),
         ai_server=Server(server_status),
         ollama_models=[],
+        _detected_gpus=(),
         config_store=SimpleNamespace(save=lambda s: saved.append(s)),
         _apply_model_combo=lambda models: None,
         _restart_ai_server_async=lambda: restarted.append("restart"),
@@ -130,7 +136,7 @@ def test_apply_ollama_models_default_picks_a_brain_for_llamacpp(monkeypatch):
     MainWindow._apply_ollama_models(win, [])
 
     assert win.ollama_models == [smallbrain.SMALL_BRAIN.label]
-    assert win.settings.llamacpp_model == str(smallbrain.path_for(smallbrain.BRAINS[0]))
+    assert win.settings.llamacpp_model == str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
     assert win.settings.ollama_model == ""  # the Ollama setting is never touched
     assert len(saved) == 1
     assert win.shell.model_selector.status == "online"
