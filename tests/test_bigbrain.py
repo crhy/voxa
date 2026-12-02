@@ -24,6 +24,11 @@ CANNED_MODELS = {"object": "list", "data": [{"id": "fake-big"}, {"id": "other-mo
 ANSWER = "The sky is red because of Rayleigh scattering, and it was measured twice."
 
 
+def _split(text: str, size: int) -> list[str]:
+    """The answer as SSE deltas would send it: fixed-size pieces, in order."""
+    return [text[start : start + size] for start in range(0, len(text), size)]
+
+
 class _Handler(BaseHTTPRequestHandler):
     """A stand-in OpenAI-compatible server: a /models list, then SSE chat completions."""
 
@@ -64,9 +69,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _stream_answer(self) -> None:
         try:
-            for start in range(0, len(ANSWER), 20):
-                delta = json.dumps({"choices": [{"index": 0, "delta": {"content": ANSWER[start:start + 20]}}]})
-                self.wfile.write(f"data: {delta}\n\n".encode("utf-8"))
+            for delta in _split(ANSWER, 20):
+                event = json.dumps({"choices": [{"index": 0, "delta": {"content": delta}}]})
+                self.wfile.write(f"data: {event}\n\n".encode())
                 self.wfile.flush()
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
@@ -124,7 +129,7 @@ def test_an_up_big_brain_streams_its_answer_in_order(brain_server) -> None:
     assert brain.available() is True
 
     chunks = list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
-    assert "".join(chunks) == ANSWER
+    assert chunks == _split(ANSWER, 20)
     assert len(chunks) > 1, "the answer arrived as one block, not streamed"
 
     received = _Handler.received

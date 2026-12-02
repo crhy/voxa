@@ -64,7 +64,7 @@ def _delta_from_sse_event(event: str) -> str:
     event = event.strip()
     if not event.startswith("data:"):
         return ""
-    data = event[len("data:"):].strip()
+    data = event[len("data:") :].strip()
     if not data or data == "[DONE]":
         return ""
     try:
@@ -198,9 +198,7 @@ class OpenAICompatibleClient:
                 return json.load(response)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise OpenAICompatibleError(
-                f"OpenAI-compatible endpoint returned HTTP {exc.code}: {detail}"
-            ) from exc
+            raise OpenAICompatibleError(f"OpenAI-compatible endpoint returned HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
             raise OpenAICompatibleError(f"OpenAI-compatible request failed: {exc}") from exc
 
@@ -250,9 +248,7 @@ class OpenAICompatibleClient:
             response = open_url(request, timeout=first_token_timeout)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise OpenAICompatibleError(
-                f"OpenAI-compatible endpoint returned HTTP {exc.code}: {detail}"
-            ) from exc
+            raise OpenAICompatibleError(f"OpenAI-compatible endpoint returned HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise OpenAICompatibleError(f"OpenAI-compatible request failed: {exc}") from exc
         return self._read_sse_stream(
