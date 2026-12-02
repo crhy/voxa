@@ -1,8 +1,6 @@
 # Voxa changelog
 
 ## Unreleased
-<<<<<<< HEAD
-=======
 
 ### New
 
@@ -11,11 +9,6 @@
 - **A spending report you can keep.** "Report on my spending", "What is the biggest charge this month" — totals by category, the largest charges, the merchants you pay most often, anything unusually large and the month-over-month table, written as a document in your Voxa Drafts folder and opened in LibreOffice, with a short spoken summary.
 - **Merchant corrections stick.** Once a merchant's category is corrected in Voxa's own local corrections file, every later import files it the same way.
 - Nothing about your spending leaves the machine: the statement is read from your own disk, the transactions go into your local spending log, and these commands use no network at all.
-
-## 0.1.8 — 2026-10-26
->>>>>>> origin/strata/f012-voxa-statement-import
-
-### New
 
 - **Read a ride quote by voice.** "Get me a Lyft to the airport", "Call a taxi to O'Hare", "Get an Uber from home to the station at 6am tomorrow" — Voxa opens the Lyft, Uber or taxi page with the pick-up and destination pre-filled and reads the price estimate and arrival time back. Nothing is ordered, scheduled or cancelled until issue #43 decides the spend rule.
 
