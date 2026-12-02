@@ -43,6 +43,7 @@
           <li>The Local AI picker always shows the model actually in use, refreshes when the backend becomes reachable, and names an unreachable backend instead of showing nothing.</li>
           <li>Spoken replies drop emoji and Markdown so text-to-speech never reads markup aloud.</li>
           <li>Every reply logs the audio device it played to, its mute state and volume, so a silent Voxa can be diagnosed from the log.</li>
+          <li>The default small brain is now Spaced 0.8b, downloaded from the crhy/spaced-0.8b GitHub release; first run fetches it, falls back to the Qwen small brain if that download fails, and free replies use its Modelfile system prompt. Existing users on the old default switch to it once it is downloaded.</li>
         </ul>
       </description>
     </release>
