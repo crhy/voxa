@@ -148,6 +148,6 @@ def test_module_imports_only_stdlib() -> None:
             for alias in node.names:
                 imported.add(alias.name.split(".")[0])
 
-    stdlib = {"json", "os", "threading", "urllib", "collections"}
+    stdlib = {"json", "os", "threading", "time", "urllib", "collections"}
     assert imported <= stdlib, f"non-stdlib imports: {imported - stdlib}"
 
