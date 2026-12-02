@@ -104,6 +104,15 @@ class Settings:
     openai_compatible_url: str = ""
     openai_compatible_model: str = ""
     openai_compatible_key_env: str = "VOXA_OPENAI_API_KEY"
+    # The big brain of crhy/voxa#116: an OpenAI-compatible server the small brain hands hard or
+    # detailed turns to (Strata on this machine, http://127.0.0.1:8080/v1). The URL is the API
+    # base, so it ends in /v1; an empty model means "whichever model the server's /models lists
+    # first". No key is stored or asked for: a local endpoint needs none. Speed is the point
+    # (#69), so big_brain_first_token_s is the wait before the small brain takes the turn back.
+    big_brain_enabled: bool = True
+    big_brain_url: str = "http://127.0.0.1:8080/v1"
+    big_brain_model: str = ""
+    big_brain_first_token_s: float = 2.5
     language: str = "en"
     character_id: str = ""
     face_mode: str = "prerendered"
@@ -206,6 +215,9 @@ class Settings:
         self.openai_compatible_url = self.openai_compatible_url.rstrip("/")
         self.openai_compatible_model = self.openai_compatible_model.strip()
         self.openai_compatible_key_env = (self.openai_compatible_key_env or "VOXA_OPENAI_API_KEY").strip()
+        self.big_brain_url = self.big_brain_url.strip().rstrip("/")
+        self.big_brain_model = self.big_brain_model.strip()
+        self.big_brain_first_token_s = max(0.3, min(30.0, float(self.big_brain_first_token_s)))
         if self.ai_backend not in {"llamacpp", "ollama", "strata", "openai"}:
             self.ai_backend = "ollama"
         self.gpu_choice = normalize_gpu_choice(self.gpu_choice)
