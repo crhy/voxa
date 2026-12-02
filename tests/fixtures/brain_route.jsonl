@@ -1,0 +1,100 @@
+{"text": "open Spotify", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "close Chrome", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "play Radiohead on Spotify", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "set the volume to forty percent", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "turn the volume up a bit", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "type my password in the login box", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "press alt tab", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "click the save button", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "screenshot the whole screen", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "dictate what I am saying", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "start dictating", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "take a note that the plumber is on Friday", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "stop dictation", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "open the camera app", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "switch to the second workspace", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "show my downloads folder", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "connect the bluetooth speaker", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "disconnect the printer", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "brighten the screen", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "save this as a text file", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "scroll down two pages", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "search this page for discounts", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "new email to mom: happy birthday", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "delete the file with the invoices", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "rename that folder to taxes", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "lock the screen", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "record ten minutes of audio", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "pause the video", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "skip to the next episode", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "pair the headset", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "check the mic level", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "set brightness to half", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "switch input to HDMI", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "open my inbox and read the top one", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "put on the news", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "print the last pdf", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "minimize all windows", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "mark the email as done", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "close the lid", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "flip that slide", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what time is it", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "what's the time in Tokyo", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "weather in Lyon tomorrow", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "is it going to rain", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "who is the prime minister of Japan", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "who's the director of this movie", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "how old is the earth", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "how old was Mozart when he died", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "price of gold today", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what's the price of petrol in Norway", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "how much is a dollar in yen", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what day is it", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what is the date", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "current time in Buenos Aires", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what's the weather like outside right now", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "capital of Australia", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "exchange rate dollar to euro", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "temperature in Dubai", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "who is the author of Dune", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "what's the current time in Seoul", "tool_hit": true, "last_brain": null, "want": "small"}
+{"text": "explain how a rocket engine works", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "why does the sky look blue", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "why do my tomatoes keep splitting", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "why should I trust that dealer", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "why is the printer offline again", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "explain the difference between RAM and storage", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "explain the economics of the new plan", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "compare the RTX 4070 with the RX 7800", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "compare Lisbon and Porto for a week", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "what are the pros and cons of nuclear heating", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "walk me through this step by step", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "tell me about the wiring in detail", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "write me a short story about a lighthouse", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "write me a reply to Marco", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "plan my week of workouts around the pool", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "planning a trip to Japan this autumn", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "a plan for testing the old wiring", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "help me decide between the flat and the house", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "help me choose between the two schools", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "analyse the poem stanza by stanza", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "analyze my running logs for last month", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "think hard about the plot twist", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "review the contract line by line", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "summarize this document in three bullets", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "can you summarise the report for me", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "compare the two lenders line by line", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "the other day my neighbor mentioned that her cat keeps waking the entire building at night and I honestly do not know what she should do about it anymore", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "I have been meaning to ask for some time now whether it is worth keeping the old laptop as a backup for trips or whether the new one covers everything already", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "should I get the 32 or the 64 gigabytes? does it matter for video?", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "is the rent around here fair? and can I realistically afford the move?", "tool_hit": false, "last_brain": null, "want": "big"}
+{"text": "and what about the other street", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "why", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "go on", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "tell me more about the battery", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "and what about the rent", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "keep going", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "what about the weather there", "tool_hit": false, "last_brain": "big", "want": "big"}
+{"text": "why?", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "go on then", "tool_hit": false, "last_brain": "small", "want": "small"}
+{"text": "and what about that", "tool_hit": false, "last_brain": null, "want": "small"}
