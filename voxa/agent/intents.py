@@ -16,6 +16,7 @@ from voxa.agent.helptext import topic_for
 from voxa.agent.mailflow import spoken_address
 from voxa.agent.meeting_notes import relative_span
 from voxa.agent.reservations import missing_details, parse_reservation
+from voxa.agent.rides import parse_ride_request
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
 from voxa.apps import clean_spoken_app_name
@@ -906,6 +907,18 @@ _TRAVEL_OPTIONS = re.compile(
     r"(?:\s+(?:what are my options|what can i do|options|what now).*)?",
     re.IGNORECASE,
 )
+_HOTEL_OPTIONS = re.compile(
+    r"(?:"
+    r"(?:find|book|get|grab|reserve|need|want|look for|search for)\s+"
+    r"(?:(?:a|an|some|the)\s+)?"
+    r"(?:hotel|motel)(?:\s+rooms?)?\b"
+    r"|(?:a|the)\s+(?:hotel|motel)(?:\s+rooms?)?\b"
+    r")"
+    r"(?:\s+(?:in|near|around|at)\s+(?P<city>.+?))?"
+    r"(?:\s+(?:from|on)\s+(?P<check_in>.+?)(?:\s+(?:to|until|till)\s+(?P<check_out>.+?))?)?"
+    r"(?:\s+(?:for|with)\s+(?P<guests>\d+|one|two|three|four|five|six|seven|eight)\s+(?:guests?|people|adults?|nights?))?",
+    re.IGNORECASE,
+)
 _DOC_EXTRACT = re.compile(
     r"(?:"
     r"what (?:are|is) the (?:dates?|amounts?|details?|important details?)"
@@ -1275,6 +1288,30 @@ _EXPENSE_SHEET = re.compile(
     r"|export my (?:expenses|spending)(?: to a spreadsheet)?",
     re.IGNORECASE,
 )
+# A statement the user already has on disk: import it, compare two months, report on it.
+_STATEMENT_MONTH = r"(?:this|last|the previous|previous) month"
+_STATEMENT_IMPORT = re.compile(
+    r"(?:import|read|load|add|file) (?:the |my |a |an )?(?:bank |credit card |debit card )?statement"
+    r"(?: (?:file|document|csv|pdf|export))?"
+    r"(?: (?:called|named) (?P<n1>.+)| (?P<n2>.+))?",
+    re.IGNORECASE,
+)
+_STATEMENT_COMPARE = re.compile(
+    rf"compare (?:my )?(?:spending|expenses|budget|this month)(?: (?:with|to|against|and) (?P<m1>{_STATEMENT_MONTH}|.+?))?"
+    rf"|(?:this month|my spending|my expenses) (?:compared?|versus|vs)(?: (?:with|to))? (?P<m2>{_STATEMENT_MONTH})"
+    rf"|how much (?:did|have) i spen[dt](?: on (?P<c1>.+?))? (?P<m3>{_STATEMENT_MONTH})"
+    rf"|what did i spend(?: on (?P<c2>.+?))? (?P<m3b>{_STATEMENT_MONTH})",
+    re.IGNORECASE,
+)
+_STATEMENT_REPORT = re.compile(
+    r"(?:report|print|write)(?: on)? (?:my |the |a )?(?:spending|expenses|budget|statement)(?: report)?(?: (?:for|on|in) (?P<m1>.+))?"
+    r"|(?:spending|expenses|budget|statement) report(?: (?:for|on|in) (?P<m2>.+))?"
+    r"|(?:what|which) (?:is|was|are) (?:the |my |a )?(?:biggest|largest|most expensive|unusual|surprising)"
+    r"(?: (?:charge|charges|expense|expenses|transaction|transactions|item|items))(?: (?:this|last) month)?"
+    r"|what (?:is|was) unusual(?: in my (?:spending|expenses|statement))?"
+    r"|(?:any|show me|what are) unusual (?:charges?|expenses?|items?)(?: in my (?:spending|expenses|statement))?",
+    re.IGNORECASE,
+)
 _BUDGET_SET = re.compile(
     rf"set (?:my |the )?(?P<c1>{_EXPENSE_CATEGORY}) budget to (?P<a1>.+?)(?: a month)?"
     rf"|my (?P<c2>{_EXPENSE_CATEGORY}) budget is (?P<a2>.+)",
@@ -1617,6 +1654,7 @@ ROUTED_TOOLS = frozenset(
         "travel_doc_list",
         "travel_doc_when",
         "travel_options",
+        "hotel_options",
         "backup_now",
         "backup_last",
         "sort_folder_preview",
@@ -1678,6 +1716,9 @@ ROUTED_TOOLS = frozenset(
         "trip_cost",
         "make_invoice",
         "invoice_read",
+        "import_statement",
+        "statement_compare",
+        "statement_report",
         "date_remember",
         "date_when",
         "date_upcoming",
@@ -1716,6 +1757,7 @@ ROUTED_TOOLS = frozenset(
         "find_deal",
         "product_results",
         "deal_results",
+        "ride_quote",
         "set_location",
         "reservation_plan",
         "reservation_fill",
@@ -2166,6 +2208,28 @@ def _route_command(text: str) -> ToolCall | None:
             or (named if "." in named else "")
         )
         return call("receipt_log", path=path.strip())
+    statement_import = _STATEMENT_IMPORT.fullmatch(s)
+    if statement_import:
+        return call(
+            "import_statement",
+            name=(statement_import.group("n1") or statement_import.group("n2") or "").strip(),
+        )
+    statement_compare = _STATEMENT_COMPARE.fullmatch(s)
+    if statement_compare:
+        return call(
+            "statement_compare",
+            month=(
+                statement_compare.group("m1")
+                or statement_compare.group("m2")
+                or statement_compare.group("m3")
+                or statement_compare.group("m3b")
+                or ""
+            ),
+            category=statement_compare.group("c1") or statement_compare.group("c2") or "",
+        )
+    statement_report = _STATEMENT_REPORT.fullmatch(s)
+    if statement_report:
+        return call("statement_report", month=statement_report.group("m1") or statement_report.group("m2") or "")
     event_plan = _EVENT_PLAN.fullmatch(s)
     if event_plan:
         event = event_plan.group("event").strip()
@@ -2185,6 +2249,14 @@ def _route_command(text: str) -> ToolCall | None:
             day=day,
             when=(note_actions.group("when") or "").strip(),
         )
+    hotel = _HOTEL_OPTIONS.fullmatch(s)
+    if hotel:
+        found = hotel.groupdict()
+        hotel_args = {"city": (found["city"] or "").strip()}
+        for hotel_key in ("check_in", "check_out", "guests"):
+            if (found[hotel_key] or "").strip():
+                hotel_args[hotel_key] = found[hotel_key].strip()
+        return call("hotel_options", **hotel_args)
     for _cal_add in (_CAL_ADD1, _CAL_ADD2, _CAL_ADD3, _CAL_ADD4):
         _cal_m = _cal_add.fullmatch(s)
         if _cal_m and _cal_m.group("when") and split_when(_cal_m.group("when"), date.today()) is not None:
@@ -2658,6 +2730,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("deal_results", request=s)
     if _PRODUCT_READ.fullmatch(s):
         return call("product_results", request=s)
+    if parse_ride_request(s, date.today(), "") is not None:
+        return call("ride_quote", request=s)
 
     if parse_request(s, date.today()):
         return call("find_deal", request=s)

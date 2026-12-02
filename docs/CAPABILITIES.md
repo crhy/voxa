@@ -122,6 +122,7 @@ adaptive noise cancellation.
 | --- | --- | --- |
 | “Get me the cheapest ticket to Hawaii” | Expedia flight search from your current city, cheapest first | 🧪 |
 | “Read back the flights” / “what are the cheapest flights” / “compare them” | Opens the search in the browser Voxa controls, or reads the page already open, and says the top three aloud, cheapest first, with stops, duration and price | 🧪 |
+| “Get me a Lyft to the airport” | Opens a Lyft page with the airport pre-filled and reads the price estimate and time back; nothing is ordered until #43 decides | 🧪 |
 | “Find me a cheap hotel in Tokyo for 4 nights” | Expedia hotels, low to high | 🧪 |
 | “Rent a car in Denver next week” | Expedia car search by price | 🧪 |
 | “Cheapest used Toyota Tacoma under 20000” | Cars.com by list price | 🧪 |
@@ -207,6 +208,23 @@ the model runs locally, and the note is written into your Documents folder. The 
 and action items come from plain sentence rules, so they are instant and need no AI model;
 speaker names come only from “Name:” prefixes in the transcript, not from voice
 identification.
+
+## Spending and bank statements
+
+| Try saying | What should happen | Status |
+| --- | --- | --- |
+| “Import the statement march 2026” | Reads a bank statement you already have (CSV, text or PDF), categorises every transaction and adds it to your spending log, tagged with the statement's name | 🧪 |
+| “Import the same statement again” | Refused, not counted twice: she says it is already in your spending log | 🧪 |
+| “Compare this month with last month” | This month against the month before, per category, with the change | 🧪 |
+| “How much did I spend on groceries last month” | One category, last month against the month before it | 🧪 |
+| “Report on my spending” | A spending report document in Voxa Drafts, opened in LibreOffice, plus a short spoken summary | 🧪 |
+| “What is the biggest charge this month” | The largest charges, the merchants you pay most often, anything unusually large | 🧪 |
+| A merchant no rule knows | Lands in **other** until you correct it; the local model is not wired in yet | ⚠️ |
+| “Download my statement from my bank” | Not built: fetching a statement needs browser control (#40, #41) | ❌ |
+
+Nothing about your spending leaves the machine: the file is read from your own disk,
+the spending log and the merchant corrections are written on your own machine, and
+these commands use no network at all.
 
 ## Time and routines
 

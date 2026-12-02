@@ -38,6 +38,7 @@ from voxa.agent.tools.home import home_tools
 from voxa.agent.tools.invoices import invoice_tools
 from voxa.agent.tools.interpreter import interpreter_tools
 from voxa.agent.tools.lists import list_tools
+from voxa.agent.tools.hotel import hotel_tools
 from voxa.agent.tools.livetv import livetv_tools
 from voxa.agent.tools.local import local_tools
 from voxa.agent.tools.localmusic import local_music_tools
@@ -58,8 +59,10 @@ from voxa.agent.tools.receipts import receipt_tools
 from voxa.agent.tools.recite import recite_tools
 from voxa.agent.tools.reminders import reminders_tools
 from voxa.agent.tools.reservations import reservation_tools
+from voxa.agent.tools.rides import ride_tools
 from voxa.agent.tools.screenshot import screenshot_tools
 from voxa.agent.tools.slides import slides_tools
+from voxa.agent.tools.statement import statement_tools
 from voxa.agent.tools.system import system_tools
 from voxa.agent.tools.sysupdate import sysupdate_tools
 from voxa.agent.tools.textedit import textedit_tools
@@ -82,6 +85,7 @@ def default_registry() -> ToolRegistry:
         *calc_tools(),
         *deal_tools(),
         *reservation_tools(),
+        *ride_tools(),
         *application_tools(),
         *desktoptheme_tools(),
         *local_music_tools(),
@@ -106,6 +110,7 @@ def default_registry() -> ToolRegistry:
         *travel_doc_tools(),
         *rebook_tools(),
         *groceries_tools(),
+        *hotel_tools(),
         *slides_tools(),
         *project_steps_tools(),
         *databackup_tools(),
@@ -124,6 +129,7 @@ def default_registry() -> ToolRegistry:
         *invoice_tools(),
         *bills_tools(),
         *receipt_tools(),
+        *statement_tools(),
         *date_tools(),
         *screenshot_tools(),
         *camera_tools(),

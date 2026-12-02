@@ -314,7 +314,9 @@ class BargeInController:
         stats["gate_opened"] = stats.get("gate_opened", 0) + 1
         self.pending_ratio = self.gate.peak / max(self.gate.baseline, self.gate.min_level)
         self._trace("gate-open", level=level01, baseline=float(self.gate.baseline),
-                    settled=self.gate.settled, ratio=round(self.pending_ratio, 2))
+                    settled=self.gate.settled, ratio=round(self.pending_ratio, 2),
+                    echo=round(self.gate.predicted_echo, 4),
+                    gain=round(self.gate.echo_gain, 3))
 
     def _trace(self, event: str, **fields) -> None:
         if self.trace is None:
@@ -434,6 +436,7 @@ class BargeInController:
         reference_db: float | None = None,
         delay_ms: float | None = None,
         dt_ms: float = FRAME_MS,
+        ref_level01: float = 0.0,
     ) -> BargeOutcome:
         """Judge one level sample while a reply may be playing.
 
@@ -455,7 +458,9 @@ class BargeInController:
         that ceiling is not her echo. ``delay_ms`` is that path's echo travel time, or ``None``
         when it was never estimated, which turns the onset claim off rather than on. ``dt_ms`` is
         how much audio this sample stands for; every window in this controller is counted in those
-        milliseconds.
+        milliseconds. ``ref_level01`` is the RMS of the echo reference (the computer's own
+        playback, task v17) on the microphone's 0..1 scale; the level gate lets nothing through
+        that does not tower over what HER OWN PLAYBACK produces at the microphone.
         """
         now = self.clock()
         dt = max(0.0, float(dt_ms))
@@ -489,7 +494,9 @@ class BargeInController:
         stats["max_level"] = max(stats.get("max_level", 0.0), level01)
         stats["baseline"] = float(self.gate.baseline)
         self.gate.note_reply_audio(dt)
-        opened = self.gate.update(level01, self.gate.baseline, dt)
+        stats["ref"] = ref_level01
+        opened = self.gate.update(level01, self.gate.baseline, dt, ref_level=ref_level01)
+        stats["echo"] = float(self.gate.predicted_echo)
         # Roadmap task 5: with a live reference, the JOINT double-talk gate is the opening rule -
         # the raw level ratio is what interrupted her on her own loudest syllables. The gate
         # still tracks levels (baseline teaching, the fallback below), but the candidate window

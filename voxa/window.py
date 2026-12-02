@@ -3472,6 +3472,11 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             delay_ms=(self.audio.delay_samples / 16000.0 * 1000.0
                       if self.audio.delay_samples > 0 else None),
             dt_ms=min(max(dt_ms, 5.0), 250.0),
+            # The echo reference (the computer's own playback, captured by the monitor in
+            # voxa/audio.py) says what HER voice produces at the microphone; the level gate must
+            # tower over that too, not just over the moving baseline (task v17: three false
+            # interrupts on 30 November opened at ~3x baseline on her own syllable peaks).
+            ref_level01=self.audio.reference_level() / 4000.0,
             candidate=self._barge_candidate,
             evidence=self._hearing_evidence,
         ))

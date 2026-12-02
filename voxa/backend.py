@@ -172,7 +172,7 @@ class AIBackend(Protocol):
     def capabilities(self) -> BackendCapabilities: ...
 
 
-BACKEND_LABELS = {"ollama": "Ollama", "strata": "Strata"}
+BACKEND_LABELS = {"ollama": "Ollama", "strata": "Strata", "openai": "OpenAI"}
 
 
 def backend_label(backend: str) -> str:
@@ -201,6 +201,19 @@ def client_for(settings) -> AIBackend:
         from .llamacpp import StrataClient
 
         return StrataClient(settings.strata_url)
+    if backend == "openai":
+        # An OpenAI-compatible gateway (ChatGPT or a corporate endpoint), task f203. Empty
+        # fields fall back to the current local backend rather than crashing.
+        from .openai_compat import OpenAICompatibleClient
+
+        if settings.openai_compatible_url and settings.openai_compatible_model \
+                and settings.openai_compatible_key_env:
+            return OpenAICompatibleClient(settings.openai_compatible_url,
+                                          settings.openai_compatible_model,
+                                          settings.openai_compatible_key_env)
+        from .llamacpp import LlamaCppClient
+
+        return LlamaCppClient(settings.llamacpp_url, models_dir=str(llamacpp_models_dir(settings)))
     from .llamacpp import LlamaCppClient
 
     return LlamaCppClient(settings.llamacpp_url, models_dir=str(llamacpp_models_dir(settings)))
@@ -212,4 +225,6 @@ def chat_model(settings) -> str:
         if settings.llamacpp_model:
             return Path(settings.llamacpp_model).stem
         return "local"
+    if settings.ai_backend == "openai":
+        return settings.openai_compatible_model or "local"
     return settings.ollama_model
