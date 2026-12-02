@@ -57,6 +57,8 @@ class HearingSample:
     reference_db: float | None = None
     delay_ms: float | None = None
     dt_ms: float = FRAME_MS
+    # The echo reference on the microphone level's 0..1 scale (task v17); 0.0 when no monitor runs.
+    ref_level01: float = 0.0
     candidate: Callable[[], tuple[str, str]] | None = None
     evidence: Callable[[], object] | object | None = None
     generation: int = 0
@@ -173,6 +175,7 @@ class HearingDirector:
                 reference_db=event.reference_db,
                 delay_ms=event.delay_ms,
                 dt_ms=event.dt_ms,
+                ref_level01=event.ref_level01,
             )
             outcome.generation = self._generation
             self._deliver(outcome)
