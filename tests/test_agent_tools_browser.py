@@ -314,6 +314,7 @@ def test_registry_lists_all_tools():
             "home_status",
             "home_toggle",
             "home_turn",
+            "hotel_options",
             "image_search",
             "import_statement",
             "install_app",

@@ -38,6 +38,7 @@ from voxa.agent.tools.home import home_tools
 from voxa.agent.tools.invoices import invoice_tools
 from voxa.agent.tools.interpreter import interpreter_tools
 from voxa.agent.tools.lists import list_tools
+from voxa.agent.tools.hotel import hotel_tools
 from voxa.agent.tools.livetv import livetv_tools
 from voxa.agent.tools.local import local_tools
 from voxa.agent.tools.localmusic import local_music_tools
@@ -107,6 +108,7 @@ def default_registry() -> ToolRegistry:
         *travel_doc_tools(),
         *rebook_tools(),
         *groceries_tools(),
+        *hotel_tools(),
         *slides_tools(),
         *project_steps_tools(),
         *databackup_tools(),
