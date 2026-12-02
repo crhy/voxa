@@ -385,7 +385,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # Earlier turns of the current hands-free conversation, sent to the
         # model as a chat message list so it can follow the thread.
         self._conversation_history = ConversationHistory(
-            CONVERSATION_SYSTEM_PROMPT, CONVERSATION_HISTORY_MESSAGES
+            self._conversation_system_prompt(), CONVERSATION_HISTORY_MESSAGES
         )
         # Barge-in bookkeeping: the level gate, when the reply started being spoken, and
         # the text being spoken now / the piece before it (own-voice check). The decision
@@ -2004,6 +2004,13 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             if models and (not current or not Path(current).is_file()):
                 self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
                 self.config_store.save(self.settings)
+            elif smallbrain.is_old_default_small(current) and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
+                # vd01: an existing user on the old SMALL default (who never picked
+                # another) switches to Spaced once it is downloaded; any other
+                # explicit pick is left alone.
+                self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
+                self.config_store.save(self.settings)
+                self._restart_ai_server_async()
         elif models and self.settings.ollama_model not in models:
             # A saved choice that is still installed — live, or on disk while the
             # server is stopped — is left alone; only a model that has gone is
@@ -2016,8 +2023,28 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             else:
                 self.settings.ollama_model = models[0]
             self.config_store.save(self.settings)
-        self._apply_model_combo(models)
+            self._apply_model_combo(models)
+        self._refresh_conversation_system_prompt()
         return False
+
+    def _brain_is_spaced(self) -> bool:
+        return self.settings.ai_backend == "llamacpp" and self.settings.llamacpp_model == str(
+            smallbrain.path_for(smallbrain.SPACED_BRAIN)
+        )
+
+    def _conversation_system_prompt(self) -> str:
+        """The free-reply system prompt: the Spaced Modelfile SYSTEM text when the
+        brain is Spaced 0.8b (it scored its eval with that prompt), otherwise the
+        standard Voxa conversation prompt."""
+        if self._brain_is_spaced():
+            try:
+                return smallbrain.spaced_prompt()
+            except OSError:
+                return CONVERSATION_SYSTEM_PROMPT
+        return CONVERSATION_SYSTEM_PROMPT
+
+    def _refresh_conversation_system_prompt(self) -> None:
+        self._conversation_history.system_prompt = self._conversation_system_prompt()
 
     def _selected_model_label(self) -> str:
         """The label the picker should show as selected for the current backend."""
@@ -2074,6 +2101,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             if path and path != self.settings.llamacpp_model:
                 self.settings.llamacpp_model = path
                 self.config_store.save(self.settings)
+                self._refresh_conversation_system_prompt()
                 self._set_status(f"Asking with {model} from now on.")
                 self._restart_ai_server_async()
             return
@@ -2141,7 +2169,12 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             if self.settings.ai_backend == "llamacpp":
                 path = self.settings.llamacpp_model
                 ready = bool(path) and Path(path).is_file()
-                if not ready and smallbrain.is_installed(smallbrain.SMALL_BRAIN):
+                if not ready and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
+                    self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
+                    self.config_store.save(self.settings)
+                    ready = True
+                    idle(self._restart_ai_server_async)
+                elif not ready and smallbrain.is_installed(smallbrain.SMALL_BRAIN):
                     self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SMALL_BRAIN))
                     self.config_store.save(self.settings)
                     ready = True
@@ -2302,7 +2335,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         return False
 
     def _download_small_brain(self) -> None:
-        """Fetch Voxa's small brain with no further click; then start the engine and say she is ready."""
+        """Fetch Voxa's default brain (Spaced 0.8b) with no further click; a failed
+        download falls back to the SMALL_BRAIN rung with no question asked, then
+        the engine starts and she says she is ready."""
         if getattr(self, "_welcome_downloading", False):
             return
         self._welcome_downloading = True
@@ -2317,28 +2352,34 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             self.settings.llamacpp_model = str(path)
             self.config_store.save(self.settings)
             self._restart_ai_server_async()
+            self._refresh_conversation_system_prompt()
             self._set_status("")
             self._toast("My brain is ready. Press Active and talk to me.")
 
         def worker() -> None:
-            try:
-                path = smallbrain.download(
-                    smallbrain.SMALL_BRAIN,
-                    on_progress=lambda done, total: idle(
-                        self._set_status, welcome.brain_status(done, total), True
-                    ),
-                    cancel=cancel_event,
-                )
-            except smallbrain.DownloadCancelled:
-                self._welcome_downloading = False
-                idle(self._set_status, "")
+            def progress(done: int, total: int) -> None:
+                idle(self._set_status, welcome.brain_status(done, total), True)
+
+            model = smallbrain.SPACED_BRAIN
+            while True:
+                try:
+                    path = smallbrain.download(model, on_progress=progress, cancel=cancel_event)
+                except smallbrain.DownloadCancelled:
+                    self._welcome_downloading = False
+                    idle(self._set_status, "")
+                    return
+                except smallbrain.DownloadError as exc:
+                    # Network/404/bad hash on the default: fall back to the smaller
+                    # rung quietly, then give up only if that fails too.
+                    if model is smallbrain.SPACED_BRAIN:
+                        model = smallbrain.SMALL_BRAIN
+                        continue
+                    self._welcome_downloading = False
+                    idle(self._toast, str(exc))
+                    idle(self._set_status, "")
+                    return
+                idle(finish, path)
                 return
-            except smallbrain.DownloadError as exc:
-                self._welcome_downloading = False
-                idle(self._toast, str(exc))
-                idle(self._set_status, "")
-                return
-            idle(finish, path)
 
         threading.Thread(target=worker, name="welcome-brain", daemon=True).start()
 
