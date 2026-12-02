@@ -12,6 +12,8 @@
 
 - **Read a ride quote by voice.** "Get me a Lyft to the airport", "Call a taxi to O'Hare", "Get an Uber from home to the station at 6am tomorrow" — Voxa opens the Lyft, Uber or taxi page with the pick-up and destination pre-filled and reads the price estimate and arrival time back. Nothing is ordered, scheduled or cancelled until issue #43 decides the spend rule.
 
+- **Two brains: quick answers stay instant, deep ones get the strong model.** A rules router decides per heard question (crhy/voxa#116): commands, quick lookups and small talk answer on today's small brain as before; "explain", "compare", "in detail", long multi-question turns and follow-ups on such answers stream from an OpenAI-compatible big brain (Strata at `http://127.0.0.1:8080/v1` by default) sentence by sentence into the same speech path, so Voxa starts speaking at the first sentence. If the big brain has not said anything within 0.8 s one short bridge line is spoken while it keeps streaming; a big brain that is off, down or too slow hands the turn back to the small brain with no extra words. Which brain answered each turn lands in the opt-in local turn log (`Settings.turn_log`).
+
 ### New
 
 - **Voxa downloads the smallest model for you at first run.** When Ollama is installed but has no model yet, the welcome now pulls the smallest model itself, so you reach "You're all set" without opening the model screen and clicking Download. (#76)

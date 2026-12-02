@@ -42,6 +42,7 @@ from .agent import (  # noqa: E402
     screencontext,    ui,
 )
 from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
+from .agent.bigbrain import BigBrain  # noqa: E402
 from .agent.host import host_command  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
@@ -92,6 +93,7 @@ from .agent.tools import (  # noqa: E402
 from .agent.tools import briefing as briefing_tool  # noqa: E402
 from .agent.tools import interpreter as interpreter_tools  # noqa: E402
 from .agent.tools.web import get_session  # noqa: E402
+from .agent.turnlog import TurnLog  # noqa: E402
 from .anc import Aec3Canceller, EchoCanceller as AncCanceller, aec3_available  # noqa: E402
 from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
@@ -448,6 +450,11 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # and hands them to the controller as hooks. The window still owns the
         # query-generation registry (OFFLINE and the other request paths bump it);
         # the controller reports every completion tagged with its generation.
+        # crhy/voxa#116: the vb02 big-brain client and the opt-in local turn log
+        # travel with it, so the controller can route each free-form turn between
+        # the two brains and record which of them answered.
+        self._big_brain = BigBrain(self.settings)
+        self._turn_log = TurnLog(enabled=bool(self.settings.turn_log))
         self._query = QueryController(
             backend=lambda: self._ai_client(),
             ui=QueryHooks(
@@ -499,6 +506,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
                 ),
             ),
             history=self._conversation_history,
+            big_brain=self._big_brain,
+            turn_log=self._turn_log,
         )
         self._hardware_summary = "Detecting your hardware…"
         self._suggested_models: list[str] = []

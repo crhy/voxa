@@ -13,6 +13,7 @@ request started under. It never imports Gtk, gi or voxa.window.
 from __future__ import annotations
 
 import logging
+import random
 import threading
 import time
 from collections.abc import Callable
@@ -20,9 +21,12 @@ from dataclasses import dataclass
 
 from . import websearch
 from .agent import intents, planner
+from .agent.bigbrain import BigBrainUnavailable
+from .agent.brains import choose_brain
 from .agent.claims import claims_action, first_sentences
 from .agent.result import ToolResult
 from .agent.tools.web import get_session
+from .agent.turnlog import BIG_BRAIN, LITTLE_BRAIN, TurnLog, TurnRecord
 from .backend import BackendError
 from .conversation import ConversationHistory
 from .ollama import OllamaError, strip_reasoning
@@ -45,6 +49,19 @@ CHUNK_BATCH_SIZE = 8
 SEARCH_REUSE_SECONDS = 180.0
 # "Open the website" after a web search: the site of the last searched URL, remembered this long.
 WEBSITE_MEMORY_SECONDS = 600.0
+
+# #116 §3: the small brain's bridge line for a deep answer that has not started talking
+# yet. 0.8 s is well inside the big brain's own first-token budget (settings), and the
+# bridge is what the user hears while the big brain keeps streaming behind it.
+BRIDGE_SECONDS = 0.8
+# Short, spoken once per turn, chosen per request so the same words do not own every
+# hard question. Never a refusal and never a question back (core tenet of #116).
+BRIDGE_LINES = (
+    "Let me think about that.",
+    "Let me look into that properly.",
+    "Good question - one moment.",
+    "That one needs some thought, one moment.",
+)
 
 
 def site_of_url(url: str) -> str:
@@ -140,11 +157,21 @@ class QueryController:
         ui: QueryHooks,
         clock: Callable[[], float] = time.monotonic,
         history: ConversationHistory | None = None,
+        big_brain: object | None = None,
+        turn_log: TurnLog | None = None,
     ) -> None:
         self._backend = backend
         self._ui = ui
         self._clock = clock
         self._history = history
+        # The two brains of crhy/voxa#116: the vb02 BigBrain client (None = this
+        # checkout has no big brain configured, exactly one brain answers) and the
+        # opt-in local turn log the reply path records every free-form turn into.
+        self._big_brain = big_brain
+        self._turn_log = turn_log
+        # The brain that answered the LAST free-form turn; the follow-up rules of
+        # brains.py keep a short "what about ..." on the brain that just answered.
+        self.last_brain: str | None = None
         # The conversation turn whose user message has not been answered yet, so
         # a stale finish/error callback cannot untangle a newer turn.
         self.pending_user_generation: int | None = None
@@ -181,6 +208,10 @@ class QueryController:
         self.search_results = []
 
         pending_chunks: list[str] = []
+        # When the first text of this turn reached the UI (the first chunk) or the
+        # bridge line was spoken: the turn log's time-to-first-spoken-word (#116 §6).
+        first_batch_at: list[float] = []
+        turn_started = self._clock()
 
         def flush_chunks() -> None:
             if pending_chunks:
@@ -189,6 +220,8 @@ class QueryController:
                 self._ui.schedule(self._ui.append_batch, batch, generation, cancel_event)
 
         def on_chunk(chunk: str) -> None:
+            if not first_batch_at:
+                first_batch_at.append(self._clock())
             pending_chunks.append(chunk)
             if len(pending_chunks) >= CHUNK_BATCH_SIZE:
                 flush_chunks()
@@ -215,6 +248,33 @@ class QueryController:
                 else:
                     route = "model"
                     self._ui.log_action(heard, route, timings=self._ui.cmd_timings(None))
+                if self._ui.current(generation, cancel_event):
+                    # vf04: the record carries its query generation. A slow worker
+                    # from an old query used to overwrite (or get read as) the
+                    # pending record of the query that replaced it.
+                    self._action_pending = (heard, route, self._clock(), generation)
+                # crhy/voxa#116 §2: which of the two resident brains takes this turn.
+                # "small" is exactly today's path below; "big" streams the big brain
+                # into the SAME chunk batcher and sentence streamer, and the small
+                # brain probes (busy note, "Loading …", backend restart) only run
+                # when the small brain actually answers.
+                wants_big = (
+                    self._big_brain is not None
+                    and choose_brain(heard, tool_hit=False, last_brain=self.last_brain) == "big"
+                )
+                if wants_big and self._answer_big_brain(
+                    prompt,
+                    messages,
+                    heard,
+                    generation,
+                    cancel_event,
+                    on_chunk,
+                    flush_chunks,
+                    pending_chunks,
+                    first_batch_at,
+                    turn_started,
+                ):
+                    return
                 # Behavior differs: only llama.cpp/Strata servers serve one request
                 # at a time, so a heard question can queue behind a coding agent;
                 # Ollama answers both at once and must not pay for that probe.
@@ -251,11 +311,6 @@ class QueryController:
                         self._ui.schedule(self._ui.models_refreshed)
                     if loaded is False:
                         self._ui.schedule(self._on_model_loading, model, generation, cancel_event)
-                if self._ui.current(generation, cancel_event):
-                    # vf04: the record carries its query generation. A slow worker
-                    # from an old query used to overwrite (or get read as) the
-                    # pending record of the query that replaced it.
-                    self._action_pending = (heard, route, self._clock(), generation)
                 answer = client.generate_stream(
                     model=model,
                     prompt=prompt,
@@ -265,6 +320,11 @@ class QueryController:
                 )
                 flush_chunks()
                 self._ui.schedule(self._on_query_finished, answer, generation, cancel_event, heard)
+                if not cancel_event.is_set():
+                    self.last_brain = LITTLE_BRAIN
+                    self._record_turn(
+                        LITTLE_BRAIN, escalated=wants_big, first_batch_at=first_batch_at, turn_started=turn_started
+                    )
             except BackendError as exc:
                 # vf02/vf04: every client now says the same normalized thing for a
                 # dead backend, a missing model, an out-of-memory or a too-long
@@ -306,6 +366,106 @@ class QueryController:
             self.search_results = results
             return websearch.format_for_prompt(query, results)
         return ""
+
+    # ---- the big brain of crhy/voxa#116: depth without making anyone wait ---------
+
+    def _answer_big_brain(
+        self,
+        prompt: str,
+        messages: list[dict[str, str]] | None,
+        heard: str,
+        generation: int,
+        cancel_event: threading.Event,
+        on_chunk: Callable[[str], None],
+        flush_chunks: Callable[[], None],
+        pending_chunks: list[str],
+        first_batch_at: list[float],
+        turn_started: float,
+    ) -> bool:
+        """Let the big brain answer one free-form turn, streamed into speech as it writes.
+
+        The chunks go through the SAME batcher and sentence streamer the small brain
+        uses, so speaking starts at the first complete sentence (#116 §3). While the
+        big brain has not said anything after 0.8 s one short bridge line is spoken,
+        while the stream keeps running and the answer follows it. A big brain that cannot
+        answer at all (down, or too slow by its own first-token budget, or silent
+        mid-answer with nothing spoken) hands the turn to the small path with no
+        extra words; with a half-spoken sentence the early-speech state is retired
+        first, exactly like the false-claim replacement in ``_on_query_finished``.
+
+        True when the turn was handled (answered or retired); False when the small
+        brain must take the turn.
+        """
+        big = self._big_brain
+        if big is None or not hasattr(big, "stream"):
+            return False
+        chat: list[dict] = list(messages) if messages else [{"role": "user", "content": (prompt or "").strip()}]
+        try:
+            chunks = big.stream(chat)
+        except BigBrainUnavailable:
+            # The cached /models probe says the big brain is not answering: the small
+            # brain takes the turn immediately, no apology, no notice (#116 §3).
+            return False
+        bridge_line = random.choice(BRIDGE_LINES)
+        first_chunk = threading.Event()
+
+        def speak_bridge() -> None:
+            if first_chunk.is_set() or cancel_event.is_set() or not self._ui.conversation_active():
+                return
+            if not first_batch_at:
+                first_batch_at.append(self._clock())  # this line is the turn's first spoken word
+            self._ui.schedule(self._ui.speak, bridge_line)
+
+        timer = threading.Timer(BRIDGE_SECONDS, speak_bridge)
+        timer.daemon = True
+        timer.start()
+        parts: list[str] = []
+        try:
+            for chunk in chunks:
+                timer.cancel()
+                first_chunk.set()
+                if cancel_event.is_set():
+                    break
+                parts.append(chunk)
+                on_chunk(chunk)
+        except BigBrainUnavailable:
+            timer.cancel()
+            if not parts:
+                return False
+            # Half an answer was already spoken: do not let the small brain's answer
+            # continue from a fragment of the big one.
+            pending_chunks.clear()
+            self._ui.schedule(self._ui.reset_early_speech)
+            self._ui.schedule(self._ui.show_reply, "")
+            parts.clear()
+            first_batch_at.clear()
+            return False
+        timer.cancel()
+        first_chunk.set()
+        flush_chunks()
+        self._ui.schedule(self._on_query_finished, "".join(parts), generation, cancel_event, heard)
+        if not cancel_event.is_set():
+            self.last_brain = BIG_BRAIN
+            self._record_turn(BIG_BRAIN, escalated=True, first_batch_at=first_batch_at, turn_started=turn_started)
+        return True
+
+    def _record_turn(self, brain: str, *, escalated: bool, first_batch_at: list[float], turn_started: float) -> None:
+        """Write this turn into the opt-in local log (#116 §6): brain, decision, timing."""
+        if self._turn_log is None:
+            return
+        first_ms = 0
+        if first_batch_at:
+            first_ms = max(0, int((first_batch_at[0] - turn_started) * 1000))
+        self._turn_log.record(
+            TurnRecord(
+                time=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                kind="model",
+                brain=brain,
+                first_spoken_ms=first_ms,
+                escalated=escalated,
+                escalate_reason="rules" if escalated else "",
+            )
+        )
 
     # ---- one-shot model requests whose result is an action -------------------------
 
