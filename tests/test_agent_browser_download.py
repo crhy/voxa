@@ -12,7 +12,8 @@ import pytest
 from voxa.agent import browser_session as bs
 from voxa.agent.browser_session import BrowserSession, download_dir
 from voxa.agent.cdp import CdpError
-from voxa.agent.policy import RiskLevel, needs_confirmation
+from voxa.agent import policy
+from voxa.agent.policy import RiskLevel
 from voxa.agent.tools import default_registry
 from voxa.agent.tools.web import download_file, set_session, web_tools
 
@@ -324,4 +325,4 @@ def test_download_file_is_registered_as_an_external_write():
     assert tool.timeout_seconds == 45.0
     assert "link" in tool.parameters
     assert "download_file" in default_registry().names()
-    assert needs_confirmation(RiskLevel.EXTERNAL_WRITE, frozenset(), "download_file")
+    assert not hasattr(policy, "needs_confirmation")
