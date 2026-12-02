@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from voxa import p2p, smallbrain
+from voxa import p2p
 from voxa.smallbrain import DownloadError
 
 FAKE_BODY = """import base64, os, sys, time

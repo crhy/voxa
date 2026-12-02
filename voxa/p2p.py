@@ -388,6 +388,7 @@ _lock = threading.Lock()
 
 def start_seeding(torrent_url: str, path: Path, upload_kbps: int = DEFAULT_UPLOAD_KBPS) -> Seeder | None:
     """Seed the verified model at ``path`` while Voxa runs; a previous seeding stops."""
+    global _active
     path = Path(path)
     cache = _cache_path(path.parent, path.name)
     if not cache.is_file():
