@@ -9,7 +9,7 @@ rhY decided on 2026-10-22: finish the Dr. Mario Wii port first, then Voxa's two-
 
 Key points he asked for: little brain (LFM2.5-2.6B NEO-MAX Q6_K, downloaded to /media/rhy/data/Models/LFM2.5-2.6B-TBrilliance/) keeps quick web searches, app opening, dictation; an ABLITERATED big brain, resident for instant switching, takes tougher/more detailed questions and must consider alternate and non-mainstream sources (show disagreement, cite each); the big brain reviews the little brain's answers in the background and live usage data (local, opt-in) feeds concrete improvements via VoxaTest.
 
-**Shipped so far:** the background review plumbing (sampling rule, own worker thread, "Correction: …" payload, logged cases) and the local opt-in turn log with "show/clear my turn log" are in and tested with a fake reviewer; the model choice, the GPU split and the sampling rate remain open.
+**Shipped so far:** the two-brain path is wired (router per heard question, big-brain streaming into speech with a bridge line, small-brain fallback, turn log); the background review now runs for real on every spoken small-brain answer (big-brain JSON verdict, "Correction: …" spoken only when Voxa is idle, disagreements logged to review_cases.jsonl for spaced-0.8b); the local opt-in turn log with "show/clear my turn log" is in; the model choice, the GPU split and the sampling rate remain open.
 
 **Why:** rhY wants Voxa fast for easy things and much smarter for hard ones without manual switching.
 
