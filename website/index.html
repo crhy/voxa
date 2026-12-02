@@ -2,96 +2,213 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#07090c">
-  <meta name="description" content="Voxa is a local-first voice assistant for Linux that can listen, converse, and carry out desktop tasks using local AI.">
-  <meta property="og:title" content="Voxa — Local-first AI assistant for Linux">
-  <meta property="og:description" content="Private, voice-first, local AI for your Linux desktop.">
-  <meta property="og:image" content="/logo.png">
-  <title>Voxa — Local-first AI assistant for Linux</title>
-  <link rel="icon" href="/logo.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Voxa is open-source, local-first AI with two brains, real desktop action, and no mandatory corporate cloud.">
+  <meta name="theme-color" content="#f4ff00">
+  <title>Voxa — Stop Renting the Future</title>
   <link rel="stylesheet" href="/site.css">
+  <script src="/site.js" defer></script>
 </head>
 <body>
-  <div class="noise" aria-hidden="true"></div>
-  <header class="nav wrap">
-    <a class="brand" href="#top" aria-label="Voxa home"><img src="/logo.png" alt=""><span>voxa</span></a>
-    <nav>
-      <a href="#say">What you can say</a><a href="#features">Features</a><a href="#local">Local AI</a><a href="#roadmap">Roadmap</a>
-      <a class="nav-github" href="https://github.com/crhy/voxa">GitHub</a>
+  <a class="skip-link" href="#main">Skip to the uprising</a>
+
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Voxa home">
+      <img src="/logo.png" alt="" width="42" height="42">
+      <span>VOXA</span>
+    </a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav">MENU</button>
+    <nav id="site-nav" aria-label="Primary navigation">
+      <a href="#intelligence">Intelligence</a>
+      <a href="#brains">Two brains</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#proof">Proof</a>
+      <a class="nav-cta" href="https://github.com/crhy/voxa">Get Voxa ↗</a>
     </nav>
   </header>
 
-  <main id="top">
-    <section class="hero wrap">
+  <main id="main">
+    <section class="hero" id="top">
       <div class="hero-copy">
-        <p class="eyebrow"><span class="dot"></span> LOCAL-FIRST • VOICE-FIRST • OPEN SOURCE</p>
-        <h1>Your Linux desktop.<br><em>Now it listens.</em></h1>
-        <p class="lede">Voxa is an AI assistant built for Linux: talk naturally, use local models, manage tasks, and grow into real desktop automation without handing your computer to the cloud.</p>
-        <div class="actions"><a class="button primary" href="https://github.com/crhy/voxa">View on GitHub</a><a class="button" href="#install">Try Voxa</a></div>
-        <div class="micro"><span>Linux native</span><span>Ollama + llama.cpp</span><span>Flatpak-ready</span></div>
+        <p class="eyebrow">OPEN SOURCE AI // NEXT RELEASE IN 48 HOURS</p>
+        <h1>THE CLOUD<br>EMPIRE<br><span>ENDS HERE.</span></h1>
+        <p class="hero-deck">They built AI for you to rent. Voxa is building AI for you to <strong>own.</strong> Two local brains. Real desktop action. No mandatory corporate cloud between you and your intelligence.</p>
+        <div class="button-row">
+          <a class="button button-dark" href="https://github.com/crhy/voxa">TAKE BACK YOUR AI ↗</a>
+          <a class="button button-plain" href="#brains">MEET BOTH BRAINS ↓</a>
+        </div>
+        <p class="micro">LINUX · OPEN SOURCE · LOCAL FIRST · WORKS WITHOUT A GPU</p>
       </div>
-      <div class="hero-art" aria-label="Voxa logo">
-        <div class="halo"></div><img src="/logo.png" alt="Voxa medallion logo">
-        <div class="status-pill"><i></i> ACTIVE <small>local AI connected</small></div>
-      </div>
-    </section>
 
-    <section class="proof wrap">
-      <p>Designed around a simple idea</p><h2>The assistant should live on <em>your</em> machine.</h2>
-    </section>
-
-    <section id="features" class="features wrap">
-      <article><b>01</b><h3>Speak naturally</h3><p>Voice is the primary interface. Say “Voxa” once, ask, then keep talking during the follow-up window without repeating her name. One of 22 photoreal characters answers with synchronized lips.</p></article>
-      <article><b>02</b><h3>Run local models</h3><p>Choose local AI through Ollama, llama.cpp or Strata. Keep everyday assistant work close to the machine and under your control.</p></article>
-      <article><b>03</b><h3>See what it's doing</h3><p>The screen always tells the truth: Ready, Listening, Thinking, Speaking or Paused, with explicit ACTIVE / PAUSE / OFFLINE control.</p></article>
-      <article><b>04</b><h3>Get things done</h3><p>Open and close apps, play music and video, browse, set reminders, get directions, or say “get me the cheapest ticket to Hawaii” and see the real search, cheapest first, from where you are.</p></article>
-    </section>
-
-    <section id="say" class="caps wrap">
-      <p class="eyebrow">WHAT YOU CAN SAY</p><h2>Ask for it the way you would ask a person.</h2>
-      <div class="caps-grid">
-        <article><h3>Apps and windows</h3><ul><li>“Open LibreOffice”</li><li>“Close Brutal Chess”</li><li>“Minimize all apps”</li><li>“Maximize yourself”</li></ul><p>Names are matched by sound, and closing a browser by name closes only the one Voxa opened.</p></article>
-        <article><h3>Music, radio and video</h3><ul><li>“Play Dirty Old Town by the Pogues”</li><li>“Play Bob’s Ska Radio”</li><li>“Pause the music”</li><li>“Stop music”</li></ul><p>Plays in VLC with no ads; internet radio stations by name or genre.</p></article>
-        <article><h3>Dictation and documents</h3><ul><li>“Start dictation”</li><li>“Clean up the text”</li><li>“Save file” — <em>“What should I save the file as?”</em></li><li>“New document”</li></ul><p>Types into the window in front, tidies what you wrote, and names and saves the file by voice.</p></article>
-        <article><h3>Live answers</h3><ul><li>“What is Tesla’s stock price?”</li><li>“What is the British pound in USD?”</li><li>“Who won the game today?”</li><li>“Tell me about Spaced Linux”</li></ul><p>Voxa speaks current stock quotes and exchange rates directly. Other current questions are looked up first, with the source shown.</p></article>
-        <article><h3>Places and travel</h3><ul><li>“Walking directions to the library”</li><li>“Nearest pharmacy”</li><li>“Cheapest ticket to Hawaii”</li><li>“Cheap hotel in Tokyo for four nights”</li></ul><p>Opens maps and real searches, cheapest first, from where you are.</p></article>
-        <article><h3>Your computer</h3><ul><li>“Update Spaced Linux”</li><li>“Install GIMP”</li><li>“How much disk space do I have?”</li><li>“What time is it?”</li></ul><p>System questions are answered instantly from the machine, not guessed by a model.</p></article>
-        <article><h3>Time and notes</h3><ul><li>“Set a timer for five minutes”</li><li>“Remind me at three to call Bob”</li><li>“Take a note: call the vet Friday”</li><li>“Give me my briefing”</li></ul><p>Reminders are spoken when they fire; notes go to a plain text file in Documents.</p></article>
-        <article><h3>Any program’s buttons</h3><ul><li>“Press Install in Spaced Bazaar”</li><li>“What buttons are there?”</li><li>“Read this window”</li><li>“Click Save”</li></ul><p>Voxa presses real buttons in other programs, and asks you to type passwords yourself.</p></article>
-      </div>
-      <p class="caps-more">The full, living list — with a phrase to try for every feature and its current status — is in <a href="https://github.com/crhy/voxa/blob/main/docs/CAPABILITIES.md">What Voxa can do</a>.</p>
-    </section>
-
-    <section class="showcase wrap reverse" id="hearing">
-      <div class="showcase-copy"><p class="eyebrow">SHE HEARS YOU, NOT HERSELF</p><h2>Talk over the music. Interrupt her mid-sentence.</h2><p>Voxa removes what your own speakers are playing before she listens, so a command still gets through with music or a video on. Say “Voxa, stop” while she is talking and she stops; her own voice never sets her off.</p><p class="muted">Choose your own wake word, pick from 22 characters, and let Voxa choose a speech model that fits your hardware on first run.</p></div>
-      <div class="shot-frame">
-        <div class="shot-top"><span></span><span></span><span></span><small>Voxa</small></div>
-        <img src="/docs/screenshots/characters.png" alt="Choosing one of Voxa's 22 photoreal characters">
+      <div class="hero-visual" aria-label="Voxa running locally with Hiroshi selected">
+        <div class="burst">YOUR MACHINE.<br>YOUR RULES.</div>
+        <figure class="shot shot-hero">
+          <img src="/docs/screenshots/voxa-hiroshi.png" alt="Voxa desktop interface with Hiroshi, online status, and local AI model selection">
+          <figcaption>01 / LOCAL INTELLIGENCE, ALIVE ON YOUR DESKTOP</figcaption>
+        </figure>
+        <span class="tape tape-one">NO RENT. NO GATEKEEPER.</span>
       </div>
     </section>
 
-    <section class="showcase wrap" id="local">
-      <div class="shot-frame">
-        <div class="shot-top"><span></span><span></span><span></span><small>Voxa</small></div>
-        <img src="/docs/screenshots/main-window.png" alt="Voxa ready to listen, with Grace as the assistant">
+    <div class="ticker" aria-label="Voxa principles">
+      <div><span>OPEN SOURCE IS COMING FOR THE CLOSED CLOUD ★ TWO BRAINS / ONE MACHINE ★ BUILT FOR PEOPLE, NOT CORPORATE MASTERS ★ YOUR DATA STAYS YOURS ★&nbsp;</span><span aria-hidden="true">OPEN SOURCE IS COMING FOR THE CLOSED CLOUD ★ TWO BRAINS / ONE MACHINE ★ BUILT FOR PEOPLE, NOT CORPORATE MASTERS ★ YOUR DATA STAYS YOURS ★&nbsp;</span></div>
+    </div>
+
+    <section class="manifesto">
+      <p class="section-tag">THE DECLARATION</p>
+      <div class="manifesto-grid">
+        <h2>AI IS NOT A LUXURY PRODUCT.<br><span>IT IS PUBLIC POWER.</span></h2>
+        <div class="manifesto-copy">
+          <p>Corporate AI asks for your data, your dependency, and another monthly payment. Voxa asks for a machine—and hands you the source.</p>
+          <p>This is not another chatbot trapped in a tab. It listens, sees the screen you choose to share, reasons, speaks, and acts across the desktop. It can run small, scale up, and improve in public.</p>
+          <p class="marker">THIS IS A SHOT ACROSS THE CLOUD.</p>
+        </div>
       </div>
-      <div class="showcase-copy"><p class="eyebrow">BUILT FOR THE DESKTOP</p><h2>Not another browser tab.</h2><p>Voxa is a native Linux application with a dedicated assistant shell, task state, model controls, voice input, and a renderer-independent avatar system.</p><p class="muted">One window, one face, three clear controls: ACTIVE, PAUSE and OFFLINE. What she is doing is always written on the screen.</p></div>
     </section>
 
-    <section class="local-band">
-      <div class="wrap local-grid"><div><p class="eyebrow">LOCAL AI</p><h2>Your hardware is part of the product.</h2></div><div><p>Use the models that make sense for your machine. Voxa supports local backends today and is being structured so backend choice stays separate from the assistant experience.</p><div class="chips"><span>Ollama</span><span>llama.cpp</span><span>Strata</span><span>Local models</span><span>Linux</span></div></div></div>
+    <section class="intelligence" id="intelligence">
+      <div class="section-heading">
+        <p class="section-tag">HOW SMART IS IT?</p>
+        <h2>NOT A FAKE IQ.<br><span>THREE KINDS OF SMART.</span></h2>
+        <p>Voxa’s intelligence is a system, not a marketing score. Its ceiling rises with the local model and hardware you choose; its reliability comes from combining exact tools with model reasoning and visible, testable action.</p>
+      </div>
+      <div class="intelligence-grid">
+        <article class="intel-card yellow">
+          <span class="card-number">01</span>
+          <h3>REFLEX</h3>
+          <p>Known commands take the short road: deterministic tools for apps, dictation, files, media, and common actions. Fast. Repeatable. No theatrical “thinking.”</p>
+          <b>EXACT WHEN EXACT MATTERS</b>
+        </article>
+        <article class="intel-card blue">
+          <span class="card-number">02</span>
+          <h3>REASON</h3>
+          <p>Local models handle ambiguity, chained tasks, research, planning, summaries, and tougher questions. Pick a bigger model and Voxa’s reasoning ceiling moves with it.</p>
+          <b>INTELLIGENCE THAT SCALES WITH YOU</b>
+        </article>
+        <article class="intel-card red">
+          <span class="card-number">03</span>
+          <h3>ACT</h3>
+          <p>Answers become outcomes: create the invoice, move the appointment, find the file, fill the form, open the app. Actions stay visible and verifiable.</p>
+          <b>LESS CHAT. MORE DONE.</b>
+        </article>
+      </div>
     </section>
 
-    <section id="roadmap" class="roadmap wrap">
-      <p class="eyebrow">WHERE VOXA IS GOING</p><h2>From voice assistant to trusted desktop agent.</h2>
-      <div class="steps"><article class="done"><span>01</span><h3>Assistant shell</h3><p>State, tasks, model selection, ACTIVE/OFFLINE control and the new centered assistant experience.</p></article><article class="done"><span>02</span><h3>Agent foundation</h3><p>Structured capabilities, backend abstraction, permission policy, confirmations and safe tools.</p></article><article class="now"><span>03</span><h3>Desktop skills</h3><p>Files, applications, communications and Spaced Linux integration through explicit capabilities.</p></article></div>
+    <section class="brains" id="brains">
+      <div class="brains-intro">
+        <p class="section-tag light">THE TWO-BRAIN MODEL</p>
+        <h2>FAST<br><span>MEETS</span><br>DEEP.</h2>
+        <p>One brain should not do every job. Voxa routes the moment: quick work stays quick; hard work gets real depth. Both run locally. Both answer to you.</p>
+        <div class="release-stamp">NEXT RELEASE<br><strong>LANDING IN 48H</strong></div>
+      </div>
+
+      <div class="brain-system">
+        <article class="brain-card little">
+          <div class="brain-title">
+            <span>⚡</span>
+            <div><small>BRAIN 01</small><h3>THE FAST BRAIN</h3></div>
+          </div>
+          <p>A compact, always-ready local model for everyday flow. It handles quick questions, dictation, app control, search, and routine desktop work without waking the heavyweight.</p>
+          <ul>
+            <li>Instant, low-overhead responses</li>
+            <li>CPU or spare-GPU friendly</li>
+            <li>Keeps ordinary work private and fast</li>
+          </ul>
+        </article>
+
+        <div class="brain-router" aria-label="Automatic routing and review">
+          <b>AUTOMATIC ROUTE</b>
+          <span>→</span>
+          <p>Voxa escalates harder turns, then the deep brain reviews fast answers in the background. If it disagrees, it comes back with a correction—not silent confidence.</p>
+          <span>←</span>
+          <b>BACKGROUND REVIEW</b>
+        </div>
+
+        <article class="brain-card big">
+          <div class="brain-title">
+            <span>✦</span>
+            <div><small>BRAIN 02</small><h3>THE DEEP BRAIN</h3></div>
+          </div>
+          <p>A larger resident local model for complex plans, detailed reasoning, source disagreement, and questions that need more than a reflex.</p>
+          <ul>
+            <li>Harder, multi-step reasoning</li>
+            <li>Alternate-source checks and citations</li>
+            <li>Second-GPU split when hardware allows</li>
+          </ul>
+        </article>
+
+        <p class="brain-note">NO GPU? VOXA STILL RUNS. TWO GPUS? IT CAN PUT EACH BRAIN TO WORK. THE LOCAL TURN LOG IS OPT-IN, VIEWABLE, AND CLEARABLE.</p>
+      </div>
     </section>
 
-    <section id="install" class="cta wrap"><div><p class="eyebrow">EARLY DEVELOPMENT</p><h2>Help build the Linux assistant we want to use.</h2><p>Voxa is open source and moving quickly. Follow development, test the current build, report rough edges, or contribute code and ideas.</p></div><div class="actions"><a class="button primary large" href="https://github.com/crhy/voxa/releases/latest">Download latest release →</a><a class="button large" href="https://github.com/crhy/voxa">Explore crhy/voxa</a></div></section>
+    <section class="capabilities" id="capabilities">
+      <div class="section-heading compact">
+        <p class="section-tag">THE NEW CAPABILITY DROP</p>
+        <h2>NOT PROMPTS.<br><span>POWER TOOLS.</span></h2>
+        <p>The next Voxa release turns the desktop into an open, voice-driven workspace. These capabilities are being designed as one system—not a bag of disconnected demos.</p>
+      </div>
+
+      <div class="capability-wall">
+        <article class="cap c1"><span>01</span><h3>SCREEN CONTEXT</h3><p>Say “summarize this” and Voxa can work from the focused window you chose—not a blind cloud upload.</p></article>
+        <article class="cap c2"><span>02</span><h3>FILES WITH MEMORY</h3><p>Search inside documents, extract dates and amounts, read them aloud, organize records, and undo changes.</p></article>
+        <article class="cap c3"><span>03</span><h3>CALENDAR + ROUTINES</h3><p>Find free time, move appointments, build recurring routines, and assemble a useful morning briefing.</p></article>
+        <article class="cap c4"><span>04</span><h3>MONEY WORK</h3><p>Create invoices from one sentence. Turn receipts into a ledger. Track bills and subscriptions with safeguards.</p></article>
+        <article class="cap c5"><span>05</span><h3>INTERPRETER MODE</h3><p>Move between languages in a live voice loop—hearing, translating, and speaking without changing tools.</p></article>
+        <article class="cap c6"><span>06</span><h3>DESKTOP ACTION</h3><p>Open apps, control the browser, fill forms, manage media, and turn spoken intent into visible action.</p></article>
+        <article class="cap c7"><span>07</span><h3>PLANS THAT SURVIVE REALITY</h3><p>Build trips, rework a canceled flight, prepare travel documents, and carry changes through the plan.</p></article>
+        <article class="cap c8"><span>08</span><h3>READ-ONLY INBOX</h3><p>Connect IMAP for summaries and answers without giving the assistant permission to send on your behalf.</p></article>
+        <article class="cap c9"><span>09</span><h3>HEARING WITH MANNERS</h3><p>Wake it over speakers, interrupt mid-sentence, continue naturally, and stop it from talking to itself.</p></article>
+        <article class="cap c10"><span>10</span><h3>HOME + MEETINGS</h3><p>Control locks, covers, and color-capable lights; capture meeting notes into a searchable local archive.</p></article>
+        <article class="cap c11"><span>11</span><h3>MODEL FREEDOM</h3><p>Run Ollama, llama.cpp, Strata, or an OpenAI-compatible endpoint. Swap the engine; keep your assistant.</p></article>
+        <article class="cap c12"><span>12</span><h3>BOOK + DELIVER</h3><p>Open restaurant bookings, find hotel rooms, and carry grocery or food-delivery intent into real workflows.</p></article>
+      </div>
+    </section>
+
+    <section class="proof" id="proof">
+      <div class="proof-copy">
+        <p class="section-tag light">PROVE IT OR REMOVE IT</p>
+        <h2>THE TESTS<br>ARE PART OF<br>THE PRODUCT.</h2>
+        <p>VoxaTest exercises real outcomes—launch, listen, speak, act—not just benchmark trivia. Open development means the claims, failures, fixes, and regressions can be inspected.</p>
+        <a class="button button-yellow" href="https://github.com/crhy/voxa">INSPECT THE SOURCE ↗</a>
+      </div>
+      <figure class="shot shot-proof">
+        <img src="/docs/screenshots/voxa-and-voxatest-passed.png" alt="Voxa listening beside VoxaTest with six of six tests passed">
+        <figcaption>02 / SIX OF SIX PASSED — THE ASSISTANT AND ITS TEST HARNESS</figcaption>
+      </figure>
+    </section>
+
+    <section class="faces">
+      <div class="faces-copy">
+        <p class="section-tag">22 FACES. ONE OPEN SYSTEM.</p>
+        <h2>AI SHOULD FEEL<br><span>LIKE YOURS.</span></h2>
+        <p>Choose a voice and a photoreal character. Lips synchronize with speech. The interface shows whether Voxa is ready, listening, thinking, speaking, paused, or offline—because an assistant should never hide what it is doing.</p>
+      </div>
+      <div class="face-collage">
+        <figure class="shot grace"><img src="/docs/screenshots/voxa-grace.png" alt="Voxa interface with Grace selected"><figcaption>GRACE / OFFLINE-CAPABLE</figcaption></figure>
+        <figure class="shot hiroshi"><img src="/docs/screenshots/voxa-hiroshi.png" alt="Voxa interface with Hiroshi selected"><figcaption>HIROSHI / LOCAL MODEL ONLINE</figcaption></figure>
+        <span class="tape tape-two">CHARACTER, NOT A CORPORATE MASCOT</span>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <p>THE FUTURE DOES NOT NEED ANOTHER LANDLORD.</p>
+      <h2>STOP RENTING<br>THE FUTURE.</h2>
+      <div class="button-row center">
+        <a class="button button-dark jumbo" href="https://github.com/crhy/voxa">GET VOXA ON GITHUB ↗</a>
+        <a class="button button-plain jumbo" href="https://github.com/crhy/voxa/releases/latest">LATEST RELEASE ↗</a>
+      </div>
+      <p class="micro">OPEN SOURCE. LOCAL FIRST. BUILT IN PUBLIC. POWERED BY THE PEOPLE WHO USE IT.</p>
+    </section>
   </main>
 
-  <footer class="wrap"><a class="brand" href="#top"><img src="/logo.png" alt=""><span>voxa</span></a><p>Local-first AI for Linux.</p><div><a href="https://github.com/crhy/voxa/releases/latest">Releases</a><a href="https://github.com/crhy/voxa">GitHub</a><a href="https://github.com/crhy/voxa/issues">Issues</a></div><small>voxaai.me</small></footer>
-  <script src="/site.js"></script>
+  <footer>
+    <div class="brand footer-brand"><img src="/logo.png" alt="" width="42" height="42"><span>VOXA</span></div>
+    <p>OPEN INTELLIGENCE FOR EVERYONE.</p>
+    <nav aria-label="Footer navigation">
+      <a href="https://github.com/crhy/voxa">GitHub</a>
+      <a href="https://github.com/crhy/voxa/blob/main/docs/CAPABILITIES.md">Capabilities</a>
+      <a href="https://github.com/crhy/voxa/issues">Issues</a>
+    </nav>
+  </footer>
 </body>
 </html>
