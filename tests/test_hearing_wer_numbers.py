@@ -45,3 +45,8 @@ def test_long_bare_digit_run_is_spoken_digit_by_digit():
 def test_british_and_in_numbers_is_dropped_on_both_sides():
     assert wer([("two hundred seventy thousand", "two hundred and seventy thousand")]) == 0.0
     assert wer([("two hundred and fifty", "two hundred fifty")]) == 0.0
+
+
+def test_percent_spelled_one_way_matches_the_other():
+    assert normalise("up four point two per cent") == normalise("up four point two percent")
+    assert normalise("up 4.2%") == normalise("up four point two percent")
