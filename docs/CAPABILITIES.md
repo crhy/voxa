@@ -14,7 +14,7 @@ Say **“Voxa”** first, then the request (or speak straight away in the follow
 | ⚠️ | Partly working — see the note |
 | ❌ | Known not to work yet |
 
-Last updated: 13 October 2026 (development build after 0.1.5).
+Last updated: 2 December 2026 (development build after 0.1.10).
 
 ---
 
@@ -48,7 +48,7 @@ adaptive noise cancellation.
 | “Volume up” … “again” … “do that again” | Repeats the last command (never a delete, a send or a lock) | 🧪 |
 | A short reply | She starts speaking while the answer is still being written | ✅ |
 | “What can you do?” / “What can you do with files?” | A short spoken list, with phrases to try | 🧪 |
-| “How do I say where is the station in Japanese?” | Translates and says it in that language's voice | 🧪 |
+| “How do I say where is the station in Japanese?” | Translates and says it in that language's voice | ✅ |
 | “Interpreter mode English and Spanish” | Two languages alternate: each turn is heard in one and answered in the other's voice | 🧪 |
 | “Switch languages”, “What languages am I interpreting” | Flips which side speaks next, and says which pair is open | 🧪 |
 | “Good morning” / “brief me” | Date, weather and today's reminders in one short summary | 🧪 |
@@ -74,10 +74,10 @@ adaptive noise cancellation.
 | “How much Bitcoin do I have?” | Speaks the balance your exchange holds for your trade-only key | 🧪 |
 | “Show my recent exchange orders” | Reads out your most recent orders at the exchange | 🧪 |
 | “Buy fifty dollars of Bitcoin” | Refused out loud until issue #43 decides the spending rule; this slice never trades, withdraws or sends funds | 🧪 |
-| “Tell me about Spaced Linux” | Searches for the named thing instead of guessing | 🧪 |
+| “Tell me about Spaced Linux” | Searches for the named thing instead of guessing | ✅ |
 | “How many wins do they have?” (after a sports question) | Follow-up search using the previous topic | 🧪 |
-| “What's 532 plus 789?” / “15 percent of 80” / “square root of 144” | Answered instantly, exactly, without the AI model | 🧪 |
-| “How many miles is 10 kilometers?” / “72 Fahrenheit in Celsius” | Unit conversion, instantly | 🧪 |
+| “What's 532 plus 789?” / “15 percent of 80” / “square root of 144” | Answered instantly, exactly, without the AI model | ✅ |
+| “How many miles is 10 kilometers?” / “72 Fahrenheit in Celsius” | Unit conversion, instantly | ✅ |
 
 ## Apps and windows
 
@@ -88,8 +88,8 @@ adaptive noise cancellation.
 | “Close the browser” | Closes Voxa's own browser only — never yours | 🧪 |
 | “Close Brave” | Closes the browser you named | 🧪 |
 | “Minimize Pluma” / “Maximize Pluma” / “Restore Pluma” | Window state changes | 🧪 |
-| “Show the desktop” | Everything minimizes | 🧪 |
-| “What's open?” | Lists the windows that are open | 🧪 |
+| “Show the desktop” | Everything minimizes | ✅ |
+| “What's open?” | Lists the windows that are open | ✅ |
 | “What window is this?” | Names the window in front | 🧪 |
 | “Lock the screen” | Screen locks | 🧪 |
 | “Rotate cube right” / “rotate cube left” | Compiz cube turns (uses your Compiz key bindings) | 🧪 |
@@ -107,31 +107,34 @@ adaptive noise cancellation.
 | --- | --- | --- |
 | “Play Dirty Old Town by the Pogues” | Plays in VLC, no ads | ✅ |
 | “Play the second movement of Beethoven's seventh” | Plays the video in VLC | ✅ |
+| “Play UFO on my Audacious player” / “Play Boz Skaggs in Audacious” | Plays the song on the player you name, not the default one | 🧪 |
 | “Stop music” | Stops **and closes** the player | ⚠️ works when heard; mis-heard over loud music (see #72) |
-| “Pause the music” / “resume” / “next” | Player control | 🧪 |
+| “Pause the music” / “resume” / “next” | Player control | ✅ |
 | “Volume up” / “volume down” / “mute” / “unmute” | Computer volume | 🧪 |
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
 | “My YouTube channel is …” | Remembers your channel | 🧪 |
 | “Play the latest video from my channel” | Plays your newest upload in VLC | 🧪 |
-| “Play Groove Salad” / “play some ska radio” / “put on the radio” | Internet radio in VLC: SomaFM's ten most listened stations, Bob's Ska Radio, Cowpoke Radio | 🧪 |
+| “Play Groove Salad” / “play some ska radio” / “put on the radio” | Internet radio in VLC: SomaFM's ten most listened stations, Bob's Ska Radio, Cowpoke Radio | ✅ |
 | “What stations do you have?” / “what station is this?” | Names the stations; says the one playing and its genre | 🧪 |
 
 ## Finding and buying
 
 | Try saying | What should happen | Status |
 | --- | --- | --- |
-| “Get me the cheapest ticket to Hawaii” | Expedia flight search from your current city, cheapest first | 🧪 |
+| “Get me the cheapest ticket to Hawaii” | Expedia flight search from your current city, cheapest first | ✅ |
 | “Read back the flights” / “what are the cheapest flights” / “compare them” | Opens the search in the browser Voxa controls, or reads the page already open, and says the top three aloud, cheapest first, with stops, duration and price | 🧪 |
 | “Get me a Lyft to the airport” | Opens a Lyft page with the airport pre-filled and reads the price estimate and time back; nothing is ordered until #43 decides | 🧪 |
-| “Find me a cheap hotel in Tokyo for 4 nights” | Expedia hotels, low to high | 🧪 |
-| “Rent a car in Denver next week” | Expedia car search by price | 🧪 |
-| “Cheapest used Toyota Tacoma under 20000” | Cars.com by list price | 🧪 |
-| “Best price on a 4070 Ti Super” | Google Shopping, price ascending | 🧪 |
+| “Find me a cheap hotel in Tokyo for 4 nights” | Expedia hotels, low to high | ✅ |
+| “Rent a car in Denver next week” | Expedia car search by price | ✅ |
+| “Cheapest used Toyota Tacoma under 20000” | Cars.com by list price | ✅ |
+| “Best price on a 4070 Ti Super” | Google Shopping, price ascending | ✅ |
 | “Track this package” with a confirmation email pasted | Reads the tracking numbers out of the pasted text, opens each carrier page, speaks the status that page states and keeps an order list; “Where is my filament order?” and “What's arriving this week?” answer from that list | 🧪 |
 | “Read back the products” / “what are the best rated” / “compare the prices” / “tell me the top three” | Product search opened in the browser Voxa controls, top three said aloud cheapest first with price and rating | 🧪 |
 | “Give me directions to the San Diego Zoo” | Google Maps directions | 🧪 |
 | “Where is the nearest gas station?” | Google Maps, nearest first | 🧪 |
 | “Book a table for four at Luigi's on Friday at seven” | The restaurant's booking page opens with party size, date and time pre-filled; nothing submitted yet | 🧪 |
+| “Plan a three day trip to Rome” / “Read my trip to Rome” / “Forget my trip to Rome” | Plans a trip one line per day in a file and reads it back | 🧪 |
+| “My flight to Denver was cancelled” / “I missed my connection to Chicago” | Gives three rebooking options from a web search | 🧪 |
 | “Where am I?” | The city you set in Preferences or that Voxa worked out from the network | 🧪 |
 | “Show the local weather” | Now, today and tomorrow from Open-Meteo, on the answer card | 🧪 |
 | “Play the local news” | Reads the top three headlines for your city (Google News RSS) | 🧪 |
@@ -144,10 +147,10 @@ adaptive noise cancellation.
 | Try saying | What should happen | Status |
 | --- | --- | --- |
 | “Open my email” | Gmail opens | ✅ |
-| “Open Expedia” / “Open spacedlinux.com” | Site opens, known or not | 🧪 |
-| “Search Wikipedia for …”, “click History”, “go back” | Voxa drives her own browser | 🧪 |
+| “Open Expedia” / “Open spacedlinux.com” | Site opens, known or not | ✅ |
+| “Search Wikipedia for …”, “click History”, “go back” | Voxa drives her own browser | ✅ |
 | “Download the annual report” | Clicks the link you name, saves the file in Downloads/Voxa and says where it went | 🧪 |
-| "Search Wikipedia for …", "click History", "go back" | Voxa drives her own browser | 🧪 |
+| "Search Wikipedia for …", "click History", "go back" | Voxa drives her own browser | ✅ |
 | “Fill in this form” | Voxa reads the form's fields, fills name, address and email from what she remembers, asks for what is missing, and sends only when you say yes | 🧪 |
 
 ## Writing and files
@@ -181,15 +184,21 @@ adaptive noise cancellation.
 | "Mom's email is mom at example dot com" / "what is Mom's email?" | Remembers and reads back email addresses | 🧪 |
 | "Any important email" / "how many unread emails?" / "what's in my inbox?" | Reads your own account over IMAP: the unread count, who it is from, what it is about, the important ones first; nothing is sent, moved or marked read (#56) | 🧪 |
 | "Read me the email from Sam" | Speaks that message aloud, without marking it read | 🧪 |
+| “Recite The Raven by Poe” / “recite a poem by Edgar Allan Poe” | Says a whole public-domain poem from an online library; “stop” ends it like any reply | 🧪 |
+| “What are the dates and amounts in invoice-sample.txt” | Reads the dates, money and names out of a document you name | 🧪 |
+| “Summarize our conversation” | A short recap of the turns spoken so far | 🧪 |
+| “Make me a presentation about solar power” | Builds slide notes into a deck and opens it in LibreOffice Impress | 🧪 |
+| “Find files containing invoice” | Finds files by the words inside them, and never moves, renames or deletes anything | 🧪 |
 
 ## About you
 
 | Try saying | What should happen | Status |
 | --- | --- | --- |
-| “My name is Rhy” / “what is my name?” | Remembers your name and reads it back | 🧪 |
-| “My address is 12 oak street” / “what address do you have?” | Saves your home address in the settings file and reads it back | 🧪 |
-| “My phone number is 555 1212” / “what is my phone number?” | Saves and reads back your phone number | 🧪 |
+| “My name is Rhy” / “what is my name?” | Remembers your name and reads it back | ✅ |
+| “My address is 12 oak street” / “what address do you have?” | Saves your home address in the settings file and reads it back | ✅ |
+| “My phone number is 555 1212” / “what is my phone number?” | Saves and reads back your phone number | ✅ |
 | “Forget my address” | Clears it | 🧪 |
+| “Remember my passport expires on June 5 2028” / “When does my passport expire?” | Saves a travel document and its expiry and reads the date back | 🧪 |
 | A secret, such as a password | Kept in the system keyring (libsecret's `secret-tool`, or the `keyring` command); its value appears in no file Voxa writes and is never said back, only its name. No keyring on the machine means nothing is kept | 🧪 |
 
 ## Meetings and calls
@@ -218,6 +227,7 @@ identification.
 | “Compare this month with last month” | This month against the month before, per category, with the change | 🧪 |
 | “How much did I spend on groceries last month” | One category, last month against the month before it | 🧪 |
 | “Report on my spending” | A spending report document in Voxa Drafts, opened in LibreOffice, plus a short spoken summary | 🧪 |
+| “Set a 200 dollar budget for food” | Holds a category to a monthly budget and says how the month compares | 🧪 |
 | “What is the biggest charge this month” | The largest charges, the merchants you pay most often, anything unusually large | 🧪 |
 | A merchant no rule knows | Lands in **other** until you correct it; the local model is not wired in yet | ⚠️ |
 | “Download my statement from my bank” | Not built: fetching a statement needs browser control (#40, #41) | ❌ |
@@ -230,7 +240,7 @@ these commands use no network at all.
 
 | Try saying | What should happen | Status |
 | --- | --- | --- |
-| “Set a timer for 5 minutes” / “Remind me at 3 pm to call Bob” | Reminder fires and is spoken | 🧪 |
+| “Set a timer for 5 minutes” / “Remind me at 3 pm to call Bob” | Reminder fires and is spoken | ✅ |
 | “Cancel my reminders” | Reminders cleared | 🧪 |
 | “What bills are due this week” / “what do I have to pay for this week” | The recurring charges in your spending log that come due in the next seven days, with their amounts | 🧪 |
 | “What subscriptions do I pay for” | The charges that repeat month after month, with the amount and how often | 🧪 |
@@ -240,18 +250,22 @@ these commands use no network at all.
 | “Delete my last note” | Removes the last note from the file | 🧪 |
 | “Open my notes” | Opens the notes text file in Documents | 🧪 |
 | “Good morning” (a routine you defined) | Runs its steps | 🧪 |
+| “Add soccer practice for Emma on Tuesday at 5 pm” / “What’s on for the family this week?” | Keeps a family schedule and reads the week back | 🧪 |
+| “Plan a wedding for Saturday” / “Plan a barbecue” | Breaks an event into a plan you can edit | 🧪 |
+| “Add dentist on Thursday at 4” / “When am I free tomorrow?” / “Move my dentist to Friday” | Reads and edits appointments in the Voxa Calendar file and names the first gap long enough | 🧪 |
 
 ## The computer
 
 | Try saying | What should happen | Status |
 | --- | --- | --- |
-| “What time is it?” | Answered instantly from the computer, not by the AI model | 🧪 |
+| “What time is it?” | Answered instantly from the computer, not by the AI model | ✅ |
 | “What's the date?” | Answered instantly from the computer, not by the AI model | 🧪 |
 | “How much disk space do I have?” | Answered instantly from the computer, not by the AI model | 🧪 |
 | “How much memory is free?” | Answered instantly from the computer, not by the AI model | 🧪 |
 | “How much battery is left?” | Answered instantly from the computer, not by the AI model | 🧪 |
 | “Update Spaced Linux” | Opens Spaced Update and presses its buttons: the OS release update first, then the app updates; you type your password when the desktop asks and she says “please enter your password” when the desktop asks. Checks the installed version against the latest release before saying it worked | 🧪 |
 | “Am I up to date?” | Installed and latest Spaced Linux version | 🧪 |
+| “Change to the Windows 7 dark theme” | Switches the Spaced Linux desktop theme | 🧪 |
 
 ## Pressing buttons in other programs
 
@@ -305,7 +319,7 @@ these commands use no network at all.
 ## Not built yet
 
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
-download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67).
+download (#75), messages, email triage, calendar sync, phone calls, purchases and the other assistant plans (#41–#67).
 For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
 phone number) said and read back; still open there: using those fields inside forms, and speaking
 a secret without its value reaching the action log.
@@ -317,3 +331,38 @@ consent-gated live capture with a visible indicator, speaker identification beyo
 summary written by the AI model rather than by sentence rules.
 download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67),
 and #116's big brain itself — its model choice, the GPU split and the review sampling rate stay open.
+---
+
+## Evidence
+
+Rows upgraded from 🧪 to ✅ above, one line each, from Voxa's own action log on
+rhY's desktop (`~/.var/app/io.github.crhy.voxa/.local/state/voxa/actions.jsonl`
+plus `~/.local/state/voxa/actions.jsonl`). Each row lists the registry tool that
+serves it, how many turns used that tool, how many came back `ok=true`, and the
+last date it worked. Spoken text, arguments and page detail are never copied in.
+Regenerate with `python3 tools/capability_evidence.py <log> ...`. The uses column
+shows how strong each label is: some rows (radio, show desktop, the one find_deal
+cheapest-search) rest on a single successful turn, so treat them as "seen once and
+working", not stress-tested.
+
+| Capability row | tool(s) | uses | ok=true | last seen |
+| --- | --- | --- | --- | --- |
+| arithmetic sums, percentages, square roots | calculate | 10 | 10 | 2026-11-30 |
+| unit conversion (miles/km, F/C) | calculate | 10 | 10 | 2026-11-30 |
+| internet radio (SomaFM, ska, radio) | play_radio | 1 | 1 | 2026-11-30 |
+| cheapest flight / hotel / rental car / used car / GPU prices | find_deal | 1 | 1 | 2026-11-30 |
+| open Expedia / spacedlinux.com by name | open_site | 3 | 3 | 2026-10-10 |
+| show the desktop | minimize_all | 1 | 1 | 2026-10-10 |
+| what's open / list windows | list_open_windows | 1 | 1 | 2026-10-10 |
+| "tell me about X" (named thing search) | web_search | 2 | 2 | 2026-11-30 |
+| search Wikipedia / click / go back (her browser) | read_page, click_on, search_web | 4 | 4 | 2026-11-24 |
+| say it in another language (Japanese) | say_in_language | 1 | 1 | 2026-11-30 |
+| pause / resume / next the player | media_control | 1 | 1 | 2026-11-30 |
+| remember name, address, phone | remember_fact | 6 | 6 | 2026-11-25 |
+| set a timer / remind me at a time | set_timer | 5 | 5 | 2026-11-25 |
+| what time is it | tell_time | 3 | 3 | 2026-11-24 |
+
+Also reconfirmed on the real desktop by the same logs, and already ✅ above:
+`open_app` (7 ok of 10), `close_app` (2 ok of 4), `market` (2 ok of 2, the stock
+quote), `play_music` and `play_video` (the VLC rows). `change_character` failed
+once on 2026-11-30 with no later success, so the face-picker row stays 🧪.
