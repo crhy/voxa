@@ -214,7 +214,7 @@ def test_hearing_evidence_carries_the_joint_fields_when_a_display_is_available(w
             self.delay_samples = 2000
 
         def drain_joint_frames(self):
-            out, self._f = self._f, []
+            out, self._f = self._f[:1], self._f[1:]
             return out
 
         def echo_measurements(self):
@@ -236,7 +236,12 @@ def test_hearing_evidence_carries_the_joint_fields_when_a_display_is_available(w
     class _Ctl:
         gate = _Gate()
 
+        def speaking_now(self) -> bool:
+            return True
+
     win._barge_ctl = _Ctl()
+    win._dt_gate = DoubleTalkGate()
+    win._clean_vad = _StubVad([0.1] * len(frames))
     ev = None
     for _ in range(len(frames)):
         ev = MainWindow._hearing_evidence(win)

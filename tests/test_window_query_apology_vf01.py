@@ -50,16 +50,58 @@ def _wait_for(condition, timeout: float = 5.0) -> bool:
 class FakeAudio:
     def __init__(self) -> None:
         self._active = False
+        self.pulse_source = None
+        self.reference_source = None
+        self.reference_decision = None
+        self.canceller = None
+        self.hearing_needs_calibration = False
+        self.hearing_profile_stale = False
+        self.delay_samples = 0
+        self.epoch = 0
 
     @property
     def is_active(self) -> bool:
         return self._active
+
+    @property
+    def recovering(self) -> bool:
+        return False
 
     def start(self, device_id, on_audio, on_level, on_error) -> None:
         self._active = True
 
     def stop(self) -> None:
         self._active = False
+
+    def set_echo_mode(self, mode: str, source: str | None = None) -> None:
+        return None
+
+    def set_sink_identifier(self, source: str) -> None:
+        self.sink_identifier = source
+
+    def use_own_reference(self, timeline=None) -> None:
+        self.reference_source = "own"
+
+    def apply_clock_drift(self) -> None:
+        return None
+
+    def apply_hearing_profile(self, reference_source: str | None, microphone: str | None, level=None) -> bool:
+        return False
+
+    def echo_path_qualified(self) -> bool:
+        return True
+
+    def drain_joint_frames(self) -> list:
+        return []
+
+    def echo_measurements(self) -> tuple[float, float, float]:
+        return (0.0, 0.0, 0.0)
+
+    def list_devices(self) -> list:
+        return []
+
+    def start_device_watch(self) -> None:
+        return None
 
 
 class FakeSpeech:

@@ -66,6 +66,13 @@ def test_audio_sink_env_switch_writes_nonsilent_wav(tmp_path) -> None:
         assert pipeline is not None
         appsrc = pipeline.get_by_name("src")
         assert appsrc is not None
+        appsrc.set_property(
+            "caps",
+            Gst.Caps.from_string(
+                "audio/x-raw,format=S16LE,layout=interleaved,"
+                "channels=1,rate=16000,depth=16"
+            ),
+        )
 
         # 1.5 s of 16 kHz mono s16le, a 440 Hz tone, so the WAV is audible (not silence).
         import math

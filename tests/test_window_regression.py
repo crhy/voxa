@@ -20,6 +20,7 @@ Adw.init()
 from voxa import smallbrain  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
 from voxa.config import ConfigStore  # noqa: E402
+from voxa.model_choices import NOT_INSTALLED_SUFFIX  # noqa: E402
 from voxa.ui.state import AssistantState  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -37,10 +38,22 @@ class FakeAudio:
         self.calls: list[str] = []
         self._active = False
         self.stuck = False
+        self.pulse_source = None
+        self.reference_source = None
+        self.reference_decision = None
+        self.canceller = None
+        self.hearing_needs_calibration = False
+        self.hearing_profile_stale = False
+        self.delay_samples = 0
+        self.epoch = 0
 
     @property
     def is_active(self) -> bool:
         return self._active
+
+    @property
+    def recovering(self) -> bool:
+        return False
 
     def start(self, device_id, on_audio, on_level, on_error) -> None:
         self.calls.append("start")
@@ -50,6 +63,36 @@ class FakeAudio:
         self.calls.append("stop")
         if not self.stuck:
             self._active = False
+
+    def set_echo_mode(self, mode: str, source: str | None = None) -> None:
+        return None
+
+    def set_sink_identifier(self, source: str) -> None:
+        self.sink_identifier = source
+
+    def use_own_reference(self, timeline=None) -> None:
+        self.reference_source = "own"
+
+    def apply_clock_drift(self) -> None:
+        return None
+
+    def apply_hearing_profile(self, reference_source: str | None, microphone: str | None, level=None) -> bool:
+        return False
+
+    def echo_path_qualified(self) -> bool:
+        return True
+
+    def drain_joint_frames(self) -> list:
+        return []
+
+    def echo_measurements(self) -> tuple[float, float, float]:
+        return (0.0, 0.0, 0.0)
+
+    def list_devices(self) -> list:
+        return []
+
+    def start_device_watch(self) -> None:
+        return None
 
 
 class FakeSpeech:
@@ -190,7 +233,11 @@ def test_model_picker_lists_models_with_the_backend_named(window, backend, label
 
     selector = window.shell.model_selector
     items = [selector._items.get_string(i) for i in range(selector._items.get_n_items())]
-    assert items == ["m1", "m2"]
+    if backend == "llamacpp":
+        selected_label = window._selected_model_label()
+        assert items == [f"{selected_label}{NOT_INSTALLED_SUFFIX}", "m1", "m2"]
+    else:
+        assert items == ["m1", "m2"]
     assert selector.get_backend() == backend
     assert selector._backend_dropdown.get_selected_item().get_string() == label
     assert selector._backend_dropdown.get_selected() == (1 if backend == "ollama" else 0)

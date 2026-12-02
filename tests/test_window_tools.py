@@ -732,6 +732,8 @@ class PullClient:
 def _fast_model_wait(monkeypatch):
     monkeypatch.setattr("voxa.window.MODEL_WAIT_ATTEMPTS", 2)
     monkeypatch.setattr("voxa.window.MODEL_WAIT_DELAY", 0.01)
+    monkeypatch.setattr("voxa.preferences_mixin.MODEL_WAIT_ATTEMPTS", 2)
+    monkeypatch.setattr("voxa.preferences_mixin.MODEL_WAIT_DELAY", 0.01)
 
 
 def test_dialog_shows_starting_then_the_installed_models(window, monkeypatch) -> None:
@@ -739,6 +741,7 @@ def test_dialog_shows_starting_then_the_installed_models(window, monkeypatch) ->
     window.settings.ai_backend = "ollama"
     shared = FlakyClient()
     monkeypatch.setattr("voxa.window.OllamaClient", lambda *a, **k: shared)
+    monkeypatch.setattr("voxa.preferences_mixin.OllamaClient", lambda *a, **k: shared)
     dialogs = _capture_dialogs(monkeypatch)
     window._show_model_manager()
     dialog = dialogs[0]
@@ -753,6 +756,7 @@ def test_pull_keeps_the_dialog_open_and_lists_the_model(window, monkeypatch) -> 
     window.settings.ai_backend = "ollama"
     shared = PullClient()
     monkeypatch.setattr("voxa.window.OllamaClient", lambda *a, **k: shared)
+    monkeypatch.setattr("voxa.preferences_mixin.OllamaClient", lambda *a, **k: shared)
     window.settings.ollama_model = ""
     window.ollama_models = []
     dialogs = _capture_dialogs(monkeypatch)
@@ -817,6 +821,7 @@ def test_removing_a_model_happens_at_once_without_a_dialog(window, monkeypatch) 
 
     client = DeleteClient()
     monkeypatch.setattr("voxa.window.OllamaClient", lambda *a, **k: client)
+    monkeypatch.setattr("voxa.preferences_mixin.OllamaClient", lambda *a, **k: client)
     dialogs = _capture_dialogs(monkeypatch)
     window._show_model_manager()
     dialog = dialogs[0]

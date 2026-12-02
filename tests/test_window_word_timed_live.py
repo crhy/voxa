@@ -29,8 +29,10 @@ from voxa.ownspeech import OwnSpeech  # noqa: E402
 def word_timed_window(tmp_path, monkeypatch):
     if not HAVE_GI:
         pytest.skip("no GTK display")
+    import voxa.window as window_module
     from voxa.window import MainWindow
 
+    monkeypatch.setattr(window_module, "idle", lambda callback, *args: callback(*args))
     win = MainWindow.__new__(MainWindow)
     win.own_speech = OwnSpeech()
     win._word_window_ms = 400.0
@@ -105,6 +107,9 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
     class _Ctl:
         gate = _Gate()
 
+        def speaking_now(self) -> bool:
+            return True
+
     class _Conversation:
         _voice_detector = None
 
@@ -113,11 +118,22 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
             self.last_candidate_words = [{"word": "cancel", "onset_s": 1.05, "offset_s": 1.45}]
             self.last_candidate_span_start = 0.0
 
+        def note_endpoint_evidence(self, **_kwargs) -> None:
+            return None
+
+        def promote_waiting(self) -> bool:
+            return False
+
+    class _Turn:
+        ducked = False
+
     win.audio = _Audio()
     win._echo_baseline = _Baseline()
     win._barge_ctl = _Ctl()
     win._latest_level = 1000.0
     win.conversation = _Conversation()
+    win._turn = _Turn()
+    win._promote_hold_try = lambda: None
     win._joint_verdicts = lambda: (None, None, None)
 
     anchor = time.monotonic()

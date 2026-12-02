@@ -182,6 +182,10 @@ def _speakable_text(text: str) -> str:
     # Tildes left over are still markup ("reply: ~~ emoji" must clean to "");
     # underscores stay, because snake_case identifiers are real words.
     text = text.replace("~", "")
+    # vf02/vf04: bare heading sigils and table pipes are still markup, even when
+    # a model writes them without the canonical spaces.
+    text = re.sub(r"(?<![\w])#(?=\w)", "", text)
+    text = text.replace("|", " ")
     stripped = text.strip()
     return stripped
 
