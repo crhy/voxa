@@ -1,9 +1,9 @@
 """The pure brain router from crhy/voxa#116 §2: small or big per turn.
 
-The fixture (tests/fixtures/brain_route.jsonl) is 100 everyday phrasings with
+The fixture (tests/fixtures/brain_route.jsonl) is 140 everyday phrasings with
 the brain they should land on. Nothing here touches a model, the network or
 settings: ``choose_brain`` is regex rules, and speed is the point (#69), so
-one check also times 10 000 calls.
+one check also times 14 000 calls.
 """
 
 from __future__ import annotations
@@ -44,10 +44,10 @@ def test_each_turn_lands_on_the_expected_brain(row: dict) -> None:
 
 
 def test_ten_thousand_router_decisions_take_under_a_second() -> None:
-    assert len(ROWS) == 100
+    assert len(ROWS) == 140
     started = time.perf_counter()
     for _ in range(100):
         for row in ROWS:
             _decide(row)
     elapsed = time.perf_counter() - started
-    assert elapsed < 1.0, f"10000 calls took {elapsed:.3f}s"
+    assert elapsed < 1.0, f"14000 calls took {elapsed:.3f}s"
