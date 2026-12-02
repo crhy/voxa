@@ -223,7 +223,8 @@ def test_the_spoken_phrasings_reach_the_reservation_tools():
 
 
 def test_other_bookings_keep_their_own_routes():
-    assert route("book a hotel in Tokyo") == ToolCall("find_deal", {"request": "book a hotel in Tokyo"})
+    # f204 gave hotels their own route, so a plain "book a hotel" now goes there.
+    assert route("book a hotel in Tokyo") == ToolCall("hotel_options", {"city": "Tokyo"})
     assert route("book a flight to Cancun tomorrow") == ToolCall(
         "find_deal", {"request": "book a flight to Cancun tomorrow"}
     )

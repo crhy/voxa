@@ -17,6 +17,7 @@ if not Gtk.init_check():
 Adw.init()
 
 from voxa.config import Settings  # noqa: E402
+from voxa.generation import Generation  # noqa: E402
 from voxa.welcome import SMALLEST_MODEL, download_status  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -96,10 +97,16 @@ def test_download_welcome_model_pulls_smallest_without_network(monkeypatch) -> N
         settings=Settings(),
         _welcome_downloading=False,
         _welcome_cancel=None,
+        _welcome_generation=Generation(),
         _set_status=lambda text, busy=False: calls.append(("status", text)),
         _toast=lambda message: calls.append(("toast", message)),
         _refresh_ollama_models=lambda: calls.append(("refresh", "")),
         _show_model_manager=lambda: calls.append(("manager", "")),
+    )
+    # the merged line guards the welcome by generation (vf02): the download's done
+    # callback is the window's own, run against this stub.
+    ns._on_welcome_download_done = lambda ok, message, generation=None: (
+        MainWindow._on_welcome_download_done(ns, ok, message, generation)
     )
 
     MainWindow._download_welcome_model(ns)
