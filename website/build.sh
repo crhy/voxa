@@ -10,4 +10,5 @@ cp "$repo_root/website/index.html" "$repo_root/website/site.css" "$repo_root/web
 cp "$repo_root/logo.png" "$output/logo.png"
 cp "$repo_root/docs/screenshots/voxa-hiroshi.png" "$output/docs/screenshots/voxa-hiroshi.png"
 cp "$repo_root/docs/screenshots/voxa-grace.png" "$output/docs/screenshots/voxa-grace.png"
+cp "$repo_root/docs/screenshots/voxa-aoife.jpg" "$output/docs/screenshots/voxa-aoife.jpg"
 cp "$repo_root/docs/screenshots/voxa-and-voxatest-passed.png" "$output/docs/screenshots/voxa-and-voxatest-passed.png"

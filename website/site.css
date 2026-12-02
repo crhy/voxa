@@ -58,6 +58,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .shot img { width: 100%; }
 .shot figcaption { padding: .7rem .85rem; color: var(--white); background: var(--ink); font-size: .64rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; }
 .shot-hero { position: relative; transform: rotate(1.2deg); }
+.product-capture { position: relative; overflow: hidden; }
+.product-capture .capture-frame { display: block; }
+.product-capture .capture-face { position: absolute; top: 9.88%; left: 29.69%; width: 40.63%; height: 63.54%; object-fit: cover; }
+.product-capture .capture-picker { position: absolute; top: 1.95%; left: 83.67%; width: 2.66%; aspect-ratio: 1; border-radius: 50%; object-fit: cover; }
 .burst { position: absolute; z-index: 3; top: 0; right: -1.3rem; display: grid; place-content: center; width: 145px; aspect-ratio: 1; padding: 1rem; color: var(--white); background: var(--blue); clip-path: polygon(50% 0,61% 17%,78% 7%,82% 28%,100% 31%,87% 48%,100% 62%,80% 68%,82% 90%,61% 82%,50% 100%,39% 82%,17% 92%,20% 68%,0 61%,13% 48%,0 31%,19% 27%,18% 7%,39% 17%); font: 1rem/1.05 var(--display); text-align: center; transform: rotate(6deg); }
 .tape { position: absolute; z-index: 4; padding: .55rem 1.1rem; border: 2px solid var(--ink); background: var(--red); font: .8rem/1 var(--display); letter-spacing: .05em; box-shadow: 4px 4px 0 var(--ink); }
 .tape-one { bottom: 1.6rem; left: -1.5rem; color: var(--white); transform: rotate(-4deg); }
