@@ -5,7 +5,7 @@ a.m." as "10.2.0.", and _words() turned the "." inside the fraction into
 int("."): ValueError: invalid literal for int() with base 10: '.'.
 """
 
-from tools.hearing_wer import _words, normalise
+from tools.hearing_wer import _words, normalise, wer
 
 
 def test_plain_decimal_still_becomes_point_words():
@@ -27,3 +27,21 @@ def test_normalise_survives_the_misheard_timestamp_from_the_gate():
                 "and afterwards we lunch at the Globe.")
     assert normalise(expected).count("point") == 0
     assert "ten" in words and "twelfth" in words
+
+
+def test_written_currency_reads_backwards_like_speech():
+    # "$1,250" stands for "one thousand two hundred and fifty dollars".
+    assert wer([("the price was one thousand two hundred and fifty dollars",
+                 "the price was $1,250")]) == 0.0
+
+
+def test_long_bare_digit_run_is_spoken_digit_by_digit():
+    # A phone number heard as "190,843" must not be read as one big number.
+    spoken = "zero seven seven six two one nine zero eight four three"
+    heard = "zero seven seven six two, 190843"
+    assert wer([(spoken, heard)]) == 0.0
+
+
+def test_british_and_in_numbers_is_dropped_on_both_sides():
+    assert wer([("two hundred seventy thousand", "two hundred and seventy thousand")]) == 0.0
+    assert wer([("two hundred and fifty", "two hundred fifty")]) == 0.0

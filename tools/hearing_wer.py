@@ -20,7 +20,8 @@ running. Exits non-zero when a v18 step 3 target is missed, so the gate
 fails honestly.
 
     /Voxa/.venv/bin/python3 tools/hearing_wer.py [--wake-model tiny]
-        [--prompt-model base] [--hint TEXT] [--beam N] [--hotwords]
+        [--prompt-model turbo] [--dict-model large-v3] [--beam 5] [--pad 800]
+        [--no-hotwords]
 """
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ def _words(num: str) -> list[str]:
         for part in parts[1:]:
             out += ["point"] + [_DIGIT_WORDS[int(d)] for d in part if d.isdigit()]
         return out
-    if len(num) > 3 and (num[0] == "0" or len(num) > 9):
+    if len(num) > 3 and (num[0] == "0" or len(num) >= 6):
         return [_DIGIT_WORDS[int(d)] for d in num]
     n = int(num)
     if n == 0:
@@ -139,6 +140,39 @@ def _words(num: str) -> list[str]:
     return under_thousand(n)
 
 
+_CURRENCY = frozenset(("dollars", "pounds", "euros", "cents"))
+_NUMBERISH = re.compile(r"\d[\d.]*")
+_SCALE_WORDS = frozenset(("hundred", "thousand", "million", "billion"))
+_NUM_WORDS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen"
+    " fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty"
+    " sixty seventy eighty ninety hundred thousand million billion".split()
+)
+
+
+def _currency_order(tokens: list[str]) -> list[str]:
+    """Whisper writes "$1,250"; the speaker said "...fifty dollars" after the number.
+
+    Move a currency word that sits in front of a digit run to the back of that run
+    so written-symbol and spoken word order describe the same utterance.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token in _CURRENCY and i + 1 < len(tokens) and _NUMBERISH.fullmatch(tokens[i + 1]):
+            j = i + 1
+            while j < len(tokens) and _NUMBERISH.fullmatch(tokens[j]):
+                j += 1
+            out.extend(tokens[i + 1:j])
+            out.append(token)
+            i = j
+        else:
+            out.append(token)
+            i += 1
+    return out
+
+
 def _join_digit_runs(tokens: list[str]) -> list[str]:
     """Whisper splits thousands ("1 250"); the expected text speaks them joined."""
     out: list[str] = []
@@ -160,7 +194,7 @@ def normalise(text: str) -> list[str]:
     spoken = text.lower().replace("$", " dollars ").replace("£", " pounds ")
     spoken = spoken.replace("€", " euros ").replace(" per cent ", " percent ")
     spoken = spoken.replace("%", " percent ")
-    raw = _join_digit_runs(_TOKEN.findall(spoken))
+    raw = _join_digit_runs(_currency_order(_TOKEN.findall(spoken)))
     for token in raw:
         token = token.strip(".").replace("'", "")
         if token == "s" and out and out[-1][-1:].isalpha() and len(out[-1]) > 1:
@@ -192,7 +226,15 @@ def normalise(text: str) -> list[str]:
                 out.extend(_words(token))
                 continue
         out.append(token)
-    return out
+    # "two hundred and fifty" (spoken) vs "two hundred fifty": British "and"
+    # inside a number is noise on both sides, delete before comparing.
+    cleaned: list[str] = []
+    for k, token in enumerate(out):
+        if (token == "and" and cleaned and cleaned[-1] in _SCALE_WORDS
+                and k + 1 < len(out) and out[k + 1] in _NUM_WORDS):
+            continue
+        cleaned.append(token)
+    return cleaned
 
 
 def wer(pairs: list[tuple[str, str]]) -> float:
@@ -344,12 +386,13 @@ def dictation_text(controller, pcm: bytes, hint: str, hotwords: str, correct: bo
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wake-model", default="tiny")
-    parser.add_argument("--prompt-model", default="base")
-    parser.add_argument("--dict-model", default="", help="bigger model for the dictation path (default: the prompt model)")
+    parser.add_argument("--prompt-model", default="turbo")
+    parser.add_argument("--dict-model", default="large-v3", help="bigger model for the dictation path (empty: the prompt model)")
     parser.add_argument("--hint", default="", help="override the prompt-model vocabulary hint")
-    parser.add_argument("--hotwords", action="store_true", help="bias names with Whisper hotwords in the dictation/command path")
-    parser.add_argument("--pad", type=int, default=400, help="VAD speech padding in ms")
-    parser.add_argument("--beam", type=int, default=1, help="beam size for the prompt model")
+    parser.add_argument("--no-hotwords", action="store_false", dest="hotwords",
+                        help="do not bias names with Whisper hotwords in the dictation/command path")
+    parser.add_argument("--pad", type=int, default=800, help="VAD speech padding in ms")
+    parser.add_argument("--beam", type=int, default=5, help="beam size for the prompt model")
     parser.add_argument("--mic", choices=("A", "B"), help="measure one mic only")
     parser.add_argument("--no-correct", action="store_true", help="skip the app-name spelling correction")
     args = parser.parse_args()
