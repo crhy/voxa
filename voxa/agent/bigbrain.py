@@ -25,13 +25,20 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 from ..openai_compat import OpenAICompatibleClient, OpenAICompatibleError
+from .brainreview import AGREE, review_json_verdict, review_prompt
 
 log = logging.getLogger(__name__)
 
-__all__ = ["AVAILABILITY_CACHE_SECONDS", "AVAILABILITY_TIMEOUT_SECONDS", "BigBrain", "BigBrainUnavailable"]
+__all__ = [
+    "AVAILABILITY_CACHE_SECONDS",
+    "AVAILABILITY_TIMEOUT_SECONDS",
+    "BigBrain",
+    "BigBrainUnavailable",
+    "make_review_fn",
+]
 
 # The probe that says "the big brain is there": short enough that a missing server
 # never shows up in a reply, long enough to survive a busy machine.
@@ -147,3 +154,31 @@ class BigBrain:
             self._checked_at = None
             self._available = False
             self._models = []
+
+    # ---- the big brain as reviewer of the little brain (#116 §6, task vb04) --------
+
+    def review_verdict(self, question: str, answer: str, context: str = "") -> str:
+        """One review call: does the big brain agree with the little brain's answer?
+
+        The short fixed prompt of ``brainreview.review_prompt`` (question, the
+        answer, any search snippets) and nothing else; the reply is read as the
+        JSON verdict #116 §6 asks for, defensively: no JSON or no boolean says
+        "agree". A big brain that cannot review (off, down, too slow) also says
+        "agree": the little brain's answer already stands and nothing retries on
+        the reply path.
+        """
+        try:
+            chunks = self.stream([{"role": "user", "content": review_prompt(question, answer, context)}])
+            text = "".join(chunks)
+        except BigBrainUnavailable:
+            return AGREE
+        return review_json_verdict(text)
+
+
+def make_review_fn(big_brain: BigBrain) -> Callable[[str, str, str], str]:
+    """Bind one big brain's ``review_verdict`` as the Reviewer's ``review_fn``."""
+
+    def review_fn(question: str, answer: str, context: str = "") -> str:
+        return big_brain.review_verdict(question, answer, context)
+
+    return review_fn

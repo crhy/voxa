@@ -13,12 +13,17 @@ documented default.
 
 from __future__ import annotations
 
+import inspect
+import json
 import logging
+import os
 import re
 import threading
+import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -31,9 +36,14 @@ __all__ = [
     "ERROR",
     "DEFAULT_SAMPLE_RATE",
     "ESCALATION_WORTHY_KINDS",
+    "REVIEW_SYSTEM",
     "ReviewCase",
+    "ReviewCaseLog",
     "Reviewer",
+    "default_review_case_path",
     "escalation_worthy",
+    "review_prompt",
+    "review_json_verdict",
     "should_review",
 ]
 
@@ -138,15 +148,116 @@ def correction_payload(note: str) -> str:
     return CORRECTION_PREFIX + detail + "."
 
 
+# ---- the big brain as reviewer (task vb04 step 1) --------------------------------
+
+# The fixed prompt of one review call: the same short text every time, so the
+# verdict is about the answer and never about a different question each visit.
+REVIEW_SYSTEM = (
+    "Check the tiny model's answer to the question. "
+    "Reply with one JSON object only: "
+    '{"agree": true or false, "better": "the corrected answer, empty when you agree"}'
+)
+
+
+def review_prompt(question: str, answer: str, context: str = "") -> str:
+    """The whole prompt of one review call: question, the small answer, any snippets."""
+    parts = [REVIEW_SYSTEM, f"Question: {' '.join(str(question).split())}"]
+    parts.append(f"Answer to check: {' '.join(str(answer).split())}")
+    snippets = str(context or "").strip()
+    if snippets:
+        parts.append(f"Search snippets the answer used:\n{snippets}")
+    return "\n\n".join(parts)
+
+
+# The reviewer's JSON, read out of whatever the big brain wrapped around it: prose,
+# a code fence, or two objects. vb04 §1: bad JSON = agree, the little brain's
+# answer stands unless the checker really says no.
+_JSON_GREEDY = re.compile(r"\{.*\}", re.DOTALL)
+_JSON_FLAT = re.compile(r"\{[^{}]*\}", re.DOTALL)
+
+
+def review_json_verdict(text: Any) -> str:
+    """The big brain's {"agree": bool, "better": str} into the reviewer's verdict word."""
+    raw = "" if text is None else str(text)
+    for pattern in (_JSON_GREEDY, _JSON_FLAT):
+        match = pattern.search(raw)
+        if not match:
+            continue
+        try:
+            data = json.loads(match.group(0))
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("agree") is False:
+            better = " ".join(str(data.get("better") or "").split())
+            return f"{DISAGREE}: {better}" if better else AGREE
+        return AGREE
+    return AGREE
+
+
+def default_review_case_path() -> Path:
+    """Where the review cases live: the XDG state dir, like the turn log."""
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(state) / "voxa" / "review_cases.jsonl"
+
+
+class ReviewCaseLog:
+    """Every real disagreement as one JSONL line: the training data of spaced:0.8b
+    (crhy/spaced-0.8b, task vb04 step 3). Writing never raises."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = Path(path) if path is not None else default_review_case_path()
+        self._lock = threading.Lock()
+
+    def __call__(self, case: ReviewCase) -> None:
+        line = json.dumps(
+            {
+                "question": case.question,
+                "small": case.answer,
+                "better": case.note,
+                "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        with self._lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
+            except OSError as exc:
+                log.warning("could not write the review case: %s", exc)
+
+
 @dataclass(frozen=True, slots=True)
 class ReviewCase:
-    """One reviewed answer: the verdict, the reviewer's note, any correction."""
+    """One reviewed answer: the verdict, the reviewer's note, any correction.
+
+    ``question`` and ``answer`` ride along so a disagreement can become training
+    data for the little brain it corrects (vb04 §3); the note is what the big brain
+    says is better.
+    """
 
     kind: str
     escalated: bool
     verdict: str
     note: str = ""
     correction: str = ""
+    question: str = ""
+    answer: str = ""
+
+
+def _accepts_three(review_fn: Callable[..., Any] | None) -> bool:
+    """Whether the injected reviewer takes the snippets as a third positional argument."""
+    if review_fn is None:
+        return False
+    try:
+        params = inspect.signature(review_fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    kinds = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return sum(1 for param in params if param.kind in kinds) >= 3
 
 
 class Reviewer:
@@ -155,12 +266,17 @@ class Reviewer:
     ``request`` never blocks: it decides from the sample, starts a worker thread
     and returns. Finished cases are picked up later with ``collect`` (or ``join``
     in the tests and the improvement loop). Only a real disagreement carries a
-    correction and reaches ``case_logger``.
+    correction and reaches ``case_logger`` (and any handler added with
+    ``add_case_handler``).
+
+    ``review_fn`` is called as ``review_fn(question, answer)`` or, when it takes a
+    third positional parameter, ``review_fn(question, answer, context)`` — the
+    snippets the small-brain answer used (vb04 §1).
     """
 
     def __init__(
         self,
-        review_fn: Callable[[str, str], Any] | None,
+        review_fn: Callable[..., Any] | None,
         *,
         sample_rate: float = DEFAULT_SAMPLE_RATE,
         case_logger: Callable[[ReviewCase], None] | None = None,
@@ -170,10 +286,17 @@ class Reviewer:
         self.sample_rate = max(0.0, min(1.0, float(sample_rate)))
         self.case_logger = case_logger
         self.max_workers = max(1, int(max_workers))
+        self._pass_context = _accepts_three(review_fn)
         self._lock = threading.Lock()
         self._running = 0
         self._threads: list[threading.Thread] = []
         self._done: list[ReviewCase] = []
+        self._handlers: list[Callable[[ReviewCase], None]] = []
+
+    def add_case_handler(self, handler: Callable[[ReviewCase], None]) -> None:
+        """Hear every real disagreement (a correction-carrying case) on this thread."""
+        with self._lock:
+            self._handlers.append(handler)
 
     def request(
         self,
@@ -183,6 +306,7 @@ class Reviewer:
         kind: str = "",
         escalated: bool = False,
         key: str = "",
+        context: str = "",
     ) -> bool:
         """Schedule a review of an answer that was just spoken. Returns at once."""
         if self.review_fn is None:
@@ -195,7 +319,13 @@ class Reviewer:
             self._running += 1
         thread = threading.Thread(
             target=self._run,
-            kwargs={"question": question, "answer": answer, "kind": kind, "escalated": escalated},
+            kwargs={
+                "question": question,
+                "answer": answer,
+                "kind": kind,
+                "escalated": escalated,
+                "context": context,
+            },
             name="voxa-background-review",
             daemon=True,
         )
@@ -211,26 +341,45 @@ class Reviewer:
             self._threads.append(thread)
         return True
 
-    def _run(self, *, question: str, answer: str, kind: str, escalated: bool) -> None:
-        case = self.judge(question, answer, kind, escalated)
+    def _run(self, *, question: str, answer: str, kind: str, escalated: bool, context: str = "") -> None:
+        case = self.judge(question, answer, kind, escalated, context)
         with self._lock:
             self._running -= 1
             self._done.append(case)
-        if case.correction and self.case_logger is not None:
-            try:
-                self.case_logger(case)
-            except Exception as exc:
-                log.warning("could not log the review case: %s", exc)
+            handlers = list(self._handlers)
+        if case.correction:
+            for handler in filter(None, [self.case_logger, *handlers]):
+                try:
+                    handler(case)
+                except Exception as exc:
+                    log.warning("could not report the review case: %s", exc)
 
-    def judge(self, question: str, answer: str, kind: str = "", escalated: bool = False) -> ReviewCase:
+    def judge(
+        self, question: str, answer: str, kind: str = "", escalated: bool = False, context: str = ""
+    ) -> ReviewCase:
         """Ask the injected reviewer and build the case. Blocks: call it off the reply path."""
         try:
-            value = self.review_fn(question, answer) if self.review_fn is not None else None
+            if self.review_fn is None:
+                value = None
+            elif self._pass_context:
+                value = self.review_fn(question, answer, context)
+            else:
+                value = self.review_fn(question, answer)
         except Exception as exc:
-            return ReviewCase(kind=kind, escalated=escalated, verdict=ERROR, note=str(exc))
+            return ReviewCase(
+                kind=kind, escalated=escalated, verdict=ERROR, note=str(exc), question=question, answer=answer
+            )
         verdict, note = parse_verdict(value)
         correction = correction_payload(note) if verdict == DISAGREE else ""
-        return ReviewCase(kind=kind, escalated=escalated, verdict=verdict, note=note, correction=correction)
+        return ReviewCase(
+            kind=kind,
+            escalated=escalated,
+            verdict=verdict,
+            note=note,
+            correction=correction,
+            question=question,
+            answer=answer,
+        )
 
     def pending(self) -> int:
         with self._lock:
