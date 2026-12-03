@@ -16,6 +16,30 @@ os.environ["VOXA_NO_WELCOME"] = "1"
 os.environ["GSK_RENDERER"] = "cairo"
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _hermetic_user_dirs(tmp_path_factory):
+    """Task vd03c: no test, and no thread a window build starts, may ever reach rhY's own
+    fact base or per-user directories.
+
+    MainWindow.__init__ calls factsdb.start_factbase() (voxa/window.py), whose daemon thread
+    reads os.environ late: the window tests patch HOME/XDG only for the test, and by the time
+    the thread asks for default_dirs() and engine.models_dir() the patch is gone, so with the
+    real HOME the one-off re-ingest wrote ~/factbase/.voxa-facts-done-ingested and facts.db
+    during vd03b's run (crhy/voxa, 2026-12-02). FACTBASE_DIR and the XDG dirs are pinned to a
+    session tmp instead, where a late env read lands harmlessly.
+    """
+    root = tmp_path_factory.mktemp("userdirs")
+    os.environ["FACTBASE_DIR"] = str(root / "factbase")
+    for var, sub in (
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_STATE_HOME", "state"),
+        ("XDG_CACHE_HOME", "cache"),
+    ):
+        os.environ[var] = str(root / sub)
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _host_environment(monkeypatch):
     """Keep command assertions independent of whether pytest itself runs in Flatpak."""
