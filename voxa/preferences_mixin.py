@@ -759,6 +759,9 @@ class PreferencesMixin:
 
         secret_store = default_store()
         key_row = Adw.EntryRow(title="API key")
+        # This libadwaita EntryRow has no subtitle: the status rides as a suffix label.
+        key_note = Gtk.Label()
+        key_row.add_suffix(key_note)
 
         def _big_secret_name() -> str:
             return "anthropic api key" if provider_row.get_selected() == 1 else "openai api key"
@@ -769,10 +772,11 @@ class PreferencesMixin:
             key_row.set_visible(cloud)
             review_row.set_visible(cloud)
 
-        if self.settings.big_brain_provider in ("claude", "openai") and secret_store.lookup(_big_secret_name()):
-            key_row.set_subtitle("key saved")
-        else:
-            key_row.set_subtitle("paste a key; it goes to your keyring, never to a file")
+        key_note.set_text(
+            "key saved"
+            if self.settings.big_brain_provider in ("claude", "openai") and secret_store.lookup(_big_secret_name())
+            else "paste a key; it goes to your keyring, never to a file"
+        )
         big_group.add(key_row)
 
         review_row = Adw.SwitchRow(
@@ -844,6 +848,7 @@ class PreferencesMixin:
             rate_row,
             provider_row,
             key_row,
+            key_note,
             review_row,
         )
         dialog.present(self)
@@ -868,6 +873,7 @@ class PreferencesMixin:
         rate_row,
         provider_row,
         key_row,
+        key_note,
         review_row,
     ) -> None:
         new_whisper = WHISPER_MODELS[whisper_row.get_selected()]
@@ -910,7 +916,7 @@ class PreferencesMixin:
             # The value is never echoed, logged or spoken: the row only ever says
             # "key saved", and the entry is cleared the moment it is kept.
             key_row.set_text("")
-            key_row.set_subtitle("key saved" if kept.ok else "could not be kept in your keyring")
+            key_note.set_text("key saved" if kept.ok else "could not be kept in your keyring")
         self.settings.auto_speak = auto_speak_row.get_active()
         echo_modes = self._echo_mode_choices()
         self.settings.echo_mode = echo_modes[min(echo_row.get_selected(), len(echo_modes) - 1)]

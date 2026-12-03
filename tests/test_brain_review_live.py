@@ -69,7 +69,7 @@ def make_big_brain(monkeypatch, verdicts, seen_prompts, review_times, down: bool
                 raise OpenAICompatibleError("the big brain is not answering")
             return ["bigmodel"]
 
-        def stream_chat(self, messages, *, model, first_token_timeout, max_tokens, thinking=None, max_think_timeout=None, on_reasoning=None):
+        def stream_chat(self, messages, *, model, first_token_timeout, max_tokens, thinking=None, max_think_timeout=None, on_reasoning=None, reasoning_effort=None):
             seen_prompts.append(str(messages[-1]["content"]))
             review_times.append(time.monotonic())
             verdict = verdicts.pop(0) if len(verdicts) > 1 else verdicts[0]
