@@ -1,0 +1,242 @@
+[
+ {
+  "file": "01-what-time-is-it.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "what time is it"
+ },
+ {
+  "file": "02-whats-the-date-today.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "what's the date today"
+ },
+ {
+  "file": "03-what-is-23-times-7.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "what is 23 times 7"
+ },
+ {
+  "file": "04-convert-10-miles-to-kilometers.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "convert 10 miles to kilometers"
+ },
+ {
+  "file": "05-how-much-battery-is-left.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "how much battery is left"
+ },
+ {
+  "file": "06-whats-the-capital-of-australia.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "What's the capital of Australia?"
+ },
+ {
+  "file": "07-how-tall-is-mount-everest.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "How tall is Mount Everest?"
+ },
+ {
+  "file": "08-who-wrote-the-play-hamlet.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "Who wrote the play Hamlet?"
+ },
+ {
+  "file": "09-whats-the-capital-of-france.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "What is the capital of France?"
+ },
+ {
+  "file": "10-how-far-is-the-moon-from-earth.wav",
+  "label": "speech",
+  "kind": "recorded voice",
+  "text": "How far is the Moon from Earth?"
+ },
+ {
+  "file": "s-tts-01.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-02.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-03.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-04.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-05.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-06.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-07.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-08.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-09.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "s-tts-10.wav",
+  "label": "speech",
+  "kind": "TTS read-aloud (bench corpus)",
+  "text": ""
+ },
+ {
+  "file": "n01-noise-A1.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n02-noise-A2.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n03-noise-A3.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n04-noise-B1.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n05-noise-B2.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n06-noise-B3.wav",
+  "label": "non-speech",
+  "kind": "recorded room noise (bench corpus segment)",
+  "text": ""
+ },
+ {
+  "file": "n07-music-01.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n08-music-02.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n09-music-03.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n10-music-04.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n11-music-05.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n12-music-06.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n13-music-07.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n14-music-08.wav",
+  "label": "non-speech",
+  "kind": "generated tonal music",
+  "text": ""
+ },
+ {
+  "file": "n15-tone-01.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ },
+ {
+  "file": "n16-tone-02.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ },
+ {
+  "file": "n17-tone-03.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ },
+ {
+  "file": "n18-tone-04.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ },
+ {
+  "file": "n19-tone-05.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ },
+ {
+  "file": "n20-tone-06.wav",
+  "label": "non-speech",
+  "kind": "generated tone/beep",
+  "text": ""
+ }
+]
