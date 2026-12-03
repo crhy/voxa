@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Measure the two brains of crhy/voxa#116 on real model servers (task vb05).
+
+Three modes answer every question of tests/fixtures/brains_bench.jsonl:
+
+    small   the little brain alone (Ollama, spaced:0.8b-rel else spaced:0.8b-lora);
+    big     the big brain alone (OpenAI-compatible server, http://127.0.0.1:8080/v1);
+    routed  production routing: voxa.agent.brains.choose_brain picks, a big-brain
+            first token slower than Settings.big_brain_first_token_s hands the
+            turn to the small brain, exactly as query_controller does.
+
+Per mode it prints the line the vb05 gate reads:
+
+    <mode> correct: N/40 median_first_ms: X p90_first_ms: Y
+
+correct = every "must contain" keyword group of the question matched in the answer.
+The servers are the ones Voxa talks to; this tool never starts or stops them.
+
+    /usr/bin/python3 tools/brains_bench.py [--modes small,big,routed] [--limit N]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from voxa.agent.brains import choose_brain  # noqa: E402
+from voxa.agent.bigbrain import DEFAULT_MAX_TOKENS  # noqa: E402
+from voxa.config import Settings  # noqa: E402
+from voxa.ollama import open_url  # noqa: E402
+from voxa.openai_compat import OpenAICompatibleClient, OpenAICompatibleError  # noqa: E402
+
+FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "brains_bench.jsonl"
+
+OLLAMA_BASE = "http://127.0.0.1:11434"
+BIG_BASE = "http://127.0.0.1:8080/v1"
+# Settings.big_brain_first_token_s is the production hand-back deadline; the
+# routed mode must fall back at exactly this wait, no sooner and no later.
+BIG_FIRST_TOKEN_S = float(Settings().big_brain_first_token_s)
+# The big mode measures raw big-brain latency, so it waits instead of handing back.
+BIG_PROBE_FIRST_TOKEN_S = 60.0
+# Spoken answers (num_predict) stay short on the small brain, as in production.
+SMALL_NUM_PREDICT = 512
+# voxa/window.py CONVERSATION_SYSTEM_PROMPT, copied so this tool needs no GTK;
+# both brains answer the real conversation prompt in Voxa, so both answer it here.
+SYSTEM_PROMPT = (
+    "You are Voxa, a hands-free voice assistant on the user's desktop. Keep "
+    "answers short and conversational — one or two sentences — since they are spoken aloud. "
+    "Answer only from what you actually know; if you are not sure, say so plainly rather than "
+    "guessing or inventing a confident-sounding fact. "
+    "You cannot perform actions in this reply: never say you opened, closed, sent, played, "
+    "saved, deleted, booked or changed anything. If the user asked for an action you cannot "
+    "perform, say you could not do it and suggest how to phrase it as a direct command. "
+    "Never use emoji or Markdown in a spoken reply."
+)
+
+
+class Answer:
+    def __init__(self) -> None:
+        self.text = ""
+        self.first_ms: int | None = None
+        self.total_ms = 0
+        self.brain = ""
+        self.error = ""
+
+
+def ollama_model() -> str:
+    """spaced:0.8b-rel (the s01e release build) when present, else spaced:0.8b-lora."""
+    request = urllib.request.Request(f"{OLLAMA_BASE}/api/tags", method="GET")
+    with open_url(request, timeout=5.0) as response:
+        names = [m.get("name", "") for m in json.load(response).get("models", [])]
+    for tag in ("spaced:0.8b-rel", "spaced:0.8b-lora"):
+        if tag in names:
+            return tag
+    raise SystemExit(f"neither spaced:0.8b-rel nor spaced:0.8b-lora is in Ollama: {names}")
+
+
+def answer_small(model: str, question: str) -> Answer:
+    """One streamed Ollama chat reply, the same request shape voxa/ollama.py sends."""
+    out = Answer()
+    out.brain = "small"
+    body = json.dumps(
+        {
+            "model": model,
+            "stream": True,
+            "think": False,
+            "options": {"num_predict": SMALL_NUM_PREDICT, "temperature": 0.2},
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": question},
+            ],
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        f"{OLLAMA_BASE}/api/chat", data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    started = time.perf_counter()
+    try:
+        with open_url(request, timeout=180) as response:
+            for raw_line in response:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line:
+                    continue
+                if line.startswith("event:"):
+                    continue
+                if line.startswith("data:"):
+                    line = line.removeprefix("data:").strip()
+                    if not line:
+                        continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(event, dict) or event.get("error"):
+                    continue
+                message = event.get("message")
+                chunk = message.get("content", "") if isinstance(message, dict) else ""
+                if chunk:
+                    if out.first_ms is None:
+                        out.first_ms = int((time.perf_counter() - started) * 1000)
+                    out.text += chunk
+    except Exception as exc:  # a failed answer is a wrong answer, not a crash
+        out.error = str(exc)
+    out.total_ms = int((time.perf_counter() - started) * 1000)
+    return out
+
+
+class BigAnswerer:
+    """One cached OpenAI-compatible client for the big brain (Strata on this machine)."""
+
+    def __init__(self) -> None:
+        self.client = OpenAICompatibleClient(BIG_BASE, "", "")
+        self.model = ""
+        try:
+            models = self.client.list_models(timeout=5.0)
+            self.model = models[0] if models else ""
+        except OpenAICompatibleError as exc:
+            print(f"big brain /models probe failed: {exc}", flush=True)
+
+    def answer(self, question: str, first_token_s: float) -> Answer:
+        out = Answer()
+        out.brain = "big"
+        started = time.perf_counter()
+        try:
+            chunks = self.client.stream_chat(
+                [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": question},
+                ],
+                model=self.model,
+                first_token_timeout=first_token_s,
+                max_tokens=DEFAULT_MAX_TOKENS,
+            )
+            for chunk in chunks:
+                if chunk:
+                    if out.first_ms is None:
+                        out.first_ms = int((time.perf_counter() - started) * 1000)
+                    out.text += chunk
+        except OpenAICompatibleError as exc:
+            out.error = str(exc)
+        except Exception as exc:
+            out.error = str(exc)
+        out.total_ms = int((time.perf_counter() - started) * 1000)
+        return out
+
+
+def answer_big(big: BigAnswerer, question: str, first_token_s: float) -> Answer:
+    return big.answer(question, first_token_s)
+
+
+def answer_routed(big: BigAnswerer, small_model: str, question: str) -> Answer:
+    """The production path: choose_brain picks, a slow first token hands the turn back."""
+    if choose_brain(question, tool_hit=False, last_brain=None) == "small":
+        return answer_small(small_model, question)
+    out = answer_big(big, question, BIG_FIRST_TOKEN_S)
+    if out.error or not out.text:
+        fallback = answer_small(small_model, question)
+        fallback.error = f"big unavailable ({out.error[:80]}); fell back to small"
+        return fallback
+    return out
+
+
+def grade(row: dict, text: str) -> bool:
+    if not text:
+        return False
+    lowered = text.lower()
+    return all(any(word in lowered for word in group) for group in row["groups"])
+
+
+def pct(values: list[int], fraction: float) -> int:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(round(fraction * (len(ordered) - 1))))]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--modes", default="small,big,routed")
+    parser.add_argument("--limit", type=int, default=0, help="first N questions only (smoke run)")
+    parser.add_argument("--fixture", default=str(FIXTURE))
+    args = parser.parse_args()
+
+    modes = [mode.strip() for mode in args.modes.split(",") if mode.strip()]
+    with Path(args.fixture).open(encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    if args.limit:
+        rows = rows[: args.limit]
+
+    small_model = ollama_model()
+    print(f"small brain: {small_model} at {OLLAMA_BASE}", flush=True)
+    big = BigAnswerer()
+    print(f"big brain: {big.model or '?'} at {BIG_BASE}", flush=True)
+    print(
+        f"router hand-back at {BIG_FIRST_TOKEN_S}s (Settings.big_brain_first_token_s); "
+        f"{len(rows)} questions x {len(modes)} modes",
+        flush=True,
+    )
+    for row in rows:
+        want = choose_brain(row["text"], tool_hit=False, last_brain=None)
+        expect = "small" if row["kind"] == "easy" else "big"
+        flag = "ok" if want == expect else "MISMATCH"
+        print(f"route {row['id']}: router={want} fixture-expects={expect} {flag}", flush=True)
+
+    for mode in modes:
+        correct = 0
+        first_ms: list[int] = []
+        for row in rows:
+            if mode == "small":
+                out = answer_small(small_model, row["text"])
+            elif mode == "big":
+                out = answer_big(big, row["text"], BIG_PROBE_FIRST_TOKEN_S)
+            else:
+                out = answer_routed(big, small_model, row["text"])
+            ok = grade(row, out.text)
+            correct += ok
+            if out.first_ms is not None:
+                first_ms.append(out.first_ms)
+            print(
+                f"answer {mode} {row['id']} brain={out.brain} correct={ok} "
+                f"first_ms={out.first_ms} total_ms={out.total_ms} "
+                f"err={out.error[:120] if out.error else ''} "
+                f"answer={out.text.replace(chr(10), ' ')[:150]}",
+                flush=True,
+            )
+        if not first_ms:
+            print(f"{mode} correct: 0/{len(rows)} median_first_ms: 0 p90_first_ms: 0", flush=True)
+            continue
+        med = int(statistics.median(first_ms))
+        p90 = pct(first_ms, 0.9)
+        print(
+            f"{mode} correct: {correct}/{len(rows)} median_first_ms: {med} p90_first_ms: {p90}",
+            flush=True,
+        )
+    print("DONE", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
