@@ -12,7 +12,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import smallbrain, speechfit  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
-from .config import ConfigStore  # noqa: E402
+from .config import BIG_BRAIN_CLAUDE_EFFORTS, ConfigStore  # noqa: E402
 from .hardware import MODEL_CATALOG, detect_available_model_memory_gb  # noqa: E402
 from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
@@ -454,7 +454,11 @@ class PreferencesMixin:
 
             group.add(row)
 
+        on_close = getattr(self, "_brain_combo_on_close", None)
+        if on_close is not None:
+            dialog.connect("closed", on_close)
         dialog.present(self)
+        return dialog
     def _remove_model(self, parent_dialog: Adw.Dialog, model: str) -> None:
         """Remove a model at once: Voxa never asks first."""
         endpoint = self.settings.ollama_url
@@ -652,8 +656,8 @@ class PreferencesMixin:
         ai_page = Adw.PreferencesPage(title="Local AI", icon_name="system-run-symbolic")
 
         ai_group = Adw.PreferencesGroup(
-            title="Model server",
-            description="The local server that answers questions and plans tasks.",
+            title="Small brain",
+            description="Answers quick questions on this machine.",
         )
         ai_page.add(ai_group)
         backend_row = Adw.ComboRow(
@@ -676,6 +680,32 @@ class PreferencesMixin:
         self._apply_gpu_choice_row(gpu_row)
         gpu_row.connect("notify::selected", lambda *_: self._remember_gpu_choice(gpu_row))
 
+        # The GGUF brain llama.cpp answers quick questions with: every downloaded
+        # brain, the one matching settings.llamacpp_model selected. Rebuilt after
+        # the "Manage brains…" dialog closes so a fresh download shows up at once.
+        brain_combo = Adw.ComboRow(
+            title="Brain",
+            subtitle="The GGUF brain llama.cpp answers quick questions with",
+        )
+        brain_combo.set_visible(self.settings.ai_backend == "llamacpp")
+
+        def downloaded_brains() -> list:
+            return [model for model in smallbrain.BRAINS if smallbrain.path_for(model).is_file()]
+
+        def refresh_brain_combo() -> None:
+            present = downloaded_brains()
+            labels = [model.label for model in present]
+            brain_combo.set_model(Gtk.StringList.new(labels or ["No brain downloaded - use Manage brains"]))
+            current = self.settings.llamacpp_model
+            for index, model in enumerate(present):
+                if str(smallbrain.path_for(model)) == current:
+                    brain_combo.set_selected(index)
+                    return
+            brain_combo.set_selected(0)
+
+        refresh_brain_combo()
+        ai_group.add(brain_combo)
+
         model_names = self.ollama_models or ["No models found"]
         ai_row = Adw.ComboRow(title="Ollama model", subtitle=self._hardware_summary)
         ai_row.set_model(Gtk.StringList.new(model_names))
@@ -696,6 +726,20 @@ class PreferencesMixin:
         strata_row = Adw.EntryRow(title="Strata address")
         strata_row.set_text(self.settings.strata_url)
         ai_group.add(strata_row)
+
+        brain_row = Adw.ActionRow(
+            title="Download or remove brains",
+            subtitle="Small local GGUF brains run through Voxa's bundled llama.cpp server",
+        )
+        brain_row.set_visible(self.settings.ai_backend == "llamacpp")
+
+        # The brain manager re-opens itself after Use/Remove, so every manager
+        # instance (not just the first) rebuilds this combo when it closes.
+        self._brain_combo_on_close = refresh_brain_combo
+        brain_button = Gtk.Button(label="Manage brains…", valign=Gtk.Align.CENTER)
+        brain_button.connect("clicked", lambda *_: self._show_brain_manager())
+        brain_row.add_suffix(brain_button)
+        ai_group.add(brain_row)
 
         # The Ollama choices come straight after the model server group, at the top
         # of the Local AI menu (crhy/voxa#27). The groups always exist so switching
@@ -728,17 +772,6 @@ class PreferencesMixin:
         web_search_row.set_selected(WEB_SEARCH_VALUES.index(self.settings.web_search))
         answers_group.add(web_search_row)
 
-        brain_group = Adw.PreferencesGroup(title="Voxa brains")
-        ai_page.add(brain_group)
-        brain_row = Adw.ActionRow(
-            title="Download or remove brains",
-            subtitle="Small local GGUF brains run through Voxa's bundled llama.cpp server",
-        )
-        brain_button = Gtk.Button(label="Manage brains…", valign=Gtk.Align.CENTER)
-        brain_button.connect("clicked", lambda *_: self._show_brain_manager())
-        brain_row.add_suffix(brain_button)
-        brain_group.add(brain_row)
-
         # crhy/voxa#137 (vx01): connecting a corporate big brain is made "super easy".
         # The provider choice says where detailed turns are answered; the one key
         # field keeps whatever is pasted into the system keyring (voxa/agent/
@@ -749,6 +782,14 @@ class PreferencesMixin:
             description="Where detailed or multi-step questions are answered, by a stronger model.",
         )
         ai_page.add(big_group)
+
+        big_enabled_row = Adw.SwitchRow(
+            title="Use a big brain",
+            subtitle="Answer detailed or multi-step questions with a stronger model",
+        )
+        big_enabled_row.set_active(bool(self.settings.big_brain_enabled))
+        big_group.add(big_enabled_row)
+
         provider_row = Adw.ComboRow(
             title="Answers from",
             subtitle="Your local server, Anthropic's Claude, or OpenAI's ChatGPT",
@@ -756,6 +797,30 @@ class PreferencesMixin:
         provider_row.set_model(Gtk.StringList.new(["Local server", "Claude", "ChatGPT"]))
         provider_row.set_selected({"local": 0, "claude": 1, "openai": 2}.get(self.settings.big_brain_provider, 0))
         big_group.add(provider_row)
+
+        big_url_row = Adw.EntryRow(title="Server address")
+        big_url_row.set_text(self.settings.big_brain_url)
+        big_group.add(big_url_row)
+
+        big_local_model_row = Adw.EntryRow(title="Model")
+        big_local_model_row.set_text(self.settings.big_brain_model)
+        big_group.add(big_local_model_row)
+
+        big_claude_model_row = Adw.EntryRow(title="Model")
+        big_claude_model_row.set_text(self.settings.big_brain_claude_model)
+        big_group.add(big_claude_model_row)
+
+        big_effort_row = Adw.ComboRow(title="Effort", subtitle="How much Claude thinks before answering")
+        big_effort_row.set_model(Gtk.StringList.new(list(BIG_BRAIN_CLAUDE_EFFORTS)))
+        try:
+            big_effort_row.set_selected(list(BIG_BRAIN_CLAUDE_EFFORTS).index(self.settings.big_brain_claude_effort))
+        except ValueError:
+            big_effort_row.set_selected(0)
+        big_group.add(big_effort_row)
+
+        big_openai_model_row = Adw.EntryRow(title="Model")
+        big_openai_model_row.set_text(self.settings.big_brain_openai_model)
+        big_group.add(big_openai_model_row)
 
         secret_store = default_store()
         key_row = Adw.EntryRow(title="API key")
@@ -765,12 +830,6 @@ class PreferencesMixin:
 
         def _big_secret_name() -> str:
             return "anthropic api key" if provider_row.get_selected() == 1 else "openai api key"
-
-        def _show_big_cloud_rows(*_args) -> None:
-            # The key and the review switch belong to the cloud providers only.
-            cloud = provider_row.get_selected() != 0
-            key_row.set_visible(cloud)
-            review_row.set_visible(cloud)
 
         key_note.set_text(
             "key saved"
@@ -788,26 +847,27 @@ class PreferencesMixin:
         )
         review_row.set_active(bool(self.settings.big_brain_review_cloud))
         big_group.add(review_row)
-        provider_row.connect("notify::selected", _show_big_cloud_rows)
-        _show_big_cloud_rows()
 
-        # The groups always exist so switching the backend updates this dialog.
-        ollama_group = Adw.PreferencesGroup(title="Ollama")
-        ai_page.add(ollama_group)
-        install_row = Adw.ActionRow(
-            title="Install or update Ollama",
-            subtitle="Downloads the installer from ollama.com and asks for one administrator password",
-        )
-        install_button = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
-        install_button.connect("clicked", lambda *_: self._start_ollama_install())
-        install_row.add_suffix(install_button)
-        ollama_group.add(install_row)
+        def update_big_rows(*_args) -> None:
+            # Turning the big brain off hides every row but the switch; the address,
+            # model and effort rows follow whichever provider answers.
+            enabled = big_enabled_row.get_active()
+            provider = provider_row.get_selected()
+            local, claude, openai = provider == 0, provider == 1, provider == 2
+            cloud = provider != 0
+            provider_row.set_visible(enabled)
+            big_url_row.set_visible(enabled and local)
+            big_local_model_row.set_visible(enabled and local)
+            big_claude_model_row.set_visible(enabled and claude)
+            big_effort_row.set_visible(enabled and claude)
+            big_openai_model_row.set_visible(enabled and openai)
+            key_row.set_visible(enabled and cloud)
+            review_row.set_visible(enabled and cloud)
 
-        manage_row = Adw.ActionRow(title="Pull or remove models")
-        manage_button = Gtk.Button(label="Manage models…", valign=Gtk.Align.CENTER)
-        manage_button.connect("clicked", lambda *_: self._show_model_manager())
-        manage_row.add_suffix(manage_button)
-        ollama_group.add(manage_row)
+        provider_row.connect("notify::selected", update_big_rows)
+        big_enabled_row.connect("notify::active", update_big_rows)
+        update_big_rows()
+
         def update_backend_rows(*_):
             # Same rules as above, in the order the page now shows them.
             selected = backend_row.get_selected()
@@ -819,7 +879,8 @@ class PreferencesMixin:
             # Strata answers from elsewhere, so the card choice only applies to
             # the servers Voxa starts itself; the row hides itself for it.
             gpu_row.set_visible(selected != 2)
-            brain_group.set_visible(selected == 0)
+            brain_combo.set_visible(selected == 0)
+            brain_row.set_visible(selected == 0)
 
         backend_row.connect("notify::selected", update_backend_rows)
         # Initial visibility comes from the SAME mapping the user's backend
@@ -850,6 +911,13 @@ class PreferencesMixin:
             key_row,
             key_note,
             review_row,
+            brain_combo,
+            big_enabled_row,
+            big_url_row,
+            big_local_model_row,
+            big_claude_model_row,
+            big_effort_row,
+            big_openai_model_row,
         )
         dialog.present(self)
     def _save_preferences(
@@ -875,6 +943,13 @@ class PreferencesMixin:
         key_row,
         key_note,
         review_row,
+        brain_combo,
+        big_enabled_row,
+        big_url_row,
+        big_local_model_row,
+        big_claude_model_row,
+        big_effort_row,
+        big_openai_model_row,
     ) -> None:
         new_whisper = WHISPER_MODELS[whisper_row.get_selected()]
         heavy_note = ""
@@ -901,6 +976,13 @@ class PreferencesMixin:
             self.settings.ollama_model = self.ollama_models[
                 min(ai_row.get_selected(), len(self.ollama_models) - 1)
             ]
+        # The Brain combo, only when llama.cpp is the backend, writes the GGUF the
+        # small brain thinks with. The placeholder item ("No brain downloaded")
+        # matches no brain, so it leaves the configured path untouched.
+        brain_selected = brain_combo.get_selected()
+        present = [model for model in smallbrain.BRAINS if smallbrain.path_for(model).is_file()]
+        if self.settings.ai_backend == "llamacpp" and 0 <= brain_selected < len(present):
+            self.settings.llamacpp_model = str(smallbrain.path_for(present[brain_selected]))
         self.settings.llamacpp_url = llamacpp_row.get_text().strip()
         self.settings.ollama_url = endpoint_row.get_text().strip()
         self.settings.strata_url = strata_row.get_text().strip()
@@ -909,6 +991,15 @@ class PreferencesMixin:
             min(provider_row.get_selected(), 2)
         ]
         self.settings.big_brain_review_cloud = review_row.get_active()
+        # vx02: the big brain switch and its per-provider address/model/effort rows.
+        self.settings.big_brain_enabled = big_enabled_row.get_active()
+        self.settings.big_brain_url = big_url_row.get_text().strip()
+        self.settings.big_brain_model = big_local_model_row.get_text().strip()
+        self.settings.big_brain_claude_model = big_claude_model_row.get_text().strip()
+        self.settings.big_brain_claude_effort = list(BIG_BRAIN_CLAUDE_EFFORTS)[
+            min(big_effort_row.get_selected(), len(BIG_BRAIN_CLAUDE_EFFORTS) - 1)
+        ]
+        self.settings.big_brain_openai_model = big_openai_model_row.get_text().strip()
         pasted_key = key_row.get_text().strip()
         if pasted_key and self.settings.big_brain_provider in ("claude", "openai"):
             secret_name = "anthropic api key" if self.settings.big_brain_provider == "claude" else "openai api key"
@@ -950,8 +1041,9 @@ class PreferencesMixin:
         # Keep the main-shell backend dropdown in step with what was just saved.
         self.shell.set_backend(self.settings.ai_backend)
         # The row goes away with the dialog; hardware detection must not write to
-        # a destroyed widget afterwards.
+        # a destroyed widget afterwards. Same for the brain combo rebuild hook.
         self._gpu_row = None
+        self._brain_combo_on_close = None
         # A card picked in this dialog only reaches a server that is already
         # running by restarting it, the same way a backend change does.
         if self._gpu_choice_needs_restart:
