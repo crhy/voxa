@@ -586,6 +586,12 @@ class ConversationController:
         hint = self._prompt_hint
         entry = {"event": threading.Event(), "text": None}
         with self._pause_lock:
+            # One partial pass at a time: on a sentence with several 300 ms
+            # pauses, re-arming per pause must not pile pass on pass, because
+            # the whole-utterance pass at the end waits behind every one of
+            # them on the model's lock.
+            if any(not running["event"].is_set() for running in self._pause_transcriptions.values()):
+                return
             self._pause_transcriptions[(segment, language, hint)] = entry
 
         def run() -> None:

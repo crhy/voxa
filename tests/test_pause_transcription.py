@@ -174,6 +174,29 @@ def test_pause_pass_waits_for_an_in_flight_pass_instead_of_running_it_again() ->
     assert len(prompt.calls) == 1
 
 
+def test_only_one_partial_pass_is_in_flight_at_a_time() -> None:
+    prompt = FakePromptWhisper()
+    release = threading.Event()
+
+    def slow_transcribe(pcm_s16le, language="en", hint=""):
+        prompt.calls.append((pcm_s16le, language, hint))
+        release.wait(5.0)
+        return "capital of france is paris"
+
+    prompt.transcribe = slow_transcribe  # type: ignore[method-assign]
+    controller = make_controller(prompt)
+    controller._pause_transcribe(b"\x00" * 100)
+    assert wait_for(lambda: len(prompt.calls) == 1)
+    # A second pause re-arms while the first pass is still running: it must not
+    # queue a second pass, because the whole-utterance pass waits behind them all.
+    controller._pause_transcribe(b"\x00" * 200)
+    assert len(controller._pause_transcriptions) == 1
+    release.set()
+    assert wait_for(lambda: all(e["event"].is_set() for e in controller._pause_transcriptions.values()))
+    controller._pause_transcribe(b"\x00" * 300)  # the first finished: a new pass may run
+    assert wait_for(lambda: len(prompt.calls) == 2)
+
+
 def test_pause_transcribe_is_gated_off_for_dictation_and_stop() -> None:
     prompt = FakePromptWhisper()
     controller = make_controller(prompt)
