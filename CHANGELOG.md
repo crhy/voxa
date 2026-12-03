@@ -13,6 +13,17 @@
   1.0–18.6 s deep, so routed never sits within 1.5x of the small path's median; and the 2.5 s
   hand-back only trips when the server sends no SSE line for 2.5 s, not when the first *content*
   token is late. Numbers and decisions: `docs/notes/two-brains-bench.md`. (vb05, #116)
+- **The big brain thinks out loud but never shows the scratchpad** (crhy/voxa#116, vb06). The
+  big-brain request now asks for thinking by name (`chat_template_kwargs {"enable_thinking": true}`,
+  setting `big_brain_thinking`); its `reasoning_content` deltas keep the request alive but never
+  reach the answer text or the speech path. The hand-back is now a wall clock from request start
+  to the first delta of any kind — thinking lands ~0.9 s in on Strata, so a working big brain is
+  never handed back, while a dead one still dies at `big_brain_first_token_s` (2.5 s) — and the
+  whole wait for the first *content* delta is capped by `big_brain_max_think_s` (45 s), after
+  which the small brain answers. A completion that is all thinking and no content hands the turn
+  back instead of speaking silence, and 8 s of thinking earns one "Still working on it." line.
+  Re-measured with the bench: routed 31/40 at 1.76 s median first content, reasoning 20/20 hard
+  turns at ~0.9 s, zero hand-backs, zero cap trips; `docs/notes/two-brains-bench.md`. (vb06, #116)
 - **The brain model now travels over a swarm.** Spaced 0.8b fetches from the BitTorrent swarm published with the crhy release (its .torrent names the GitHub asset as web seed, so it works with zero peers), verifies the release sha256 and then seeds the file back to the swarm at a capped 2 MB/s while Voxa runs — never on a metered connection. `aria2c` does it; if the engine is missing or the swarm stays silent 20 s, the plain release download carries on, no question asked. Settings `p2p_seed` (on) and `p2p_upload_kbps` (2048) control it. (vd02b, #117)
 - **Voxa's default brain is now Spaced 0.8b.** The llama.cpp backend's default model, the one the first-run welcome downloads, and the free-reply system prompt are now Spaced 0.8b, fetched from the crhy/spaced-0.8b GitHub release (size and digest pinned, resume + sha256 checked as before). If that download fails (network, 404 or a bad hash) the welcome quietly falls back to the Qwen small brain instead, asking no question; an existing user on the old small-brain default switches over once Spaced is downloaded, and any brain picked by hand is kept. The `spaced:0.8b` tag is documented for the Ollama backend but is not offered there. (vd01)
 - **Import a bank statement you already have.** "Import the statement march 2026", "Read the statement called march statement" — Voxa reads the CSV, text or PDF file from your own folders, works out the category of every transaction (known merchants by rule, the rest by the usual spending words) and adds the rows to your spending log, tagged with the statement's name. Summary and balance lines are never counted twice, and importing the same statement again does not double-count it. (#45)
