@@ -113,6 +113,13 @@ class Settings:
     big_brain_url: str = "http://127.0.0.1:8080/v1"
     big_brain_model: str = ""
     big_brain_first_token_s: float = 2.5
+    # vb06 (rhY 2026-12-02, "we want thinking on for the big brain"): the big brain thinks by
+    # default. Its reasoning deltas keep the stream alive but are never spoken; the wait for
+    # its first CONTENT delta is capped by big_brain_max_think_s, past which the small brain
+    # answers. Turning thinking off sends chat_template_kwargs enable_thinking false plus
+    # reasoning_effort "none", exactly as the llama.cpp/Strata small-brain client does.
+    big_brain_thinking: bool = True
+    big_brain_max_think_s: float = 45.0
     # Issue #117 (task vd02b): models fetched over the BitTorrent swarm are seeded
     # back while Voxa runs, at an upload cap. Never on a metered connection.
     p2p_seed: bool = True
@@ -222,6 +229,7 @@ class Settings:
         self.big_brain_url = self.big_brain_url.strip().rstrip("/")
         self.big_brain_model = self.big_brain_model.strip()
         self.big_brain_first_token_s = max(0.3, min(30.0, float(self.big_brain_first_token_s)))
+        self.big_brain_max_think_s = max(2.0, min(600.0, float(self.big_brain_max_think_s)))
         if self.ai_backend not in {"llamacpp", "ollama", "strata", "openai"}:
             self.ai_backend = "ollama"
         self.gpu_choice = normalize_gpu_choice(self.gpu_choice)

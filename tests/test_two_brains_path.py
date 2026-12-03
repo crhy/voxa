@@ -17,13 +17,16 @@ measured, not asserted in passing:
 
 from __future__ import annotations
 
+import json
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from voxa.agent.bigbrain import BigBrainUnavailable
+from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
 from voxa.agent.turnlog import TurnLog
+from voxa.config import Settings
 from voxa.conversation import ConversationHistory
-from voxa.query_controller import BRIDGE_LINES, QueryController
+from voxa.query_controller import BRIDGE_LINES, THINKING_STATUS_LINE, QueryController
 
 
 def _wait_for(predicate, timeout: float = 5.0) -> bool:
@@ -366,3 +369,90 @@ def test_a_follow_up_on_a_big_answer_stays_on_the_big_brain() -> None:
     assert _wait_for(lambda: controller.last_brain == "big")
     ask(controller, hooks, "what about the moon?", generation=2)
     assert _wait_for(lambda: big.calls == 2), "the follow-up left the brain that just answered"
+
+
+# ---- vb06: a big brain that thinks, out loud to itself (crhy/voxa#116) -----------
+
+
+def test_a_big_brain_still_writing_at_eight_seconds_speaks_the_bridge_and_one_status_line() -> None:
+    hooks = FakeHooks()
+    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=9.0)
+    controller = make_controller(hooks, small, big)
+    ask(controller, hooks, HARD)
+    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls, timeout=14.0)
+    statuses = [call for call in hooks.calls if call[0] == "speak" and len(call) > 1 and call[1] == THINKING_STATUS_LINE]
+    assert len(statuses) == 1, "one status line, never a second one, while the big brain keeps writing"
+    assert 7.5 <= statuses[0][2] <= 9.5, f"the status line spoke at {statuses[0][2]:.2f}s, not at ~8s"
+    assert not any("?" in call[1] for call in hooks.calls if call[0] == "speak" and len(call) > 1)
+    bridges = [call for call in hooks.calls if call[0] == "speak" and call[1] in BRIDGE_LINES]
+    assert len(bridges) == 1, "the bridge line still speaks once at 0.8 s"
+    assert bridges[0][2] <= 0.9
+    assert "".join(call[1] for call in hooks.calls if call[0] == "batch") == BIG_TEXT
+
+
+def test_a_big_brain_that_starts_writing_by_eight_seconds_never_says_the_status_line() -> None:
+    hooks = FakeHooks()
+    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=5.0)
+    controller = make_controller(hooks, small, big)
+    ask(controller, hooks, HARD)
+    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls, timeout=9.0)
+    assert not any(
+        call[0] == "speak" and len(call) > 1 and call[1] == THINKING_STATUS_LINE for call in hooks.calls
+    ), "content arrived by 8 s: the status line has no business speaking"
+    assert sum(1 for call in hooks.calls if call[0] == "speak" and call[1] in BRIDGE_LINES) == 1
+
+
+class _ThinkingOnlyHandler(BaseHTTPRequestHandler):
+    """A big brain that only ever thinks: reasoning deltas, forever, no content."""
+
+    def do_GET(self):  # noqa: N802 - http.server API
+        if not self.path.endswith("/models"):
+            self.send_error(404)
+            return
+        body = json.dumps({"object": "list", "data": [{"id": "fake-big"}]}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):  # noqa: N802 - http.server API
+        self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        try:
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                event = json.dumps({"choices": [{"index": 0, "delta": {"reasoning_content": "hmm"}}]})
+                self.wfile.write(f"data: {event}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(0.3)
+        except OSError:  # the caller gave up on the turn
+            return
+
+    def log_message(self, *_args) -> None:  # noqa: D401 - silence the default stderr logging
+        return
+
+
+def test_sixty_seconds_of_thinking_hands_the_turn_to_the_small_brain_at_the_cap() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _ThinkingOnlyHandler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+    try:
+        settings = Settings()
+        settings.big_brain_url = f"http://{host}:{port}/v1"
+        settings.big_brain_max_think_s = 3.0  # the shipped default is 45 s
+        hooks = FakeHooks()
+        small, big = FakeSmallBrain(), BigBrain(settings)
+        controller = make_controller(hooks, small, big)
+        started = time.monotonic()
+        ask(controller, hooks, HARD)
+        assert _wait_for(lambda: ("answer", "the small brain answers.") in hooks.calls, timeout=8.0)
+        elapsed = time.monotonic() - started
+        assert elapsed < 6.0, f"the think cap handed the turn back at {elapsed:.2f}s, not at ~3s"
+        assert small.asked == 1, "the small brain did not take the turn the thinking cap freed"
+    finally:
+        server.shutdown()
+        server.server_close()

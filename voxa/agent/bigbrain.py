@@ -8,8 +8,10 @@ router of ``agent/brains.py`` marks "big". Speed is the whole trade, so:
 
 * availability is one cached GET ``/models``: a 0.3 s probe, cached for 30 s, so a
   dead or off-machine big brain costs one short probe per turn at most;
-* an answer whose first token has not arrived within ``big_brain_first_token_s``
-  gives the turn back with ``BigBrainUnavailable``.
+* an answer whose first delta of ANY kind (thinking or content, vb06) has not arrived
+  within ``big_brain_first_token_s`` gives the turn back with ``BigBrainUnavailable``;
+* a thinking answer whose first CONTENT delta has not arrived within
+  ``big_brain_max_think_s`` loses the turn the same way.
 
 That is a fallback, not a refusal: nothing here blocks a request, asks for
 confirmation, or says "are you sure" - the tenet of #116 is that Voxa has no
@@ -122,9 +124,13 @@ class BigBrain:
         """The big brain's answer to ``messages``, in text chunks, or BigBrainUnavailable.
 
         The availability check costs its probe at once, so a dead big brain is
-        known before a single token is waited on. Afterwards the first token has
-        ``big_brain_first_token_s`` to arrive; the rest of the answer streams as it
-        arrives, which is what lets speech start mid-answer (#116 §3).
+        known before a single token is waited on. Afterwards (vb06) the first delta
+        of any kind - the thinking of a thinking big brain counts, speaking does not
+        - has ``big_brain_first_token_s`` to arrive, and the first content chunk has
+        ``big_brain_max_think_s``; a big brain thinking past either wait hands the
+        turn back. The rest of the answer streams as it arrives, which is what lets
+        speech start mid-answer (#116 §3). The scratchpad never reaches the chunks:
+        they are only ever what the caller will speak.
         """
         if not self.available():
             raise BigBrainUnavailable(f"The big brain at {self.settings.big_brain_url} is not answering.")
@@ -134,6 +140,8 @@ class BigBrain:
                 model=self.model,
                 first_token_timeout=self.settings.big_brain_first_token_s,
                 max_tokens=self.max_tokens,
+                thinking=self.settings.big_brain_thinking,
+                max_think_timeout=self.settings.big_brain_max_think_s,
             )
         except OpenAICompatibleError as exc:
             raise BigBrainUnavailable(str(exc)) from exc

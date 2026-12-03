@@ -19,6 +19,7 @@ import pytest
 
 from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
 from voxa.config import Settings
+from voxa.openai_compat import OpenAICompatibleClient
 
 CANNED_MODELS = {"object": "list", "data": [{"id": "fake-big"}, {"id": "other-model"}]}
 ANSWER = "The sky is red because of Rayleigh scattering, and it was measured twice."
@@ -30,9 +31,17 @@ def _split(text: str, size: int) -> list[str]:
 
 
 class _Handler(BaseHTTPRequestHandler):
-    """A stand-in OpenAI-compatible server: a /models list, then SSE chat completions."""
+    """A stand-in OpenAI-compatible server: a /models list, then SSE chat completions.
+
+    vb06 knobs on top of vb05's: ``reasoning_seconds`` streams a thinking scratchpad
+    (delta.reasoning_content, like Strata) before the content, and
+    ``keep_alive_seconds`` streams only comments and empty role deltas (the lines the
+    vb05 report found never trip a socket-timeout deadline) before the content.
+    """
 
     first_token_delay = 0.0
+    reasoning_seconds = 0.0
+    keep_alive_seconds = 0.0
     models_hits = 0
     chat_hits = 0
     received: dict = {}
@@ -69,14 +78,28 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _stream_answer(self) -> None:
         try:
+            for seconds, delta in (
+                (type(self).reasoning_seconds, {"reasoning_content": "thinking out loud"}),
+                (type(self).keep_alive_seconds, {"role": "assistant", "content": ""}),
+            ):
+                deadline = time.monotonic() + seconds
+                while time.monotonic() < deadline:
+                    self._write_delta(delta)
+                    if seconds >= 3.0:  # a keep-alive server also sends comments
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+                    time.sleep(0.3)
             for delta in _split(ANSWER, 20):
-                event = json.dumps({"choices": [{"index": 0, "delta": {"content": delta}}]})
-                self.wfile.write(f"data: {event}\n\n".encode())
-                self.wfile.flush()
+                self._write_delta({"content": delta})
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except OSError:  # the caller gave up on the turn partway through
             return
+
+    def _write_delta(self, delta: dict) -> None:
+        event = json.dumps({"choices": [{"index": 0, "delta": delta}]})
+        self.wfile.write(f"data: {event}\n\n".encode())
+        self.wfile.flush()
 
     def log_message(self, *_args) -> None:  # silence the default stderr logging
         return
@@ -86,6 +109,8 @@ class _Handler(BaseHTTPRequestHandler):
 def brain_server():
     """A fake big brain on a loopback port, URL including its /v1 base."""
     _Handler.first_token_delay = 0.0
+    _Handler.reasoning_seconds = 0.0
+    _Handler.keep_alive_seconds = 0.0
     _Handler.models_hits = 0
     _Handler.chat_hits = 0
     _Handler.received = {}
@@ -122,6 +147,8 @@ def test_the_defaults_are_the_two_brains_plan_numbered() -> None:
     assert defaults.big_brain_url == "http://127.0.0.1:8080/v1"
     assert defaults.big_brain_model == ""
     assert defaults.big_brain_first_token_s == 2.5
+    assert defaults.big_brain_thinking is True  # rhY 2026-12-02: thinking on by default
+    assert defaults.big_brain_max_think_s == 45.0
 
 
 def test_an_up_big_brain_streams_its_answer_in_order(brain_server) -> None:
@@ -203,3 +230,92 @@ def test_a_disabled_big_brain_is_never_asked(brain_server) -> None:
     with pytest.raises(BigBrainUnavailable):
         list(brain.stream([{"role": "user", "content": "explain the weather"}]))
     assert _Handler.chat_hits == 0
+
+
+# ---- vb06: a thinking big brain (crhy/voxa#116) ----------------------------------
+
+
+def test_the_request_carries_the_users_thinking_choice(brain_server) -> None:
+    brain = BigBrain(settings_for(brain_server))
+    list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    body = _Handler.received["body"]
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+    assert "reasoning_effort" not in body
+
+
+def test_thinking_off_sends_the_strata_disable_shape(brain_server) -> None:
+    settings = settings_for(brain_server)
+    settings.big_brain_thinking = False
+    brain = BigBrain(settings)
+    list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    body = _Handler.received["body"]
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["reasoning_effort"] == "none"  # exactly as the Strata small-brain client
+
+
+def test_a_minute_of_the_big_brain_thinking_stops_at_its_cap_and_hands_the_turn_back(
+    brain_server, monkeypatch
+) -> None:
+    # vb05 measured 1.0-18.6 s to the first content token with thinking on; the
+    # shipped cap is 45 s (tested at the Settings default), here shortened to keep
+    # the test honest but quick: the server thinks for 6 s and never reaches content
+    # before the cap, so the small brain must get the turn at ~3 s, not at 6.
+    monkeypatch.setattr(_Handler, "reasoning_seconds", 6.0)
+    settings = settings_for(brain_server)
+    settings.big_brain_max_think_s = 3.0
+    brain = BigBrain(settings)
+    assert brain.available() is True
+    started = time.monotonic()
+    with pytest.raises(BigBrainUnavailable):
+        list(brain.stream([{"role": "user", "content": "plan a week in japan"}]))
+    elapsed = time.monotonic() - started
+    assert 2.8 <= elapsed < 5.0, f"the think cap was enforced at {elapsed:.2f}s, not at ~3s"
+
+
+def test_five_seconds_of_reasoning_keep_the_turn_alive_and_never_reach_speech(
+    brain_server, monkeypatch
+) -> None:
+    monkeypatch.setattr(_Handler, "reasoning_seconds", 5.0)
+    brain = BigBrain(settings_for(brain_server))
+    started = time.monotonic()
+    chunks = list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    elapsed = time.monotonic() - started
+    assert elapsed >= 4.5, "the reasoning stream ended early, not 5 s of thinking"
+    assert chunks == _split(ANSWER, 20), "the spoken chunks must be the content deltas only"
+    assert not any("thinking out loud" in chunk for chunk in chunks)
+
+
+def test_keep_alives_are_no_delta_and_hand_the_turn_back_at_the_budget(
+    brain_server, monkeypatch
+) -> None:
+    # vb05 bug (b): a llama.cpp-style server keeps lines coming (comments, empty role
+    # deltas) while it has no word yet. As a socket timeout that never trips; as the
+    # wall-clock liveness deadline of vb06 the turn is handed back at ~2.5 s.
+    monkeypatch.setattr(_Handler, "keep_alive_seconds", 5.0)
+    brain = BigBrain(settings_for(brain_server))
+    assert brain.available() is True
+    started = time.monotonic()
+    with pytest.raises(BigBrainUnavailable):
+        list(brain.stream([{"role": "user", "content": "explain the weather like a physicist"}]))
+    elapsed = time.monotonic() - started
+    assert 2.3 <= elapsed < 4.0, f"the liveness budget was {elapsed:.2f}s, not the settings' ~2.5s"
+
+
+def test_the_reasoning_callback_records_the_scratchpad_the_stream_does_not_speak_it(
+    brain_server, monkeypatch
+) -> None:
+    # The bench (step 5) records first reasoning and first content deltas apart;
+    # this is the connector verb it rides on.
+    monkeypatch.setattr(_Handler, "reasoning_seconds", 1.2)
+    client = OpenAICompatibleClient(brain_server, "", "")
+    scratch: list[str] = []
+    chunks = list(
+        client.stream_chat(
+            [{"role": "user", "content": "why is the sky red?"}],
+            first_token_timeout=2.5,
+            thinking=True,
+            on_reasoning=scratch.append,
+        )
+    )
+    assert chunks == _split(ANSWER, 20)
+    assert scratch and all("thinking out loud" in part for part in scratch)

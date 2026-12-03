@@ -53,37 +53,47 @@ def _content_from_payload(payload: object) -> str:
     return ""
 
 
-def _delta_from_sse_event(event: str) -> str:
-    """The assistant text inside one SSE ``data:`` event of a streaming chat answer.
+def _delta_from_sse_event(event: str) -> tuple[str, str]:
+    """The (content, reasoning) text inside one SSE ``data:`` event of a streamed answer.
 
-    ``stream: true`` chat completions arrive as ``data: {json}`` lines; the text of
-    each one lives in choices[0].delta.content (a finished body that some servers
-    send as message.content is read here too). Comments, keep-alives and the
-    ``[DONE]`` marker give "".
+    ``stream: true`` chat completions arrive as ``data: {json}`` lines; the spoken text
+    of each one lives in choices[0].delta.content, and a thinking server's scratchpad
+    (crhy/voxa#116 vb06: never spoken, never shown as the answer) in
+    delta.reasoning_content or delta.reasoning (a finished body that some servers send
+    as message.content is read here too). Comments, keep-alives, empty role deltas and
+    the ``[DONE]`` marker give ("", ""): they are the lines the vb05 report watched the
+    first-token budget with, and they are no delta of any kind.
     """
     event = event.strip()
     if not event.startswith("data:"):
-        return ""
+        return "", ""
     data = event[len("data:") :].strip()
     if not data or data == "[DONE]":
-        return ""
+        return "", ""
     try:
         payload = json.loads(data)
     except json.JSONDecodeError:
-        return ""
+        return "", ""
     if not isinstance(payload, dict):
-        return ""
+        return "", ""
     choices = payload.get("choices") or []
     first = choices[0] if choices and isinstance(choices[0], dict) else {}
     if not isinstance(first, dict):
-        return ""
+        return "", ""
+    content = ""
+    reasoning = ""
     delta = first.get("delta")
-    if isinstance(delta, dict) and delta.get("content") is not None:
-        return str(delta.get("content") or "")
+    if isinstance(delta, dict):
+        if delta.get("content") is not None:
+            content = str(delta.get("content") or "")
+        for key in ("reasoning_content", "reasoning"):
+            if delta.get(key):
+                reasoning = str(delta.get(key))
+                break
     message = first.get("message")
     if isinstance(message, dict) and message.get("content") is not None:
-        return str(message.get("content") or "")
-    return ""
+        content = str(message.get("content") or "")
+    return content, reasoning
 
 
 def _extend_read_timeout(response, timeout: float) -> None:
@@ -101,6 +111,40 @@ def _extend_read_timeout(response, timeout: float) -> None:
         sock.settimeout(timeout)
     except (OSError, ValueError):
         return
+
+
+def _arm_read_deadline(
+    response,
+    started: float,
+    *,
+    any_delta_in: bool,
+    answer_in: bool,
+    first_token_timeout: float,
+    idle_read_timeout: float,
+    max_think_timeout: float | None,
+) -> None:
+    """Set the next readline's socket timeout to the deadline still owed (vb06).
+
+    The socket timeout is not the deadline, only its enforcement: it is re-armed
+    from the wall clock before every read so keep-alive lines cannot reset it.
+    Before the first delta the slice runs out at ``first_token_timeout`` from the
+    request start; while a thinking answer is pending, at ``max_think_timeout``;
+    once content is streaming, at ``idle_read_timeout``.
+    """
+    if answer_in:
+        timeout = idle_read_timeout
+    else:
+        if not any_delta_in:
+            deadline: float | None = started + first_token_timeout
+        elif max_think_timeout is not None:
+            deadline = started + max_think_timeout
+        else:
+            deadline = None
+        if deadline is None:
+            timeout = idle_read_timeout
+        else:
+            timeout = min(idle_read_timeout, max(0.05, deadline - time.monotonic()))
+    _extend_read_timeout(response, timeout)
 
 
 def _model_ids_from_payload(payload: object) -> list[str]:
@@ -222,23 +266,38 @@ class OpenAICompatibleClient:
         idle_read_timeout: float = STREAM_IDLE_TIMEOUT_SECONDS,
         total_timeout: float = GENERATE_TIMEOUT_SECONDS,
         max_tokens: int = 768,
+        thinking: bool | None = None,
+        max_think_timeout: float | None = None,
+        on_reasoning: Callable[[str], None] | None = None,
     ) -> Iterator[str]:
-        """Ask for a streaming answer and yield its text as it arrives.
+        """Ask for a streaming answer and yield its spoken text as it arrives.
 
         One POST to ``/chat/completions`` with ``stream: true``; each SSE ``data:``
-        event's delta comes out the moment it is read, so a listener can start
-        speaking before the answer is over. ``first_token_timeout`` bounds the wait
-        for the very first token: a server that starts that late is not the fast
-        path anyone asked for (#69), so it is an error here rather than a wait. The
-        same budget covers connecting and reading the headers; after the first token
-        each read may idle ``idle_read_timeout`` and the whole answer has
-        ``total_timeout``.
+        event's content delta comes out the moment it is read, so a listener can start
+        speaking before the answer is over. ``first_token_timeout`` is a wall-clock
+        deadline from the request to the first delta of ANY kind (content or reasoning):
+        a server that sends nothing that long is not the fast path anyone asked for
+        (#69), so it is an error here rather than a wait (vb06, crhy/voxa#116). A
+        thinking server keeps talking while it reasons, and its reasoning deltas count
+        as liveness but never as the answer: ``max_think_timeout`` caps the whole wait
+        for the FIRST CONTENT delta, after an answer is underway each read may idle
+        ``idle_read_timeout``, and the whole answer has ``total_timeout``.
+
+        ``thinking`` (when not None) sends llama.cpp's ``chat_template_kwargs``
+        enable_thinking flag so the user's setting travels with the request; False also
+        sends ``reasoning_effort: "none"``, exactly as the llama.cpp/Strata small-brain
+        client does. None (a plain gateway) sends neither. Reasoning deltas are never
+        yielded; ``on_reasoning``, when given, is called with them as they arrive.
         """
         if not self.base_url:
             raise OpenAICompatibleError("No OpenAI-compatible endpoint URL is set.")
         if not messages:
             raise OpenAICompatibleError("There is no text to send.")
         body: dict = {"messages": messages, "stream": True, "max_tokens": max_tokens}
+        if thinking is not None:
+            body["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
+            if not thinking:
+                body["reasoning_effort"] = "none"
         chosen = model or self.model
         if chosen:
             # An empty model asks nothing of the server, which answers with its own default.
@@ -256,6 +315,8 @@ class OpenAICompatibleClient:
             first_token_timeout=first_token_timeout,
             idle_read_timeout=idle_read_timeout,
             total_timeout=total_timeout,
+            max_think_timeout=max_think_timeout,
+            on_reasoning=on_reasoning,
         )
 
     @staticmethod
@@ -265,34 +326,64 @@ class OpenAICompatibleClient:
         first_token_timeout: float,
         idle_read_timeout: float,
         total_timeout: float,
+        max_think_timeout: float | None = None,
+        on_reasoning: Callable[[str], None] | None = None,
     ) -> Iterator[str]:
+        """Read one SSE stream under real wall-clock deadlines (vb06, crhy/voxa#116).
+
+        vb05 measured the first token with a per-``readline`` socket timeout, which any
+        SSE line (a keep-alive, an empty role delta, a reasoning delta) reset: 2.5 s of
+        silence on the wire never happened, and a first content token at 18.6 s never
+        lost the turn. Here the budget is a wall clock from the request start, re-armed
+        before every read: the first delta of any kind (content or reasoning) within
+        ``first_token_timeout``, the first content delta within ``max_think_timeout``
+        (a thinking server that only ever thinks loses the turn at the cap), and the
+        idle budget only once an answer is underway.
+        """
         started = time.monotonic()
-        first_token_in = False
+        any_delta_in = False  # first delta of ANY kind: liveness, never speech
+        answer_in = False  # first content delta: the answer is speaking
         try:
             while True:
+                now = time.monotonic()
+                if now - started > total_timeout:
+                    raise OpenAICompatibleError("OpenAI-compatible answer ran past its time limit.")
+                _arm_read_deadline(
+                    response,
+                    started,
+                    any_delta_in=any_delta_in,
+                    answer_in=answer_in,
+                    first_token_timeout=first_token_timeout,
+                    idle_read_timeout=idle_read_timeout,
+                    max_think_timeout=max_think_timeout,
+                )
                 try:
                     line = response.readline()
                 except TimeoutError as exc:
-                    if not first_token_in:
+                    if not any_delta_in:
                         raise OpenAICompatibleError(
                             f"OpenAI-compatible endpoint sent no token within {first_token_timeout}s."
+                        ) from exc
+                    if not answer_in and max_think_timeout is not None:
+                        raise OpenAICompatibleError(
+                            f"OpenAI-compatible endpoint kept thinking past its {max_think_timeout}s wait."
                         ) from exc
                     raise OpenAICompatibleError("OpenAI-compatible stream went silent mid-answer.") from exc
                 except OSError as exc:
                     raise OpenAICompatibleError(f"OpenAI-compatible stream failed: {exc}") from exc
                 if not line or line.strip() in (b"data: [DONE]", b"data:[DONE]"):
                     break
-                text = _delta_from_sse_event(line.decode("utf-8", errors="replace"))
-                if text:
-                    if not first_token_in:
-                        # The answer has begun: from here a gap of one first-token budget
-                        # is a broken stream, not an unavailable server, and the wait for
-                        # each next token may be longer than the wait for the first.
-                        first_token_in = True
-                        _extend_read_timeout(response, idle_read_timeout)
-                    yield text
-                if time.monotonic() - started > total_timeout:
-                    raise OpenAICompatibleError("OpenAI-compatible answer ran past its time limit.")
+                content, reasoning = _delta_from_sse_event(line.decode("utf-8", errors="replace"))
+                if reasoning and not answer_in:
+                    # Thinking is liveness, never speech: the scratchpad leaves the
+                    # stream only through on_reasoning (the bench records it there).
+                    any_delta_in = True
+                    if on_reasoning is not None:
+                        on_reasoning(reasoning)
+                if content:
+                    any_delta_in = True
+                    answer_in = True
+                    yield content
         finally:
             response.close()
 

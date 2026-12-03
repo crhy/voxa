@@ -55,6 +55,12 @@ WEBSITE_MEMORY_SECONDS = 600.0
 # yet. 0.8 s is well inside the big brain's own first-token budget (settings), and the
 # bridge is what the user hears while the big brain keeps streaming behind it.
 BRIDGE_SECONDS = 0.8
+# vb06 #116: a thinking big brain can hold the turn for a while after its first delta.
+# If no content has arrived 8 s in, one short status line is spoken (never a question,
+# never repeated, and never a second one); past Settings.big_brain_max_think_s the
+# request stops and the small brain answers.
+THINKING_STATUS_SECONDS = 8.0
+THINKING_STATUS_LINE = "Still working on it."
 # Short, spoken once per turn, chosen per request so the same words do not own every
 # hard question. Never a refusal and never a question back (core tenet of #116).
 BRIDGE_LINES = (
@@ -404,7 +410,10 @@ class QueryController:
         The chunks go through the SAME batcher and sentence streamer the small brain
         uses, so speaking starts at the first complete sentence (#116 §3). While the
         big brain has not said anything after 0.8 s one short bridge line is spoken,
-        while the stream keeps running and the answer follows it. A big brain that cannot
+        while the stream keeps running and the answer follows it; a big brain still
+        writing no content after 8 s of thinking (vb06) adds one short status line,
+        never a second one, and past ``Settings.big_brain_max_think_s`` the request
+        stops here as a hand-back and the small brain answers. A big brain that cannot
         answer at all (down, or too slow by its own first-token budget, or silent
         mid-answer with nothing spoken) hands the turn to the small path with no
         extra words; with a half-spoken sentence the early-speech state is retired
@@ -436,10 +445,22 @@ class QueryController:
         timer = threading.Timer(BRIDGE_SECONDS, speak_bridge)
         timer.daemon = True
         timer.start()
+
+        def speak_status() -> None:
+            if first_chunk.is_set() or cancel_event.is_set() or not self._ui.conversation_active():
+                return
+            if not first_batch_at:
+                first_batch_at.append(self._clock())  # this line is the turn's first spoken word
+            self._ui.schedule(self._ui.speak, THINKING_STATUS_LINE)
+
+        status_timer = threading.Timer(THINKING_STATUS_SECONDS, speak_status)
+        status_timer.daemon = True
+        status_timer.start()
         parts: list[str] = []
         try:
             for chunk in chunks:
                 timer.cancel()
+                status_timer.cancel()
                 first_chunk.set()
                 if cancel_event.is_set():
                     break
@@ -447,6 +468,7 @@ class QueryController:
                 on_chunk(chunk)
         except BigBrainUnavailable:
             timer.cancel()
+            status_timer.cancel()
             if not parts:
                 return False
             # Half an answer was already spoken: do not let the small brain's answer
@@ -458,6 +480,7 @@ class QueryController:
             first_batch_at.clear()
             return False
         timer.cancel()
+        status_timer.cancel()
         first_chunk.set()
         flush_chunks()
         self._ui.schedule(self._on_query_finished, "".join(parts), generation, cancel_event, heard)
