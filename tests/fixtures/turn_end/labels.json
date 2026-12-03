@@ -1,0 +1,248 @@
+[
+ {
+  "file": "01-what-time-is-it.wav",
+  "label": "complete",
+  "text": "what time is it",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "02-whats-the-date-today.wav",
+  "label": "complete",
+  "text": "what's the date today",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "03-what-is-23-times-7.wav",
+  "label": "complete",
+  "text": "what is 23 times 7",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "04-convert-10-miles-to-kilometers.wav",
+  "label": "complete",
+  "text": "convert 10 miles to kilometers",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "05-how-much-battery-is-left.wav",
+  "label": "complete",
+  "text": "how much battery is left",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "06-whats-the-capital-of-australia.wav",
+  "label": "complete",
+  "text": "What's the capital of Australia?",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "07-how-tall-is-mount-everest.wav",
+  "label": "complete",
+  "text": "How tall is Mount Everest?",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "08-who-wrote-the-play-hamlet.wav",
+  "label": "complete",
+  "text": "Who wrote the play Hamlet?",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "09-whats-the-capital-of-france.wav",
+  "label": "complete",
+  "text": "What is the capital of France?",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "10-how-far-is-the-moon-from-earth.wav",
+  "label": "complete",
+  "text": "How far is the Moon from Earth?",
+  "source": "tests/fixtures/latency"
+ },
+ {
+  "file": "e01-set-a-timer-for.wav",
+  "label": "incomplete",
+  "text": "set a timer for",
+  "source": "espeak-ng en-us cut at word boundary: 'set a timer for'"
+ },
+ {
+  "file": "e02-whats-the-weather-in.wav",
+  "label": "incomplete",
+  "text": "what's the weather in",
+  "source": "espeak-ng en-us cut at word boundary: 'what's the weather in'"
+ },
+ {
+  "file": "e03-convert-ten-miles-to.wav",
+  "label": "incomplete",
+  "text": "convert ten miles to",
+  "source": "espeak-ng en-us cut at word boundary: 'convert ten miles to'"
+ },
+ {
+  "file": "e04-how-tall-is-mount.wav",
+  "label": "incomplete",
+  "text": "how tall is mount",
+  "source": "espeak-ng en-us cut at word boundary: 'how tall is mount'"
+ },
+ {
+  "file": "e05-whats-the-capital-of.wav",
+  "label": "incomplete",
+  "text": "what's the capital of",
+  "source": "espeak-ng en-us cut at word boundary: 'what's the capital of'"
+ },
+ {
+  "file": "e06-how-much-battery-is.wav",
+  "label": "incomplete",
+  "text": "how much battery is",
+  "source": "espeak-ng en-us cut at word boundary: 'how much battery is'"
+ },
+ {
+  "file": "e07-who-wrote-the-play.wav",
+  "label": "incomplete",
+  "text": "who wrote the play",
+  "source": "espeak-ng en-us cut at word boundary: 'who wrote the play'"
+ },
+ {
+  "file": "e08-what-time-is.wav",
+  "label": "incomplete",
+  "text": "what time is",
+  "source": "espeak-ng en-us cut at word boundary: 'what time is'"
+ },
+ {
+  "file": "e09-play-the-latest-episode-of.wav",
+  "label": "incomplete",
+  "text": "play the latest episode of",
+  "source": "espeak-ng en-us cut at word boundary: 'play the latest episode of'"
+ },
+ {
+  "file": "e10-turn-off-the-lights-and.wav",
+  "label": "incomplete",
+  "text": "turn off the lights and",
+  "source": "espeak-ng en-us cut at word boundary: 'turn off the lights and'"
+ },
+ {
+  "file": "ds01-0061cc22.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=0061cc22-69e1-45e6-8ce4-85209830d138 dataset=chirp3_2 language=ara"
+ },
+ {
+  "file": "ds02-00bbd085.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=00bbd085-6e67-484c-8c1e-cb0098d79f5e dataset=mundo_1 language=spa"
+ },
+ {
+  "file": "ds03-012e52a1.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=012e52a1-22ef-4646-ace3-f3b018060d36 dataset=orpheus_grammar_1 language=eng"
+ },
+ {
+  "file": "ds04-016e3960.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=016e3960-4fe0-4692-8da6-a4d88e6f00ce dataset=chirp3_2 language=fin"
+ },
+ {
+  "file": "ds05-018a6199.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=018a6199-a5b5-469f-90ab-285a7efbc53d dataset=human_5 language=eng"
+ },
+ {
+  "file": "ds06-0211f7f8.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=0211f7f8-501b-49b6-9710-7fb491262524 dataset=chirp3_2 language=dan"
+ },
+ {
+  "file": "ds07-021f784e.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=021f784e-e94e-4656-8de2-21f196ca60b9 dataset=chirp3_2 language=nor"
+ },
+ {
+  "file": "ds08-02230843.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=02230843-f3b0-4561-b30a-5b9c5f2d6126 dataset=orpheus_endfiller_1 language=eng"
+ },
+ {
+  "file": "ds09-0324c72d.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=0324c72d-bd41-4010-9ea9-3ee830f034d3 dataset=chirp3_2 language=nor"
+ },
+ {
+  "file": "ds10-033f2468.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=033f2468-75e8-4c69-9df2-8f7156bd106c dataset=chirp3_1 language=hin"
+ },
+ {
+  "file": "ds11-035f3f1e.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=035f3f1e-40dd-443c-b631-eca820392a97 dataset=chirp3_1 language=rus"
+ },
+ {
+  "file": "ds12-03864f38.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=03864f38-2a91-4f51-9384-06c0398011f1 dataset=chirp3_2 language=dan"
+ },
+ {
+  "file": "ds13-044cef73.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=044cef73-fe39-40cc-8738-c41f38df1f73 dataset=chirp3_2 language=dan"
+ },
+ {
+  "file": "ds14-052d0366.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=052d0366-fb58-40f7-944a-9fb1fac4424a dataset=human_5 language=eng"
+ },
+ {
+  "file": "ds15-05f4a97d.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=05f4a97d-3eae-49c6-9831-5f4f53aafc39 dataset=chirp3_1 language=hin"
+ },
+ {
+  "file": "ds16-060d77f5.wav",
+  "label": "complete",
+  "text": "",
+  "source": "pipecat-ai/smart-turn-data-v3.2-test (CC-BY-4.0) id=060d77f5-fe23-4d97-a6b5-676e034129bc dataset=chirp3_2 language=ind"
+ },
+ {
+  "file": "st01-smartturn-2e43.wav",
+  "label": "complete",
+  "text": "",
+  "source": "Smart Turn v3.2 dataset (CC-BY-4.0, pipecat-ai) via Qwen-Audio-Jev turn_completion tutorial"
+ },
+ {
+  "file": "st02-smartturn-1381.wav",
+  "label": "complete",
+  "text": "",
+  "source": "Smart Turn v3.2 dataset (CC-BY-4.0, pipecat-ai) via Qwen-Audio-Jev turn_completion tutorial"
+ },
+ {
+  "file": "st03-smartturn-d33d.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "Smart Turn v3.2 dataset (CC-BY-4.0, pipecat-ai) via Qwen-Audio-Jev turn_completion tutorial"
+ },
+ {
+  "file": "st04-smartturn-2b70.wav",
+  "label": "incomplete",
+  "text": "",
+  "source": "Smart Turn v3.2 dataset (CC-BY-4.0, pipecat-ai) via Qwen-Audio-Jev turn_completion tutorial"
+ },
+ {
+  "file": "st05-smartturn-2e99.wav",
+  "label": "complete",
+  "text": "",
+  "source": "Smart Turn v3.2 dataset (CC-BY-4.0, pipecat-ai) via Qwen-Audio-Jev turn_completion tutorial"
+ }
+]
