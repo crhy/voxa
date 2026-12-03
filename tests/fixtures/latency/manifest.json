@@ -1,0 +1,42 @@
+[
+ {
+  "file": "01-what-time-is-it.wav",
+  "text": "what time is it"
+ },
+ {
+  "file": "02-whats-the-date-today.wav",
+  "text": "what's the date today"
+ },
+ {
+  "file": "03-what-is-23-times-7.wav",
+  "text": "what is 23 times 7"
+ },
+ {
+  "file": "04-convert-10-miles-to-kilometers.wav",
+  "text": "convert 10 miles to kilometers"
+ },
+ {
+  "file": "05-how-much-battery-is-left.wav",
+  "text": "how much battery is left"
+ },
+ {
+  "file": "06-whats-the-capital-of-australia.wav",
+  "text": "What's the capital of Australia?"
+ },
+ {
+  "file": "07-how-tall-is-mount-everest.wav",
+  "text": "How tall is Mount Everest?"
+ },
+ {
+  "file": "08-who-wrote-the-play-hamlet.wav",
+  "text": "Who wrote the play Hamlet?"
+ },
+ {
+  "file": "09-whats-the-capital-of-france.wav",
+  "text": "What is the capital of France?"
+ },
+ {
+  "file": "10-how-far-is-the-moon-from-earth.wav",
+  "text": "How far is the Moon from Earth?"
+ }
+]

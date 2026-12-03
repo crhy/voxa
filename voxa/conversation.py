@@ -333,6 +333,12 @@ class ConversationController:
         # Vocabulary hint for prompt transcription, built off the listening
         # thread at start so it never blocks the mic (see _build_prompt_hint).
         self._prompt_hint = ""
+        # issue #69 (task vs01): prompt-model passes over the pending turn started
+        # while a pause still waits, keyed by the exact (segment, language, hint)
+        # they were read from and reused only when the turn ended on exactly that
+        # audio (see _pause_transcribe).
+        self._pause_lock = threading.Lock()
+        self._pause_transcriptions: dict[tuple[bytes, str, str], dict] = {}
         # Monotonic deadline for the follow-up window: while it is in the future
         # an utterance without the wake word may still be delivered as a prompt
         # (see open_followup). None means no window is open.
@@ -523,6 +529,8 @@ class ConversationController:
         self.stop_event.set()
         self.waiting_for_prompt = False
         self.followup_deadline = None
+        with self._pause_lock:
+            self._pause_transcriptions.clear()
         try:
             self.queue.put_nowait(None)
         except queue.Full:
@@ -558,9 +566,55 @@ class ConversationController:
             is_voice=self._voice_check if self._voice_detector is not None else None,
             endpoint_probe=self._endpoint_probe if self._smart_turn is not None else None,
             endpoint_policy=self._endpoint_policy,
+            pause_transcribe=self._pause_transcribe if early else None,
         ):
             return segment
         return None
+
+    def _pause_transcribe(self, segment: bytes) -> None:
+        """Start the prompt-model pass over the pending turn while the pause waits
+        (issue #69) - transcribing while the user still has not spoken.
+
+        This decides nothing, only caches: the text is reused by ``_run`` only if
+        the turn ended on exactly this audio (see _take_pause_transcription). If
+        more speech arrived, the cached text is dropped and the final pass reads
+        the whole utterance as before.
+        """
+        if self.keep_prompt or self.stop_event.is_set():
+            return
+        language = self.prompt_language or self.language
+        hint = self._prompt_hint
+        entry = {"event": threading.Event(), "text": None}
+        with self._pause_lock:
+            self._pause_transcriptions[(segment, language, hint)] = entry
+
+        def run() -> None:
+            try:
+                text = (self.prompt_whisper.transcribe(segment, language, hint)
+                        if hint else self.prompt_whisper.transcribe(segment, language))
+            except Exception:  # noqa: BLE001 - a failed cache pass must not lose a pause
+                logging.debug("pause transcription pass failed", exc_info=True)
+                text = ""
+            # A stop while the pass is in flight must not let its text through.
+            entry["text"] = "" if self.stop_event.is_set() else text
+            entry["event"].set()
+
+        threading.Thread(target=run, name="pause-transcription", daemon=True).start()
+
+    def _take_pause_transcription(self, segment: bytes, language: str, hint: str) -> str | None:
+        """The pause pass over exactly these bytes, started at the pause and waited
+        for here - the head start is the point, re-running it is not.
+
+        Clears the whole cache either way: any older entry belongs to an audio
+        prefix that ended on a different pause, and is never the whole utterance.
+        """
+        with self._pause_lock:
+            entry = self._pause_transcriptions.pop((segment, language, hint), None)
+            self._pause_transcriptions.clear()
+        if entry is None:
+            return None
+        entry["event"].wait()
+        return entry["text"] or None
 
     def note_endpoint_evidence(self, *, joint_suspect: "bool | None" = None,
                                turn_suspect: bool = False,
@@ -924,11 +978,16 @@ class ConversationController:
                 text = self._early_text
             else:
                 whisper = self.prompt_whisper if waiting_for_prompt else self.wake_whisper
-                text = self._transcribe(
-                    segment,
-                    whisper,
-                    hint=self._prompt_hint if waiting_for_prompt else f"{self.wake_word.strip().capitalize()}.",
-                )
+                hint = self._prompt_hint if waiting_for_prompt else f"{self.wake_word.strip().capitalize()}."
+                cached = None
+                if whisper is self.prompt_whisper:
+                    cached = self._take_pause_transcription(
+                        segment, self.prompt_language or self.language, hint
+                    )
+                # The pause pass is a cache keyed on the exact audio: a miss simply
+                # falls through to the final pass over the whole utterance.
+                text = (cached if cached is not None
+                        else self._transcribe(segment, whisper, hint=hint))
             if not text:
                 continue
             self.on_timing("transcribed")

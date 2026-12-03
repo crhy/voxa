@@ -40,6 +40,7 @@ class SpeechSegmenter:
         is_voice: Callable[[bytes, float], bool] | None = None,
         endpoint_probe: Callable[[bytes], bool | None] | None = None,
         endpoint_policy: object = None,
+        pause_transcribe: Callable[[bytes], None] | None = None,
     ) -> None:
         self.threshold = threshold
         self.silence_seconds = silence_seconds
@@ -47,6 +48,11 @@ class SpeechSegmenter:
         self.early_silence_seconds = early_silence_seconds
         self.early_check = early_check
         self.is_voice = is_voice
+        # issue #69 (task vs01): once a pause reaches the early floor, the prompt model may
+        # already read the pending turn: ``pause_transcribe`` gets the audio heard so far once
+        # per pause and decides nothing - a caller that ends the turn on exactly this audio
+        # spares the wait for the same pass after the endpoint.
+        self.pause_transcribe = pause_transcribe
         # Roadmap task 9: the acoustic endpoint decision. ``endpoint_probe`` is
         # called once per pause, ``endpoint_policy.trigger_seconds`` into it, with
         # the whole turn heard so far; True means end the turn at
@@ -65,6 +71,7 @@ class SpeechSegmenter:
         self.early_checked = False
         self._probe_checked = False
         self._probe_floor: float | None = None
+        self._pause_transcribed = False
 
     def step(self, pcm: bytes | None, level: float, now: float) -> bytes | None:
         """Consume one chunk (``pcm is None`` means nothing arrived) and return the
@@ -86,6 +93,7 @@ class SpeechSegmenter:
                 # The pause ended: the endpoint probe runs again at the next one.
                 self._probe_checked = False
                 self._probe_floor = None
+                self._pause_transcribed = False
 
         duration = len(self.segment) / (16000 * 2)
         # Require a little recorded content before treating a pause as a
@@ -112,6 +120,22 @@ class SpeechSegmenter:
                 self.heard_voice = False
                 self.last_voice = now
                 self.early_checked = False
+        if (
+            self.pause_transcribe is not None
+            and self.early_silence_seconds is not None
+            and self.heard_voice
+            and duration >= min_content
+            and not self._pause_transcribed
+            and silence >= early_floor
+        ):
+            # One pass of the prompt model on the audio heard so far, started while the
+            # pause still waits: the hook decides nothing, and a caller that ends the
+            # turn on exactly this audio never waits for the same pass afterwards.
+            self._pause_transcribed = True
+            try:
+                self.pause_transcribe(bytes(self.segment))
+            except Exception:  # noqa: BLE001 - the pause rules must not break on a hook
+                logging.debug("pause transcribe hook failed", exc_info=True)
         if (
             self.endpoint_probe is not None
             and self.heard_voice
@@ -184,6 +208,7 @@ def segment_stream(
     is_voice: Callable[[bytes, float], bool] | None = None,
     endpoint_probe: Callable[[bytes], bool | None] | None = None,
     endpoint_policy: object = None,
+    pause_transcribe: Callable[[bytes], None] | None = None,
 ) -> Iterator[bytes]:
     """Yield PCM segments split at speech pauses from a live audio queue.
 
@@ -202,6 +227,10 @@ def segment_stream(
     boundary) ``early_check`` is called once for that pause with the audio heard
     so far; if it returns True the segment is yielded immediately. The check
     runs at most once per pause, and a new burst of voice arms it again.
+
+    ``pause_transcribe`` (issue #69, task vs01) hands the pending turn's audio to the
+    caller once per pause, once the pause reaches the early floor, so the prompt model
+    can read the turn while the silence wait still runs; it decides nothing.
 
     If ``is_voice`` is given it replaces the ``level >= threshold`` loudness rule:
     a chunk counts as voice only when ``level >= threshold / 2`` (so pure silence
@@ -222,6 +251,7 @@ def segment_stream(
         is_voice=is_voice,
         endpoint_probe=endpoint_probe,
         endpoint_policy=endpoint_policy,
+        pause_transcribe=pause_transcribe,
     )
 
     while not stop_event.is_set():
