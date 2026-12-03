@@ -435,6 +435,88 @@ class _ThinkingOnlyHandler(BaseHTTPRequestHandler):
         return
 
 
+class WebCapableSmallBrain(FakeSmallBrain):
+    """The real Ollama client advertises capabilities(), and the web path of the
+    worker only runs for a client that does; this one does too."""
+
+    def capabilities(self):
+        from voxa.backend import BackendCapabilities
+
+        return BackendCapabilities(managed=True, serves_one_at_a_time=False, installs_by_pull=False)
+
+
+def test_a_price_question_forces_a_web_lookup_before_answering(monkeypatch) -> None:
+    """Office holder, price, weather: the answer goes stale, so Voxa looks it up (vb07)."""
+    from voxa import websearch
+
+    searched: list[str] = []
+
+    def fake_search(query: str):
+        searched.append(query)
+        return [
+            websearch.SearchResult(
+                "Coffee prices", "https://example.com/coffee", "A cup of coffee costs about 2.50 euros."
+            )
+        ]
+
+    monkeypatch.setattr(websearch, "search", fake_search)
+    asked: list[str] = []
+
+    class Answerer(WebCapableSmallBrain):
+        def generate_stream(self, *, model, prompt, cancel_event, on_chunk, messages=None) -> str:
+            self.asked += 1
+            asked.append(messages[-1]["content"] if messages else prompt)
+            on_chunk("A cup of coffee costs 2.50 euros.")
+            return "A cup of coffee costs 2.50 euros."
+
+    hooks = FakeHooks()
+    hooks.web_enabled_flag = True
+    controller = make_controller(hooks, Answerer())
+    ask(controller, hooks, "How much does a cup of coffee cost?")
+    assert _wait_for(lambda: ("answer", "A cup of coffee costs 2.50 euros.") in hooks.calls)
+    assert searched, "the price question reached the model without a lookup"
+    assert "search results" in asked[0], "the answer was not grounded in the search results"
+
+
+def test_a_small_brain_that_offers_to_search_answers_with_a_lookup_of_its_own(monkeypatch) -> None:
+    """No question back to the user: Voxa searches and answers (vb07, #116)."""
+    from voxa import websearch
+
+    def fake_search(query: str):
+        return [
+            websearch.SearchResult(
+                "Demographics of Portugal", "https://example.com/pop", "Portugal has about 10.4 million people."
+            )
+        ]
+
+    monkeypatch.setattr(websearch, "search", fake_search)
+
+    class OfferingBrain(WebCapableSmallBrain):
+        def __init__(self) -> None:
+            self.prompts: list[str] = []
+
+        def generate_stream(self, *, model, prompt, cancel_event, on_chunk, messages=None) -> str:
+            content = messages[-1]["content"] if messages else prompt
+            self.prompts.append(content)
+            if len(self.prompts) == 1:
+                text = "I can search for it if you tell me where to look."
+            else:
+                text = "Portugal has about 10.4 million people."
+            on_chunk(text)
+            return text
+
+    brain = OfferingBrain()
+    hooks = FakeHooks()
+    hooks.web_enabled_flag = True
+    controller = make_controller(hooks, brain)
+    ask(controller, hooks, "I want the number of people that live in Portugal.")
+    assert _wait_for(lambda: ("answer", "Portugal has about 10.4 million people.") in hooks.calls), hooks.calls
+    assert len(brain.prompts) == 2, "Voxa did not run the lookup the small brain only offered"
+    assert "search results" in brain.prompts[1], "the lookup reached the model without its results"
+    final = [call[1] for call in hooks.calls if call[0] == "answer"]
+    assert all("where to look" not in text for text in final), hooks.calls
+
+
 def test_sixty_seconds_of_thinking_hands_the_turn_to_the_small_brain_at_the_cap() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _ThinkingOnlyHandler)
     server.daemon_threads = True

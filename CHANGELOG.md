@@ -4,6 +4,16 @@
 
 ### New
 
+- **The small brain's real misses are fixed on the path, not the model** (crhy/voxa#116, vb07).
+  Weather questions that name a place plus a time ("the weather in Paris tomorrow") no longer
+  geocode "Paris tomorrow" - the time words come off the place, and rain questions ("is it going
+  to rain this afternoon") reach the forecast tool directly. Questions the answer would go stale
+  on - a current office holder, a price, the weather - force a web lookup before answering
+  (`brains.needs_lookup`), and when the small brain answers with an offer to search instead of
+  an answer ("I can search for it if you tell me where to look"), Voxa searches and answers
+  itself: no question back to the user. The bench gained a fourth mode, `voxa`, that puts every
+  fixture question through the real turn path in-process (route -> tool, web lookup, choose_brain,
+  QueryController with the real Ollama and big-brain clients) and scores it like the others.
 - **The two brains were measured on the real models.** `tools/brains_bench.py` runs 40 spoken
   questions (`tests/fixtures/brains_bench.jsonl`: 20 easy, 20 hard, each graded by "must contain"
   keyword groups) through small-only (spaced:0.8b-rel via Ollama), big-only (Strata at

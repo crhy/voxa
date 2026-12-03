@@ -187,6 +187,36 @@ class SearchResult:
     snippet: str
 
 
+# A small brain that does not know answers with an offer instead of an answer:
+# "I can search for it if you tell me where to look." The reply path then searches
+# itself and answers, instead of asking the user back (vb07, crhy/voxa#116).
+_OFFER_TO_SEARCH = re.compile(
+    r"(?:"
+    r"\bi (?:can|could|will|'ll|am able to)\b[^.!?\n]{0,48}?"
+    r"\b(?:search(?:es|ing)?\b(?: for(?: it)?)?|look(?:s|ed|ing)?\s+(?:it\s+up|up\b|for))\b"
+    r"|\bsearch for it if you\b"
+    r"|\bif you want\b[^.?!]{0,24}\b(?:search|look it up)\b"
+    r"|\btell me where (?:i should|to) (?:look|search)\b"
+    r"|\bwhere (?:you(?:'d| would)|i) (?:to )?look\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def offer_to_search(reply: str) -> bool:
+    """True when the model's reply is an offer to search rather than an answer."""
+    return bool(_OFFER_TO_SEARCH.search(reply))
+
+
+def forced_query(prompt: str) -> str | None:
+    """A query for a question the reply path decided must be looked up (needs_lookup),
+    even when auto mode would not have searched for it."""
+    text = prompt.strip()
+    if not text or _SMALL_TALK.match(text) or _CREATIVE.search(text) or _VOX_ABOUT.search(text):
+        return None
+    return _clean_query(text)
+
+
 def _clean_query(text: str) -> str:
     """Prompt with leading request words removed, punctuation trimmed, 12 words max."""
     cleaned = text.strip()

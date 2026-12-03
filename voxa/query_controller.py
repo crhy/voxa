@@ -23,7 +23,7 @@ from . import websearch
 from .agent import intents, planner
 from .agent.bigbrain import BigBrainUnavailable
 from .agent.brainreview import ReviewCase, Reviewer
-from .agent.brains import choose_brain
+from .agent.brains import choose_brain, needs_lookup
 from .agent.claims import claims_action, first_sentences
 from .agent.result import ToolResult
 from .agent.tools.web import get_session
@@ -254,7 +254,7 @@ class QueryController:
                 # asked, exactly like the old isinstance guard did (#138).
                 context = ""
                 if self._ui.web_enabled() and hasattr(client, "capabilities"):
-                    context = self.web_context(prompt, generation, cancel_event)
+                    context = self.web_context(prompt, generation, cancel_event, needs_lookup(heard))
                     if context:
                         if messages:
                             messages = [*messages[:-1], {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"}]
@@ -337,6 +337,31 @@ class QueryController:
                     on_chunk=on_chunk,
                     messages=messages,
                 )
+                if (
+                    not cancel_event.is_set()
+                    and not context
+                    and self._ui.web_enabled()
+                    and websearch.offer_to_search(answer)
+                ):
+                    # vb07 (#116): the small brain offered to search instead of
+                    # answering. Search it ourselves and answer from what we
+                    # find: no question back to the user.
+                    context = self.web_context(prompt, generation, cancel_event, True)
+                    if context:
+                        if messages:
+                            messages = [
+                                *messages[:-1],
+                                {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"},
+                            ]
+                        else:
+                            prompt = f"{context}\n\nQuestion: {prompt}"
+                        answer = client.generate_stream(
+                            model=model,
+                            prompt=prompt,
+                            cancel_event=cancel_event,
+                            on_chunk=on_chunk,
+                            messages=messages,
+                        )
                 flush_chunks()
                 self._ui.schedule(self._on_query_finished, answer, generation, cancel_event, heard)
                 if not cancel_event.is_set():
@@ -361,7 +386,7 @@ class QueryController:
 
         threading.Thread(target=worker, name=f"ollama-query-{generation}", daemon=True).start()
 
-    def web_context(self, prompt: str, generation: int, cancel_event: threading.Event) -> str:
+    def web_context(self, prompt: str, generation: int, cancel_event: threading.Event, force: bool = False) -> str:
         self.search_record = None
         self.search_source = ""
         self.search_results = []
@@ -369,6 +394,10 @@ class QueryController:
         if previous is not None and time.time() - self.last_search_at > SEARCH_REUSE_SECONDS:
             previous = None
         query = websearch.search_query_for(prompt, self._ui.web_mode(), previous)
+        if not query and force:
+            # vb07 (#116): an office holder, a price, the weather: the answer goes stale,
+            # so look it up even though auto mode would not have searched for the question.
+            query = websearch.forced_query(prompt)
         if query:
             query = spelling_quote(query)
         if not query:

@@ -20,6 +20,14 @@ ROUTES = [
     ("open the news", ToolCall("local_news", {"page": "1"})),
     ("show the local weather", ToolCall("local_weather", {})),
     ("what's the weather in Paris", ToolCall("local_weather", {"place": "Paris"})),
+    # vb07: the time words are not part of the place, and rain questions are
+    # forecast questions, not model questions.
+    ("what is the weather in Paris tomorrow?", ToolCall("local_weather", {"place": "Paris"})),
+    ("weather in Tokyo tonight", ToolCall("local_weather", {"place": "Tokyo"})),
+    ("is it going to rain this afternoon", ToolCall("local_weather", {})),
+    ("will it rain", ToolCall("local_weather", {})),
+    ("is it going to snow tomorrow", ToolCall("local_weather", {})),
+    ("weather forecast for tomorrow", ToolCall("local_weather", {})),
     ("live music tonight in my area", ToolCall("local_events", {"what": "live music", "when": "tonight"})),
     ("concerts near me this weekend", ToolCall("local_events", {"what": "concerts", "when": "this weekend"})),
     ("directions from Portland to Seattle", ToolCall("directions", {"origin": "Portland", "destination": "Seattle"})),
