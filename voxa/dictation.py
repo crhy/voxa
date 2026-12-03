@@ -106,23 +106,6 @@ class SpeechSegmenter:
         silence = now - self.last_voice
         completed: bytes | None = None
         if (
-            self.pause_transcribe is not None
-            and self.early_silence_seconds is not None
-            and self.heard_voice
-            and duration >= min_content
-            and not self._pause_transcribed
-            and silence >= early_floor
-        ):
-            # One pass of the prompt model on the audio heard so far, started while the
-            # pause still waits, BEFORE the early check can block the segmenter: the
-            # hook decides nothing, and a caller that ends the turn on the audio this
-            # pass read (or that plus the trailing silence) never waits for it again.
-            self._pause_transcribed = True
-            try:
-                self.pause_transcribe(bytes(self.segment))
-            except Exception:  # noqa: BLE001 - the pause rules must not break on a hook
-                logging.debug("pause transcribe hook failed", exc_info=True)
-        if (
             self.early_check is not None
             and self.early_silence_seconds is not None
             and self.heard_voice
@@ -137,6 +120,22 @@ class SpeechSegmenter:
                 self.heard_voice = False
                 self.last_voice = now
                 self.early_checked = False
+        if (
+            self.pause_transcribe is not None
+            and self.early_silence_seconds is not None
+            and self.heard_voice
+            and duration >= min_content
+            and not self._pause_transcribed
+            and silence >= early_floor
+        ):
+            # One pass of the prompt model on the audio heard so far, started while the
+            # pause still waits: the hook decides nothing, and a caller that ends the
+            # turn on exactly this audio never waits for the same pass afterwards.
+            self._pause_transcribed = True
+            try:
+                self.pause_transcribe(bytes(self.segment))
+            except Exception:  # noqa: BLE001 - the pause rules must not break on a hook
+                logging.debug("pause transcribe hook failed", exc_info=True)
         if (
             self.endpoint_probe is not None
             and self.heard_voice
