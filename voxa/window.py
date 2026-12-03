@@ -20,6 +20,7 @@ from . import (  # noqa: E402
     apps,
     documents,
     faceinstall,
+    factsdb,
     mail,
     p2p,
     smallbrain,
@@ -353,6 +354,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # Task vd02b (crhy/voxa#117): the swarm fetch and the seeding cap read the
         # p2p_seed / p2p_upload_kbps settings; smallbrain downloads stay pure.
         p2p.configure(self.settings.p2p_seed, self.settings.p2p_upload_kbps)
+        # Task vd03b: the Spaced fact base answers before the model does; the release's
+        # database and the first read of ~/factbase/done happen off the UI thread.
+        factsdb.start_factbase()
         server_logs = Path(GLib.get_user_cache_dir()) / "voxa" / "server"
         self.ai_server = AiServerManager(self.settings, log_dir=server_logs)
         self._server_action_lock = threading.Lock()
@@ -4232,6 +4236,19 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             self._log_action(prompt, "routine", detail=f"run {matched.name}")
             self._start_routine(matched.steps)
             return
+        # Task vd03b step 4: a spoken fact goes into the user's own fact base at once,
+        # and a bare spoken "forget ..." takes it out; no prompt. "forget that/about ..."
+        # stays the memory file's own command, and a "forget ..." the fact base does not
+        # have falls through to the router exactly as it did before this task.
+        remembered = factsdb.remembered_fact(prompt)
+        if remembered:
+            factsdb.remember(remembered)
+        else:
+            forgotten = factsdb.forgotten_fact(prompt)
+            if forgotten and factsdb.forget(forgotten):
+                self._log_action(prompt, "legacy", detail=f"factbase forget {forgotten[:60]}")
+                self._say_notice(f"Forgotten: {forgotten}.")
+                return
         call, said = intents.route_spoken(original)
         if call is not None:
             self._run_tool(call, hearing.normalize(said) or said)
@@ -4306,6 +4323,10 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
                     prompt = self._last_user_prompt
         self._conversation_history.add_user(prompt)
         messages: list[dict[str, str]] | None = self._conversation_history.messages()
+        # vd03b (crhy/spaced-0.8b docs/factbase-voxa.md): look the question up in the fact
+        # base before she answers from her weights; with nothing in it the same messages
+        # go out. A stored value is a system message right before the user turn.
+        messages = factsdb.inject(messages, prompt)
         self._query.pending_user_generation = generation
         self._last_user_prompt = prompt
         if (

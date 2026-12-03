@@ -1,0 +1,182 @@
+"""Task vd03b: Voxa answers from the Spaced fact base before asking the model.
+
+The fact base is the user's own (~/factbase, FACTBASE_DIR honoured) and the
+database the Spaced 0.8b release ships; the lookup order is the user's first, and
+the answer reaches the model as a system message right before the user turn.
+"""
+
+from __future__ import annotations
+
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from voxa import factsdb
+from voxa.factbase.db import FactDB
+
+CHECKOUT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture()
+def factbase(tmp_path, monkeypatch):
+    """A private ~/factbase and a private model folder: no test ever reads or
+    writes the real ones."""
+    root = tmp_path / "factbase"
+    monkeypatch.setenv("FACTBASE_DIR", str(root))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    for sub in ("inbox", "done"):
+        (root / sub).mkdir(parents=True)
+    return root
+
+
+def write_shipped_db(tmp_path, rows) -> Path:
+    """A stand-in for the database the release ships, in Voxa's model folder."""
+    path = factsdb.shipped_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = FactDB(path)
+    for entity, relation, value in rows:
+        db.insert(entity, relation, value, source="spaced-12.26.md", line=8)
+    db.close()
+    return path
+
+
+def test_a_fact_in_the_users_own_db_answers_before_the_shipped_one(factbase) -> None:
+    write_shipped_db(factbase, [("voxa", "uses", "Whisper")])
+    inbox = factbase / "inbox" / "voxa-2026-12-02.txt"
+    inbox.write_text("Voxa uses Piper.\n", encoding="utf-8")
+    factsdb.ingest_file(inbox)
+
+    context = factsdb.context("what does voxa use")
+    assert "Piper" in context
+    assert "Whisper" not in context
+    # the line format upstream's adapter uses, unchanged by the vendoring
+    assert any(line == "- voxa uses = Piper (from voxa-2026-12-02.txt:1)"
+               for line in context.splitlines())
+
+
+def test_a_question_nothing_answers_for_sends_the_same_messages(factbase) -> None:
+    write_shipped_db(factbase, [("voxa", "uses", "Whisper")])
+    messages = [
+        {"role": "system", "content": "You are Voxa."},
+        {"role": "user", "content": "What is the airspeed of a swallow?"},
+    ]
+    sent = factsdb.inject(messages, "What is the airspeed of a swallow?")
+    assert sent is messages
+    assert len(sent) == 2
+
+    # A fact base with something to say adds exactly one system message, and it
+    # sits right before the user turn.
+    asked = factsdb.inject(messages, "what does voxa use")
+    assert asked is not messages
+    assert len(asked) == 3
+    assert asked[-2]["role"] == "system"
+    assert "Whisper" in asked[-2]["content"]
+    assert asked[-1] == messages[-1]
+    assert len(messages) == 2  # the history itself is left alone
+
+
+def test_the_words_the_fact_base_takes_and_the_words_it_leaves_alone() -> None:
+    assert factsdb.remembered_fact("remember that Merlin keeps his tools in the shed") == (
+        "Merlin keeps his tools in the shed"
+    )
+    assert factsdb.forgotten_fact("forget Merlin keeps his tools") == "Merlin keeps his tools"
+    # "forget that ..."/"forget about ..." stay the memory file's own command
+    # (voxa/agent/tools/memory_facts.py), and a question is never a command.
+    assert factsdb.forgotten_fact("forget about the spare key") == ""
+    assert factsdb.forgotten_fact("forget that the gate is locked") == ""
+    assert factsdb.remembered_fact("what do you remember about the shed") == ""
+    assert factsdb.forgotten_fact("what is the capital of France") == ""
+
+
+def test_remember_and_forget_round_trip(factbase) -> None:
+    line = "Serena rides her bike to the bakery on Sundays"
+    path = factsdb.remember(line)
+    assert path.parent.name == "inbox"
+    assert path.name.startswith(f"voxa-{time.strftime('%Y-%m-%d')}")
+    assert line in path.read_text(encoding="utf-8")
+
+    assert "Serena rides her bike to the bakery on Sundays." in factsdb.context("serena bike sundays")
+    assert factsdb.forget("Serena rides her bike") >= 1
+    assert factsdb.context("serena bike sundays") == ""
+
+
+def test_a_free_form_line_survives_as_a_note(factbase) -> None:
+    path = factbase / "inbox" / "notes-2026-12-02.txt"
+    path.write_text(
+        "Merlin prefers the blue pot.\n"
+        "Merlin keeps his tools in the shed behind the house.\n",
+        encoding="utf-8",
+    )
+    factsdb.ingest_file(path)
+
+    db = FactDB(factsdb.user_db_path())
+    try:
+        facts = [(str(r["entity"]), str(r["relation"])) for r in db.all_facts()]
+        notes = [(str(r["text"]), str(r["source"]), int(r["line"])) for r in db.all_notes()]
+    finally:
+        db.close()
+    assert facts == [("merlin", "prefers")]
+    assert notes == [
+        ("Merlin keeps his tools in the shed behind the house.", "notes-2026-12-02.txt", 2)
+    ]
+    found = factsdb.context("where does merlin keep his tools")
+    assert "Merlin keeps his tools in the shed behind the house." in found
+    assert "notes-2026-12-02.txt:2" in found
+
+
+def test_what_is_already_filed_away_is_read_once_and_stays_where_it_is(factbase) -> None:
+    done = factbase / "done" / "2026-12-01"
+    done.mkdir(parents=True)
+    (done / "notes.md").write_text(
+        "Merlin keeps his tools in the shed behind the house.\n", encoding="utf-8"
+    )
+    assert factsdb.ingest_done_once() is True
+    assert (done / "notes.md").is_file(), "the file is read where it lies, never moved"
+    found = factsdb.context("merlin tools shed")
+    assert "Merlin keeps his tools in the shed behind the house." in found
+    assert factsdb.ingest_done_once() is False, "the pass runs once"
+
+
+def test_the_lookup_adds_under_five_milliseconds_median(factbase) -> None:
+    """200 calls over both databases and a notes store the size of rhY's own."""
+    write_shipped_db(factbase, [("voxa", "uses", "Whisper"), ("rhy", "uses", "Spaced Linux")])
+    path = factbase / "inbox" / "notes.txt"
+    path.write_text(
+        "".join(
+            f"Line {n} of the log says the workshop lamp needs a new bulb and a switch.\n"
+            for n in range(40)
+        ),
+        encoding="utf-8",
+    )
+    factsdb.ingest_file(path)
+
+    questions = ["what does voxa use", "workshop lamp switch", "who has no facts at all"]
+    timings = []
+    for question in questions:
+        for _ in range(200):
+            started = time.perf_counter()
+            factsdb.context(question)
+            timings.append(time.perf_counter() - started)
+    median = statistics.median(timings) * 1000
+    print(f"factbase lookup: {len(timings)} calls, median {median:.3f} ms, "
+          f"max {max(timings) * 1000:.3f} ms")
+    assert median < 5.0
+
+
+def test_the_shipped_facts_database_pin_is_real() -> None:
+    """One real download of the release asset, re-verified byte-for-byte (task step 2)."""
+    result = subprocess.run(
+        [sys.executable, "tools/fetch_spaced_facts.py", ".build/facts_dl"],
+        cwd=CHECKOUT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "OK spaced-facts-12.26.db" in result.stdout
+    assert factsdb.SPACED_FACTS_DB.bytes == 28672
+    assert not (CHECKOUT / ".build" / "facts_dl" / "spaced-facts-12.26.db").exists()

@@ -47,7 +47,8 @@ voxatest = ["data/*.json", "data/samples/*"]
 # The DTLN-aec echo stage weights (Hearing 2 h04): the two ONNX files, their MIT licence and the
 # provenance note travel with the voxa package (voxa/dtln.py resolves them under voxa/data/dtln).
 # spaced_prompt.txt (vd01) is the Spaced 0.8b Modelfile SYSTEM text used as the free-reply prompt.
-voxa = ["data/dtln/*.onnx", "data/dtln/LICENSE.DTLN-aec.txt", "data/dtln/SOURCES.md", "data/spaced_prompt.txt"]
+# voxa/factbase (vd03b, vendored from crhy/spaced-0.8b) reads its relation schema from schema.yaml.
+voxa = ["data/dtln/*.onnx", "data/dtln/LICENSE.DTLN-aec.txt", "data/dtln/SOURCES.md", "data/spaced_prompt.txt", "factbase/schema.yaml"]
 
 [tool.setuptools.dynamic]
 # Name the package initializer explicitly.  The repository also has a legacy

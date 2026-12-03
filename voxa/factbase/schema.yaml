@@ -1,0 +1,71 @@
+# factbase relation schema - edited by rhY by hand, no code change needed.
+# single_valued: one row per (entity, relation); a new value REPLACES the old
+#   row (the old row goes to the history table with a reason).
+# multi_valued: many rows per (entity, relation).
+# relation_synonyms: words a question may use; mapped to the canonical relation.
+# Two-level plain lists only; parsed by factbase/schema.py (stdlib, no PyYAML).
+single_valued:
+  - based_on
+  - born_in
+  - capital_of
+  - lives_in
+  - prefers
+  - nationality
+  - works_at
+multi_valued:
+  - likes
+  - knows
+  - uses
+relation_synonyms:
+  based_on:
+    - based in
+    - based at
+    - headquarters
+    - headquartered
+  born_in:
+    - born
+    - birthplace
+    - birth city
+    - native of
+    - hometown
+  capital_of:
+    - capital
+    - capital city
+  lives_in:
+    - lives
+    - live
+    - resides
+    - residence
+    - moved to
+    - relocated to
+  prefers:
+    - favourite
+    - favorite
+    - prefers
+    - liked best
+  nationality:
+    - nationality
+    - citizenship
+    - country
+  works_at:
+    - works
+    - works at
+    - works for
+    - employer
+    - job
+  likes:
+    - like
+    - likes
+    - love
+    - loves
+    - loved
+    - enjoys
+    - fond of
+    - into
+  knows:
+    - know
+    - knows
+  uses:
+    - use
+    - uses
+    - used
