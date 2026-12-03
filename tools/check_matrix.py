@@ -58,6 +58,10 @@ def main() -> int:
                 seeds += 1
             if not (has_issue or is_seed):
                 problems.append(f"missing row has no #<issue> and no seed: {cap!r}")
+        elif tool.startswith("built-in:"):
+            # A capability of Voxa's own pipeline (barge-in, follow-up window, ...), not a registered tool.
+            if not (ROOT / tool.split(":", 1)[1].strip()).exists():
+                problems.append(f"built-in path does not exist: {tool!r} (row {cap!r})")
         elif tool not in registry_names:
             problems.append(f"unknown Voxa tool: {tool!r} (row {cap!r})")
 

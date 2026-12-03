@@ -285,10 +285,10 @@ world_time
 |---|---|---|---|---|---|---|
 | voice loop speed (end-of-speech to first word) | ~0.5 s on-device | ~0.5-1 s | ~0.5-1 s | ~0.5 s but paywalled voice modes | missing | #69 |
 | wake word | "Siri" only | "Alexa" + custom names | "Hey Google" | push-to-talk, no wake word | missing | #136 |
-| barge-in ("stop talking") | yes | yes | yes | yes | missing | seed: voice_bench case: "Voxa, stop" mid-speech stops the reply and the face |
+| barge-in ("stop talking") | yes | yes | yes | yes | built-in: voxa/bargein.py | works today (docs/CAPABILITIES.md: barge-in ✅) |
 | full-duplex (listens while speaking) | no | no | yes | no | missing | #106 |
 | hears over own speakers (echo cancel) | yes | yes | yes | yes with headphones | missing | #72 |
-| follow-up turn without wake word | yes | yes | yes | whole session | missing | seed: pytest: a command in the post-reply follow-up window runs with no wake word |
+| follow-up turn without wake word | yes | yes | yes | whole session | built-in: voxa/conversation.py | works today (follow-up window, docs/CAPABILITIES.md) |
 | timers | yes | yes | yes | no | set_timer | - |
 | alarms | yes | yes | yes | no | missing | #55 |
 | reminders by voice | yes | yes | yes | no | set_reminder | - |
@@ -346,13 +346,14 @@ world_time
 | bank statements: import, summarise, compare | no | no | no | no | import_statement | - |
 | find and organise files | no | no | Drive only | yes, files | find_file | - |
 | expenses and budget | no | no | no | no | expense_add | - |
-| offline and private (no cloud required) | partial on Apple silicon | no | no | no | missing | seed: 1h: voice_bench with networking off: every local answer path still works end to end |
-| cost | free, on-device | free device + Echo sub | Gemini sub tiers | ChatGPT Plus for voice | missing | seed: 1h: README + metainfo section spelling out what runs fully local and free |
+| offline and private (no cloud required) | partial on Apple silicon | no | no | no | built-in: voxa/llamacpp.py | works today: Whisper, Spaced 0.8b and the face run locally; web lookups are the only network use |
+| cost | free, on-device | free device + Echo sub | Gemini sub tiers | ChatGPT Plus for voice | built-in: LICENSE | free and open source; no subscription |
 | conversation summary | no | no | no | yes | conversation_summary | - |
 
 ## How to read the gap rows
 
 - `missing` + `#<n>`: crhy/voxa already tracks this; the linked issue is the seed.
+- `built-in: <path>`: works today in Voxa's own pipeline (not a registered tool); the path names the module.
 - `missing` + `seed:`: no issue yet; the seed is written to fit one 1-2 hour Strata task.
 - Open issues referenced above (checked 2026-12-02 with `gh issue list -R crhy/voxa --state open`):
   #69, #136, #106, #72, #55, #58, #42, #59, #51, #48, #49, #17, #67.
