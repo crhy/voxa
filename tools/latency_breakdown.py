@@ -24,9 +24,11 @@ with the app venv, e.g.
 
     /Voxa/.venv/bin/python tools/latency_breakdown.py
 
-Machine notes: the whisper models run on CPU (VOXA_DEVICE defaults to cpu for
-the run); the reply brain is the shipped default brain served by a local
-Ollama. Nothing here touches the microphone or the speakers.
+Machine notes: the whisper models load through the production device probe
+(auto: CUDA when the card has room, cpu/int8 otherwise - cpu/int8 here), so
+the pass timings match what the app actually pays. The reply brain is the
+shipped default brain served by a local Ollama. Nothing here touches the
+microphone or the speakers.
 """
 
 from __future__ import annotations
@@ -286,7 +288,7 @@ def main() -> int:
                         help="'off' reproduces the pre-fix flow, for the baseline run")
     args = parser.parse_args()
 
-    os.environ.setdefault("VOXA_DEVICE", "cpu")
+    os.environ.setdefault("VOXA_DEVICE", os.environ.get("VOICE2TEXT_DEVICE", "auto"))
 
     if args.quiet_machine:
         load = float(Path("/proc/loadavg").read_text().split()[0])
