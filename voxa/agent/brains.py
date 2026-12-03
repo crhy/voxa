@@ -13,8 +13,8 @@ seriously by default, and only fast, closed requests are kept on the fast
 path. A turn stays on the small brain only when it is one of
 
 * a router tool hit (``intents.route``): a command;
-* chit-chat or an acknowledgement ("thanks", "tell me a joke", a bare
-  follow-up fragment like "why?" when nothing big preceded it);
+* chit-chat or an acknowledgement ("thanks", a bare follow-up fragment like
+  "why?" when nothing big preceded it);
 * a desktop command phrased as an imperative ("print the last pdf");
 * a short closed lookup the little brain answers in one line: math, a unit or
   currency conversion, a definition or spelling, time/date/weather, a price or
@@ -73,6 +73,9 @@ _OPEN = re.compile(
     r"|\bteach\b|\blearn\b|\btutorial\b|\bguide me\b|\bhow to do\b"
     r"|\bgive me (?:a|an|some|the|my|me)\b|\bmake me (?:a|an|some)\b"
     r"|\bcreate\b|\bbuild (?:a|an|me)\b|\broutine\b|\brecipe\b"
+    # Telling a joke is creation the small brain cannot do (vb07, #116: it used
+    # to stall on "tell me a joke" with "give me a moment to think").
+    r"|\b(?:tell|say|crack|make|do)\b.{0,16}\bjokes?\b|\bjokes?\b"
     r"|\b(?:tell|show) me (?:about|how|what|why|more about|the|whether)\b"
     r"|\bwalk (?:me )?through\b|\bbreak ?down\b"
     r"|\b(?:history|background|context|overview|timeline)\b"
@@ -145,7 +148,6 @@ _CHITCHAT = re.compile(
     r"|\bthanks?\b|\bthank you\b|\bno thanks\b|\bno problem\b|\bcheers\b|\bciaо\b"
     r"|\byou'?re welcome\b|\bhaha\b|\blol\b|\bk\b|\bokay\b|\bsure\b|\bgreat\b"
     r"|\bwell done\b|\bnot now\b|\bdon'?t bother\b|\bstop\b"
-    r"|\btell me a joke\b"
     r")",
     re.IGNORECASE,
 )

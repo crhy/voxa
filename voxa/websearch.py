@@ -279,6 +279,16 @@ _OFFICE_WORDS = re.compile(
 )
 
 
+# A comparison of named options is an opinion the brain answers itself, not a
+# lookup: "which is better for speed, Rust or C" searched the bare word Rust
+# and the answer arrived as the Rust Belt (#116 vb07).
+_COMPARISON = re.compile(
+    r"^\s*(?:which|who|what|is|are|do|does)\b[^?.]{0,40}?\b(?:better|worse|faster|slower|"
+    r"cheaper|stronger|older|newer|harder|easier)\b",
+    re.IGNORECASE,
+)
+
+
 def _office_query(text: str) -> str | None:
     """'<office words> current office holder' for a who-is-the-office question, else None."""
     asked = _OFFICE_QUERY.match(text)
@@ -320,6 +330,8 @@ def search_query_for(prompt: str, mode: str = "auto", previous_query: str | None
     if office:
         return office
     if _CREATION.search(text):
+        return None
+    if not _FRESHNESS.search(text) and _COMPARISON.search(text):
         return None
     if _FRESHNESS.search(text):
         return _clean_query(text)
@@ -641,6 +653,37 @@ def _clock_answer(query: str) -> SearchResult:
     return SearchResult("Current time", "local-clock", f"It is {stamp} in your local time zone.")
 
 
+# vb07 (#116): how old something is answers in the lead of the Wikipedia article;
+# engine snippets cut the fact out before the number. (Distances and heights stay
+# with the engines: their snippets already carry them and the wiki lead varies.)
+_MEAS_ASK = re.compile(
+    r"^\s*how\s+(?:old|long)\s+(?:is|are|was|were)\s+(?:the\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _measurement_answer(query: str, timeout: float) -> SearchResult | None:
+    """The wiki lead for a measurement question's subject, when one answers it."""
+    entity = _MEAS_ASK.sub("", query, count=1).strip(" ?!.:,;")
+    if len(entity) < 3:
+        return None
+    for title, _ in _wiki_fulltext(entity, timeout)[:WIKI_SUMMARY_PAGES]:
+        try:
+            extract = _wiki_summary(title, min(timeout, 2.0))
+        except Exception:  # noqa: BLE001 - no summary from this page, try the next
+            continue
+        if not extract:
+            continue
+        answer = SearchResult(
+            title,
+            f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
+            extract,
+        )
+        if is_relevant(query, answer):
+            return answer
+    return None
+
+
 def _direct_results(query: str, deadline: float) -> tuple[list[SearchResult], str] | None:
     """Engine-free answers for weather, crypto prices and time/date, or None."""
     remaining = deadline - time.monotonic()
@@ -652,6 +695,10 @@ def _direct_results(query: str, deadline: float) -> tuple[list[SearchResult], st
             return [_weather_answer(query, timeout)], "wttr.in"
         if _CLOCK.search(query):
             return [_clock_answer(query)], "clock"
+        if _MEAS_ASK.match(query):
+            answer = _measurement_answer(query, timeout)
+            if answer is not None:
+                return [answer], "wikipedia"
         words = set(re.findall(r"[a-z]+", query.lower()))
         if any(name in words for name in _COINS):
             return [_coin_answer(query, timeout)], "coingecko"

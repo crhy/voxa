@@ -1,3 +1,4 @@
+import time
 from datetime import date
 
 import pytest
@@ -111,6 +112,28 @@ def test_creation_requests_are_not_searched_even_with_freshness_words() -> None:
     assert websearch.search_query_for("Give me a workout plan for this week.") is None
     assert websearch.search_query_for("Make me a plan for this weekend") is None
     assert websearch.search_query_for("Give me a roundup of the news this week") is not None
+
+
+def test_comparisons_between_named_options_are_not_searched() -> None:
+    assert websearch.search_query_for("Which is better for speed, Rust or C?") is None
+    assert websearch.search_query_for("Is it better to buy a sedan or an SUV") is None
+    assert websearch.search_query_for("Which is better for speed, Rust or C, latest benchmarks") is not None
+
+
+def test_measurement_questions_answer_from_the_wiki_lead(monkeypatch: pytest.MonkeyPatch) -> None:
+    titles = iter([("Great Pyramid of Giza", "")])
+    monkeypatch.setattr(websearch, "_wiki_fulltext", lambda query, timeout, relevant_to="": [next(titles)])
+    monkeypatch.setattr(
+        websearch,
+        "_wiki_summary",
+        lambda title, timeout: (
+            "The Great Pyramid of Giza is the tallest of the Egyptian pyramids. "
+            "It was built c. 2600 BC over a period of about 26 years."
+        ),
+    )
+    results, backend = websearch._direct_results("How old is the Great Pyramid of Giza", time.monotonic() + 4.0)
+    assert backend == "wikipedia"
+    assert "2600 BC" in results[0].snippet
 
 
 def test_never_mode_never_searches() -> None:
