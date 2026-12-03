@@ -81,7 +81,7 @@ def test_pause_hook_refires_for_a_rearmed_pause_with_the_longer_segment() -> Non
     assert len(calls[1]) > len(calls[0])
 
 
-def test_pause_hook_skipped_when_the_early_check_completes_the_turn() -> None:
+def test_pause_hook_starts_before_the_early_check_can_complete_the_turn() -> None:
     calls: list[bytes] = []
     seg = make_segmenter(calls, early_check=lambda _segment: True)
     t = 0.0
@@ -92,8 +92,11 @@ def test_pause_hook_skipped_when_the_early_check_completes_the_turn() -> None:
     for _ in range(15):
         completed = seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
         t += 0.02
+    # The turn still ends at the early pause on the check, but the prompt-model
+    # pass was already started first: a pass a completed turn wastes is cheaper
+    # than every free turn having to wait for.
     assert completed is not None
-    assert calls == []
+    assert len(calls) == 1
 
 
 class FakePromptWhisper:
