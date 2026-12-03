@@ -13,7 +13,7 @@ from difflib import SequenceMatcher
 from . import spellings
 from .agent.intents import is_start_dictation
 from .capture import CaptureRing, Frame
-from .dictation import DICTATION_CHUNK_SECONDS, segment_stream
+from .dictation import DICTATION_CHUNK_SECONDS, TRAILING_PAD_SECONDS, segment_stream
 from .endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling, is_complete,
                        is_followup, smart_turn_model_path)
 from .transcription import WhisperService
@@ -602,19 +602,32 @@ class ConversationController:
         threading.Thread(target=run, name="pause-transcription", daemon=True).start()
 
     def _take_pause_transcription(self, segment: bytes, language: str, hint: str) -> str | None:
-        """The pause pass over exactly these bytes, started at the pause and waited
-        for here - the head start is the point, re-running it is not.
+        """The pause pass whose audio is a prefix of this turn, waited for here -
+        the head start is the point, re-running the pass is not.
 
-        Clears the whole cache either way: any older entry belongs to an audio
-        prefix that ended on a different pause, and is never the whole utterance.
+        The pause pass reads the audio as it stood at the early pause; the turn
+        ends at the silence floor, and the only thing added in between is the
+        trailing silence those pauses put on the segment. A pass whose audio
+        matches up to that extra slice covers the whole utterance, so its text
+        is reused; more audio than the silence floor could add means a different
+        utterance, and the whole-utterance pass has to re-read it.
         """
+        cap = int((self.silence_seconds - max(self.early_silence_seconds, TRAILING_PAD_SECONDS)
+                   + 0.1) * 32000)
+        chosen: tuple[bytes, dict] | None = None
         with self._pause_lock:
-            entry = self._pause_transcriptions.pop((segment, language, hint), None)
+            for (heard, lang, heard_hint), entry in self._pause_transcriptions.items():
+                if lang != language or heard_hint != hint:
+                    continue
+                if segment.startswith(heard) and 0 <= len(segment) - len(heard) <= cap \
+                        and (chosen is None or len(heard) > len(chosen[0])):
+                    chosen = (heard, entry)
             self._pause_transcriptions.clear()
-        if entry is None:
+        if chosen is None:
             return None
-        entry["event"].wait()
-        return entry["text"] or None
+        chosen[1]["event"].wait()
+        return chosen[1]["text"] or None
+
 
     def note_endpoint_evidence(self, *, joint_suspect: "bool | None" = None,
                                turn_suspect: bool = False,

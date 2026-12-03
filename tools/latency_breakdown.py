@@ -192,11 +192,19 @@ def run_pipeline(samples: np.ndarray, text: str, services: dict, settings,
     if not settings.early_final_pass and early_text.get("text") is not None:
         heard = early_text["text"]
     else:
-        entry = pause_entries.pop(segment, None)
-        pause_entries.clear()
-        if entry is not None:
+        from voxa.dictation import TRAILING_PAD_SECONDS
+        cap = int((settings.silence_ms / 1000.0
+                   - max(settings.early_silence_ms / 1000.0, TRAILING_PAD_SECONDS) + 0.1) * 32000)
+        best: bytes | None = None
+        for key in pause_entries:
+            if segment.startswith(key) and 0 <= len(segment) - len(key) <= cap \
+                    and (best is None or len(key) > len(best)):
+                best = key
+        if best is not None:
+            entry = pause_entries.pop(best)
             entry["event"].wait()
             heard = entry["text"] or None
+        pause_entries.clear()
         if heard is None:
             heard = base.transcribe(segment, settings.language)
     timings.stages["transcribe_ms"] = (time.monotonic() - t1) * 1000.0

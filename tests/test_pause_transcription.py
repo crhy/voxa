@@ -114,7 +114,7 @@ def make_controller(prompt: FakePromptWhisper) -> ConversationController:
         language="en",
         wake_word="voxa",
         threshold=500,
-        silence_ms=100,
+        silence_ms=700,
         voice_detector=False,
         max_segment_seconds=5.0,
         on_woken=lambda: None,
@@ -124,25 +124,26 @@ def make_controller(prompt: FakePromptWhisper) -> ConversationController:
     )
 
 
-def test_pause_pass_is_reused_only_for_byte_identical_audio() -> None:
+def test_pause_pass_is_reused_for_the_audio_it_covers_plus_trailing_silence() -> None:
     prompt = FakePromptWhisper()
-    controller = make_controller(prompt)
-    segment = b"\x00\x10" * 500
+    controller = make_controller(prompt)  # silence_ms=700: the cap is 0.5 s of trailing silence
+    segment = b"\x00\x10" * 500  # the audio as it stood at the early pause
 
     controller._pause_transcribe(segment)
     assert prompt.started.wait(2.0)
-    assert controller._take_pause_transcription(segment, "en", "") == \
+    turn = segment + b"\x00\x00" * 4000  # plus 0.25 s of trailing silence
+    assert controller._take_pause_transcription(turn, "en", "") == \
         "the capital of france is paris"
     assert len(prompt.calls) == 1
     # The take clears the cache either way: the same turn cannot reuse it twice.
-    assert controller._take_pause_transcription(segment, "en", "") is None
+    assert controller._take_pause_transcription(turn, "en", "") is None
 
     controller._pause_transcribe(segment)
     assert wait_for(lambda: len(prompt.calls) == 2)
-    # The turn ended on different audio: the pause text belongs to the shorter
-    # segment, is dropped, and the whole-utterance pass has to re-read it.
-    assert controller._take_pause_transcription(segment + b"\x00\x00", "en", "") is None
-    assert controller._take_pause_transcription(segment, "en", "") is None
+    # A turn that kept 1.25 s more audio than the pause floor could add is a
+    # different utterance: the pause text does not cover it and must not be used.
+    long_turn = segment + b"\x00\x00" * 20000
+    assert controller._take_pause_transcription(long_turn, "en", "") is None
 
 
 def test_pause_pass_waits_for_an_in_flight_pass_instead_of_running_it_again() -> None:
