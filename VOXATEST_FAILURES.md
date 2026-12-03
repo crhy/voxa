@@ -9,24 +9,22 @@
 
 ## Comprehension
 
-- Hearing word accuracy: 0.5000 (1 cases)
+- Hearing word accuracy: 0.0000 (1 cases)
 - Routed tool accuracy: 0.0000
-- Layers: `not_heard` 0, `misheard` 1, `misrouted` 0, `misanswered` 0, `ok` 0
+- Layers: `not_heard` 1, `misheard` 0, `misrouted` 0, `misanswered` 0, `ok` 0
 
 | Category | Cases | Hearing accuracy | Routed tool accuracy |
 | --- | ---: | ---: | ---: |
-| general | 1 | 0.5000 | 0.0000 |
+| general | 1 | 0.0000 | 0.0000 |
 
 ### Confusions (top 30)
 
-| Said | Heard | Count |
-| --- | --- | ---: |
-| gmail | google | 1 |
+None: every word was heard as it was said.
 
 ## 1
 
 - Category: `general`
-- Score: 50
+- Score: 0
 - Grading method: `offline`
 
 ### Prompt
@@ -39,19 +37,17 @@
 
 ### Failure notes
 
-> Offline audio (stub-tts, variant clean): heard "open google"; router did open_app (expected open_site, got open_app). Reply grading skipped (n/a): nothing is spoken offline.
+> Offline audio (stub-tts, variant clean): heard ""; router did nothing (expected open_site, got nothing). Reply grading skipped (n/a): nothing is spoken offline.
 
 ### Action evidence
 
 ```json
 {
-  "args": {
-    "name": "google"
-  },
-  "heard": "open google",
+  "args": {},
+  "heard": "",
   "ok": false,
   "route": "offline-audio",
-  "tool": "open_app",
+  "tool": "",
   "variant": "clean"
 }
 ```

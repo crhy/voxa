@@ -153,7 +153,7 @@ _LEAD = re.compile(
 # vb07 (#116): a measurement question searches well with its measurement words kept -
 # stripping "how far" from "how far is the Moon from Earth" leaves a worse query.
 _MEASUREMENT = re.compile(
-    r"^\s*how\s+(?:far|long|old|tall|deep|high|wide|big|much|many)\b",
+    r"^\s*how\s+(?:far|long|old|tall|deep|high|wide|big)\b",  # not much/many: counts keep the old stripping
     re.IGNORECASE,
 )
 _MATH_WORDS = {
