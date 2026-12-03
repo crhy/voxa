@@ -16,6 +16,24 @@ os.environ["VOXA_NO_WELCOME"] = "1"
 os.environ["GSK_RENDERER"] = "cairo"
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _factbase_is_never_the_real_one(tmp_path_factory):
+    """No test may read or write the developer's own ~/factbase (task vd03d).
+
+    factsdb.default_dirs() falls back to ~/factbase unless FACTBASE_DIR is set, and a built window's
+    start-up thread (voxa/window.py calls factsdb.start_factbase) still runs after the window test's
+    own HOME redirect unwinds: the vd03b run wrote .voxa-facts-done-ingested next to the real
+    ~/factbase/facts.db at 15:13. A session-wide FACTBASE_DIR holds the start-up thread even when a
+    test's HOME redirect is already undone. XDG_DATA_HOME/XDG_CONFIG_HOME must NOT be redirected
+    globally: vd03c did that and broke two tests that resolve XDG paths at call time
+    (test_ui_assistant_view artwork, test_ui_avatars registry paths).
+    """
+    factbase = tmp_path_factory.mktemp("factbase")
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setenv("FACTBASE_DIR", str(factbase))
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _host_environment(monkeypatch):
     """Keep command assertions independent of whether pytest itself runs in Flatpak."""
