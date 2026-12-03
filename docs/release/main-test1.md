@@ -124,10 +124,11 @@ update themselves from a remote.
 
 ```
 flatpak uninstall --user io.github.crhy.voxa
-flatpak install --user flathub io.github.crhy.voxa
+flatpak install --user --bundle /home/rhy/Voxa-0.1.10-x86_64.flatpak
 ```
 
-That restores the published **0.1.10** and its normal update path. Your Voxa settings and saved
+That restores **0.1.10** from the same local bundle it was installed from on this machine
+(origin `voxa2-origin`; it was never a Flathub install here). Your Voxa settings and saved
 hearing profiles under `~/.var/app/io.github.crhy.voxa/` are left in place; for a clean slate,
 remove that folder too. Remove the test harness with
 `flatpak uninstall --user io.github.crhy.voxatest`.
