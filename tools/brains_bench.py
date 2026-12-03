@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure the two brains of crhy/voxa#116 on real model servers (task vb05).
 
-Three modes answer every question of tests/fixtures/brains_bench.jsonl:
+Four modes answer every question of tests/fixtures/brains_bench.jsonl:
 
     small   the little brain alone (Ollama, spaced:0.8b-rel else spaced:0.8b-lora);
     big     the big brain alone (OpenAI-compatible server, http://127.0.0.1:8080/v1),
@@ -9,7 +9,15 @@ Three modes answer every question of tests/fixtures/brains_bench.jsonl:
     routed  production routing: voxa.agent.brains.choose_brain picks, and the turn is
             handed back when no delta of any kind arrives within
             Settings.big_brain_first_token_s or the first content delta is slower
-            than Settings.big_brain_max_think_s, exactly as query_controller does.
+            than Settings.big_brain_max_think_s, exactly as query_controller does;
+    voxa    the real Voxa turn path in-process (vb07): intents.route_spoken sends the
+            question to a tool when one answers it, web_context looks factual questions
+            up before answering (forced for office-holder/price/weather questions),
+            and QueryController picks the brain and streams the answer through the
+            real OllamaClient/BigBrain with the production settings. Tools that would
+            touch the desktop (type_text, find_nearby, briefing, trip_plan) are not run
+            here; those turns fall through to the model exactly like a failed tool does
+            in production. Web lookups are live: the network is allowed.
 
 Per mode it prints the line the vb05 gate reads, first_ms counting the first
 CONTENT delta, and an extra line for the first REASONING delta (vb06):
@@ -20,7 +28,7 @@ CONTENT delta, and an extra line for the first REASONING delta (vb06):
 correct = every "must contain" keyword group of the question matched in the answer.
 The servers are the ones Voxa talks to; this tool never starts or stops them.
 
-    /usr/bin/python3 tools/brains_bench.py [--modes small,big,routed] [--limit N]
+    /usr/bin/python3 tools/brains_bench.py [--modes small,big,routed,voxa] [--limit N]
 """
 
 from __future__ import annotations
@@ -29,17 +37,28 @@ import argparse
 import json
 import statistics
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voxa.agent.bigbrain import DEFAULT_MAX_TOKENS  # noqa: E402
+from voxa.agent import intents  # noqa: E402
+from voxa.agent.bigbrain import DEFAULT_MAX_TOKENS, BigBrain  # noqa: E402
 from voxa.agent.brains import choose_brain  # noqa: E402
+from voxa.agent.tools import default_registry  # noqa: E402
 from voxa.config import Settings  # noqa: E402
-from voxa.ollama import open_url  # noqa: E402
+from voxa.conversation import ConversationHistory  # noqa: E402
+from voxa.ollama import OllamaClient, open_url  # noqa: E402
 from voxa.openai_compat import OpenAICompatibleClient, OpenAICompatibleError  # noqa: E402
+from voxa.query_controller import QueryController  # noqa: E402
+
+# Tools the voxa mode runs for real: exact answers the desktop never touches.
+# Everything else intents.route finds is a desktop action a bench must not
+# perform (typing, opening windows, briefing) - those turns fall through to
+# the model, exactly as they do when the tool itself fails.
+VOXA_SAFE_TOOLS = {"calculate", "local_weather", "tell_time"}
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "brains_bench.jsonl"
 
@@ -204,6 +223,240 @@ def answer_routed(big: BigAnswerer, small_model: str, question: str) -> Answer:
     return out
 
 
+class BenchHooks:
+    """QueryHooks for the bench: collect what a turn says, no GTK, no speech."""
+
+    def __init__(self) -> None:
+        self.answer = ""
+        self.error = ""
+        self.web_queries: list[str] = []
+        self.done = threading.Event()
+        self.generation = 1
+
+    def schedule(self, fn, *args):
+        return fn(*args)
+
+    def current(self, generation, cancel_event):
+        return generation == self.generation
+
+    def query_generation(self):
+        return self.generation
+
+    def current_cancel(self):
+        return threading.Event()
+
+    def new_query(self, cancel_previous=True):
+        self.generation += 1
+        return self.generation, threading.Event()
+
+    def status(self, text):
+        pass
+
+    def status_busy(self, text):
+        pass
+
+    def toast(self, text):
+        pass
+
+    def assistant_state(self, state, detail):
+        pass
+
+    def idle_status(self):
+        return "Ready."
+
+    def set_busy(self, sensitive):
+        pass
+
+    def show_reply(self, text):
+        pass
+
+    def show_answer(self, text):
+        self.answer = text
+
+    def append_batch(self, batch, generation, cancel_event):
+        pass
+
+    def task_end(self, *args):
+        if args and args[0] == "failed":
+            self.error = str(args[1]) if len(args) > 1 else "failed"
+        self.done.set()
+
+    def assistant_active(self):
+        return True
+
+    def reply_finished(self, waiting):
+        pass
+
+    def fail_assistant(self, reason):
+        self.error = str(reason)
+        self.done.set()
+
+    def conversation_active(self):
+        return False
+
+    def waiting_for_prompt(self):
+        return False
+
+    def speak(self, text):
+        pass
+
+    def early_speech_finish(self, spoken, generation):
+        return False
+
+    def reset_early_speech(self):
+        pass
+
+    def auto_speak_enabled(self):
+        return False
+
+    def auto_speak(self):
+        pass
+
+    def log_action(self, *args, **kwargs):
+        pass
+
+    def cmd_timings(self, when):
+        return {}
+
+    def tool_ran(self):
+        return False
+
+    def web_enabled(self):
+        return True
+
+    def web_mode(self):
+        return "auto"
+
+    def web_search_started(self, query, generation, cancel_event):
+        self.web_queries.append(query)
+
+    def web_unavailable(self, generation, cancel_event):
+        pass
+
+    def ticker_start(self, callback):
+        return 1
+
+    def ticker_stop(self, source):
+        pass
+
+    def managed_backend(self):
+        return False
+
+    def restart_backend(self):
+        pass
+
+    def models_refreshed(self):
+        pass
+
+    def backend_label(self):
+        return "Ollama"
+
+    def chat_model(self):
+        return ""
+
+    def tools(self):
+        return None
+
+    def browser_step(self, detail, generation, cancel_event):
+        pass
+
+    def open_url(self, url, original):
+        pass
+
+
+class TimedSmall:
+    """Delegates to the real OllamaClient; marks when the first chunk arrived."""
+
+    def __init__(self, inner, when: list) -> None:
+        self.inner = inner
+        self.when = when
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def generate_stream(self, *, model, prompt, cancel_event, on_chunk, messages=None):
+        def timed(chunk):
+            if self.when[0] is None:
+                self.when[0] = time.perf_counter()
+            return on_chunk(chunk)
+
+        return self.inner.generate_stream(
+            model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=timed, messages=messages
+        )
+
+
+class TimedBig:
+    """Delegates to the real BigBrain; marks when the first content chunk arrived."""
+
+    def __init__(self, inner, when: list) -> None:
+        self.inner = inner
+        self.when = when
+
+    def stream(self, messages):
+        for chunk in self.inner.stream(messages):
+            if chunk and self.when[0] is None:
+                self.when[0] = time.perf_counter()
+            yield chunk
+
+
+class VoxaTurnPath:
+    """One question through the real turn path: route -> tool, web lookup,
+    choose_brain, the QueryController worker answering with both brains."""
+
+    def __init__(self) -> None:
+        self.registry = default_registry()
+        self.settings = Settings()
+
+    def answer(self, small_model: str, question: str) -> Answer:
+        out = Answer()
+        started = time.perf_counter()
+
+        call, _said = intents.route_spoken(question)
+        if call is not None and call.tool in VOXA_SAFE_TOOLS:
+            try:
+                result = self.registry.get(call.tool).handler(dict(call.args))
+            except Exception as exc:  # a failed tool falls through to the model, as in production
+                result = None
+                out.error = f"tool {call.tool}: {exc}"
+            if result is not None and result.ok and result.speech:
+                out.brain = f"tool:{call.tool}"
+                out.text = result.speech
+                out.first_ms = int((time.perf_counter() - started) * 1000)
+                out.total_ms = out.first_ms
+                return out
+
+        hooks = BenchHooks()
+        when: list = [None]
+        history = ConversationHistory(SYSTEM_PROMPT, 8)
+        controller = QueryController(
+            backend=lambda: TimedSmall(OllamaClient(OLLAMA_BASE), when),
+            ui=hooks,
+            history=history,
+            big_brain=TimedBig(BigBrain(self.settings), when),
+        )
+        generation = 1
+        history.add_user(question)
+        controller.pending_user_generation = generation
+        controller.ask(
+            model=small_model,
+            prompt=question,
+            messages=history.messages(),
+            heard=question,
+            generation=generation,
+            cancel_event=threading.Event(),
+        )
+        if not hooks.done.wait(timeout=180.0):
+            out.error = "turn timed out after 180 s"
+        if hooks.error:
+            out.error = hooks.error
+        out.text = hooks.answer
+        out.brain = controller.last_brain or "small"
+        if when[0] is not None:
+            out.first_ms = int((when[0] - started) * 1000)
+        out.total_ms = int((time.perf_counter() - started) * 1000)
+        return out
+
+
 def grade(row: dict, text: str) -> bool:
     if not text:
         return False
@@ -233,6 +486,9 @@ def main() -> int:
     print(f"small brain: {small_model} at {OLLAMA_BASE}", flush=True)
     big = BigAnswerer()
     print(f"big brain: {big.model or '?'} at {BIG_BASE}", flush=True)
+    voxa_path = VoxaTurnPath() if "voxa" in modes else None
+    if voxa_path is not None:
+        print("voxa mode: real turn path (route -> tool, web lookup, choose_brain, QueryController)", flush=True)
     print(
         f"router hand-back at {BIG_FIRST_TOKEN_S}s to the first delta of any kind, "
         f"{BIG_MAX_THINK_S}s to the first content delta (Settings.big_brain_max_think_s); "
@@ -254,6 +510,8 @@ def main() -> int:
                 out = answer_small(small_model, row["text"])
             elif mode == "big":
                 out = answer_big(big, row["text"], BIG_PROBE_FIRST_TOKEN_S)
+            elif mode == "voxa":
+                out = voxa_path.answer(small_model, row["text"])
             else:
                 out = answer_routed(big, small_model, row["text"])
             ok = grade(row, out.text)
