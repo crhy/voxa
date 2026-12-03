@@ -1,7 +1,7 @@
 {"id": "e01", "kind": "easy", "text": "What's the capital of Australia?", "groups": [["canberra"], ["australia"]]}
 {"id": "e02", "kind": "easy", "text": "What is the population of Brazil?", "groups": [["million", "billion"], ["19", "20", "21", "22"]]}
 {"id": "e03", "kind": "easy", "text": "How far is the Moon from Earth?", "groups": [["384", "238", "240", "380"], ["kilomet", "mile", "km"]]}
-{"id": "e04", "kind": "easy", "text": "How tall is Mount Everest?", "groups": [["8848", "8849", "8850", "29,0", "29,03", "5.2", "5.1", "4 mi", "7 mi"], ["met", "feet", "foot", "ft", "km", "mile"]]}
+{"id": "e04", "kind": "easy", "text": "How tall is Mount Everest?", "groups": [["8848", "8849", "8850", "8,848", "8,849", "29,0", "29,03", "5.2", "5.1", "4 mi", "7 mi"], ["met", "feet", "foot", "ft", "km", "mile"]]}
 {"id": "e05", "kind": "easy", "text": "What is the tallest mountain in the world?", "groups": [["everest"], ["mountain", "tallest", "tall"]]}
 {"id": "e06", "kind": "easy", "text": "Who wrote the play Hamlet?", "groups": [["shakespeare"], ["hamlet", "play", "wrote", "author"]]}
 {"id": "e07", "kind": "easy", "text": "Who is the prime minister of the United Kingdom?", "groups": [["starmer", "keir"], ["uk", "britain", "british", "united kingdom", "england"]]}
@@ -17,7 +17,7 @@
 {"id": "e17", "kind": "easy", "text": "What is the price of a coffee at the cafe near me?", "groups": [["€", "$", "£", "price", "cost"], ["cup", "espresso", "latte", "coffee", "cafe", "cappuccino", "filter"]]}
 {"id": "e18", "kind": "easy", "text": "What is the meaning of stoic?", "groups": [["calm", "endur", "virtue", "pain", "suffering", "patien", "emotion", "dignity"], ["person", "people", "someone", "philosoph", "stoicism", "means", "meaning", "is"]]}
 {"id": "e19", "kind": "easy", "text": "How old is the Great Pyramid of Giza?", "groups": [["4500", "4,500", "4600", "4,600", "2600", "2500", "4,700", "4,400", "4300"], ["year", "old", "bc", "ce", "centur"]]}
-{"id": "e20", "kind": "easy", "text": "What is the meaning of serendipity?", "groups": [["fortune", "luck", "accident", "happy", "sagaci"], ["finding", "occur", "happen", "discover", "make", "encount"]]}
+{"id": "e20", "kind": "easy", "text": "What is the meaning of serendipity?", "groups": [["fortune", "luck", "accident", "happy", "sagaci", "chance"], ["finding", "occur", "happen", "discover", "make", "encount", "chance"]]}
 {"id": "h01", "kind": "hard", "text": "Explain the difference between a compiled language and an interpreted one.", "groups": [["compil"], ["runtime", "run time", "run", "execut"], ["language", "program", "code", "java", "machine", "bytecode", "python", "c ", "c++"]]}
 {"id": "h02", "kind": "hard", "text": "Why is the sky blue?", "groups": [["scatter", "rayleigh"], ["sunlight", "sun", "light", "wave", "spectrum", "atmosphere"]]}
 {"id": "h03", "kind": "hard", "text": "Compare SQLite and PostgreSQL for a side project.", "groups": [["sqlite"], ["postgres"], ["server", "network", "embedded", "process", "scale", "file", "single", "small", "trivial", "easier"]]}

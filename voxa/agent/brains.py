@@ -13,8 +13,8 @@ seriously by default, and only fast, closed requests are kept on the fast
 path. A turn stays on the small brain only when it is one of
 
 * a router tool hit (``intents.route``): a command;
-* chit-chat or an acknowledgement ("thanks", "tell me a joke", a bare
-  follow-up fragment like "why?" when nothing big preceded it);
+* chit-chat or an acknowledgement ("thanks", a bare follow-up fragment like
+  "why?" when nothing big preceded it);
 * a desktop command phrased as an imperative ("print the last pdf");
 * a short closed lookup the little brain answers in one line: math, a unit or
   currency conversion, a definition or spelling, time/date/weather, a price or
@@ -35,7 +35,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-__all__ = ["BrainChoice", "MIN_LONG_WORDS", "choose_brain"]
+__all__ = ["BrainChoice", "MIN_LONG_WORDS", "choose_brain", "needs_lookup"]
 
 BrainChoice = Literal["small", "big"]
 
@@ -73,6 +73,9 @@ _OPEN = re.compile(
     r"|\bteach\b|\blearn\b|\btutorial\b|\bguide me\b|\bhow to do\b"
     r"|\bgive me (?:a|an|some|the|my|me)\b|\bmake me (?:a|an|some)\b"
     r"|\bcreate\b|\bbuild (?:a|an|me)\b|\broutine\b|\brecipe\b"
+    # Telling a joke is creation the small brain cannot do (vb07, #116: it used
+    # to stall on "tell me a joke" with "give me a moment to think").
+    r"|\b(?:tell|say|crack|make|do)\b.{0,16}\bjokes?\b|\bjokes?\b"
     r"|\b(?:tell|show) me (?:about|how|what|why|more about|the|whether)\b"
     r"|\bwalk (?:me )?through\b|\bbreak ?down\b"
     r"|\b(?:history|background|context|overview|timeline)\b"
@@ -145,7 +148,6 @@ _CHITCHAT = re.compile(
     r"|\bthanks?\b|\bthank you\b|\bno thanks\b|\bno problem\b|\bcheers\b|\bciaо\b"
     r"|\byou'?re welcome\b|\bhaha\b|\blol\b|\bk\b|\bokay\b|\bsure\b|\bgreat\b"
     r"|\bwell done\b|\bnot now\b|\bdon'?t bother\b|\bstop\b"
-    r"|\btell me a joke\b"
     r")",
     re.IGNORECASE,
 )
@@ -174,6 +176,32 @@ _FOLLOW_UP = re.compile(
     r"|\bkeep (?:going|on)\b|\bcontinue\b|\banything else\b|\bsay more\b)",
     re.IGNORECASE,
 )
+
+
+# Questions whose answers go stale the moment the world changes (vb07, #116):
+# a current office holder, a price, the weather. The reply path looks these
+# up before answering instead of trusting either brain's memory.
+_LOOKUP = re.compile(
+    r"(?:"
+    r"\b(?:weather|forecast)\b"
+    r"|\b(?:rain|rains|raining|snow|snows|snowing)\b[^.?]{0,24}"
+    r"\b(?:today|tonight|tomorrow|now|afternoon|morning|evening|later)\b"
+    r"|\bwho(?:'s| is| was)?\b[^?.?]{0,30}"
+    r"\b(?:prime minister|president|pm|mayor|governor|chancellor|minister|chair(?:man|woman)|ce ?o|coach"
+    r"|king|queen|senator|managing director|chairperson)\b"
+    r"|\bprice\b|\bprice of\b|\bcosts?\b[^.?!]{0,20}\b(?:of|for|is|is it|a)\b|\bhow much\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def needs_lookup(text: str) -> bool:
+    """True when the answer must be looked up, not remembered: office holders, prices, weather.
+
+    Pure and cheap, like ``choose_brain``: one regex pass. The reply path forces a
+    web search for these turns even when auto mode would not have searched.
+    """
+    return bool(_LOOKUP.search(text))
 
 
 def _question_count(text: str) -> int:

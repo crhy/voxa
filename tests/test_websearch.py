@@ -1,3 +1,4 @@
+import time
 from datetime import date
 
 import pytest
@@ -94,6 +95,45 @@ def test_followup_searches_with_previous_query() -> None:
         "How many wins and losses do they have", previous_query="Pittsburgh Steelers record"
     )
     assert query == "Pittsburgh Steelers record How many wins and losses do they have"
+
+
+def test_measurement_questions_keep_their_measurement_words() -> None:
+    assert websearch.search_query_for("How far is the Moon from Earth?") == "How far is the Moon from Earth"
+    assert websearch.search_query_for("How old is the Great Pyramid of Giza?") == "How old is the Great Pyramid of Giza"
+
+
+def test_office_holder_questions_ask_about_the_office() -> None:
+    query = websearch.search_query_for("Who is the prime minister of the United Kingdom?")
+    assert query == "prime minister of the United Kingdom current office holder"
+    assert websearch.search_query_for("Who is Ada Lovelace") == "Who is Ada Lovelace"
+
+
+def test_creation_requests_are_not_searched_even_with_freshness_words() -> None:
+    assert websearch.search_query_for("Give me a workout plan for this week.") is None
+    assert websearch.search_query_for("Make me a plan for this weekend") is None
+    assert websearch.search_query_for("Give me a roundup of the news this week") is not None
+
+
+def test_comparisons_between_named_options_are_not_searched() -> None:
+    assert websearch.search_query_for("Which is better for speed, Rust or C?") is None
+    assert websearch.search_query_for("Is it better to buy a sedan or an SUV") is None
+    assert websearch.search_query_for("Which is better for speed, Rust or C, latest benchmarks") is not None
+
+
+def test_measurement_questions_answer_from_the_wiki_lead(monkeypatch: pytest.MonkeyPatch) -> None:
+    titles = iter([("Great Pyramid of Giza", "")])
+    monkeypatch.setattr(websearch, "_wiki_fulltext", lambda query, timeout, relevant_to="": [next(titles)])
+    monkeypatch.setattr(
+        websearch,
+        "_wiki_summary",
+        lambda title, timeout: (
+            "The Great Pyramid of Giza is the tallest of the Egyptian pyramids. "
+            "It was built c. 2600 BC over a period of about 26 years."
+        ),
+    )
+    results, backend = websearch._direct_results("How old is the Great Pyramid of Giza", time.monotonic() + 4.0)
+    assert backend == "wikipedia"
+    assert "2600 BC" in results[0].snippet
 
 
 def test_never_mode_never_searches() -> None:

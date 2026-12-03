@@ -403,12 +403,30 @@ _TV_CHANNEL = re.compile(r"(?:open|play|watch|put\s+on|turn\s+on|show(?:\s+me)?|
 _LOCAL_WEATHER = re.compile(
     r"(?:(?:show|tell|give)(?:\s+me)?\s+|what(?:'s| is)\s+|how(?:'s| is)\s+|check\s+|open\s+)?(?:the\s+|my\s+)?"
     r"(?:local\s+)?(?:weather|forecast|weather\s+forecast)(?:\s+(?:like|report))?"
-    r"(?:\s+(?:today|tonight|tomorrow|right\s+now|outside|here|near\s+me|in\s+my\s+area|for\s+today))?",
+    r"(?:\s+(?:today|tonight|tomorrow|right\s+now|outside|here|near\s+me|in\s+my\s+area"
+    r"|for\s+(?:today|tonight|tomorrow|this week|this weekend)))?",
     re.IGNORECASE,
 )
 _WEATHER_IN = re.compile(
     r"(?:(?:show|tell|give)(?:\s+me)?\s+|what(?:'s| is)\s+|how(?:'s| is)\s+|check\s+)?(?:the\s+)?"
     r"(?:weather|forecast)(?:\s+like)?\s+(?:in|for|at)\s+(.+)",
+    re.IGNORECASE,
+)
+# Trailing time words after a place ("the weather in Paris tomorrow"): the forecast
+# already answers now, today and tomorrow, so the time is not part of the place and
+# would break the geocode (Open-Meteo has no place called "Paris tomorrow").
+_WEATHER_TIME_TAIL = re.compile(
+    r"(?:\s+(?:this\s+|tomorrow\s+|on\s+|this\s+coming\s+)?"
+    r"(?:morning|noon|afternoon|evening|tonight|tonite|today|tomorrow|now|later|soon|right\s+now))+$",
+    re.IGNORECASE,
+)
+# "is it going to rain this afternoon": the forecast answers that exactly, and the
+# forecast beats a search engine for it.
+_RAIN_ASK = re.compile(
+    r"(?:is|will|does|would) it (?:going to\s+|be\s+)?(?:rain|rains|raining|snow|snows|snowing"
+    r"|storm\w*|hail\w*)"
+    r"(?:\s+(?:this\s+|tomorrow\s+|on\s+|this\s+coming\s+)?"
+    r"(?:morning|noon|afternoon|evening|tonight|tonite|today|tomorrow|now|later|soon|right\s+now))*",
     re.IGNORECASE,
 )
 _WHERE_AM_I = re.compile(
@@ -2647,9 +2665,11 @@ def _route_command(text: str) -> ToolCall | None:
         when = (events_match.group(2) or events_match.group(3) or "").casefold()
         return call("local_events", what=" ".join(events_match.group(1).casefold().split()), when=" ".join(when.split()))
     weather_in = _WEATHER_IN.fullmatch(s)
-    if weather_in and not re.fullmatch(r"my\s+area|here|town", weather_in.group(1), re.IGNORECASE):
-        return call("local_weather", place=weather_in.group(1).strip())
-    if _LOCAL_WEATHER.fullmatch(s) or weather_in:
+    if weather_in:
+        place = _WEATHER_TIME_TAIL.sub("", weather_in.group(1).strip()).strip(" ,.")
+        if place and not re.fullmatch(r"my\s+area|here|town", place, re.IGNORECASE):
+            return call("local_weather", place=place)
+    if _LOCAL_WEATHER.fullmatch(s) or weather_in or _RAIN_ASK.fullmatch(s):
         return call("local_weather")
 
     reservation = parse_reservation(s, date.today())

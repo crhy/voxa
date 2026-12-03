@@ -150,6 +150,12 @@ _LEAD = re.compile(
     r"look\s+up\s+|search\s+for\s+|find\s+|how\s+(?:many|much|long|old|far|tall)\s+)+",
     re.IGNORECASE,
 )
+# vb07 (#116): a measurement question searches well with its measurement words kept -
+# stripping "how far" from "how far is the Moon from Earth" leaves a worse query.
+_MEASUREMENT = re.compile(
+    r"^\s*how\s+(?:far|long|old|tall|deep|high|wide|big|much|many)\b",
+    re.IGNORECASE,
+)
 _MATH_WORDS = {
     "plus", "minus", "times", "multiply", "multiplied", "divide", "divided", "over",
     "by", "squared", "cubed", "percent", "modulo", "mod", "equals", "equal", "to",
@@ -187,6 +193,36 @@ class SearchResult:
     snippet: str
 
 
+# A small brain that does not know answers with an offer instead of an answer:
+# "I can search for it if you tell me where to look." The reply path then searches
+# itself and answers, instead of asking the user back (vb07, crhy/voxa#116).
+_OFFER_TO_SEARCH = re.compile(
+    r"(?:"
+    r"\bi (?:can|could|will|'ll|am able to)\b[^.!?\n]{0,48}?"
+    r"\b(?:search(?:es|ing)?\b(?: for(?: it)?)?|look(?:s|ed|ing)?\s+(?:it\s+up|up\b|for))\b"
+    r"|\bsearch for it if you\b"
+    r"|\bif you want\b[^.?!]{0,24}\b(?:search|look it up)\b"
+    r"|\btell me where (?:i should|to) (?:look|search)\b"
+    r"|\bwhere (?:you(?:'d| would)|i) (?:to )?look\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def offer_to_search(reply: str) -> bool:
+    """True when the model's reply is an offer to search rather than an answer."""
+    return bool(_OFFER_TO_SEARCH.search(reply))
+
+
+def forced_query(prompt: str) -> str | None:
+    """A query for a question the reply path decided must be looked up (needs_lookup),
+    even when auto mode would not have searched for it."""
+    text = prompt.strip()
+    if not text or _SMALL_TALK.match(text) or _CREATIVE.search(text) or _VOX_ABOUT.search(text):
+        return None
+    return _clean_query(text)
+
+
 def _clean_query(text: str) -> str:
     """Prompt with leading request words removed, punctuation trimmed, 12 words max."""
     cleaned = text.strip()
@@ -196,6 +232,13 @@ def _clean_query(text: str) -> str:
             break
         cleaned = stripped
     cleaned = re.sub(r"^[\s?!.:,;\"'\u201c\u201d]+|[\s?!.:,;\"'\u201c\u201d]+$", "", cleaned)
+    words = cleaned.split()
+    return " ".join(words[:MAX_QUERY_WORDS])
+
+
+def _strip_punctuation(text: str) -> str:
+    """Text with leading/trailing punctuation removed, 12 words max, lead words kept."""
+    cleaned = re.sub(r"^[\s?!.:,;\"'\u201c\u201d]+|[\s?!.:,;\"'\u201c\u201d]+$", "", text.strip())
     words = cleaned.split()
     return " ".join(words[:MAX_QUERY_WORDS])
 
@@ -223,6 +266,52 @@ def _is_math(query: str) -> bool:
     return bool(tokens) and all(token.isdigit() or token.lower() in _MATH_WORDS for token in tokens)
 
 
+# A current office holder (vb07, #116): asking the engine the whole question reads as
+# an encyclopedia article about the office; the office words plus "current" answer it.
+_OFFICE_QUERY = re.compile(
+    r"^\s*who\s+(?:is|was|are|'s)\s+(?:the\s+|a\s+|an\s+)?(.{0,60}?)\s*$",
+    re.IGNORECASE,
+)
+_OFFICE_WORDS = re.compile(
+    r"\b(prime minister|president|pm|mayor|governor|chancellor|minister|chair(?:man|woman)"
+    r"|ceo|coach|king|queen|senator|speaker)\b",
+    re.IGNORECASE,
+)
+
+
+# A comparison of named options is an opinion the brain answers itself, not a
+# lookup: "which is better for speed, Rust or C" searched the bare word Rust
+# and the answer arrived as the Rust Belt (#116 vb07).
+_COMPARISON = re.compile(
+    r"^\s*(?:which|who|what|is|are|do|does)\b[^?.]{0,40}?\b(?:better|worse|faster|slower|"
+    r"cheaper|stronger|older|newer|harder|easier)\b",
+    re.IGNORECASE,
+)
+
+
+def _office_query(text: str) -> str | None:
+    """'<office words> current office holder' for a who-is-the-office question, else None."""
+    asked = _OFFICE_QUERY.match(text)
+    if not asked:
+        return None
+    office = asked.group(1).strip(" ?.!")
+    return f"{office} current office holder" if _OFFICE_WORDS.search(office) else None
+
+
+# Making/creating: a question that asks you to make something (a plan, a draft, a
+# list) is not a lookup, even when it says "this week" or "today" (#116 vb06 routed
+# the big brain's creation tasks; a freshness word must not turn one into a search).
+_CREATION = re.compile(
+    r"(?:"
+    r"\b(?:make|makes|making|created?)\b.{0,30}\bplan\b"
+    r"|\bplan\b.{0,40}\b(?:trip|holiday|vacation|week|weekend|routine|itinerary|month|day)\b"
+    r"|\b(?:give|give me|give us|write|draft|compose|jot)\b.{0,40}"
+    r"\b(?:plan|routine|itinerary|workout)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
 def search_query_for(prompt: str, mode: str = "auto", previous_query: str | None = None) -> str | None:
     """The query to search for, or None when the question needs no web lookup."""
     text = prompt.strip()
@@ -237,10 +326,21 @@ def search_query_for(prompt: str, mode: str = "auto", previous_query: str | None
     explicit = _EXPLICIT.match(text)
     if explicit:
         return explicit.group("query").strip(" ?.") or text
+    office = _office_query(text)
+    if office:
+        return office
+    if _CREATION.search(text):
+        return None
+    if not _FRESHNESS.search(text) and _COMPARISON.search(text):
+        return None
     if _FRESHNESS.search(text):
         return _clean_query(text)
     about = _ABOUT.search(text)
     if about and _has_entity(text[about.end():]) and not _is_math(_clean_query(text)):
+        # vb07: a measurement question keeps its measurement words - "how far is the
+        # Moon from Earth" is the words that search well, the stripped form is not.
+        if _MEASUREMENT.match(text):
+            return _strip_punctuation(text)
         return _clean_query(text)
     if previous_query and len(text.split()) <= 9 and _PRONOUN.search(text):
         return _clean_query(f"{previous_query} {text}")
@@ -553,6 +653,37 @@ def _clock_answer(query: str) -> SearchResult:
     return SearchResult("Current time", "local-clock", f"It is {stamp} in your local time zone.")
 
 
+# vb07 (#116): how old something is answers in the lead of the Wikipedia article;
+# engine snippets cut the fact out before the number. (Distances and heights stay
+# with the engines: their snippets already carry them and the wiki lead varies.)
+_MEAS_ASK = re.compile(
+    r"^\s*how\s+(?:old|long)\s+(?:is|are|was|were)\s+(?:the\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _measurement_answer(query: str, timeout: float) -> SearchResult | None:
+    """The wiki lead for a measurement question's subject, when one answers it."""
+    entity = _MEAS_ASK.sub("", query, count=1).strip(" ?!.:,;")
+    if len(entity) < 3:
+        return None
+    for title, _ in _wiki_fulltext(entity, timeout)[:WIKI_SUMMARY_PAGES]:
+        try:
+            extract = _wiki_summary(title, min(timeout, 2.0))
+        except Exception:  # noqa: BLE001 - no summary from this page, try the next
+            continue
+        if not extract:
+            continue
+        answer = SearchResult(
+            title,
+            f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
+            extract,
+        )
+        if is_relevant(query, answer):
+            return answer
+    return None
+
+
 def _direct_results(query: str, deadline: float) -> tuple[list[SearchResult], str] | None:
     """Engine-free answers for weather, crypto prices and time/date, or None."""
     remaining = deadline - time.monotonic()
@@ -564,6 +695,10 @@ def _direct_results(query: str, deadline: float) -> tuple[list[SearchResult], st
             return [_weather_answer(query, timeout)], "wttr.in"
         if _CLOCK.search(query):
             return [_clock_answer(query)], "clock"
+        if _MEAS_ASK.match(query):
+            answer = _measurement_answer(query, timeout)
+            if answer is not None:
+                return [answer], "wikipedia"
         words = set(re.findall(r"[a-z]+", query.lower()))
         if any(name in words for name in _COINS):
             return [_coin_answer(query, timeout)], "coingecko"

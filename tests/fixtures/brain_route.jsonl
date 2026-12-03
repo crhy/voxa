@@ -136,5 +136,5 @@
 {"text": "what is 30 percent of 250", "tool_hit": false, "last_brain": null, "want": "small"}
 {"text": "translate hello to german", "tool_hit": false, "last_brain": null, "want": "small"}
 {"text": "thanks, that's all", "tool_hit": false, "last_brain": null, "want": "small"}
-{"text": "tell me a joke please", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "tell me a joke please", "tool_hit": false, "last_brain": null, "want": "big"}
 {"text": "print the quarterly report", "tool_hit": false, "last_brain": null, "want": "small"}
