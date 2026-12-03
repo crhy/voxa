@@ -42,6 +42,7 @@ class _Handler(BaseHTTPRequestHandler):
     first_token_delay = 0.0
     reasoning_seconds = 0.0
     keep_alive_seconds = 0.0
+    send_content = True
     models_hits = 0
     chat_hits = 0
     received: dict = {}
@@ -89,8 +90,9 @@ class _Handler(BaseHTTPRequestHandler):
                         self.wfile.write(b": ping\n\n")
                         self.wfile.flush()
                     time.sleep(0.3)
-            for delta in _split(ANSWER, 20):
-                self._write_delta({"content": delta})
+            if type(self).send_content:
+                for delta in _split(ANSWER, 20):
+                    self._write_delta({"content": delta})
             self.wfile.write(b"data: [DONE]\n\n")
             self.wfile.flush()
         except OSError:  # the caller gave up on the turn partway through
@@ -111,6 +113,7 @@ def brain_server():
     _Handler.first_token_delay = 0.0
     _Handler.reasoning_seconds = 0.0
     _Handler.keep_alive_seconds = 0.0
+    _Handler.send_content = True
     _Handler.models_hits = 0
     _Handler.chat_hits = 0
     _Handler.received = {}
@@ -299,6 +302,19 @@ def test_keep_alives_are_no_delta_and_hand_the_turn_back_at_the_budget(
         list(brain.stream([{"role": "user", "content": "explain the weather like a physicist"}]))
     elapsed = time.monotonic() - started
     assert 2.3 <= elapsed < 4.0, f"the liveness budget was {elapsed:.2f}s, not the settings' ~2.5s"
+
+
+def test_an_answer_that_is_nothing_but_thinking_hands_the_turn_back(
+    brain_server, monkeypatch
+) -> None:
+    # Measured in the vb06 bench: a thinking completion can end with its scratchpad
+    # and no answer at all. Speaking a bridge and then silence is not an option.
+    monkeypatch.setattr(_Handler, "reasoning_seconds", 0.7)
+    monkeypatch.setattr(_Handler, "send_content", False)
+    brain = BigBrain(settings_for(brain_server))
+    assert brain.available() is True
+    with pytest.raises(BigBrainUnavailable):
+        list(brain.stream([{"role": "user", "content": "what is the smallest planet?"}]))
 
 
 def test_the_reasoning_callback_records_the_scratchpad_the_stream_does_not_speak_it(

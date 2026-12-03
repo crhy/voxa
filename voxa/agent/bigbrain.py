@@ -148,13 +148,24 @@ class BigBrain:
         return self._deliver(chunks)
 
     def _deliver(self, chunks: Iterable[str]) -> Iterator[str]:
-        """Hand the connector's chunks to the caller, mapping any failure to the fallback."""
+        """Hand the connector's chunks to the caller, mapping any failure to the fallback.
+
+        A thinking answer that ends without a single content chunk (vb06: some
+        thinking completions are all scratchpad and no answer) is the same failure
+        for the user as a silent one: the turn goes back to the small brain, never
+        a bridge line followed by silence.
+        """
+        spoken = False
         try:
-            yield from chunks
+            for chunk in chunks:
+                spoken = True
+                yield chunk
         except OpenAICompatibleError as exc:
             # Mid-answer the big brain went silent: the small brain takes the turn
             # back rather than leaving a half sentence standing.
             raise BigBrainUnavailable(str(exc)) from exc
+        if not spoken:
+            raise BigBrainUnavailable("The big brain's answer was nothing but thinking.")
 
     def invalidate(self) -> None:
         """Forget the cached probe: the next ``available`` asks again (a stopped server)."""

@@ -4,14 +4,18 @@
 Three modes answer every question of tests/fixtures/brains_bench.jsonl:
 
     small   the little brain alone (Ollama, spaced:0.8b-rel else spaced:0.8b-lora);
-    big     the big brain alone (OpenAI-compatible server, http://127.0.0.1:8080/v1);
-    routed  production routing: voxa.agent.brains.choose_brain picks, a big-brain
-            first token slower than Settings.big_brain_first_token_s hands the
-            turn to the small brain, exactly as query_controller does.
+    big     the big brain alone (OpenAI-compatible server, http://127.0.0.1:8080/v1),
+            thinking ON as in production (vb06);
+    routed  production routing: voxa.agent.brains.choose_brain picks, and the turn is
+            handed back when no delta of any kind arrives within
+            Settings.big_brain_first_token_s or the first content delta is slower
+            than Settings.big_brain_max_think_s, exactly as query_controller does.
 
-Per mode it prints the line the vb05 gate reads:
+Per mode it prints the line the vb05 gate reads, first_ms counting the first
+CONTENT delta, and an extra line for the first REASONING delta (vb06):
 
     <mode> correct: N/40 median_first_ms: X p90_first_ms: Y
+    <mode> reasoning_first: seen N/40 median_first_ms: X p90_first_ms: Y
 
 correct = every "must contain" keyword group of the question matched in the answer.
 The servers are the ones Voxa talks to; this tool never starts or stops them.
@@ -25,15 +29,14 @@ import argparse
 import json
 import statistics
 import sys
-import threading
 import time
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from voxa.agent.brains import choose_brain  # noqa: E402
 from voxa.agent.bigbrain import DEFAULT_MAX_TOKENS  # noqa: E402
+from voxa.agent.brains import choose_brain  # noqa: E402
 from voxa.config import Settings  # noqa: E402
 from voxa.ollama import open_url  # noqa: E402
 from voxa.openai_compat import OpenAICompatibleClient, OpenAICompatibleError  # noqa: E402
@@ -42,9 +45,13 @@ FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "brains_b
 
 OLLAMA_BASE = "http://127.0.0.1:11434"
 BIG_BASE = "http://127.0.0.1:8080/v1"
-# Settings.big_brain_first_token_s is the production hand-back deadline; the
-# routed mode must fall back at exactly this wait, no sooner and no later.
+# Settings.big_brain_first_token_s is the production hand-back deadline: wall clock
+# from request start to the FIRST DELTA OF ANY KIND (vb06 - reasoning or content).
+# The routed mode must fall back at exactly this wait, no sooner and no later.
 BIG_FIRST_TOKEN_S = float(Settings().big_brain_first_token_s)
+# Settings.big_brain_max_think_s caps the whole wait for the first content delta;
+# past it the thinking big brain loses the turn to the small brain.
+BIG_MAX_THINK_S = float(Settings().big_brain_max_think_s)
 # The big mode measures raw big-brain latency, so it waits instead of handing back.
 BIG_PROBE_FIRST_TOKEN_S = 60.0
 # Spoken answers (num_predict) stay short on the small brain, as in production.
@@ -66,7 +73,8 @@ SYSTEM_PROMPT = (
 class Answer:
     def __init__(self) -> None:
         self.text = ""
-        self.first_ms: int | None = None
+        self.first_ms: int | None = None  # first CONTENT delta (what the user hears)
+        self.first_reasoning_ms: int | None = None  # first REASONING delta (vb06)
         self.total_ms = 0
         self.brain = ""
         self.error = ""
@@ -145,10 +153,15 @@ class BigAnswerer:
         except OpenAICompatibleError as exc:
             print(f"big brain /models probe failed: {exc}", flush=True)
 
-    def answer(self, question: str, first_token_s: float) -> Answer:
+    def answer(self, question: str, first_token_s: float, max_think_s: float | None = None) -> Answer:
         out = Answer()
         out.brain = "big"
         started = time.perf_counter()
+
+        def note_reasoning(_text: str) -> None:
+            if out.first_reasoning_ms is None:
+                out.first_reasoning_ms = int((time.perf_counter() - started) * 1000)
+
         try:
             chunks = self.client.stream_chat(
                 [
@@ -158,6 +171,9 @@ class BigAnswerer:
                 model=self.model,
                 first_token_timeout=first_token_s,
                 max_tokens=DEFAULT_MAX_TOKENS,
+                thinking=True,  # vb06: production's big brain thinks (rhY 2026-12-02)
+                max_think_timeout=max_think_s,
+                on_reasoning=note_reasoning,
             )
             for chunk in chunks:
                 if chunk:
@@ -172,15 +188,15 @@ class BigAnswerer:
         return out
 
 
-def answer_big(big: BigAnswerer, question: str, first_token_s: float) -> Answer:
-    return big.answer(question, first_token_s)
+def answer_big(big: BigAnswerer, question: str, first_token_s: float, max_think_s: float | None = None) -> Answer:
+    return big.answer(question, first_token_s, max_think_s)
 
 
 def answer_routed(big: BigAnswerer, small_model: str, question: str) -> Answer:
-    """The production path: choose_brain picks, a slow first token hands the turn back."""
+    """The production path: choose_brain picks, an unhanded wait hands the turn back."""
     if choose_brain(question, tool_hit=False, last_brain=None) == "small":
         return answer_small(small_model, question)
-    out = answer_big(big, question, BIG_FIRST_TOKEN_S)
+    out = answer_big(big, question, BIG_FIRST_TOKEN_S, BIG_MAX_THINK_S)
     if out.error or not out.text:
         fallback = answer_small(small_model, question)
         fallback.error = f"big unavailable ({out.error[:80]}); fell back to small"
@@ -218,8 +234,9 @@ def main() -> int:
     big = BigAnswerer()
     print(f"big brain: {big.model or '?'} at {BIG_BASE}", flush=True)
     print(
-        f"router hand-back at {BIG_FIRST_TOKEN_S}s (Settings.big_brain_first_token_s); "
-        f"{len(rows)} questions x {len(modes)} modes",
+        f"router hand-back at {BIG_FIRST_TOKEN_S}s to the first delta of any kind, "
+        f"{BIG_MAX_THINK_S}s to the first content delta (Settings.big_brain_max_think_s); "
+        f"thinking ON for the big brain; {len(rows)} questions x {len(modes)} modes",
         flush=True,
     )
     for row in rows:
@@ -231,6 +248,7 @@ def main() -> int:
     for mode in modes:
         correct = 0
         first_ms: list[int] = []
+        reasoning_ms: list[int] = []
         for row in rows:
             if mode == "small":
                 out = answer_small(small_model, row["text"])
@@ -242,22 +260,35 @@ def main() -> int:
             correct += ok
             if out.first_ms is not None:
                 first_ms.append(out.first_ms)
+            if out.first_reasoning_ms is not None:
+                reasoning_ms.append(out.first_reasoning_ms)
             print(
                 f"answer {mode} {row['id']} brain={out.brain} correct={ok} "
-                f"first_ms={out.first_ms} total_ms={out.total_ms} "
+                f"first_ms={out.first_ms} reasoning_first_ms={out.first_reasoning_ms} "
+                f"total_ms={out.total_ms} "
                 f"err={out.error[:120] if out.error else ''} "
                 f"answer={out.text.replace(chr(10), ' ')[:150]}",
                 flush=True,
             )
         if not first_ms:
             print(f"{mode} correct: 0/{len(rows)} median_first_ms: 0 p90_first_ms: 0", flush=True)
-            continue
-        med = int(statistics.median(first_ms))
-        p90 = pct(first_ms, 0.9)
-        print(
-            f"{mode} correct: {correct}/{len(rows)} median_first_ms: {med} p90_first_ms: {p90}",
-            flush=True,
-        )
+        else:
+            med = int(statistics.median(first_ms))
+            p90 = pct(first_ms, 0.9)
+            print(
+                f"{mode} correct: {correct}/{len(rows)} median_first_ms: {med} p90_first_ms: {p90}",
+                flush=True,
+            )
+        seen = f"{len(reasoning_ms)}/{len(rows)}"
+        if reasoning_ms:
+            rmed = int(statistics.median(reasoning_ms))
+            rp90 = pct(reasoning_ms, 0.9)
+            print(
+                f"{mode} reasoning_first: seen {seen} median_first_ms: {rmed} p90_first_ms: {rp90}",
+                flush=True,
+            )
+        else:
+            print(f"{mode} reasoning_first: seen {seen} median_first_ms: 0 p90_first_ms: 0", flush=True)
     print("DONE", flush=True)
     return 0
 
