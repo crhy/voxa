@@ -21,6 +21,11 @@ ECHO_MODES = ("dtln", "voxa", "aec3", "webrtc", "off")
 SELF_REFERENCE_ECHO_MODES = ("dtln", "voxa", "aec3")
 # The exchanges voxa/agent/exchange.py knows how to talk to (issue #46).
 EXCHANGE_NAMES = ("kraken", "coinbase", "bitstamp")
+# The big-brain providers of crhy/voxa#137 (task vx01): the local OpenAI-compatible
+# server, Anthropic's Claude, and OpenAI's ChatGPT endpoint. Anything else is today.
+BIG_BRAIN_PROVIDERS = ("local", "claude", "openai")
+# Opus 5.5's reasoning efforts, sent as output_config.effort.
+BIG_BRAIN_CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_TTS_RATE = 230
 LEGACY_DEFAULT_TTS_RATES = (180, 225, 250)
 
@@ -120,6 +125,30 @@ class Settings:
     # reasoning_effort "none", exactly as the llama.cpp/Strata small-brain client does.
     big_brain_thinking: bool = True
     big_brain_max_think_s: float = 45.0
+    # crhy/voxa#137 (task vx01): which big brain answers. "local" is today's behaviour
+    # and stays the default: the OpenAI-compatible server on big_brain_url, no key.
+    # "openai" is https://api.openai.com/v1 with model big_brain_openai_model, and
+    # "claude" is Anthropic's API with model big_brain_claude_model and reasoning
+    # effort big_brain_claude_effort. Neither key is ever stored here: they live in
+    # the system keyring under "openai api key" and "anthropic api key"
+    # (voxa/agent/secrets.py), pasted into Settings and only ever reported back as
+    # "key saved".
+    big_brain_provider: str = "local"
+    big_brain_openai_url: str = "https://api.openai.com/v1"
+    big_brain_openai_model: str = "gpt-5"
+    big_brain_claude_model: str = "claude-opus-5-5"
+    # low|medium|high|xhigh|max; Opus 5.5 thinks adaptively, so effort is the only
+    # knob sent (no temperature, no top_p, no thinking parameter).
+    big_brain_claude_effort: str = "medium"
+    # A cloud big brain pays per token and starts far slower than a loopback server:
+    # its first-delta liveness window is big_brain_cloud_first_token_s (the local one
+    # stays big_brain_first_token_s), its /models probe waits 3 s instead of 0.3 and
+    # is trusted for 60 s instead of 30. The 0.8 s bridge line, the 8 s status line
+    # and the big_brain_max_think_s cap are the same for every provider.
+    big_brain_cloud_first_token_s: float = 20.0
+    # vb04's background review would send every small-brain answer to a paid API.
+    # Off by default; the settings label says what turning it on costs.
+    big_brain_review_cloud: bool = False
     # Issue #117 (task vd02b): models fetched over the BitTorrent swarm are seeded
     # back while Voxa runs, at an upload cap. Never on a metered connection.
     p2p_seed: bool = True
@@ -230,6 +259,16 @@ class Settings:
         self.big_brain_model = self.big_brain_model.strip()
         self.big_brain_first_token_s = max(0.3, min(30.0, float(self.big_brain_first_token_s)))
         self.big_brain_max_think_s = max(2.0, min(600.0, float(self.big_brain_max_think_s)))
+        if self.big_brain_provider not in BIG_BRAIN_PROVIDERS:
+            self.big_brain_provider = "local"
+        self.big_brain_openai_url = self.big_brain_openai_url.strip().rstrip("/") or "https://api.openai.com/v1"
+        self.big_brain_openai_model = self.big_brain_openai_model.strip() or "gpt-5"
+        self.big_brain_claude_model = self.big_brain_claude_model.strip() or "claude-opus-5-5"
+        if self.big_brain_claude_effort.strip().casefold() not in BIG_BRAIN_CLAUDE_EFFORTS:
+            self.big_brain_claude_effort = "medium"
+        else:
+            self.big_brain_claude_effort = self.big_brain_claude_effort.strip().casefold()
+        self.big_brain_cloud_first_token_s = max(3.0, min(120.0, float(self.big_brain_cloud_first_token_s)))
         if self.ai_backend not in {"llamacpp", "ollama", "strata", "openai"}:
             self.ai_backend = "ollama"
         self.gpu_choice = normalize_gpu_choice(self.gpu_choice)

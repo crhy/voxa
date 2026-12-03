@@ -168,11 +168,17 @@ def _model_ids_from_payload(payload: object) -> list[str]:
 class OpenAICompatibleClient:
     """Talks to an OpenAI-compatible endpoint exposing ``/chat/completions``."""
 
-    def __init__(self, base_url: str, model: str, api_key_env: str, timeout: float = 5.0) -> None:
+    def __init__(
+        self, base_url: str, model: str, api_key_env: str, timeout: float = 5.0, api_key: str = ""
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key_env = api_key_env
         self.timeout = timeout
+        # vx01 (crhy/voxa#137): the big brain's key can arrive straight from the system
+        # keyring instead of an environment variable. Given directly, it is used as-is
+        # and never stored anywhere, logged, or echoed by an error of this module.
+        self.api_key = api_key
 
     def _missing_setting(self) -> str | None:
         """A clear message for a missing base_url/model/key_env, or None when complete."""
@@ -185,7 +191,10 @@ class OpenAICompatibleClient:
         return None
 
     def _api_key(self) -> str:
-        """Read the secret from the named environment variable at request time."""
+        """The key handed to the constructor (from the keyring), else the named
+        environment variable read at request time."""
+        if self.api_key:
+            return self.api_key
         key = os.environ.get(self.api_key_env, "")
         if not key:
             # Names the variable only; the value never reaches the message.
@@ -196,12 +205,15 @@ class OpenAICompatibleClient:
         return key
 
     def _auth_headers(self) -> dict[str, str]:
-        """The Authorization header of the named environment variable.
+        """The Authorization header for the key this client holds.
 
-        No environment variable is named (a keyless endpoint on the loopback, like
-        the big brain of crhy/voxa#116) means no Authorization header at all.
+        A key given straight to the constructor (the keyring key of a cloud big
+        brain, crhy/voxa#137) or the one of the named environment variable is sent
+        as a Bearer token. Neither a key nor an environment variable is named (a
+        keyless endpoint on the loopback, like the big brain of crhy/voxa#116) means
+        no Authorization header at all.
         """
-        if not self.api_key_env:
+        if not self.api_key and not self.api_key_env:
             return {}
         return {"Authorization": f"Bearer {self._api_key()}"}
 
@@ -269,6 +281,7 @@ class OpenAICompatibleClient:
         thinking: bool | None = None,
         max_think_timeout: float | None = None,
         on_reasoning: Callable[[str], None] | None = None,
+        reasoning_effort: str | None = None,
     ) -> Iterator[str]:
         """Ask for a streaming answer and yield its spoken text as it arrives.
 
@@ -298,6 +311,10 @@ class OpenAICompatibleClient:
             body["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
             if not thinking:
                 body["reasoning_effort"] = "none"
+        if reasoning_effort is not None:
+            # vx01: a name-less OpenAI gateway that is thinking off is asked with
+            # reasoning_effort "minimal" alone ("none" is llama.cpp's word for it).
+            body["reasoning_effort"] = reasoning_effort
         chosen = model or self.model
         if chosen:
             # An empty model asks nothing of the server, which answers with its own default.

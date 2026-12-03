@@ -26,6 +26,11 @@ pywebrtc-audio>=0.2,<0.3
 onnxruntime>=1.30,<2
 edge-tts>=7.3.1,<8
 PyOpenGL>=3.1,<4
+# anthropic: the Anthropic SDK voxa/agent/claudebrain.py uses for the "claude" big
+# brain (crhy/voxa#137, task vx01). Pinned exactly so the wheel module's resolved
+# tree stays the one shipped; regenerate python3-requirements-flatpak.json with
+# flatpak-pip-generator (org.gnome.Sdk//50, --wheel-arches=x86_64) after changing it.
+anthropic==2.17.0
 # Pure-Python GLB reader for downloaded 3D avatar models (no native build step).
 pygltflib>=1.16,<2
 yt-dlp

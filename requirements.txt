@@ -17,3 +17,8 @@ pywebrtc-audio>=0.2,<0.3
 # without onnxruntime or the shipped weights Voxa falls back to her own NLMS canceller and says so.
 # MIT, prebuilt manylinux wheels; the weights themselves are in voxa/data/dtln (see SOURCES.md there).
 onnxruntime>=1.30,<2
+# The official Anthropic SDK (crhy/voxa#137, task vx01): voxa/agent/claudebrain.py streams
+# Claude answers with it when the big brain is "claude". Imported lazily: without it the
+# claude provider is simply not a big brain, and every other path works. MIT, pure-Python
+# wheel over httpx/pydantic; the key is never in a file, it lives in the system keyring.
+anthropic==2.17.0

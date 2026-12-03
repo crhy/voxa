@@ -11,6 +11,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import smallbrain, speechfit  # noqa: E402
+from .agent.secrets import default_store  # noqa: E402
 from .config import ConfigStore  # noqa: E402
 from .hardware import MODEL_CATALOG, detect_available_model_memory_gb  # noqa: E402
 from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
@@ -738,6 +739,54 @@ class PreferencesMixin:
         brain_row.add_suffix(brain_button)
         brain_group.add(brain_row)
 
+        # crhy/voxa#137 (vx01): connecting a corporate big brain is made "super easy".
+        # The provider choice says where detailed turns are answered; the one key
+        # field keeps whatever is pasted into the system keyring (voxa/agent/
+        # secrets.py) and NEVER shows it again: after a save the row reads "key saved"
+        # and the entry is cleared. The key is never logged or spoken.
+        big_group = Adw.PreferencesGroup(
+            title="Big brain",
+            description="Where detailed or multi-step questions are answered, by a stronger model.",
+        )
+        ai_page.add(big_group)
+        provider_row = Adw.ComboRow(
+            title="Answers from",
+            subtitle="Your local server, Anthropic's Claude, or OpenAI's ChatGPT",
+        )
+        provider_row.set_model(Gtk.StringList.new(["Local server", "Claude", "ChatGPT"]))
+        provider_row.set_selected({"local": 0, "claude": 1, "openai": 2}.get(self.settings.big_brain_provider, 0))
+        big_group.add(provider_row)
+
+        secret_store = default_store()
+        key_row = Adw.EntryRow(title="API key")
+
+        def _big_secret_name() -> str:
+            return "anthropic api key" if provider_row.get_selected() == 1 else "openai api key"
+
+        def _show_big_cloud_rows(*_args) -> None:
+            # The key and the review switch belong to the cloud providers only.
+            cloud = provider_row.get_selected() != 0
+            key_row.set_visible(cloud)
+            review_row.set_visible(cloud)
+
+        if self.settings.big_brain_provider in ("claude", "openai") and secret_store.lookup(_big_secret_name()):
+            key_row.set_subtitle("key saved")
+        else:
+            key_row.set_subtitle("paste a key; it goes to your keyring, never to a file")
+        big_group.add(key_row)
+
+        review_row = Adw.SwitchRow(
+            title="Cloud big brain reviews small answers",
+            subtitle=(
+                "Off: the small brain's answers stay on this machine. On: the background "
+                "check sends every small-brain answer to the paid API above, and pays for it."
+            ),
+        )
+        review_row.set_active(bool(self.settings.big_brain_review_cloud))
+        big_group.add(review_row)
+        provider_row.connect("notify::selected", _show_big_cloud_rows)
+        _show_big_cloud_rows()
+
         # The groups always exist so switching the backend updates this dialog.
         ollama_group = Adw.PreferencesGroup(title="Ollama")
         ai_page.add(ollama_group)
@@ -793,6 +842,9 @@ class PreferencesMixin:
             location_row,
             voice_row,
             rate_row,
+            provider_row,
+            key_row,
+            review_row,
         )
         dialog.present(self)
     def _save_preferences(
@@ -814,6 +866,9 @@ class PreferencesMixin:
         location_row,
         voice_row,
         rate_row,
+        provider_row,
+        key_row,
+        review_row,
     ) -> None:
         new_whisper = WHISPER_MODELS[whisper_row.get_selected()]
         heavy_note = ""
@@ -843,6 +898,19 @@ class PreferencesMixin:
         self.settings.llamacpp_url = llamacpp_row.get_text().strip()
         self.settings.ollama_url = endpoint_row.get_text().strip()
         self.settings.strata_url = strata_row.get_text().strip()
+        # vx01: the big brain's provider, its keyring key, and the review opt-in.
+        self.settings.big_brain_provider = {0: "local", 1: "claude", 2: "openai"}[
+            min(provider_row.get_selected(), 2)
+        ]
+        self.settings.big_brain_review_cloud = review_row.get_active()
+        pasted_key = key_row.get_text().strip()
+        if pasted_key and self.settings.big_brain_provider in ("claude", "openai"):
+            secret_name = "anthropic api key" if self.settings.big_brain_provider == "claude" else "openai api key"
+            kept = default_store().store(secret_name, pasted_key)
+            # The value is never echoed, logged or spoken: the row only ever says
+            # "key saved", and the entry is cleared the moment it is kept.
+            key_row.set_text("")
+            key_row.set_subtitle("key saved" if kept.ok else "could not be kept in your keyring")
         self.settings.auto_speak = auto_speak_row.get_active()
         echo_modes = self._echo_mode_choices()
         self.settings.echo_mode = echo_modes[min(echo_row.get_selected(), len(echo_modes) - 1)]
@@ -859,6 +927,11 @@ class PreferencesMixin:
         self.settings.tts_voice = TTS_VOICES[voice_row.get_selected()][1]
         self.settings.tts_rate = int(rate_row.get_value())
         self.config_store.save(self.settings)
+        # A provider or key that just changed takes effect at once: forget the
+        # cached availability probe (a saved key is not there until the probe re-reads it).
+        big_brain = getattr(self, "_big_brain", None)
+        if big_brain is not None:
+            big_brain.invalidate()
         self._apply_appearance()
         assistant_view = getattr(self.shell, "assistant_view", None)
         if assistant_view is not None:

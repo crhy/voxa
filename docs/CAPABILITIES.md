@@ -305,6 +305,7 @@ these commands use no network at all.
 | Ollama `spaced:0.8b` | Listed for reference; offering it through `ollama create`/file import is out of scope, so the model picker does not add it on its own (vd01) | 📄 docs |
 | High selected with a large model | Warns when the two will not fit on the graphics card | 🧪 |
 | Look beside the backend selector | A dot and a word: Online, Starting… or Offline | 🧪 |
+| Preferences → Big brain → Claude or ChatGPT | The big brain (#116) answers from Anthropic's Claude (`claude-opus-5-5`, effort `medium`) or OpenAI's ChatGPT (`gpt-5`) instead of the local server; the api key is pasted once and kept only in the system keyring, never shown or logged. A cloud brain has 20 s to start speaking (not the local 2.5 s), and the post-answer review runs against it only when you switch "Review answers with the paid big brain" on. Local stays the default and sends exactly what it sends today (crhy/voxa#137) | 🧪 |
 | "Show my turn log" | Speaks the summary of the turns logged on this machine (which brain answered, escalation accuracy, review hits, median time to the first spoken word) and names the file; off until switched on, and nothing leaves the machine (#116) | 🧪 |
 | "Clear my turn log" | Deletes that file and says where it was | 🧪 |
 

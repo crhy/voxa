@@ -548,7 +548,15 @@ class QueryController:
         if self._reviewer is None or not answer:
             return
         big = self._big_brain
-        if big is None or not getattr(big, "enabled", False) or not big.available():
+        # vx01 step 5: a cloud big brain reviews only when the user opted in
+        # (big_brain_review_cloud); reviews_answers is True for brains that say
+        # nothing about it, so every vb04 fake keeps working.
+        if (
+            big is None
+            or not getattr(big, "enabled", False)
+            or not getattr(big, "reviews_answers", True)
+            or not big.available()
+        ):
             return
         self._reviewer.request(
             question=question,
