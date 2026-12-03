@@ -21,8 +21,9 @@ Everything below merged onto main after the 0.1.10 release commit and is in thes
   lookups and small talk answer on the small brain as before; "explain", "compare", "in
   detail", long multi-question turns and follow-ups stream from an OpenAI-compatible big brain,
   sentence by sentence, into the same speech path so Voxa starts speaking at the first sentence.
-- If the big brain has not said anything within **2.5 s** a short bridge line is spoken while it
-  keeps streaming; a big brain that is off, down or too slow hands the turn back to the small
+- If the big brain has not said anything after **0.8 s** a short bridge line is spoken while it
+  keeps thinking and streaming; if it is still thinking at **8 s**, one "Still working on it." A big
+  brain that sends nothing at all within **2.5 s** (off or down) hands the turn back to the small
   brain with no extra words. Which brain answered each turn lands in the opt-in turn log
   (`Settings.turn_log`).
 - The big brain can **think out loud but never shows the scratchpad** (vb06): reasoning deltas
@@ -33,9 +34,11 @@ Everything below merged onto main after the 0.1.10 release commit and is in thes
   only when the big brain is on, Voxa asks it "is that right?" and, at the next quiet moment
   (never mid-reply), speaks a "Correction: …" line on real disagreements; disagreements append
   to `~/.local/state/voxa/review_cases.jsonl` as training data.
-- **Measured on the real models** (vb05/vb06, `docs/notes/two-brains-bench.md`): small 20/40
-  correct at 218 ms median first token; big 33/40 at 3.95 s; routed 31/40 at 1.76 s median first
-  content with thinking on. Numbers and the fast-first-word work (vb06) are in that note.
+- **Measured on the real models, clean run with the fleet paused** (2026-12-03, bare models, no Voxa
+  tools in the loop): small 19/40 correct at 0.21 s median first token; big 31/40 at 4.4 s (p90 8.7 s,
+  thinking on, reasoning starts ~0.9 s); routed 25/40 at 1.13 s. The router sent all 20 easy questions
+  to the small brain and all 20 hard ones to the big brain; routed loses only on easy questions the
+  small brain answers without its tools (calculator, weather, lookup), which vb07 measures and fixes.
 
 **Pointing Voxa at the big-brain server** (Strata serves OpenAI-compatible `/v1`). In the app's
 settings (or the config JSON under `~/.var/app/io.github.crhy.voxa/config/`):
