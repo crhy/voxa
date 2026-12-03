@@ -4,6 +4,15 @@
 
 ### New
 
+- **The two brains were measured on the real models.** `tools/brains_bench.py` runs 40 spoken
+  questions (`tests/fixtures/brains_bench.jsonl`: 20 easy, 20 hard, each graded by "must contain"
+  keyword groups) through small-only (spaced:0.8b-rel via Ollama), big-only (Strata at
+  `http://127.0.0.1:8080/v1`) and the production router with the 2.5 s hand-back. 2026-12-02 run:
+  small 20/40 correct at 218 ms median first token, big 33/40 at 3.95 s, routed 30/40 at 990 ms —
+  routing buys 10 questions of correctness over the little brain alone but its escalated turns sit
+  1.0–18.6 s deep, so routed never sits within 1.5x of the small path's median; and the 2.5 s
+  hand-back only trips when the server sends no SSE line for 2.5 s, not when the first *content*
+  token is late. Numbers and decisions: `docs/notes/two-brains-bench.md`. (vb05, #116)
 - **The brain model now travels over a swarm.** Spaced 0.8b fetches from the BitTorrent swarm published with the crhy release (its .torrent names the GitHub asset as web seed, so it works with zero peers), verifies the release sha256 and then seeds the file back to the swarm at a capped 2 MB/s while Voxa runs — never on a metered connection. `aria2c` does it; if the engine is missing or the swarm stays silent 20 s, the plain release download carries on, no question asked. Settings `p2p_seed` (on) and `p2p_upload_kbps` (2048) control it. (vd02b, #117)
 - **Voxa's default brain is now Spaced 0.8b.** The llama.cpp backend's default model, the one the first-run welcome downloads, and the free-reply system prompt are now Spaced 0.8b, fetched from the crhy/spaced-0.8b GitHub release (size and digest pinned, resume + sha256 checked as before). If that download fails (network, 404 or a bad hash) the welcome quietly falls back to the Qwen small brain instead, asking no question; an existing user on the old small-brain default switches over once Spaced is downloaded, and any brain picked by hand is kept. The `spaced:0.8b` tag is documented for the Ollama backend but is not offered there. (vd01)
 - **Import a bank statement you already have.** "Import the statement march 2026", "Read the statement called march statement" — Voxa reads the CSV, text or PDF file from your own folders, works out the category of every transaction (known merchants by rule, the rest by the usual spending words) and adds the rows to your spending log, tagged with the statement's name. Summary and balance lines are never counted twice, and importing the same statement again does not double-count it. (#45)
