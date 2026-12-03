@@ -96,6 +96,23 @@ def test_followup_searches_with_previous_query() -> None:
     assert query == "Pittsburgh Steelers record How many wins and losses do they have"
 
 
+def test_measurement_questions_keep_their_measurement_words() -> None:
+    assert websearch.search_query_for("How far is the Moon from Earth?") == "How far is the Moon from Earth"
+    assert websearch.search_query_for("How old is the Great Pyramid of Giza?") == "How old is the Great Pyramid of Giza"
+
+
+def test_office_holder_questions_ask_about_the_office() -> None:
+    query = websearch.search_query_for("Who is the prime minister of the United Kingdom?")
+    assert query == "prime minister of the United Kingdom current office holder"
+    assert websearch.search_query_for("Who is Ada Lovelace") == "Who is Ada Lovelace"
+
+
+def test_creation_requests_are_not_searched_even_with_freshness_words() -> None:
+    assert websearch.search_query_for("Give me a workout plan for this week.") is None
+    assert websearch.search_query_for("Make me a plan for this weekend") is None
+    assert websearch.search_query_for("Give me a roundup of the news this week") is not None
+
+
 def test_never_mode_never_searches() -> None:
     assert websearch.search_query_for("Tell me about Spaced Linux", mode="never") is None
     assert websearch.search_query_for("what is the weather today?", mode="never") is None

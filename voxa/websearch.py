@@ -150,6 +150,12 @@ _LEAD = re.compile(
     r"look\s+up\s+|search\s+for\s+|find\s+|how\s+(?:many|much|long|old|far|tall)\s+)+",
     re.IGNORECASE,
 )
+# vb07 (#116): a measurement question searches well with its measurement words kept -
+# stripping "how far" from "how far is the Moon from Earth" leaves a worse query.
+_MEASUREMENT = re.compile(
+    r"^\s*how\s+(?:far|long|old|tall|deep|high|wide|big|much|many)\b",
+    re.IGNORECASE,
+)
 _MATH_WORDS = {
     "plus", "minus", "times", "multiply", "multiplied", "divide", "divided", "over",
     "by", "squared", "cubed", "percent", "modulo", "mod", "equals", "equal", "to",
@@ -230,6 +236,13 @@ def _clean_query(text: str) -> str:
     return " ".join(words[:MAX_QUERY_WORDS])
 
 
+def _strip_punctuation(text: str) -> str:
+    """Text with leading/trailing punctuation removed, 12 words max, lead words kept."""
+    cleaned = re.sub(r"^[\s?!.:,;\"'\u201c\u201d]+|[\s?!.:,;\"'\u201c\u201d]+$", "", text.strip())
+    words = cleaned.split()
+    return " ".join(words[:MAX_QUERY_WORDS])
+
+
 def _has_entity(fragment: str) -> bool:
     """A likely named entity: a capitalised word, a number, or two uncommon words."""
     if re.search(r"\b\d[\d,.]*\b", fragment):
@@ -253,6 +266,42 @@ def _is_math(query: str) -> bool:
     return bool(tokens) and all(token.isdigit() or token.lower() in _MATH_WORDS for token in tokens)
 
 
+# A current office holder (vb07, #116): asking the engine the whole question reads as
+# an encyclopedia article about the office; the office words plus "current" answer it.
+_OFFICE_QUERY = re.compile(
+    r"^\s*who\s+(?:is|was|are|'s)\s+(?:the\s+|a\s+|an\s+)?(.{0,60}?)\s*$",
+    re.IGNORECASE,
+)
+_OFFICE_WORDS = re.compile(
+    r"\b(prime minister|president|pm|mayor|governor|chancellor|minister|chair(?:man|woman)"
+    r"|ceo|coach|king|queen|senator|speaker)\b",
+    re.IGNORECASE,
+)
+
+
+def _office_query(text: str) -> str | None:
+    """'<office words> current office holder' for a who-is-the-office question, else None."""
+    asked = _OFFICE_QUERY.match(text)
+    if not asked:
+        return None
+    office = asked.group(1).strip(" ?.!")
+    return f"{office} current office holder" if _OFFICE_WORDS.search(office) else None
+
+
+# Making/creating: a question that asks you to make something (a plan, a draft, a
+# list) is not a lookup, even when it says "this week" or "today" (#116 vb06 routed
+# the big brain's creation tasks; a freshness word must not turn one into a search).
+_CREATION = re.compile(
+    r"(?:"
+    r"\b(?:make|makes|making|created?)\b.{0,30}\bplan\b"
+    r"|\bplan\b.{0,40}\b(?:trip|holiday|vacation|week|weekend|routine|itinerary|month|day)\b"
+    r"|\b(?:give|give me|give us|write|draft|compose|jot)\b.{0,40}"
+    r"\b(?:plan|routine|itinerary|workout)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
 def search_query_for(prompt: str, mode: str = "auto", previous_query: str | None = None) -> str | None:
     """The query to search for, or None when the question needs no web lookup."""
     text = prompt.strip()
@@ -267,10 +316,19 @@ def search_query_for(prompt: str, mode: str = "auto", previous_query: str | None
     explicit = _EXPLICIT.match(text)
     if explicit:
         return explicit.group("query").strip(" ?.") or text
+    office = _office_query(text)
+    if office:
+        return office
+    if _CREATION.search(text):
+        return None
     if _FRESHNESS.search(text):
         return _clean_query(text)
     about = _ABOUT.search(text)
     if about and _has_entity(text[about.end():]) and not _is_math(_clean_query(text)):
+        # vb07: a measurement question keeps its measurement words - "how far is the
+        # Moon from Earth" is the words that search well, the stripped form is not.
+        if _MEASUREMENT.match(text):
+            return _strip_punctuation(text)
         return _clean_query(text)
     if previous_query and len(text.split()) <= 9 and _PRONOUN.search(text):
         return _clean_query(f"{previous_query} {text}")
