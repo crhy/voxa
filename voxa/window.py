@@ -2031,7 +2031,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             else:
                 self.settings.ollama_model = models[0]
             self.config_store.save(self.settings)
-            self._apply_model_combo(models)
+        self._apply_model_combo(models)
         self._refresh_conversation_system_prompt()
         return False
 
