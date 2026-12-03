@@ -693,15 +693,19 @@ class PreferencesMixin:
             return [model for model in smallbrain.BRAINS if smallbrain.path_for(model).is_file()]
 
         def refresh_brain_combo() -> None:
+            # brain_combo.paths[i] is the GGUF item i stands for. A configured path
+            # that is not a downloaded catalog brain (a GGUF of the user's own) stays
+            # listed and selected, so saving never swaps it for another brain.
             present = downloaded_brains()
             labels = [model.label for model in present]
-            brain_combo.set_model(Gtk.StringList.new(labels or ["No brain downloaded - use Manage brains"]))
+            paths = [str(smallbrain.path_for(model)) for model in present]
             current = self.settings.llamacpp_model
-            for index, model in enumerate(present):
-                if str(smallbrain.path_for(model)) == current:
-                    brain_combo.set_selected(index)
-                    return
-            brain_combo.set_selected(0)
+            if current and current not in paths:
+                labels.append(f"Own brain: {current.rsplit('/', 1)[-1]}")
+                paths.append(current)
+            brain_combo.paths = paths
+            brain_combo.set_model(Gtk.StringList.new(labels or ["No brain downloaded - use Manage brains"]))
+            brain_combo.set_selected(paths.index(current) if current in paths else 0)
 
         refresh_brain_combo()
         ai_group.add(brain_combo)
@@ -980,9 +984,9 @@ class PreferencesMixin:
         # small brain thinks with. The placeholder item ("No brain downloaded")
         # matches no brain, so it leaves the configured path untouched.
         brain_selected = brain_combo.get_selected()
-        present = [model for model in smallbrain.BRAINS if smallbrain.path_for(model).is_file()]
-        if self.settings.ai_backend == "llamacpp" and 0 <= brain_selected < len(present):
-            self.settings.llamacpp_model = str(smallbrain.path_for(present[brain_selected]))
+        brain_paths = getattr(brain_combo, "paths", [])
+        if self.settings.ai_backend == "llamacpp" and 0 <= brain_selected < len(brain_paths):
+            self.settings.llamacpp_model = brain_paths[brain_selected]
         self.settings.llamacpp_url = llamacpp_row.get_text().strip()
         self.settings.ollama_url = endpoint_row.get_text().strip()
         self.settings.strata_url = strata_row.get_text().strip()

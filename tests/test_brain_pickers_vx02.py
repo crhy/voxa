@@ -278,3 +278,15 @@ def test_changing_the_big_brain_rows_and_closing_saves_them(window, monkeypatch)
     assert saved.big_brain_claude_model == "big-claude"
     assert saved.big_brain_openai_model == "big-openai"
     assert saved.big_brain_claude_effort == "xhigh"
+
+
+def test_own_gguf_survives_opening_and_closing_preferences(window, monkeypatch) -> None:
+    # A small brain that is not a downloaded catalog brain must not be swapped
+    # for the first catalog entry just because Preferences was opened and closed.
+    window.settings.ai_backend = "llamacpp"
+    window.settings.llamacpp_model = "/home/someone/models/my-own.gguf"
+    dialog = _open_preferences(window, monkeypatch)
+    brain = next(w for w in _walk(dialog) if isinstance(w, Adw.ComboRow) and w.get_title() == "Brain")
+    assert brain.get_selected_item().get_string() == "Own brain: my-own.gguf"
+    _close(dialog)
+    assert window.settings.llamacpp_model == "/home/someone/models/my-own.gguf"
