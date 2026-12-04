@@ -3218,7 +3218,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             return
         self._voice_server_attempted = True
         if not host_spawn(command):
-            LOGGER.info("the local voice server launcher exited immediately")
+            log.info("the local voice server launcher exited immediately")
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""

@@ -51,9 +51,9 @@ CANDIDATES: tuple[tuple[str, int], ...] = (
         17,
     ),
     (
-        "A bright, playful, sexy Irish adult woman in her early twenties (21-23), quick-witted, "
-        "with a clear Dublin accent and a medium-high pitch, animated and friendly. Very clear "
-        "audio recorded close up with a quiet room and no background noise.",
+        "A bright, playful, warm, sexy Irish adult woman in her early twenties (21-23), "
+        "quick-witted, with a clear Dublin accent and a medium-high pitch, animated and friendly. "
+        "Very clear audio recorded close up with a quiet room and no background noise.",
         23,
     ),
     (
@@ -108,16 +108,20 @@ def write_candidate(
     the exact description, prompt, seeds, model and licences so the candidate can
     be regenerated identically.
     """
-    import numpy as np
     import wave
+
+    import numpy as np
 
     wav_path, json_path = candidate_paths(Path(outdir), n)
     clips = [np.asarray(seg["audio"], dtype=np.float32).reshape(-1) for seg in segments]
     clip = np.concatenate(clips) if clips else np.zeros(1, dtype=np.float32)
+    # keep the clip inside the 10-20 s window (deterministic: a plain head cut)
+    if len(clip) > TARGET_SR * MAX_SECONDS:
+        clip = clip[: int(TARGET_SR * MAX_SECONDS)]
     peak = float(np.max(np.abs(clip))) or 1.0
     clip = clip * (0.95 / peak)
     pcm = (clip * 32767).astype(np.int16)
-    with wave.open(wav_path, "wb") as handle:
+    with wave.open(str(wav_path), "wb") as handle:
         handle.setnchannels(1)
         handle.setsampwidth(2)
         handle.setframerate(TARGET_SR)
@@ -138,7 +142,7 @@ def write_candidate(
              "seconds": round(len(np.asarray(seg["audio"]).reshape(-1)) / TARGET_SR, 3)}
             for seg in segments
         ],
-        "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "created_utc": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
         "designed_not_cloned": True,
         "note": "Designed from text with Parler-TTS Mini v1; no real person's audio was ever model input.",
     }

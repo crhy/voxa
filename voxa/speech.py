@@ -582,6 +582,7 @@ class SpeechService:
 
         def worker() -> None:
             try:
+                edge_voice = voice
                 if is_local_voice(voice):
                     # vx16: designed local voice in the SAME piece/prefetch pipeline: fetch the
                     # WAV from the local server to a file, exactly like the Edge fetch below.
@@ -589,8 +590,8 @@ class SpeechService:
                         data = synthesize_local_voice(text, voice)
                     except Exception as exc:  # noqa: BLE001 - the server may simply be down
                         LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
-                        voice = LOCAL_VOICE_EDGE_FALLBACK
-                        item.voice = voice
+                        edge_voice = LOCAL_VOICE_EDGE_FALLBACK
+                        item.voice = edge_voice
                     else:
                         with tempfile.NamedTemporaryFile(
                             prefix="voxa-voice-", suffix=".wav", delete=False
@@ -605,7 +606,7 @@ class SpeechService:
                 for attempt in range(NATURAL_VOICE_ATTEMPTS):
                     try:
                         item.path, item.words = _run_quietly(
-                            self._fetch_to_file(text, rate, voice, item.cancelled.is_set)
+                            self._fetch_to_file(text, rate, edge_voice, item.cancelled.is_set)
                         )
                         item.error = ""
                         notify_ready()
