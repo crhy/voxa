@@ -120,7 +120,7 @@ def test_bitcoin_price_speech() -> None:
     with fake_server() as server, configured():
         result = bitcoin_price({"currency": ""})
     assert result.ok
-    assert result.speech == "Bitcoin is 134.56 U.S. dollars at Kraken."
+    assert result.speech == "Bitcoin is 134.56 US dollars right now, according to Kraken."
     assert result.detail == "https://api.kraken.com/0/public/Ticker?pair=XBTUSD"
     assert server.calls == ["https://api.kraken.com/0/public/Ticker?pair=XBTUSD"]
 
@@ -139,12 +139,14 @@ def test_bitcoin_orders_speech() -> None:
     assert result.speech == "Your most recent order at Kraken: buy 0.5 XBTUSD at 134.56."
 
 
-def test_bitcoin_price_not_configured() -> None:
+def test_bitcoin_price_needs_no_exchange_account() -> None:
+    # vx14 flipped the old NOT_CONFIGURED failure: reading a price is a public
+    # ticker read, so an unconfigured user gets the price, not a setup lecture.
     with unconfigured(), fake_server() as server:
         result = bitcoin_price({})
-    assert not result.ok
-    assert result.speech == exchange.NOT_CONFIGURED
-    assert server.calls == []
+    assert result.ok
+    assert result.speech == "Bitcoin is 134.56 US dollars right now, according to Kraken."
+    assert server.calls == ["https://api.kraken.com/0/public/Ticker?pair=XBTUSD"]
 
 
 def test_bitcoin_balance_and_orders_not_configured_without_a_key() -> None:
@@ -154,14 +156,16 @@ def test_bitcoin_balance_and_orders_not_configured_without_a_key() -> None:
     assert server.calls == []
 
 
-def test_bitcoin_price_unreachable_exchange() -> None:
+def test_bitcoin_price_all_public_sources_down() -> None:
+    # vx14: the price no longer stops at one exchange; it walks the public
+    # sources, and when even they are down the answer says so plainly.
     def down(url: str, request: dict) -> dict:
         raise urllib.error.URLError("no route")
 
     with patch("voxa.agent.exchange.fetch_json", down), configured():
         result = bitcoin_price({})
     assert not result.ok
-    assert result.speech == "I couldn't reach Kraken for the Bitcoin price right now."
+    assert result.speech == exchange.OFFLINE_PRICE
 
 
 def test_the_key_never_appears_in_any_answer() -> None:

@@ -1,4 +1,4 @@
-"""Bitcoin price, balance and recent orders, read from the user's own exchange (issue #46).
+"""Bitcoin price, balance and recent orders (issue #46; keyless price vx14).
 
 What this slice is
 ------------------
@@ -6,6 +6,20 @@ The first step of issue #46's plan: price, balance and recent orders through one
 exchange API. ``price`` is the exchange's public ticker and needs no key at all;
 ``balance`` and ``recent_orders`` are signed requests made with the key kept in
 ``Settings.exchange_key`` / ``exchange_secret``.
+
+Reading a price needs no account (vx14, rhY 2026-12-04)
+-------------------------------------------------------
+Most users do not set an exchange up, and they should still hear the price:
+``public_price`` walks the public tickers - the configured exchange first if
+there is one, then Kraken, Coinbase and Bitstamp - each request with a 3 s
+timeout, the first source that answers wins, any named currency and its
+inverse (what one pound is worth in bitcoin). Trading, balance and orders
+still need the key as before.
+
+Reading a price needs no account at all (vx14, 2026-12-04): most users never set
+an exchange up, and ``public_price`` answers them from the public tickers -
+Kraken, Coinbase and Bitstamp, each with a 3 s timeout, first source that
+answers wins, any named currency and its inverse (one pound in bitcoin).
 
 What this slice never is
 ------------------------
@@ -66,6 +80,7 @@ from voxa.config import EXCHANGE_NAMES
 __all__ = [
     "BUY_REFUSAL",
     "NOT_CONFIGURED",
+    "OFFLINE_PRICE",
     "EXCHANGES",
     "Balance",
     "Order",
@@ -74,6 +89,7 @@ __all__ = [
     "client_settings",
     "display_name",
     "price",
+    "public_price",
     "recent_orders",
     "signed_settings",
     "spoken_balance",
@@ -86,6 +102,10 @@ log = logging.getLogger("voxa.agent.exchange")
 EXCHANGES = EXCHANGE_NAMES
 DEFAULT_CURRENCY = "USD"
 TIMEOUT_SECONDS = 6.0
+# A price is a voice answer: every public ticker call has to be over quickly.
+PRICE_TIMEOUT_SECONDS = 3.0
+# Order the keyless price read walks, after any exchange the user did set up.
+PUBLIC_SOURCES = ("kraken", "coinbase", "bitstamp")
 
 BASE_URLS = {
     "kraken": "https://api.kraken.com",
@@ -102,6 +122,11 @@ NOT_CONFIGURED = (
     "Your exchange isn't set up. Choose Kraken, Coinbase or Bitstamp in Preferences "
     "and add a trade-only key with withdrawals disabled."
 )
+# Plain words when even the public tickers did not answer: no account talk, no blame.
+OFFLINE_PRICE = (
+    "I couldn't reach the Bitcoin price right now. Check your internet connection "
+    "and ask again."
+)
 
 _CURRENCY_WORDS = {
     "AUD": "Australian dollars",
@@ -110,7 +135,17 @@ _CURRENCY_WORDS = {
     "EUR": "euros",
     "GBP": "British pounds",
     "JPY": "Japanese yen",
-    "USD": "U.S. dollars",
+    "USD": "US dollars",
+}
+# The same currencies in the singular, for "one pound is ... bitcoin".
+_CURRENCY_WORDS_ONE = {
+    "AUD": "Australian dollar",
+    "CAD": "Canadian dollar",
+    "CHF": "Swiss franc",
+    "EUR": "euro",
+    "GBP": "British pound",
+    "JPY": "Japanese yen",
+    "USD": "US dollar",
 }
 # Quote currencies the three exchanges all offer a Bitcoin ticker for.
 CURRENCIES = frozenset({"AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "USD"})
@@ -145,6 +180,7 @@ class Quote:
     currency: str
     price: float
     detail: str = ""
+    inverse: bool = False  # True when price is ``1 currency in bitcoin``, not bitcoin in the currency
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,7 +239,9 @@ def _fetch_json(url: str, request: dict) -> dict:
         headers=dict(request.get("headers") or {}),
         method=str(request.get("method") or "GET"),
     )
-    with urllib.request.urlopen(http, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310 - fixed exchange hosts
+    # A ticker request carries its own (shorter) timeout; signed calls keep the default.
+    with urllib.request.urlopen(http, timeout=float(request.get("timeout") or TIMEOUT_SECONDS)
+                                 ) as response:  # noqa: S310 - fixed exchange hosts
         return json.loads(response.read().decode("utf-8", "replace"))
 
 
@@ -287,8 +325,13 @@ def _ticker_request(name: str, currency: str) -> tuple[str, dict]:
         path = f"/v2/prices/BTC-{code}/spot"
     else:
         path = f"/api/v2/ticker/btc{code.lower()}/"
-    return f"{BASE_URLS[name]}{path}", {"method": "GET",
+    return f"{BASE_URLS[name]}{path}", {"method": "GET", "timeout": PRICE_TIMEOUT_SECONDS,
                                         "headers": {"Accept": "application/json"}}
+
+
+def _ticker_code(currency: str) -> str:
+    """The quote currency to ask for, falling back to the default."""
+    return currency.upper() if currency.upper() in CURRENCIES else DEFAULT_CURRENCY
 
 
 def _ticker_price(name: str, payload: dict) -> float:
@@ -318,15 +361,35 @@ def price(currency: str = DEFAULT_CURRENCY) -> Quote | None:
     settings = client_settings()
     if settings is None:
         return None
-    code = currency.upper() if currency.upper() in CURRENCIES else DEFAULT_CURRENCY
-    url, request = _ticker_request(settings.name, code)
+    url, request = _ticker_request(settings.name, _ticker_code(currency))
     payload = _fetch(url, request)
     if not payload:
         return None
     value = _ticker_price(settings.name, payload)
     if value <= 0:
         return None
-    return Quote(settings.name, code, value, url)
+    return Quote(settings.name, _ticker_code(currency), value, url)
+
+
+def public_price(currency: str = "", inverse: bool = False) -> Quote | None:
+    """The current price with no key and no account: the public tickers only (vx14).
+
+    The configured exchange leads if there is one, then Kraken, Coinbase and
+    Bitstamp; each ticker call carries ``PRICE_TIMEOUT_SECONDS`` and the first
+    source that answers wins. With ``inverse`` the price is the other way round:
+    how much one unit of ``currency`` is worth in bitcoin.
+    """
+    code = _ticker_code(currency)
+    settings = client_settings()
+    first = settings.name if settings is not None else ""
+    sources = [first] if first else []
+    sources += [name for name in PUBLIC_SOURCES if name != first]
+    for name in sources:
+        url, request = _ticker_request(name, code)
+        value = _ticker_price(name, _fetch(url, request))
+        if value > 0:
+            return Quote(name, code, 1.0 / value if inverse else value, url, inverse)
+    return None
 
 
 # --- balance: signed, read-only ---
@@ -435,8 +498,25 @@ def _currency_for_speech(code: str) -> str:
 
 
 def spoken_price(quote: Quote) -> str:
-    return (f"Bitcoin is {_number(quote.price):,.2f} "
-            f"{_currency_for_speech(quote.currency)} at {display_name(quote.exchange)}.")
+    """The price aloud: "Bitcoin is 98,450 US dollars right now, according to Kraken."
+
+    Decimals only when they carry something: 98,450 not 98,450.00; an inverse
+    quote (one currency in bitcoin) keeps its significant digits instead.
+    """
+    amount = _spoken_amount(quote.price)
+    source = f"right now, according to {display_name(quote.exchange)}."
+    if quote.inverse:
+        one = _CURRENCY_WORDS_ONE.get(quote.currency.upper(), quote.currency.upper())
+        return f"One {one} is {amount} bitcoin {source}"
+    return f"Bitcoin is {amount} {_currency_for_speech(quote.currency)} {source}"
+
+
+def _spoken_amount(value: float) -> str:
+    if 0 < value < 1:
+        return f"{value:.8f}".rstrip("0").rstrip(".")
+    if float(value).is_integer():
+        return f"{value:,.0f}"
+    return f"{value:,.2f}"
 
 
 def spoken_balance(record: Balance) -> str:

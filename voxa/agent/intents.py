@@ -1936,6 +1936,14 @@ _BITCOIN_PRICE = re.compile(
     r"|(?:tell me )?(?:the )?(?:current )?bitcoin (?:price|spot price)(?: in (?P<cur5>.+))?",
     re.IGNORECASE,
 )
+# The other direction (vx14): "what is the price of the British pound in Bitcoin?"
+# answers from the same ticker instead of opening a Google search.
+_BITCOIN_INVERSE = re.compile(
+    r"what(?:'s| is) (?:the )?(?:price|value) of (?:the |one |a )?(?P<cur1>.+?) in bitcoin"
+    r"|what(?:'s| is) (?:the |one |a )?(?P<cur2>.+?) (?:worth|value) in bitcoin"
+    r"|how much is (?:the |one |a )?(?P<cur3>.+?) in bitcoin",
+    re.IGNORECASE,
+)
 _BITCOIN_BALANCE = re.compile(
     r"how much bitcoin (?:do i have|have i got|do i hold|i (?:have|hold))"
     r"|what(?:'s| is) my bitcoin (?:balance|holdings?|wallet)"
@@ -2733,6 +2741,13 @@ def _route_command(text: str) -> ToolCall | None:
     if bitcoin_price_match:
         return call("bitcoin_price",
                     currency=(lookups.currency_code(spoken_currency) or ""))
+    bitcoin_inverse_match = _BITCOIN_INVERSE.fullmatch(s)
+    if bitcoin_inverse_match:
+        inverse_currency = lookups.currency_code(
+            bitcoin_inverse_match.group("cur1") or bitcoin_inverse_match.group("cur2")
+            or bitcoin_inverse_match.group("cur3") or "")
+        if inverse_currency:
+            return call("bitcoin_price", currency=inverse_currency, inverse="yes")
     if _BITCOIN_BALANCE.fullmatch(s):
         return call("bitcoin_balance")
     if _BITCOIN_ORDERS.fullmatch(s):
