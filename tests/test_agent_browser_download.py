@@ -10,9 +10,9 @@ import os
 import pytest
 
 from voxa.agent import browser_session as bs
+from voxa.agent import policy
 from voxa.agent.browser_session import BrowserSession, download_dir
 from voxa.agent.cdp import CdpError
-from voxa.agent import policy
 from voxa.agent.policy import RiskLevel
 from voxa.agent.tools import default_registry
 from voxa.agent.tools.web import download_file, set_session, web_tools

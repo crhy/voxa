@@ -17,8 +17,8 @@ from voxa.agent.homeassistant import (
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.tools.home import (
     NOT_CONFIGURED,
-    home_cover,
     home_colour,
+    home_cover,
     home_devices,
     home_lock,
     home_scene,

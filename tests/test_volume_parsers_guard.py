@@ -26,7 +26,6 @@ import pytest
 
 from voxa.agent.tools.volume import _clamp, _parse_volume
 
-
 # --- _clamp -----------------------------------------------------------------
 
 

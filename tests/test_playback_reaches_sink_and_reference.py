@@ -27,7 +27,7 @@ import sys
 import numpy as np
 import pytest
 
-from voxa.timeline import attach_render_tap, RenderTimeline
+from voxa.timeline import RenderTimeline, attach_render_tap
 
 RATE = 16000
 
@@ -101,7 +101,7 @@ class Element:
     def connect(self, signal: str, callback) -> None:
         self.signals[signal] = callback
 
-    def link(self, other: "Element") -> bool:
+    def link(self, other: Element) -> bool:
         return self.pads["src"].link(other.pads["sink"]) is PadLinkReturn.OK
 
 

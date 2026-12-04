@@ -44,26 +44,30 @@ from pathlib import Path
 import numpy as np
 
 from ..align import ExactAligner, ExactDelayLock
-from ..anc import (MIN_REFERENCE_POWER, Aec3Canceller, DelayTracker, EchoCanceller,
-                   aec3_available, estimate_delay)
+from ..anc import MIN_REFERENCE_POWER, Aec3Canceller, DelayTracker, EchoCanceller, aec3_available, estimate_delay
+from ..attribution import EchoPathBaseline, SourceEvidence, attribute
 from ..audio import AudioCapture, ReferenceRing, mix_chunk, webrtc_available
 from ..bargectl import BargeInController
-from ..onset import OnsetDetector, dbfs
-from ..echo import OUTPUT_SPEAKERS, output_tuning
-from ..attribution import EchoPathBaseline, SourceEvidence, attribute
 from ..capture import Frame
 from ..config import Settings
 from ..conversation import ConversationController, detect_exit_phrase, strip_wake_word
 from ..dictation import SpeechSegmenter
-from ..endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling,
-                        smart_turn_model_path)
-from ..endpoint import is_complete, is_followup
+from ..echo import OUTPUT_SPEAKERS, output_tuning
+from ..endpoint import (
+    EndpointPolicy,
+    SmartTurn,
+    arbitrate_endpoint,
+    ends_dangling,
+    is_complete,
+    is_followup,
+    smart_turn_model_path,
+)
+from ..onset import OnsetDetector, dbfs
 from ..ownspeech import OwnSpeech
 from ..refmask import LockedResidualMask, ReferenceMask, ResidualMask
 from ..voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector
 from . import metrics as metrics_module
 from . import modes
-
 from . import report as report_module
 from .render import DEFAULT_DATA_ROOT, SR, read_wav
 
@@ -1239,7 +1243,8 @@ class ClipRunner:
         # Only a span the AUDIO attributes to a SECOND source is owed a HOLD transcript: a span
         # the joint gate measured as Voxa's own echo is her voice, and transcribing it would put
         # her words into the record (echo leak) - exactly what the design rules forbid.
-        from voxa.attribution import ECHO as SOURCE_ECHO, attribute
+        from voxa.attribution import ECHO as SOURCE_ECHO
+        from voxa.attribution import attribute
         if self.last_evidence is not None and attribute(self.last_evidence).source == SOURCE_ECHO:
             return
         # Hand the never-promoted pinned span to the record exactly once via the ONE promotion

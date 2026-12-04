@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from voxa.agent import lookups
 
-
 # --- flight_code -------------------------------------------------------------------
 
 

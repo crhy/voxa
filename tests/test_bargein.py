@@ -26,8 +26,8 @@ def test_is_own_voice_noise():
     # Task A2 replaced the length rule: a short transcript is UNCERTAINTY, not her voice. "hmm" is
     # no longer deleted as echo (which would also delete "yes"), and it is not heard as a person
     # either - the candidate is held, the audio kept, nothing stripped.
+    from voxa.attribution import UNCERTAIN, USER
     from voxa.bargein import source_decision
-    from voxa.attribution import ECHO, UNCERTAIN, USER
 
     sentence = "Please continue with the quarterly report"
     assert source_decision("", sentence).source == UNCERTAIN
@@ -107,8 +107,8 @@ def test_gate_reset_clears_streak_only():
 
 
 def test_a_single_stop_word_is_a_real_interruption():
-    from voxa.bargein import source_decision
     from voxa.attribution import ECHO, UNCERTAIN, USER
+    from voxa.bargein import source_decision
 
     speaking = "Larry Silverstein leased the World Trade Center shortly before the attacks."
     assert source_decision("stop", speaking, level_ratio=3.0).source == USER
@@ -121,8 +121,8 @@ def test_a_single_stop_word_is_a_real_interruption():
 
 
 def test_two_stray_words_are_her_own_voice_but_a_stop_word_always_counts():
-    from voxa.bargein import source_decision
     from voxa.attribution import ECHO, USER
+    from voxa.bargein import source_decision
 
     speaking = "Edgar Allan Poe was a celebrated American author."
     assert source_decision("a celibate", speaking, level_ratio=3.0).source == ECHO
@@ -147,8 +147,8 @@ def test_wake_word_said_in_one_breath_with_a_soft_first_consonant():
 
 
 def test_her_own_voice_misheard_into_other_words_is_not_a_person():
-    from voxa.bargein import source_decision, sounds_like
     from voxa.attribution import ECHO, USER
+    from voxa.bargein import sounds_like, source_decision
 
     # Traced on the real desktop: she said the first, Whisper wrote the second, and she stopped herself.
     assert sounds_like("Bmc, done, themes,", "BLC doesn't seem to be open.") >= 0.5
@@ -172,8 +172,8 @@ def test_her_own_sentence_with_an_interrupt_word_in_it_is_her():
     # Both traced on 14 October: she stopped herself reading the Ten Commandments. The guarantee the
     # task states is that she never stops herself: the candidate is either her echo or undecided,
     # never a person, and no command runs from an undecided candidate.
-    from voxa.bargein import source_decision
     from voxa.attribution import ECHO, USER
+    from voxa.bargein import source_decision
 
     speaking = "**Do not commit adultery.**\n2. **Do not murder.**\n3. **Do not steal.**"
     assert source_decision("3. Do not stop.", speaking, raw="3. Do not stop.",
@@ -295,8 +295,8 @@ def test_false_interrupt_and_barge_in_recall_numbers():
     false_interruptions: echo lines still judged ``user`` (must be 0 — it
     was 3 on 30 November). barge_in_recall: fraction of real user interruptions that still pass.
     """
-    from voxa.bargein import source_decision
     from voxa.attribution import ECHO, USER
+    from voxa.bargein import source_decision
 
     false_interruptions = sum(1 for speaking, heard in _echo_lines()
                               if source_decision(heard, speaking, raw=heard).source == USER)

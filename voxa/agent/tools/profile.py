@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 
-from voxa.agent.profile import ADDRESS_FIELD, NAME_FIELD, PHONE_FIELD, field_label, spoken_profile
 from voxa.agent.policy import RiskLevel
+from voxa.agent.profile import ADDRESS_FIELD, NAME_FIELD, PHONE_FIELD, field_label, spoken_profile
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 

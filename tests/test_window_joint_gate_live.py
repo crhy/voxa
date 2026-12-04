@@ -26,12 +26,11 @@ except Exception:  # pragma: no cover
 
 import numpy as np  # noqa: E402
 
-from voxa.audio import AudioCapture  # noqa: E402
 from voxa.attribution import SourceEvidence  # noqa: E402
+from voxa.audio import AudioCapture  # noqa: E402
 from voxa.bargectl import BargeInController  # noqa: E402
 from voxa.jointgate import feed_joint_frames  # noqa: E402
 from voxa.voicedetect import DoubleTalkGate  # noqa: E402
-
 
 # --- the shipping material, at the delay the lock proved (mirrors test_voicedetect) -------------
 

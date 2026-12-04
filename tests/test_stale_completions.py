@@ -21,8 +21,6 @@ import time
 import types
 from unittest.mock import MagicMock
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # gi: the real thing when it is installed, a minimal stub otherwise.
 # ---------------------------------------------------------------------------

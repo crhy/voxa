@@ -27,21 +27,21 @@ from . import (  # noqa: E402
     speechfit,
     spellings,
     wakelabel,
-    websearch,
     welcome,
 )
 from .agent import (  # noqa: E402
     hearing,
     host,
     intents,
-    interpreter,    issueflow,
+    interpreter,
+    issueflow,
     livetv,
     mailflow,
     planner,
     radio,
     repeat,
     saveflow,
-    screencontext,    ui,
+    ui,
 )
 from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
 from .agent.bigbrain import BigBrain  # noqa: E402
@@ -50,8 +50,8 @@ from .agent.host import host_command  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
 from .agent.player import attach_render_timeline as attach_media_render_timeline  # noqa: E402
-from .agent.progress import working_caption  # noqa: E402
 from .agent.profile import profile_forget, profile_get, profile_set  # noqa: E402
+from .agent.progress import working_caption  # noqa: E402
 from .agent.registry import ToolError  # noqa: E402
 from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer_phrase  # noqa: E402
 from .agent.result import ToolResult  # noqa: E402
@@ -82,8 +82,8 @@ from .agent.tools import (  # noqa: E402
     extract,
     github,
     media,
-    projectsteps,
     profile,
+    projectsteps,
     rebook,
     slides,
     textedit,
@@ -95,24 +95,16 @@ from .agent.tools import (  # noqa: E402
 )
 from .agent.tools import briefing as briefing_tool  # noqa: E402
 from .agent.tools import interpreter as interpreter_tools  # noqa: E402
-from .agent.tools.web import get_session  # noqa: E402
 from .agent.turnlog import TurnLog  # noqa: E402
-from .anc import Aec3Canceller, EchoCanceller as AncCanceller, aec3_available  # noqa: E402
-from .dtln import DtlnCanceller, dtln_available  # noqa: E402
-from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
-from .bargectl import BargeInController, BargeOutcome, HOLD, YIELD  # noqa: E402
-from .bargein import (BargeInGate, TurnStateMachine, decide_bargein,  # noqa: E402
-                      is_own_voice)
-from .turngate import LiveTurnDirector  # noqa: E402
-from .hearing import HearingDirector, HearingSample  # noqa: E402
-from .onset import level_dbfs, power_dbfs  # noqa: E402
+from .anc import Aec3Canceller, aec3_available  # noqa: E402
+from .anc import EchoCanceller as AncCanceller  # noqa: E402
 from .attribution import ECHO, MIN_REFERENCE_POWER, SourceEvidence, attribute  # noqa: E402
 from .attribution import EchoPathBaseline as _EchoPathBaseline  # noqa: E402
-from .voicedetect import (SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate,  # noqa: E402
-                          VoiceDetector)
-from .jointgate import feed_joint_frames  # noqa: E402
+from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
 from .backend import AIBackend, backend_label, client_for  # noqa: E402
 from .backend import chat_model as backend_chat_model  # noqa: E402
+from .bargectl import HOLD, YIELD, BargeInController, BargeOutcome  # noqa: E402
+from .bargein import TurnStateMachine  # noqa: E402
 from .catalog import CatalogUnavailable, load_catalog, refresh_and_cache, refresh_due  # noqa: E402
 from .config import ConfigStore, gpu_choice_index, normalize_gpu_choice  # noqa: E402
 from .controller import AssistantController, ControllerPorts  # noqa: E402
@@ -122,40 +114,36 @@ from .conversation import (  # noqa: E402
     strip_wake_word,
 )
 from .dictation import DictationController  # noqa: E402
-from .endpoint import EndpointPolicy  # noqa: E402
+from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .echo import (  # noqa: E402
     default_monitor_source,
     remove_leftover_devices,
 )
+from .endpoint import EndpointPolicy  # noqa: E402
 from .generation import Generation  # noqa: E402
 from .hardware import (  # noqa: E402
-    MODEL_CATALOG,
     Gpu,
     GpuUsage,
     detect_available_model_memory_gb,
     detect_gpus,
-    no_gpu_suggestions,
     reserved_gpu_gb,
     sample_gpu_usage,
-    suggest_models,
 )
-from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
-from .llamacpp import LlamaCppClient, StrataClient  # noqa: E402
-from .modelwait import models_to_show, wait_for_models  # noqa: E402
-from .model_choices import NOT_INSTALLED_SUFFIX, backend_offline_message, model_choices  # noqa: E402
+from .hearing import HearingDirector, HearingSample  # noqa: E402
+from .installer import ollama_installed  # noqa: E402
+from .jointgate import feed_joint_frames  # noqa: E402
+from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
+from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
+from .onset import level_dbfs, power_dbfs  # noqa: E402
 from .ownspeech import OwnSpeech  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
 from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
-from .pausewords import is_pause_request, resume_request  # noqa: E402
+from .pausewords import is_pause_request  # noqa: E402
+from .preferences_mixin import PreferencesMixin  # noqa: E402
 from .query_controller import (  # noqa: E402
-    AI_APOLOGY,
-    WEBSITE_MEMORY_SECONDS,
     QueryController,
     QueryHooks,
-    short_model_name,
-    site_of_url,
-    website_fresh,
 )
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
@@ -164,32 +152,26 @@ from .speech import SpeechService  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
+from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
-from .ui.avatars import character_choices, describe_characters, find_character, get_avatar  # noqa: E402
+from .ui.avatars import describe_characters, find_character, get_avatar  # noqa: E402
 from .ui.focus_window import overlay_supported  # noqa: E402
+from .ui.glib_idle import idle  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
 from .ui.live_face import LiveFaceClient, decode_audio_to_pcm16k  # noqa: E402
-from .ui.model_selector import NOT_INSTALLED_SUFFIX, ai_status_for_backend, gpu_status_detail  # noqa: E402
+from .ui.model_selector import ai_status_for_backend, gpu_status_detail  # noqa: E402
+from .ui.preferences_constants import (  # noqa: E402
+    GPU_CHOICE_FIXED_LABELS,
+    GPU_CHOICE_SUBTITLE,
+    MODEL_WAIT_ATTEMPTS,
+    MODEL_WAIT_DELAY,
+)
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
 from .ui.state import AssistantModel, AssistantState  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
-from .preferences_mixin import PreferencesMixin
-from .ui.glib_idle import idle
-from .ui.list_factory import string_item_factory
-from .ui.preferences_constants import (
-    APPEARANCE_LABELS,
-    APPEARANCE_VALUES,
-    GPU_CHOICE_FIXED_LABELS,
-    GPU_CHOICE_SUBTITLE,
-    MODEL_WAIT_ATTEMPTS,
-    MODEL_WAIT_DELAY,
-    TTS_VOICES,
-    WEB_SEARCH_LABELS,
-    WEB_SEARCH_VALUES,
-    WHISPER_MODELS,
-)
+from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
 log = logging.getLogger("voxa.window")
 

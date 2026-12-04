@@ -113,7 +113,8 @@ def test_speex_locked_cancels_deeper_than_unlocked():
     reference brings the echo inside the span, so the MDF cancels it."""
     if not modes.speex_available()[0]:
         pytest.skip("libspeexdsp not importable: " + modes.speex_available()[1])
-    delay = lambda t: 1600.0  # 100 ms (1600 samples): far past the 480-tap (30 ms) span
+    def delay(t):  # 100 ms (1600 samples): far past the 480-tap (30 ms) span
+        return 1600.0
     ref, mic = _make(1, delay, 3.0, 2.0)
     far = (0.0, 1.5)
 
@@ -138,7 +139,8 @@ def test_aec3_locked_converges_faster_than_unlocked():
     if not modes.aec3_locked_available()[0]:
         pytest.skip("aec3 wheel unavailable: " + modes.aec3_locked_available()[1])
     step_t = 2.0
-    delay = lambda t: np.where(t < step_t, 1600.0, 2600.0)  # +1000-sample step at step_t
+    def delay(t):  # +1000-sample step at step_t
+        return np.where(t < step_t, 1600.0, 2600.0)
     ref, mic = _make(2, delay, 4.0, 3.4)
     post = (step_t + 0.2, step_t + 0.7)  # the re-search window the unlocked wheel is still in
 
@@ -160,7 +162,8 @@ def test_aec3_locked_converges_faster_than_unlocked():
 def test_voxa_locked_converges_faster_than_unlocked():
     """The NLMS span (4096 taps) already reaches the bulk delay, so the win is convergence:
     reading the reference at the locked offset starts the filter aligned instead of searching."""
-    delay = lambda t: 1600.0  # 100 ms, still inside the 4096-tap (256 ms) NLMS span
+    def delay(t):  # 100 ms, still inside the 4096-tap (256 ms) NLMS span
+        return 1600.0
     ref, mic = _make(3, delay, 3.0, 2.0)
     conv = (0.4, 1.2)  # just past the echo onset, before an unlocked filter has converged
 

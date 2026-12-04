@@ -25,7 +25,6 @@ from voxa.config import Settings
 from voxa.server import AiServerManager
 from voxa.transcription import WhisperService
 
-
 MIB = 1024 * 1024
 # card 0 ~0.7 GB free, card 1 ~3.5 GB free: card 1 is the card with room.
 ROOMY = (

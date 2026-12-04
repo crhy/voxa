@@ -235,7 +235,7 @@ def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw:
 
 
 def source_decision(heard: str, speaking_now: str, recently_spoken: str = "", raw: str = "",
-                    evidence=None, level_ratio: float | None = None) -> "SourceDecision":
+                    evidence=None, level_ratio: float | None = None) -> SourceDecision:
     """The three-way answer for one candidate: user, echo, or undecided.
 
     ``bargectl`` uses this directly, because "uncertain" is an outcome of its own: the audio and

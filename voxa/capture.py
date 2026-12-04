@@ -220,7 +220,7 @@ class CaptureRing:
                     if (start is None or frame.seq >= start) and frame.seq not in self._consumed]
             return b"".join(pick)
 
-    def promote_wait(self, *, joint_suspect: "bool | None" = None, turn_suspect: bool = False,
+    def promote_wait(self, *, joint_suspect: bool | None = None, turn_suspect: bool = False,
                      more_speech_arriving: bool = False) -> bool:
         """The f181 WAIT on the candidate/promote path: True while a pinned span that was
         never completed must NOT be handed to the speech-pause rules (the segmenter).
@@ -243,7 +243,7 @@ class CaptureRing:
         """
         return bool(joint_suspect is True or turn_suspect or more_speech_arriving)
 
-    def promote_pinned(self, *, joint_suspect: "bool | None" = None,
+    def promote_pinned(self, *, joint_suspect: bool | None = None,
                        turn_suspect: bool = False, more_speech_arriving: bool = False,
                        force: bool = False) -> list[Frame]:
         """Hand the pinned span to the user turn (or the record), exactly once.

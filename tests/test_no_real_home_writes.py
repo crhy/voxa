@@ -22,7 +22,7 @@ gi = pytest.importorskip("gi")
 
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
-from voxa.ui import styles as ui_styles
+from voxa.ui import styles as ui_styles  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
 WATCHED = (".voxa-facts-done-ingested", "facts.db")

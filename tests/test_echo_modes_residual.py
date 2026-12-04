@@ -15,7 +15,12 @@ from voxa.bench.runner import ClipRunner, arg_parser, load_clip
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_bench_runner import (  # noqa: E402
-    StubASR, _broadband, _echo_at, _room, events_of, write_clip,
+    StubASR,
+    _broadband,
+    _echo_at,
+    _room,
+    events_of,
+    write_clip,
 )
 
 
@@ -68,7 +73,6 @@ def test_the_mask_reads_the_locked_delay_and_cuts_the_leak(tmp_path: Path) -> No
     # the raw mic did (the stage mops up the locked canceller's residue)...
     stream = np.frombuffer(b"".join(runner._clean_stream), dtype="<i2").astype(np.float64)
     mic = loaded["mic"].astype(np.float64)
-    n = min(len(stream), len(mic))
     a, b = int(0.3 * 16000), int(1.4 * 16000)  # Voxa plays, the user has not started
     assert np.mean(stream[a:b] ** 2) < 0.5 * np.mean(mic[a:b] ** 2)
     # ...while the user's span survives (never deleted for sharing the clip with echo).
@@ -87,7 +91,7 @@ def test_near_end_only_clip_never_crashes_on_the_confidence_fields(tmp_path: Pat
                            "playback": None})
     loaded = load_clip(clip_dir)
     runner = ClipRunner(asr=StubASR(), echo_mode="voxa-residual", wake_word="voxa")
-    summary = runner.run(loaded["mic"], loaded["ref"], loaded["truth"])
+    runner.run(loaded["mic"], loaded["ref"], loaded["truth"])
     assert not [e for e in events_of(runner, "frame") if e.get("delay_confident")]
     assert runner.mask._exact_lag is None  # never handed a delay: never claims one
     stream = np.frombuffer(b"".join(runner._clean_stream), dtype="<i2").astype(np.float64)

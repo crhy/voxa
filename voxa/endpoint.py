@@ -283,7 +283,7 @@ class SmartTurn:
     FRAMES = 800  # 8 s of Whisper log-mel, the model's window
 
     _lock = threading.Lock()
-    _cache: dict[str, "SmartTurn"] = {}
+    _cache: dict[str, SmartTurn] = {}
 
     def __init__(self, model_path: str) -> None:
         self.model_path = model_path
@@ -324,7 +324,7 @@ class SmartTurn:
         return self._error
 
     @classmethod
-    def shared(cls, model_path: str) -> "SmartTurn":
+    def shared(cls, model_path: str) -> SmartTurn:
         """One session per process and path: the weights are loaded once."""
         with cls._lock:
             engine = cls._cache.get(model_path)
@@ -336,7 +336,7 @@ class SmartTurn:
     # -- features ----------------------------------------------------------------
 
     @staticmethod
-    def _mel_filters() -> "object":
+    def _mel_filters() -> object:
         import numpy as np
 
         n_mels, n_fft, sr = 80, SmartTurn.N_FFT, SmartTurn.SR
@@ -365,7 +365,7 @@ class SmartTurn:
     _MEL = None
     _WINDOW = None
 
-    def features(self, audio: "object") -> "object":
+    def features(self, audio: object) -> object:
         """The [1, 80, 800] Whisper log-mel of the LAST 8 seconds, HF's protocol:
         peak-normalise, zero-pad at the end, 400-point hann windows every 160 samples."""
         import numpy as np
@@ -419,10 +419,10 @@ class SmartTurn:
 # Roadmap task 9 re-plan (f178): the endpoint ARBITRATOR.
 # ---------------------------------------------------------------------------
 
-def arbitrate_endpoint(model_verdict: "bool | None", *,
-                       joint_suspect: "bool | None" = None,
+def arbitrate_endpoint(model_verdict: bool | None, *,
+                       joint_suspect: bool | None = None,
                        turn_suspect: bool = False,
-                       more_speech_arriving: bool = False) -> "bool | None":
+                       more_speech_arriving: bool = False) -> bool | None:
     """Gate a Smart Turn "complete" verdict on the shipped joint double-talk
     suspect and the explicit turn state, WITHOUT touching the model's own
     probability.

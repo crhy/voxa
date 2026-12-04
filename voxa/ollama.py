@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import hardware
 from .backend import (
     CONTEXT_LIMIT,
     DOWN,
@@ -26,7 +27,6 @@ from .backend import (
     classify_error_text,
     is_memory_error,
 )
-from . import hardware
 
 
 class OllamaError(BackendError):

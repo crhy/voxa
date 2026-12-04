@@ -487,7 +487,7 @@ class EchoCanceller:
         hist_ener = float(np.mean(self._ref_hist ** 2)) if self._ref_hist.size else 0.0
         speaking = (p_ref < 1e-7 and hist_ener < 1e-7 and p_mic > 1e-6) or (
             self._blocks_adapted > 100
-            and p_res / max(p_mic, 1e-12) > max(8.0 * self._floor, 0.05)
+            and p_res / max(p_mic, 1e-12) > 8.0 * self._floor
             and p_res > 1e-6)
         if speaking:
             self._speaking_left = 25

@@ -12,7 +12,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import smallbrain, speechfit, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
-from .config import BIG_BRAIN_CLAUDE_EFFORTS, ConfigStore  # noqa: E402
+from .config import BIG_BRAIN_CLAUDE_EFFORTS  # noqa: E402
 from .hardware import (  # noqa: E402
     MODEL_CATALOG,
     detect_available_model_memory_gb,
@@ -20,7 +20,7 @@ from .hardware import (  # noqa: E402
     reserved_gpu_gb,
     suggest_models,
 )
-from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
+from .installer import InstallerError, install_ollama  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402

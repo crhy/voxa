@@ -12,7 +12,6 @@ No GStreamer, no sound card, stub ASR and VAD (as tests/test_device_epoch.py doe
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
 from voxa.audio import AudioCapture
@@ -51,7 +50,7 @@ def _stub_vad(monkeypatch):
     monkeypatch.setattr("voxa.voicedetect.VoiceDetector", StubDetector)
 
 
-def _runner(**dt_params) -> "object":
+def _runner(**dt_params) -> object:
     from voxa.bench.runner import ClipRunner
     runner = ClipRunner(asr=StubASR(), echo_mode="voxa", dt_params=dt_params or None)
     runner._prepare_echo_stages()

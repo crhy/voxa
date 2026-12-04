@@ -8,8 +8,16 @@ both the same way is not an attribution rule, and the bench's `pair_accuracy` me
 
 import pytest
 
-from voxa.attribution import (ECHO, MIN_REFERENCE_POWER, UNCERTAIN, USER, EchoPathBaseline,
-                              SourceDecision, SourceEvidence, attribute)
+from voxa.attribution import (
+    ECHO,
+    MIN_REFERENCE_POWER,
+    UNCERTAIN,
+    USER,
+    EchoPathBaseline,
+    SourceDecision,
+    SourceEvidence,
+    attribute,
+)
 from voxa.bargein import source_decision
 from voxa.ownspeech import OwnSpeech
 
@@ -208,19 +216,19 @@ def judge(control, clock, heard: str, level: float = 0.6, **kwargs):
 def test_the_own_speech_filter_keeps_a_user_who_repeats_her_words():
     speech = OwnSpeech(clock=lambda: 0.0)
     speech.started("The weather is clear today.")
-    kept, share = speech.strip("the weather is clear", evidence=None, confirmed_user=False)
+    kept, share = speech.strip("the weather is clear", evidence=None, confirmed_user=False)  # noqa: B005 - BargeInController.strip, not str.strip
     # No audio evidence on this path: the degraded case, which still filters her echo.
     assert kept != "the weather is clear", "the degraded path still strips echo"
     assert share > 0.5, "the overlap is reported whether or not anything was removed"
 
     user = SourceDecision(USER, 0.9, ("residual +9.0 dB",))
-    assert speech.strip("the weather is clear", evidence=user)[0] == "the weather is clear"
+    assert speech.strip("the weather is clear", evidence=user)[0] == "the weather is clear"  # noqa: B005 - BargeInController.strip, not str.strip
     assert speech.is_echo("the weather is clear today", evidence=user) is False
     # A span already confirmed as the user's is never rewritten, whatever the words look like.
-    assert speech.strip("the weather is clear", confirmed_user=True)[0] == "the weather is clear"
+    assert speech.strip("the weather is clear", confirmed_user=True)[0] == "the weather is clear"  # noqa: B005 - BargeInController.strip, not str.strip
     # Her own echo, with audio that says echo, is still filtered.
     echo = SourceDecision(ECHO, 0.9, ("microphone explained by reference -0.4 dB",))
-    assert speech.strip("the weather is clear", evidence=echo)[0] == ""
+    assert speech.strip("the weather is clear", evidence=echo)[0] == ""  # noqa: B005 - BargeInController.strip, not str.strip
 
 
 def test_the_controller_holds_when_the_audio_cannot_decide():
@@ -242,7 +250,7 @@ def test_the_controller_stops_her_only_on_audio_that_supports_a_second_source():
 
     for evidence, action in ((_alone(), OWN_VOICE), (_over_her(), INTERRUPT)):
         clock = {"now": 0.0}
-        control = BargeInController(clock=lambda: clock["now"])
+        control = BargeInController(clock=lambda clock=clock: clock["now"])
         control.reply_started("Please stop the car now.")
         open_the_gate(control, clock, "stop")
         decided = judge(control, clock, "stop", evidence=evidence)

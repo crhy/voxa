@@ -26,7 +26,7 @@ allocation that grows with the session (the echo-path baseline is a bounded ring
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 USER = "user"
 ECHO = "echo"

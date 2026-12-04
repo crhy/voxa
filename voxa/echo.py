@@ -18,7 +18,6 @@ import logging
 import re
 import subprocess
 import threading
-import time
 from dataclasses import dataclass
 
 from .agent.host import host_command
@@ -415,8 +414,14 @@ class OutputTuning:
 def output_tuning(output_class: str | None) -> OutputTuning:
     """The per-output tuning table (task 10). Defaults are today's shipped task-5 values."""
     from .onset import ONSET_EVIDENCE_MS, UNEXPLAINED_DB
-    from .voicedetect import (COHERENCE_ECHO, ERLE_DROP_DB, RESIDUAL_MARGIN_DB, SUSPECT_HOLD_MS,
-                              SUSPECT_JOINT_MS, SPEECH_PLAYBACK_THRESHOLD)
+    from .voicedetect import (
+        COHERENCE_ECHO,
+        ERLE_DROP_DB,
+        RESIDUAL_MARGIN_DB,
+        SPEECH_PLAYBACK_THRESHOLD,
+        SUSPECT_HOLD_MS,
+        SUSPECT_JOINT_MS,
+    )
     base = {"speech_threshold": SPEECH_PLAYBACK_THRESHOLD, "joint_ms": SUSPECT_JOINT_MS,
             "hold_ms": SUSPECT_HOLD_MS, "residual_margin_db": RESIDUAL_MARGIN_DB,
             "coherence_echo": COHERENCE_ECHO, "erle_drop_db": ERLE_DROP_DB,
@@ -483,10 +488,8 @@ def device_snapshot(runner=subprocess.run) -> OutputSnapshot | None:
     if not default_sink and not default_source:
         return None
     sinks = parse_stanzas(_read("list", "sinks", runner=runner))
-    sources = parse_stanzas(_read("list", "sources", runner=runner))
     cards = parse_stanzas(_read("list", "cards", runner=runner))
     sink = next((entry for entry in sinks if entry.get("name") == default_sink), None)
-    source = next((entry for entry in sources if entry.get("name") == default_source), None)
     bt_profile = ""
     for card in cards:
         profile = card.get("active_profile") or ""

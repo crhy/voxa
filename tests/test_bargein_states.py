@@ -7,11 +7,11 @@ conversation-context truncation a yield owes (task line 11).
 
 from voxa.bargein import (
     CONFIRM_GATED_SPEECH_MS,
-    DUCK_DB,
-    DUCK_GAIN,
     DECISION_CONFIRM,
     DECISION_REJECT,
     DECISION_SUSPECT,
+    DUCK_DB,
+    DUCK_GAIN,
     LISTENING,
     OVERLAP_PENDING,
     PLANNING,

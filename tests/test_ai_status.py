@@ -12,8 +12,8 @@ if not Gtk.init_check():
 
 Adw.init()
 
-from voxa.ui.model_selector import AI_STATUS, ModelSelector, ai_status_for, ai_status_for_backend  # noqa: E402
 from voxa.server import SERVER_FAILED, SERVER_IDLE, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE  # noqa: E402
+from voxa.ui.model_selector import AI_STATUS, ModelSelector, ai_status_for, ai_status_for_backend  # noqa: E402
 
 
 def test_status_from_model_list():

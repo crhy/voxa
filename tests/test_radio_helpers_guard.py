@@ -40,7 +40,6 @@ import pytest
 
 from voxa.agent import radio
 
-
 # --- Station ----------------------------------------------------------------
 
 

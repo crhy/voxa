@@ -281,7 +281,9 @@ class OwnSpeech:
                 # Italy?" after "Tokyo is the capital of Japan." shares only "is the
                 # capital of" -- four boilerplate words the user genuinely spoke. Require
                 # mid-transcript runs to be long enough that coincidence is unlikely.
-                mid_min = MIN_RUN if i == 0 or heard_words[i - 1] in protect or removed[i - 1] else MIN_RUN + 3
+                # A short transcript (< SHORT_HEARD_WORDS) is echo with a shorter run at its
+                # start (min_run); e3e1a13 dropped min_run here and left it unused.
+                mid_min = min_run if i == 0 or heard_words[i - 1] in protect or removed[i - 1] else MIN_RUN + 3
                 for p in range(m):
                     if not _fuzzy_equal(heard_words[i], words[p]):
                         continue

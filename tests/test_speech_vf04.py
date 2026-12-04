@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from voxa.speech import SpeechService, _speakable_text
-
 import voxa.speech as speech_mod
+from voxa.speech import SpeechService, _speakable_text
 
 
 def _stream_text(monkeypatch, service: SpeechService, text: str) -> dict:

@@ -25,7 +25,6 @@ import pytest
 
 from voxa.agent.tools.projectsteps import _parse_steps, _short_name
 
-
 # --- _short_name --------------------------------------------------------------
 
 

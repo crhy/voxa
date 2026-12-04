@@ -11,8 +11,8 @@ from voxa.agent.deals import parse_request
 from voxa.agent.expenses import parse_amount
 from voxa.agent.filematch import folder_key
 from voxa.agent.hearing import normalize
-from voxa.agent.homeassistant import colour_payload
 from voxa.agent.helptext import topic_for
+from voxa.agent.homeassistant import colour_payload
 from voxa.agent.mailflow import spoken_address
 from voxa.agent.meeting_notes import relative_span
 from voxa.agent.reservations import missing_details, parse_reservation

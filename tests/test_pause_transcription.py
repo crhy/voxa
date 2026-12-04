@@ -37,7 +37,7 @@ def test_pause_hook_fires_once_per_pause_with_the_pending_audio() -> None:
     for _ in range(10):
         seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
         t += 0.02
-    for i in range(1, 16):  # silence 0.02..0.30: the hook starts at the early floor
+    for _i in range(1, 16):  # silence 0.02..0.30: the hook starts at the early floor
         seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
         t += 0.02
     # One call with the pending segment (the silence chunks consumed up to the

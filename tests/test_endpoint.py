@@ -1,7 +1,14 @@
 from __future__ import annotations
 
-from voxa.endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling, is_complete,
-                           is_followup, patience_factor)
+from voxa.endpoint import (
+    EndpointPolicy,
+    SmartTurn,
+    arbitrate_endpoint,
+    ends_dangling,
+    is_complete,
+    is_followup,
+    patience_factor,
+)
 
 COMPLETE = [
     "voxa open gmail",

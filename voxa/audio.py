@@ -13,12 +13,19 @@ import numpy as np
 
 from . import anccal
 from .align import ExactDelayLock
-from .anc import (Aec3Canceller, EchoCanceller, MIN_REFERENCE_POWER, aec3_available,
-                  claim_aec_owner, erle_db, estimate_delay, release_aec_owner)
+from .anc import (
+    MIN_REFERENCE_POWER,
+    Aec3Canceller,
+    EchoCanceller,
+    aec3_available,
+    claim_aec_owner,
+    erle_db,
+    release_aec_owner,
+)
+from .dtln import DtlnCanceller, dtln_available
 from .echo import OUTPUT_SPEAKERS, DeviceWatcher, OutputSnapshot, output_tuning
 from .refmask import LockedResidualMask
 from .timeline import CaptureClock, RenderTimeline
-from .dtln import DtlnCanceller, dtln_available
 
 Gst: Any = None  # Initialized lazily so importing this module needs no GStreamer or PyGObject.
 

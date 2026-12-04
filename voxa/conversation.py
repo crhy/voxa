@@ -14,8 +14,15 @@ from . import spellings
 from .agent.intents import is_start_dictation
 from .capture import CaptureRing, Frame
 from .dictation import DICTATION_CHUNK_SECONDS, TRAILING_PAD_SECONDS, segment_stream
-from .endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling, is_complete,
-                       is_followup, smart_turn_model_path)
+from .endpoint import (
+    EndpointPolicy,
+    SmartTurn,
+    arbitrate_endpoint,
+    ends_dangling,
+    is_complete,
+    is_followup,
+    smart_turn_model_path,
+)
 from .transcription import WhisperService
 from .vocabulary import build_hint, refresh_app_names
 
@@ -479,19 +486,6 @@ class ConversationController:
         """
         self.capture.note_rejected()
 
-    def promote_pinned(self) -> int:
-        """Make the pinned span the beginning of the user turn, exactly once.
-
-        The frames keep their sequence ids and are marked consumed, so the frames that arrive
-        after the interruption are appended as the continuation of the SAME utterance instead
-        of the span being transcribed again or the same audio queued twice. Returns the number
-        of frames promoted (0 when nothing is pinned).
-        """
-        frames = self.capture.promote_pinned()
-        for frame in frames:
-            self._enqueue(frame.pcm, frame.level)
-        return len(frames)
-
     def arm_prompt(self) -> None:
         """Skip the wake word: the next utterance becomes a prompt directly.
 
@@ -634,8 +628,7 @@ class ConversationController:
         chosen[1]["event"].wait()
         return chosen[1]["text"] or None
 
-
-    def note_endpoint_evidence(self, *, joint_suspect: "bool | None" = None,
+    def note_endpoint_evidence(self, *, joint_suspect: bool | None = None,
                                turn_suspect: bool = False,
                                more_speech_arriving: bool = False) -> None:
         """Push the shipped joint double-talk suspect (f173) and turn state (f174)
@@ -649,7 +642,7 @@ class ConversationController:
         self._turn_suspect = turn_suspect
         self._more_speech_arriving = more_speech_arriving
 
-    def _endpoint_probe(self, segment: bytes) -> "bool | None":
+    def _endpoint_probe(self, segment: bytes) -> bool | None:
         """Roadmap task 9: is the WHOLE turn heard so far acoustically finished?
 
         Smart Turn v3.1's own verdict decides; a transcript ending on a

@@ -22,7 +22,6 @@ import unittest
 
 from voxa.agent import intents as I
 
-
 # --- _date_name ---------------------------------------------------------------
 
 

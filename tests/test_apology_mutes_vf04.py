@@ -23,7 +23,6 @@ if not Gtk.init_check():
 Adw.init()
 
 import voxa.window as window_module  # noqa: E402
-from voxa.ui.state import AssistantState  # noqa: E402
 from voxa.window import AI_APOLOGY, MainWindow  # noqa: E402
 
 

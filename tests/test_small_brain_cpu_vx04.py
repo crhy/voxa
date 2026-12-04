@@ -54,7 +54,7 @@ def _fresh_choices() -> None:
 
 
 class FakeResponse(io.BytesIO):
-    def __enter__(self) -> "FakeResponse":
+    def __enter__(self) -> FakeResponse:
         return self
 
     def __exit__(self, *_args: object) -> None:
