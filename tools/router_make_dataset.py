@@ -126,24 +126,34 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def label_voxa(text: str) -> str:
+    """What the CURRENT Voxa router would do with one utterance, in pipeline order:
+    dictation control, intents.route tool hit, browser task, command plan,
+    forced web lookup, then the small/big brain choice."""
+    h = text.strip()
+    if intents.is_start_dictation(h):
+        return "dictation"
+    if intents.route(h) is not None:
+        return "tool"
+    if planner.looks_like_browser_task(h):
+        return "browser"
+    if planner.looks_like_command(h):
+        return "plan"
+    if any(k in h.casefold() for k in _LIVE) or brains.needs_lookup(h):
+        return "search"
+    return brains.choose_brain(h, tool_hit=False, last_brain=None)
+
+
 def label_for(heard: str, logged_route: str) -> tuple[str, bool]:
     """Label one real utterance by the definitions; returns (label, relabelled)."""
     h = heard.strip()
     mapped = "small" if logged_route == "model" else logged_route
     if h in _OVERRIDES:
         label = _OVERRIDES[h]
-    elif intents.is_start_dictation(h) or logged_route == "dictation":
+    elif logged_route == "dictation":
         label = "dictation"
-    elif (call := intents.route(h)) is not None:
-        label = "tool"
-    elif planner.looks_like_browser_task(h):
-        label = "browser"
-    elif planner.looks_like_command(h):
-        label = "plan"
-    elif any(k in h.casefold() for k in _LIVE) or brains.needs_lookup(h):
-        label = "search"
     else:
-        label = brains.choose_brain(h, tool_hit=False, last_brain=None)
+        label = label_voxa(h)
     return label, label != mapped
 
 
@@ -461,9 +471,6 @@ def build(actions: Path, holdout: Path, seed: int = 20261204) -> dict:
     for row in real:
         uniq.setdefault(normalize(row["text"]), row)
     real_rows = list(uniq.values())
-    rng.shuffle(real_rows)
-    cut = max(1, int(len(real_rows) * 0.45))
-    eval_real, train_real = real_rows[:cut], real_rows[cut:]
 
     holdout_rows = []
     for line in holdout.read_text(encoding="utf-8").splitlines():
@@ -471,6 +478,14 @@ def build(actions: Path, holdout: Path, seed: int = 20261204) -> dict:
             continue
         rec = json.loads(line)
         holdout_rows.append({"text": rec["text"], "label": rec["want"]})
+    # a real row that repeats a holdout phrase belongs to eval, never to train
+    hold_norm = {normalize(r["text"]) for r in holdout_rows}
+    clash = [r for r in real_rows if normalize(r["text"]) in hold_norm]
+    real_rows = [r for r in real_rows if normalize(r["text"]) not in hold_norm]
+
+    rng.shuffle(real_rows)
+    cut = max(1, int(len(real_rows) * 0.45))
+    eval_real, train_real = real_rows[:cut] + clash, real_rows[cut:]
 
     targets = {"tool": 560, "search": 440, "small": 520, "big": 560, "dictation": 420,
                "browser": 320, "plan": 300}
