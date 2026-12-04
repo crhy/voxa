@@ -87,6 +87,12 @@ class FakeAudio:
     def echo_measurements(self) -> tuple[float, float, float]:
         return (0.0, 0.0, 0.0)
 
+    def reference_level(self) -> float:
+        # The 50 ms level timer reads it for the barge-in sample (window._sample_barge_in);
+        # without it the timer dies mid-test logging an AttributeError, and the run
+        # depends on which callbacks the busy machine happens to have drained.
+        return 0.0
+
     def list_devices(self) -> list:
         return []
 
@@ -311,6 +317,20 @@ def _wait_for(condition, timeout: float = 4.0) -> bool:
     return False
 
 
+def _wait_for_state(win, state: AssistantState, hang_guard: float = 60.0) -> bool:
+    """Wait for a state change ITSELF, not for a wall-clock budget. On a busy machine
+    a request can legitimately take longer than any short timeout without being broken;
+    the loop pumps the main context until the assistant state arrives (the guard only
+    catches a hang)."""
+    ctx = GLib.MainContext.default()
+    end = time.monotonic() + hang_guard
+    while _state(win) is not state and time.monotonic() < end:
+        while ctx.iteration(False):
+            pass
+        time.sleep(0.005)
+    return _state(win) is state
+
+
 def test_a_hands_free_turn_flows_through_the_states_and_the_task_list(window, monkeypatch) -> None:
     monkeypatch.setattr(window, "_ai_client", lambda: FakeClient("It is noon."))
     # Background playback is unrelated to this answer and must not disable conversational mode.
@@ -348,11 +368,17 @@ def test_a_hands_free_turn_flows_through_the_states_and_the_task_list(window, mo
 
 def test_a_failed_request_fails_its_task_and_briefly_shows_an_error(window, monkeypatch) -> None:
     monkeypatch.setattr(window, "_ai_client", lambda: FakeClient(error=OllamaError("Could not connect")))
+    # 2b (vx13): the small-brain contract is what this test verifies. Strata on
+    # 127.0.0.1:8080 answers "hello" before the fake client ever runs (and this
+    # test itself runs ON that box), so the turn is pinned to the small brain.
+    monkeypatch.setattr(window.settings, "big_brain_enabled", False)
     window.settings.ollama_model = "test-model"
     window.assistant.activate()
     window._on_conversation_prompt("hello")
 
-    assert _wait_for(lambda: _state(window) is AssistantState.ERROR)
+    # 2b (vx13): the state change itself, not a 4 s wall-clock budget - under load
+    # this request is legitimately slower than 4 s on a busy machine.
+    assert _wait_for_state(window, AssistantState.ERROR)
     failed = [t for t in window.assistant_model.tasks.values() if t.state is TaskState.FAILED]
     assert len(failed) == 1 and "Could not connect" in failed[0].error
     # one failed request is not a global outage: after the pause Voxa is READY again
