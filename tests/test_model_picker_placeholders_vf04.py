@@ -172,3 +172,20 @@ def test_preferences_save_while_unreachable_leaves_model_unchanged(window, monke
     _pump(20)
     assert window.settings.ollama_model == "qwen3.5-0.8b-q4km:latest"
     assert window.ollama_models == []
+
+
+def test_a_live_ollama_list_turns_the_dot_online_after_the_readiness_wait_gave_up(window, monkeypatch) -> None:
+    # rhY 2026-12-03: Ollama answered (20 models listed) while the dot read
+    # Offline, because the 5 s start-up wait had left the health UNAVAILABLE.
+    from dataclasses import replace
+
+    from voxa.server import SERVER_UNAVAILABLE
+
+    window.settings.ai_backend = "ollama"
+    stale = replace(window.ai_server.health(), status=SERVER_UNAVAILABLE)
+    monkeypatch.setattr(window.ai_server, "health", lambda: stale)
+    MainWindow._apply_ollama_models(window, ["some-model"])  # disk list: health decides
+    assert window.shell.model_selector._status_state == "offline"
+    window._models_generation = 7
+    MainWindow._apply_ollama_models(window, ["some-model"], 7)  # the server's own answer
+    assert window.shell.model_selector._status_state == "online"

@@ -1999,7 +1999,13 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             # the engine's health (paths never contain spaces, so ai_status_for
             # would read "online" even with the server down).
             models = smallbrain.available_labels(self.settings.llamacpp_model)
-        status = ai_status_for_backend(backend, models, self.ai_server.health().status)
+        server_status = self.ai_server.health().status
+        if backend == "ollama" and generation is not None:
+            # A live list (the disk list carries no generation) means Ollama just
+            # answered: it is online even when the 5 s start-up readiness wait gave
+            # up first and left the health at UNAVAILABLE for good.
+            server_status = SERVER_READY
+        status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
         detail = "" if backend == "strata" else gpu_status_detail(
