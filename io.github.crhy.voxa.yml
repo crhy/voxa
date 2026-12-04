@@ -31,6 +31,10 @@ finish-args:
   # host, which is invisible to the sandbox without this grant. Read-only:
   # Voxa only loads avatar .glb/.png files and never writes there.
   - --filesystem=xdg-data/voxa:ro
+  # The user's fact base (voxa/factsdb.py: ~/factbase/facts.db, its inbox and
+  # done folders). Without this the sandbox sees no ~/factbase at all, so
+  # Voxa answered without the user's facts and tried to download a database.
+  - --filesystem=~/factbase
 
 modules:
   - name: espeak-ng
