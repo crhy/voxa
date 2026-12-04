@@ -109,7 +109,10 @@ def probe_path(name: str, play) -> tuple[bool, bool]:
         print(f"[{name}] tap_attached={attached} reference_non_silent={non_silent} "
               f"reference_power_above_0={power > 0.0} reference_level_above_0={level > 0.0}")
         service.stop()
-        return attached, non_silent and power > 0.0 and level > 0.0
+        # reference_level() only moves while the microphone is open (it is fed by
+        # _mix_or_passthrough), so these capture-less paths assert the timeline and
+        # reference_power(); the mic mode below is what asserts the level.
+        return attached, non_silent and power > 0.0
     finally:
         try:
             os.unlink(tone)
@@ -132,11 +135,10 @@ def play_speak(service: SpeechService, _tone: str) -> None:
 def probe_mic() -> bool:
     """Open the microphone like the live app does and read the reference under a played tone.
 
-    The live silence reproduced in the Flatpak sits on this side: the tap fills the timeline,
-    but the capture path's clock (``capture_clock.stamp`` of the buffer arrival) and the
-    canceller's window must agree with the render clock, or ``reference_power()`` reads
-    silence while she talks and attribution abstains. This prints the numbers the live path
-    uses, per read, so the alignment can be judged from the probe output alone.
+    This is the path the live barge-in uses: the microphone is open, every buffer stamps
+    ``capture_clock`` and the canceller window, and ``reference_level()`` is only ever fed
+    here (voxa/audio.py _mix_or_passthrough). It prints the same numbers the live path
+    reads, so silence can be told from misalignment in one run.
     """
     timeline = RenderTimeline()
     service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
