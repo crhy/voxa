@@ -13,6 +13,9 @@ if [ -z "$PY" ]; then PY=python3; fi
 
 # Weights live with the bundle, never on the root disk.
 export HF_HOME=${HF_HOME:-$FH/models}
+# Kokoro blend voices (vx16b) find their model and merged embeddings next to the bundle.
+export VOXA_KOKORO_MODEL=${VOXA_KOKORO_MODEL:-$FH/models/kokoro/model.onnx}
+export VOXA_KOKORO_VOICES=${VOXA_KOKORO_VOICES:-$FH/models/kokoro/voices.bin}
 mkdir -p "$HF_HOME"
 
 exec "$PY" "$FH/voice_server.py" \
