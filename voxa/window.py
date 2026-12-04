@@ -149,7 +149,7 @@ from .query_controller import (  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService  # noqa: E402
+from .speech import SpeechService, ensure_local_voice_server  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
@@ -3177,7 +3177,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             avatar = get_avatar(self.settings.character_id)
             gender = avatar.gender if avatar is not None else "Other"
             return female if gender == "Female" else male
-        return self.settings.tts_voice
+        return ensure_local_voice_server(self.settings.tts_voice)
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""
