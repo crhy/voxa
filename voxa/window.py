@@ -142,8 +142,23 @@ from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
 from .pausewords import is_pause_request  # noqa: E402
 from .preferences_mixin import PreferencesMixin  # noqa: E402
 from .query_controller import (  # noqa: E402
+    AI_APOLOGY as AI_APOLOGY,  # re-exported: tests and callers import it from voxa.window
+)
+from .query_controller import (  # noqa: E402
+    WEBSITE_MEMORY_SECONDS as WEBSITE_MEMORY_SECONDS,  # re-exported
+)
+from .query_controller import (  # noqa: E402
     QueryController,
     QueryHooks,
+)
+from .query_controller import (  # noqa: E402
+    short_model_name as short_model_name,  # re-exported
+)
+from .query_controller import (  # noqa: E402
+    site_of_url as site_of_url,  # re-exported
+)
+from .query_controller import (  # noqa: E402
+    website_fresh as website_fresh,  # re-exported
 )
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
@@ -165,6 +180,9 @@ from .ui.preferences_constants import (  # noqa: E402
     GPU_CHOICE_SUBTITLE,
     MODEL_WAIT_ATTEMPTS,
     MODEL_WAIT_DELAY,
+)
+from .ui.preferences_constants import (  # noqa: E402
+    TTS_VOICES as TTS_VOICES,  # re-exported
 )
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
