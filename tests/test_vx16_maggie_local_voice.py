@@ -350,8 +350,11 @@ def test_maggie_clip_provenance_ships_with_the_voice_server() -> None:
         seconds = handle.getnframes() / handle.getframerate()
         assert handle.getframerate() == 24000 and handle.getnchannels() == 1
         assert 10.0 <= seconds <= 20.0
-    assert meta["model"] == "parler-tts/parler-tts-mini-v1"
+    assert meta["engine"] == "kokoro"
+    assert meta["model"] == "onnx-community/Kokoro-82M-v1.0-ONNX"
+    assert meta["blend"] == {"bf_lily": 0.5, "bf_emma": 0.5}
     assert "adult" in meta["description"] and meta["designed_not_cloned"] is True
+    assert meta["screen"]["pass"] is True
 
 
 def test_descriptions_file_follows_rhys_rules() -> None:
