@@ -38,6 +38,15 @@ from .tips_panel import TipsPanel  # noqa: E402
 BADGE_SIZE = 24
 EDGE_MARGIN = 24
 TIPS_ROTATE_MS = 8000
+#: Air between the widgets that float in the left column: the tips row, the
+#: choice card and the task rail.
+LEFT_COLUMN_GAP = 12
+
+
+def _natural_height(widget: Gtk.Widget) -> int:
+    """Natural height, measured: reads correctly mid-frame, before a re-allocation."""
+    _minimum, natural, _min_baseline, _nat_baseline = widget.measure(Gtk.Orientation.VERTICAL, -1)
+    return natural
 
 
 class AssistantShell(Gtk.Overlay):
@@ -91,10 +100,12 @@ class AssistantShell(Gtk.Overlay):
         stage.append(bottom_spacer)
         self.set_child(stage)
 
-        # Floating task rail.
+        # Floating task rail: the top of the left column, under the tips row, so it
+        # can never fall onto the FACIAL QUALITY / Local AI controls below it
+        # (crhy/voxa#139). _fit_task_panel places and caps it.
         self.task_panel = TaskPanel(on_cancel=self.model.cancel_task)
         self.task_panel.set_halign(Gtk.Align.START)
-        self.task_panel.set_valign(Gtk.Align.CENTER)
+        self.task_panel.set_valign(Gtk.Align.START)
         self.task_panel.set_margin_start(EDGE_MARGIN)
         self.add_overlay(self.task_panel)
 
@@ -204,6 +215,11 @@ class AssistantShell(Gtk.Overlay):
         self._apply_state(self.model.state, self.model.detail)
         self._apply_tasks(list(self.model.tasks.values()))
         self._tips_timer = GLib.timeout_add(TIPS_ROTATE_MS, self._rotate_tips)
+
+    def do_snapshot(self, snapshot) -> None:
+        """Every layout pass re-fits the task rail, so it follows the window size."""
+        Gtk.Overlay.do_snapshot(self, snapshot)
+        self._fit_task_panel()
 
     # ------------------------------------------------------------ public API
 
@@ -347,6 +363,7 @@ class AssistantShell(Gtk.Overlay):
             "face_mode": self.settings.face_mode if self.settings else "prerendered",
         }
         self.tips_panel.set_tips(tips_for(state.name, context))
+        self._fit_task_panel()
 
     def _rotate_tips(self) -> bool:
         """Bump the rotation tick every 8 s and reschedule (READY tips cycle)."""
@@ -359,13 +376,42 @@ class AssistantShell(Gtk.Overlay):
         GLib.idle_add(self._apply_tasks, tasks, priority=GLib.PRIORITY_DEFAULT)
 
     def _apply_tasks(self, tasks) -> bool:
-        self.task_panel.set_tasks(tasks)
         waiting = next((task for task in tasks if task.requires_user_input), None)
         if waiting is not None:
             self.choice_overlay.show_choices(waiting)
         else:
             self.choice_overlay.hide_choices()
+        self._fit_task_panel()
+        self.task_panel.set_tasks(tasks)
         return False
+
+    def _fit_task_panel(self) -> None:
+        """Keep the task rail inside the free space of the left column (crhy/voxa#139).
+
+        The rail starts under the tips row and the choice card - the "Press Active
+        to start" hint is the text above it - and its list is capped to the room
+        left above the FACIAL QUALITY / Local AI controls, so a long list scrolls
+        inside the rail instead of growing over them at any window size.
+        """
+        height = self.get_height()
+        if height <= 1:
+            return
+        # Widget measurements already include the widget's own margins (GTK4), so
+        # the tips row's EDGE_MARGIN and the controls' margin_bottom are counted once.
+        top = self._left_column_above_rail() + LEFT_COLUMN_GAP
+        reserve = _natural_height(self._bottom_controls)
+        self.task_panel.set_margin_top(top)
+        self.task_panel.set_max_height(height - top - reserve - LEFT_COLUMN_GAP)
+
+    def _left_column_above_rail(self) -> int:
+        """How far the rail starts below the top of the left column: the tallest
+        of the tips row and the choice card, measured from the top of the shell."""
+        heights = [
+            _natural_height(widget)
+            for widget in (self.tips_panel, self.choice_overlay)
+            if widget.get_visible()
+        ]
+        return max(heights, default=0)
 
     def _answer_choice(self, task_id: str, choice: str) -> None:
         if choice == "Cancel":

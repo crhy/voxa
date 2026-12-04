@@ -15,6 +15,9 @@ from voxa.errors import friendly_error  # noqa: E402
 from .state import TaskState, VoxaTask  # noqa: E402
 
 MAX_CONTENT_HEIGHT = 360
+#: Never squash the list below this; the assistant shell caps it to the room
+#: that is left above the bottom-left controls.
+MIN_CONTENT_HEIGHT = 120
 #: GTK CSS cannot cap a widget's width, so labels wrap at this many characters
 #: to keep the panel within the 250-285 px the design calls for.
 LABEL_WIDTH_CHARS = 26
@@ -52,10 +55,23 @@ class TaskPanel(Gtk.Box):
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_max_content_height(MAX_CONTENT_HEIGHT)
         scroller.set_child(self._content)
+        self._scroller = scroller
         self.append(scroller)
         self.set_visible(False)
         self._last_tasks: list[VoxaTask] = []
         self._hide_source = 0
+
+    def set_max_height(self, content_height: int) -> None:
+        """Cap the scrolled list so the rail never grows onto the controls below it.
+
+        The assistant shell hands in the free space of the left column; a list
+        longer than that scrolls, and its rows already wrap and ellipsize.
+        """
+        self._max_height = max(MIN_CONTENT_HEIGHT, min(MAX_CONTENT_HEIGHT, content_height))
+        self._scroller.set_max_content_height(self._max_height)
+
+    def get_max_height(self) -> int:
+        return self._max_height
 
     def set_tasks(self, tasks: list[VoxaTask]) -> None:
         """Rebuild the panel from a task snapshot and (re)arm the hide timer."""
