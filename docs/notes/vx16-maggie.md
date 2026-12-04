@@ -41,11 +41,18 @@ exactly what it plays.
 
 - Published: Chatterbox targets sub-200 ms latency on server GPUs (Resemble's model card); no
   official CPU figure.
-- Measured on this machine (Strata owns both GPUs, so the runtime ran `--device cpu`), CPU-only,
-  six sentences, the chosen Maggie clip, 2026-12-04:
-  - time to first audio of a sentence: (fill in below from voice-server/MEASURED.txt)
-  - real-time factor (synth seconds / audio seconds): (fill in below)
-- Parler-TTS-mini CPU design runs: about (fill in) minutes for a 10-20 s candidate clip.
+- Measured on this machine (Strata owns both GPUs, so the runtime ran `--device cpu`; load
+  average ~7 while Strata served), the shipped Maggie clip through `voice_server.py` over HTTP,
+  six sentences, 2026-12-04 (`tools/maggie_benchmark.py`, raw record `/media/rhy/data/voxa-voice/benchmark.json`):
+  - time to first audio of a sentence: **18.7 s** (per-sentence 15.3-20.6 s)
+  - real-time factor (synth seconds / audio seconds): **2.81** (38.8 s of audio in 109.1 s)
+  - the same model driven directly (no HTTP, per candidate, `samples/MEASURED.json`): RTF 2.64-3.22,
+    first-audio 13.6-26.3 s; model load once at startup: 14.3 s on this CPU.
+  - GPU estimate: published sub-200 ms first audio on server GPUs; on a consumer card with >= 4 GB
+    free (the auto-select floor) expect roughly an order of magnitude faster than this CPU. Not
+    benchmarked here — Strata owns both cards and the task forbids touching it.
+- Parler-TTS-mini CPU design runs: all eight 10-20 s candidates in about **23 minutes**
+  (about 3 minutes per candidate, same contended CPU); model load ~2 min once.
 
 ## Decision
 
