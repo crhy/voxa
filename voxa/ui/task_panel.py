@@ -70,9 +70,6 @@ class TaskPanel(Gtk.Box):
         self._max_height = max(MIN_CONTENT_HEIGHT, min(MAX_CONTENT_HEIGHT, content_height))
         self._scroller.set_max_content_height(self._max_height)
 
-    def get_max_height(self) -> int:
-        return self._max_height
-
     def set_tasks(self, tasks: list[VoxaTask]) -> None:
         """Rebuild the panel from a task snapshot and (re)arm the hide timer."""
         self._last_tasks = tasks
