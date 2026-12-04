@@ -18,7 +18,6 @@ from __future__ import annotations
 import time
 
 import numpy as np
-
 from test_playback_reaches_sink_and_reference import Gst as FakeGst
 from test_playback_reaches_sink_and_reference import Pipeline, _wire
 
