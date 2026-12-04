@@ -291,16 +291,24 @@ def test_big_brain_local_picker_lists_and_picks(window, monkeypatch) -> None:
     dialog = _open_preferences(window, monkeypatch)
     picker = _picker_in(dialog)
     assert _settle(
-        lambda: picker.get_model() is not None and picker.get_model().get_n_items() == 2
+        lambda: picker.get_model() is not None and picker.get_model().get_n_items() == 3
     )
     listed = picker.get_model()
     ids = [listed.get_string(i) for i in range(listed.get_n_items())]
-    assert ids == ["qwen3.8-flash-next-iq3_s", "second-model"]
+    assert ids == ["Server default", "qwen3.8-flash-next-iq3_s", "second-model"]
     entry = _entry_under(picker)
     assert entry.get_title() == "Model"
     assert entry.get_tooltip_text() == "Empty: the server's default model"
+    # An empty entry starts on "Server default", so even the server's FIRST
+    # (or only) model is a real change of selection and lands in the entry.
+    assert picker.get_selected() == 0
     picker.set_selected(1)
+    assert entry.get_text() == "qwen3.8-flash-next-iq3_s"
+    picker.set_selected(2)
     assert entry.get_text() == "second-model"
+    picker.set_selected(0)
+    assert entry.get_text() == ""
+    picker.set_selected(2)
     _close(dialog)
     assert window.settings.big_brain_model == "second-model"
 
