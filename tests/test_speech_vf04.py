@@ -47,7 +47,9 @@ def test_underscore_pairs_only_never_mangles_snake_case() -> None:
 
 def test_leading_approx_tilde_says_about() -> None:
     assert _speakable_text("it takes ~5 minutes") == "it takes about 5 minutes"
-    assert _speakable_text("~50 km away") == "about 50 km away"
+    # vx19: the flawless pass now says the unit in words as well - "50 km" is read
+    # "fifty kilometers", which is the point of the normaliser.
+    assert _speakable_text("~50 km away") == "about fifty kilometers away"
 
 
 def test_emoji_only_reply_finishes_at_once(monkeypatch) -> None:

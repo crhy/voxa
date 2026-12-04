@@ -370,6 +370,7 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         self.speech = SpeechService()
         self.speech.attach_render_timeline(self.render_timeline)
         attach_media_render_timeline(self.render_timeline)
+        ensure_local_voice_server(self.settings.tts_voice)  # vx19: Maggie is supervised from startup
         self.dictation: DictationController | None = None
         self.listening = False
         self.conversation: ConversationController | None = None

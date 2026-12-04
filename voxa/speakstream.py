@@ -61,6 +61,46 @@ def _last_clause_cut(pending: str, breaks: tuple[str, ...], min_piece: int) -> i
     return cut
 
 
+# vx19: the first spoken piece of a reply is its FIRST CLAUSE - cut at the first
+# comma/conjunction whose clause is a speakable 3..8 words, so Maggie starts talking
+# the moment the reply has a beginning instead of waiting for a whole sentence.
+_FIRST_CLAUSE_MIN_WORDS = 3
+_FIRST_CLAUSE_MAX_WORDS = 8
+_CLAUSE_CONJUNCTIONS = ("and", "but", "so", "because", "when", "while", "or", "then")
+
+
+def _first_clause_cut(pending: str) -> int:
+    """Cut position after the first comma/conjunction whose clause is 3..8 words; 0 for none."""
+    candidates: list[int] = []
+    for punctuation in (",", ";"):
+        start = 0
+        while True:
+            index = pending.find(punctuation, start)
+            if index < 0:
+                break
+            start = index + 1
+            if index + 1 < len(pending) and pending[index - 1].isdigit() and pending[index + 1].isdigit():
+                continue  # a thousands comma ("1,000 items") is not a clause break
+            candidates.append(index + 1)
+    start = 0
+    while True:
+        index = pending.find(": ", start)
+        if index < 0:
+            break
+        start = index + 1
+        candidates.append(index + 1)  # "Note: here it is" - the colon ends the clause
+    for match in re.finditer(r"\b(" + "|".join(_CLAUSE_CONJUNCTIONS) + r")\b", pending, re.IGNORECASE):
+        candidates.append(match.start())
+    for position in sorted(candidates):
+        words = pending[:position].split()
+        if len(words) < _FIRST_CLAUSE_MIN_WORDS:
+            continue
+        # the FIRST break whose clause is speakable decides; one that swallows a whole
+        # paragraph (9+ words) waits for the sentence instead of butchering it.
+        return position if len(words) <= _FIRST_CLAUSE_MAX_WORDS else 0
+    return 0
+
+
 def _is_real_period_end(pending: str, run_start: int) -> bool:
     """True when a lone '.' at ``run_start`` really ends a sentence (not an abbreviation etc.)."""
     prev = pending[run_start - 1] if run_start else ""
@@ -170,8 +210,11 @@ class SentenceFeeder:
                 if match.end() >= cminimum:
                     cut = max(cut, match.end())
             if not self.released_any and cut == 0:  # nothing long enough ended yet (a short "¡Claro!" does not count)
-                # First piece and no sentence end at all: try to start at a clause break.
-                if len(pending) >= FIRST_CLAUSE_MIN_PENDING:
+                # vx19 (rhY: her answer must be audible the moment it exists): the FIRST
+                # piece is the first clause - cut at the first comma/conjunction whose
+                # clause is a speakable 3..8 words, without waiting for more text.
+                cut = _first_clause_cut(pending)
+                if cut == 0 and len(pending) >= FIRST_CLAUSE_MIN_PENDING:
                     cut = _last_clause_cut(pending, _SPACED_CLAUSE_BREAKS + _CJK_CLAUSE_BREAKS, FIRST_CLAUSE_MIN_PIECE)
                 if cut == 0 and " " not in pending and len(pending) >= CJK_CLAUSE_MIN_CHARS:
                     cut = _last_clause_cut(pending, _CJK_CLAUSE_BREAKS, CJK_CLAUSE_MIN_CHARS)

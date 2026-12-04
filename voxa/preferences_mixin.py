@@ -24,6 +24,7 @@ from .installer import InstallerError, install_ollama  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
+from .speech import ensure_local_voice_server  # noqa: E402
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.list_factory import string_item_factory  # noqa: E402
@@ -1153,6 +1154,7 @@ class PreferencesMixin:
             min(character_row.get_selected(), len(self._character_ids) - 1)
         ]
         self.settings.tts_voice = TTS_VOICES[voice_row.get_selected()][1]
+        ensure_local_voice_server(self.settings.tts_voice)  # vx19: picking Maggie supervises her server
         self.settings.tts_rate = int(rate_row.get_value())
         self.config_store.save(self.settings)
         # A provider or key that just changed takes effect at once: forget the
