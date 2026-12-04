@@ -143,7 +143,7 @@ class KokoroEngine:
             raise VoiceError(f"no Kokoro embedding for {exc}") from None
         total = float(sum(weights.values())) or 1.0
         style = parts[0] * (next(iter(weights.values())) / total)
-        for name, part in zip(list(weights)[1:], parts[1:]):
+        for (name, part) in zip(list(weights)[1:], parts[1:], strict=True):
             style = style + part * (weights[name] / total)
         self.style = style
         self.kokoro = self._kokoro_class()(self.model_path, voices_bin)

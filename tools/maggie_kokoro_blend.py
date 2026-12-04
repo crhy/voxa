@@ -64,9 +64,7 @@ def load_voice(voices_dir: Path, name: str):
 
 def blend_style(voices_dir: Path, weights: dict[str, float]):
     """Weighted mean of female style embeddings — a new voice that is nobody's."""
-    import numpy as np
 
-    import numpy as np
 
     total = sum(weights.values())
     parts = [load_voice(voices_dir, name) * (w / total) for name, w in weights.items()]

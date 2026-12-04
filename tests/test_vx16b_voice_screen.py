@@ -135,7 +135,8 @@ def test_measure_uses_injected_transcriber_and_primitives(tmp_path, monkeypatch)
         handle.writeframes((_tone(200.0) * 32767).astype(np.int16).tobytes())
     monkeypatch.setattr(vs, "f0_stats", lambda samples, sr: (210.0, 25.0))
     monkeypatch.setattr(vs, "integrated_lufs", lambda samples, sr: -18.5)
-    fake = lambda _path: ("Good morning I am Maggie", "en", 0.97)
+    def fake(_path):
+        return ("Good morning I am Maggie", "en", 0.97)
     m = vs.measure(wav_path, "Good morning I am Maggie", transcribe=fake)
     assert m["wer"] == 0.0 and m["f0_median_hz"] == 210.0 and m["lufs"] == -18.5
     assert m["clipped"] is False and 1.9 < m["seconds"] <= 2.1

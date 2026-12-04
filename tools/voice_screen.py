@@ -198,15 +198,32 @@ _transcriber = None
 
 
 def transcribe_turbo(wav_path: Path) -> tuple[str, str, float]:
-    """faster-whisper on CPU: (heard text, language, language probability)."""
+    """faster-whisper on CPU: (heard text, language, language probability).
+
+    The WAV is decoded here (stdlib wave + resample) instead of via faster-whisper's
+    own loader, which depends on the host's av/ffmpeg build.
+    """
     global _transcriber
+    import wave
+
+    import numpy as np
+
     if _transcriber is None:
         from faster_whisper import WhisperModel
 
         _transcriber = WhisperModel(
             WHISPER_MODEL, device="cpu", compute_type="int8", cpu_threads=WHISPER_THREADS
         )
-    segments, info = _transcriber.transcribe(str(wav_path), vad_filter=False)
+    with wave.open(str(wav_path)) as handle:
+        sr = handle.getframerate()
+        if handle.getnchannels() != 1:
+            raise ValueError("voice_screen expects mono WAVs")
+        x = np.frombuffer(handle.readframes(handle.getnframes()), dtype=np.int16)
+    if sr != 16_000:
+        from scipy.signal import resample_poly
+
+        x = resample_poly(x.astype(np.float64), 16_000, sr)
+    segments, info = _transcriber.transcribe(np.asarray(x, dtype=np.float32), vad_filter=False)
     text = " ".join(seg.text.strip() for seg in segments)
     return text, info.language, info.language_probability
 
