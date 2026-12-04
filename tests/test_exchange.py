@@ -280,8 +280,11 @@ def test_a_non_dict_answer_is_ignored() -> None:
 # --- spoken forms ---
 
 def test_spoken_price() -> None:
+    # vx14 re-worded the answer: "... right now, according to ...".
     quote = exchange.Quote("kraken", "GBP", 134.56)
-    assert exchange.spoken_price(quote) == "Bitcoin is 134.56 British pounds at Kraken."
+    assert exchange.spoken_price(quote) == (
+        "Bitcoin is 134.56 British pounds right now, according to Kraken."
+    )
 
 
 def test_spoken_balance_drops_trailing_zeros() -> None:

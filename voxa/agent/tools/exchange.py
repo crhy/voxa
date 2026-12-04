@@ -1,7 +1,9 @@
-"""Bitcoin tools on top of the user's own exchange (issue #46, read-only slice).
+"""Bitcoin tools: price from public tickers, the rest at the user's exchange
+(issue #46, read-only slice; keyless price vx14).
 
-Everything here reads: the price comes from the exchange's public ticker, the
-balance and the recent orders are signed read requests. Nothing in this module
+Everything here reads: the price comes from public tickers with no key and no
+account (the configured exchange leads when there is one, then Kraken, Coinbase
+and Bitstamp), the balance and the recent orders are signed read requests. Nothing in this module
 trades, withdraws, deposits or sends funds, and it never will: ``bitcoin_buy``
 exists only so the phrase is recognised, and it answers
 ``voxa.agent.exchange.BUY_REFUSAL`` without a network call, because the rule
@@ -30,11 +32,16 @@ def _unreachable(what: str) -> str:
 
 
 def bitcoin_price(args: dict[str, str]) -> ToolResult:
-    if exchange.client_settings() is None:
-        return ToolResult.failure(NOT_CONFIGURED)
-    quote = exchange.price(args.get("currency") or "")
+    """The price from public tickers - no key, no account (vx14).
+
+    The configured exchange leads when there is one; otherwise the walk starts
+    at Kraken. When every source is down the answer says so plainly, without
+    sending the user to Preferences for something they never asked to set up.
+    """
+    inverse = (args.get("inverse") or "").strip().casefold() in {"yes", "true", "1"}
+    quote = exchange.public_price(args.get("currency") or "", inverse=inverse)
     if quote is None:
-        return ToolResult.failure(_unreachable("price"), detail=_name())
+        return ToolResult.failure(exchange.OFFLINE_PRICE)
     return ToolResult.success(exchange.spoken_price(quote), detail=quote.detail)
 
 
@@ -74,8 +81,10 @@ def exchange_tools() -> list[Tool]:
     return [
         Tool(
             name="bitcoin_price",
-            description="Speak the current Bitcoin price from your exchange's public ticker.",
-            parameters={"currency": "USD, CAD, GBP, EUR, JPY, AUD or CHF; empty for your usual one"},
+            description="Speak the current Bitcoin price from public tickers; no exchange account needed.",
+            parameters={"currency": "USD, CAD, GBP, EUR, JPY, AUD or CHF; empty for US dollars",
+                        "inverse": "yes when the user asked what one unit of that currency "
+                                   "is worth in bitcoin; empty otherwise"},
             risk=RiskLevel.READ_ONLY,
             handler=bitcoin_price,
         ),
