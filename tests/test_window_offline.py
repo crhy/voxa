@@ -368,6 +368,10 @@ def test_a_hands_free_turn_flows_through_the_states_and_the_task_list(window, mo
 
 def test_a_failed_request_fails_its_task_and_briefly_shows_an_error(window, monkeypatch) -> None:
     monkeypatch.setattr(window, "_ai_client", lambda: FakeClient(error=OllamaError("Could not connect")))
+    # 2b (vx13): the small-brain contract is what this test verifies. Strata on
+    # 127.0.0.1:8080 answers "hello" before the fake client ever runs (and this
+    # test itself runs ON that box), so the turn is pinned to the small brain.
+    monkeypatch.setattr(window.settings, "big_brain_enabled", False)
     window.settings.ollama_model = "test-model"
     window.assistant.activate()
     window._on_conversation_prompt("hello")

@@ -143,9 +143,10 @@ class SlowStreamingClient:
     """The reply is still being streamed while she starts speaking the first sentence."""
 
     sentences = (
-        "It is noon.",
-        " The hour hand points at twelve",
-        " and this sentence has not been streamed yet.",
+        # First speakable piece needs 20+ characters at a sentence end (speakstream).
+        "It is exactly noon right now, friend.",
+        " The hour hand points at twelve and this one keeps",
+        " playing while the user gives up and presses OFFLINE.",
     )
 
     def __init__(self, delay: float = 0.25) -> None:
@@ -156,6 +157,7 @@ class SlowStreamingClient:
         for sentence in self.sentences:
             if cancel_event.is_set():
                 return "".join(answer)
+            answer.append(sentence)
             on_chunk(sentence)
             time.sleep(self.delay)
         return "".join(answer)
@@ -205,8 +207,10 @@ def _state(win) -> AssistantState:
 def test_pressing_offline_switches_at_once_and_stops_everything_within_one_second(window, monkeypatch):
     """The main thread must not sit inside the button press while slow stops finish."""
     monkeypatch.setattr(window, "_ai_client", lambda: SlowStreamingClient())
+    monkeypatch.setattr(window.settings, "big_brain_enabled", False)  # the small brain answers here
     window.settings.ollama_model = "test-model"
     window.assistant.activate()
+    assert window.start_conversation_mode()
     window._on_conversation_woken()
     window._on_conversation_prompt("hello")
 
@@ -244,8 +248,10 @@ def test_the_main_loop_keeps_running_while_the_slow_stops_finish(window, monkeyp
     """While the teardown thread is still stopping audio, the window itself is live:
     a pressed Offline must not freeze the interface behind a join."""
     monkeypatch.setattr(window, "_ai_client", lambda: SlowStreamingClient())
+    monkeypatch.setattr(window.settings, "big_brain_enabled", False)  # the small brain answers here
     window.settings.ollama_model = "test-model"
     window.assistant.activate()
+    assert window.start_conversation_mode()
     window._on_conversation_woken()
     window._on_conversation_prompt("hello")
     assert _wait_for(lambda: _state(window) is AssistantState.SPEAKING, timeout=4.0)
