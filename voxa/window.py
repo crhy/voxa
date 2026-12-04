@@ -2742,6 +2742,12 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         heard = self.conversation.last_heard if self.conversation is not None else text
         # Test builds: every accepted request, as heard and as passed on (see _trace_ignored).
         self._barge_trace("request", heard=heard[:160], text=text[:160])
+        if self.conversation is not None:
+            # vx07: this utterance IS the request, so the capture that made it is spent:
+            # everything the microphone queued up to it is marked consumed and the pin moves
+            # past it. The next barge-in span starts at the first speech after this request,
+            # never at 120 s of already-answered turns (rhY's barge.log, 2026-12-03).
+            self.conversation.consume_request()
         if self.assistant.is_paused:
             allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share())
             if not allowed:

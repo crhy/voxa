@@ -132,6 +132,35 @@ class CaptureRing:
         """True when that frame has already been handed to a user turn (never queue it twice)."""
         return seq in self._consumed
 
+    def consume_through(self, seq: int) -> int:
+        """The user turn that ended at that frame was handed to the assistant: everything
+        captured up to it is SPENT on the request. Mark those frames consumed and move the
+        pinned span to start at the first speech AFTER them, so the next candidate, snapshot
+        or promotion never re-transcribes or re-queues an already-answered utterance - a
+        barge-in span starts at the first speech after the last request, never at 120 s of
+        old turns (vx07).
+
+        Only frames up to ``seq`` are spent: speech captured while the queue was closed (her
+        own reply, a barge-in still being judged) is not part of the request and stays
+        unconsumed. A pinned span still owed to the record (a never-completed candidate,
+        f176) is never released by this - its pin simply advances to its first frame still
+        owed. Returns the number of frames newly marked consumed.
+        """
+        with self._lock:
+            newly = [frame.seq for frame in self._frames
+                     if frame.seq <= seq and frame.seq not in self._consumed]
+            self._consumed.update(newly)
+            if self._pin_from is not None and self._pin_from <= seq:
+                owed = [frame.seq for frame in self._frames
+                        if frame.seq > seq and frame.seq >= self._pin_from
+                        and frame.seq not in self._consumed]
+                if owed:
+                    self._pin_from = min(owed)
+                else:
+                    self._pin_from = None
+                    self._pin_onset = None
+            return len(newly)
+
     # ------------------------------------------------------------------ pinning
 
     def pin(
