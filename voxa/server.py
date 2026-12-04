@@ -282,6 +282,8 @@ class AiServerManager:
                             hardware.SMALL_BRAIN_DEFAULT_BYTES, hardware.free_gpu_vram_bytes(cards)
                         ):
                             env_overrides["CUDA_VISIBLE_DEVICES"] = str(index)
+                            # nvidia-smi numbers cards by PCI bus; CUDA, unless told, fastest first.
+                            env_overrides["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
                         else:
                             env_overrides["OLLAMA_NUM_GPU"] = "0"
             command = ["ollama", "serve"]
@@ -311,7 +313,7 @@ class AiServerManager:
             # layers come off below (-ngl 0): vx04's CPU path, no card variable.
             index = hardware.card_with_most_free_vram()
             if index is not None:
-                env_overrides = {"CUDA_VISIBLE_DEVICES": str(index)}
+                env_overrides = {"CUDA_VISIBLE_DEVICES": str(index), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
 
         bundled = engine.bundled_server()
         if bundled is not None:

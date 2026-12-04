@@ -140,6 +140,7 @@ def test_ollama_auto_steers_onto_the_card_with_room() -> None:
     with patch("subprocess.run", return_value=_run(ROOMY)):
         _command, env = _manager(Settings(ai_backend="ollama"))._command("127.0.0.1", 11434)
     assert env["CUDA_VISIBLE_DEVICES"] == "1"
+    assert env["CUDA_DEVICE_ORDER"] == "PCI_BUS_ID"
     assert "OLLAMA_NUM_GPU" not in env
 
 
@@ -159,7 +160,7 @@ def test_llamacpp_auto_steers_onto_the_card_with_room(monkeypatch) -> None:
         command, env = _manager(Settings(ai_backend="llamacpp", llamacpp_model="m.gguf"))._command(
             "127.0.0.1", 8781
         )
-    assert env == {"CUDA_VISIBLE_DEVICES": "1"}
+    assert env == {"CUDA_VISIBLE_DEVICES": "1", "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
     assert command[command.index("-ngl") + 1] == "99"
     assert "--device" not in command
 
