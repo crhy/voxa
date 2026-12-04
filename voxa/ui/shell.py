@@ -38,15 +38,9 @@ from .tips_panel import TipsPanel  # noqa: E402
 BADGE_SIZE = 24
 EDGE_MARGIN = 24
 TIPS_ROTATE_MS = 8000
-#: Air between the widgets that float in the left column: the tips row, the
-#: choice card and the task rail.
-LEFT_COLUMN_GAP = 12
-
-
-def _natural_height(widget: Gtk.Widget) -> int:
-    """Natural height, measured: reads correctly mid-frame, before a re-allocation."""
-    _minimum, natural, _min_baseline, _nat_baseline = widget.measure(Gtk.Orientation.VERTICAL, -1)
-    return natural
+#: Keep this much air between the task rail and the FACIAL QUALITY / Local AI
+#: controls it must never fall onto (crhy/voxa#139).
+RAIL_CONTROL_GAP = 8
 
 
 class AssistantShell(Gtk.Overlay):
@@ -388,30 +382,24 @@ class AssistantShell(Gtk.Overlay):
     def _fit_task_panel(self) -> None:
         """Keep the task rail inside the free space of the left column (crhy/voxa#139).
 
-        The rail starts under the tips row and the choice card - the "Press Active
-        to start" hint is the text above it - and its list is capped to the room
-        left above the FACIAL QUALITY / Local AI controls, so a long list scrolls
-        inside the rail instead of growing over them at any window size.
+        The rail starts under the tips row and its list is capped to the room left
+        above the FACIAL QUALITY / Local AI controls, so a long list scrolls inside
+        the rail's ScrolledWindow instead of growing over them at any window size.
+        Recomputed on every layout pass (``do_snapshot``), so it follows a resize.
         """
-        height = self.get_height()
-        if height <= 1:
+        ok_tips, tips = self.tips_panel.compute_bounds(self)
+        ok_face, face = self.face_quality.compute_bounds(self)
+        if not (ok_tips and ok_face):
             return
-        # Widget measurements already include the widget's own margins (GTK4), so
-        # the tips row's EDGE_MARGIN and the controls' margin_bottom are counted once.
-        top = self._left_column_above_rail() + LEFT_COLUMN_GAP
-        reserve = _natural_height(self._bottom_controls)
+        # The rail starts below the tallest of the tips row and the choice card.
+        top = tips.get_y() + tips.get_height()
+        if self.choice_overlay.get_visible():
+            ok_choice, choice = self.choice_overlay.compute_bounds(self)
+            if ok_choice:
+                top = max(top, choice.get_y() + choice.get_height())
+        # The list scrolls inside this much room: down to (not onto) the controls.
         self.task_panel.set_margin_top(top)
-        self.task_panel.set_max_height(height - top - reserve - LEFT_COLUMN_GAP)
-
-    def _left_column_above_rail(self) -> int:
-        """How far the rail starts below the top of the left column: the tallest
-        of the tips row and the choice card, measured from the top of the shell."""
-        heights = [
-            _natural_height(widget)
-            for widget in (self.tips_panel, self.choice_overlay)
-            if widget.get_visible()
-        ]
-        return max(heights, default=0)
+        self.task_panel.set_max_height(face.get_y() - top - RAIL_CONTROL_GAP)
 
     def _answer_choice(self, task_id: str, choice: str) -> None:
         if choice == "Cancel":

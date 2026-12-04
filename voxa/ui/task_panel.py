@@ -49,25 +49,31 @@ class TaskPanel(Gtk.Box):
         self.on_cancel = on_cancel
         self.set_size_request(PANEL_MIN_WIDTH, -1)
 
+        # The rail clips its own children so a row can never be drawn outside
+        # it (crhy/voxa#139): the list scrolls inside the ScrolledWindow below.
+        self.set_overflow(Gtk.Overflow.HIDDEN)
+
         self._content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         scroller = Gtk.ScrolledWindow()
         scroller.set_propagate_natural_height(True)
+        scroller.set_min_content_height(MIN_CONTENT_HEIGHT)
+        # Vertical scrolling only; the horizontal scrollbar is never wanted.
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.set_max_content_height(MAX_CONTENT_HEIGHT)
-        scroller.set_child(self._content)
         self._scroller = scroller
         self.append(scroller)
         self.set_visible(False)
         self._last_tasks: list[VoxaTask] = []
         self._hide_source = 0
 
-    def set_max_height(self, content_height: int) -> None:
-        """Cap the scrolled list so the rail never grows onto the controls below it.
+    def set_max_height(self, available_height: int) -> None:
+        """Cap the scrolled list to the free space left in the left column.
 
-        The assistant shell hands in the free space of the left column; a list
-        longer than that scrolls, and its rows already wrap and ellipsize.
+        The assistant shell hands in the room between the tips text and the
+        FACIAL QUALITY / Local AI controls; a list longer than that scrolls
+        inside the rail, and its rows already wrap and ellipsize.
         """
-        self._max_height = max(MIN_CONTENT_HEIGHT, min(MAX_CONTENT_HEIGHT, content_height))
+        self._max_height = max(MIN_CONTENT_HEIGHT, available_height)
         self._scroller.set_max_content_height(self._max_height)
 
     def set_tasks(self, tasks: list[VoxaTask]) -> None:
