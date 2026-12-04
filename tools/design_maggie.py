@@ -109,14 +109,19 @@ def write_candidate(
     be regenerated identically.
     """
     import numpy as np
-    import soundfile as sf
+    import wave
 
     wav_path, json_path = candidate_paths(Path(outdir), n)
     clips = [np.asarray(seg["audio"], dtype=np.float32).reshape(-1) for seg in segments]
     clip = np.concatenate(clips) if clips else np.zeros(1, dtype=np.float32)
     peak = float(np.max(np.abs(clip))) or 1.0
     clip = clip * (0.95 / peak)
-    sf.write(wav_path, clip, TARGET_SR, subtype="PCM_16")
+    pcm = (clip * 32767).astype(np.int16)
+    with wave.open(wav_path, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(TARGET_SR)
+        handle.writeframes(pcm.tobytes())
     provenance = {
         "voice": "maggie",
         "model": MODEL_ID,

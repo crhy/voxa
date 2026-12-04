@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import re
@@ -122,12 +123,71 @@ def google_voice_params(voice: str) -> tuple[str, str]:
 
 
 def espeak_voice(voice: str) -> str:
-    """eSpeak voice for an Edge voice id: its language, "+f3" for a female voice; "en-us" when unknown."""
+    """eSpeak voice for an Edge voice id: its language, "+f3" for a female voice; "en-us" when unknown.
+
+    A local voice (vx16, "local:maggie") falls back to the female British English that its Edge
+    fallback speaks, so the offline robot sounds like the rest of the Irish-female chain.
+    """
+    if is_local_voice(voice):
+        return "en-gb+f3"
     locale = "-".join(voice.split("-")[:2])
     language = _ESPEAK_LANGUAGE.get(locale, "en-us")
     if voice in FEMALE_VOICES:
         language += "+f3"
     return language
+
+
+# vx16: a DESIGNED, fully local voice (Maggie). The voice id "local:<name>" asks the host voice
+# server (voice-server/, installed by voxa/voiceinstall.py) for speech: same piece/prefetch
+# pipeline as edge-tts, same fallbacks when it is down. A local voice is never Microsoft and
+# never the network: it synthesizes on this machine from a clip designed from text.
+LOCAL_VOICE_PREFIX = "local:"
+# The Edge voice the local chain falls back to when the server is down: Aoife's, so the accent
+# and gender match Maggie's. The espeak NG fallback then maps from this id unchanged.
+LOCAL_VOICE_EDGE_FALLBACK = "en-IE-EmilyNeural"
+VOICE_SERVER_TIMEOUT = 2.0
+
+
+def is_local_voice(voice: str) -> bool:
+    """True for a voice id like "local:maggie" — the designed local voice chain."""
+    return (voice or "").startswith(LOCAL_VOICE_PREFIX)
+
+
+def local_voice_name(voice: str) -> str:
+    """"maggie" from "local:maggie"; "maggie" for a bare "local:"."""
+    return (voice or "")[len(LOCAL_VOICE_PREFIX) :].strip() or "maggie"
+
+
+def voice_server_url() -> str:
+    """The local voice server's base URL; the installer's default, overridable for tests."""
+    return (os.environ.get("VOXA_VOICE_SERVER") or "http://127.0.0.1:8767").rstrip("/")
+
+
+def voice_server_healthy(timeout: float = 0.5) -> bool:
+    """True when the local voice server answers GET /health; window uses it to (re)start it."""
+    try:
+        with urlopen(f"{voice_server_url()}/health", timeout=timeout) as response:  # noqa: S310
+            return json.loads(response.read() or b"{}").get("ok") is True
+    except Exception:  # noqa: BLE001 - down means down
+        return False
+
+
+def synthesize_local_voice(text: str, voice: str, timeout: float = VOICE_SERVER_TIMEOUT) -> bytes:
+    """POST {"text", "voice"} to the local voice server; returns the WAV bytes.
+
+    Raises OSError/urllib errors when the server is down, which the caller turns into the
+    edge-tts and espeak-ng fallbacks. The speaking rate is the voice's own (the designed
+    clip carries its pace); no text leaves this machine.
+    """
+    body = json.dumps({"text": text, "voice": local_voice_name(voice)}).encode("utf-8")
+    request = Request(
+        f"{voice_server_url()}/synthesize", data=body, headers={"Content-Type": "application/json"}
+    )
+    with urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed localhost port
+        audio = response.read()
+    if not audio:
+        raise RuntimeError("the local voice server returned no audio")
+    return audio
 
 # Speech engines may pronounce Markdown emphasis and list markers as
 # "asterisk", and may read emoji names out loud ("smiling face with smiling
@@ -437,6 +497,12 @@ class SpeechService:
         self._started_emitted = False
         self._finished = False
 
+        if is_local_voice(voice):
+            # vx16: the designed local voice first; Edge TTS and eSpeak NG take over when the
+            # server is down (the same fallback ladder as every other voice).
+            self._start_local_voice(text, rate, voice, cancel_event)
+            return
+
         if edge_tts is not None:
             try:
                 if self._before_play is not None:
@@ -453,6 +519,46 @@ class SpeechService:
 
         self._start_fallback_worker(text, rate, cancel_event, natural_error)
 
+    def _start_local_voice(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
+        threading.Thread(
+            target=self._local_voice_worker,
+            args=(text, rate, voice, cancel_event),
+            name="local-voice-speak",
+            daemon=True,
+        ).start()
+
+    def _local_voice_worker(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
+        try:
+            data = synthesize_local_voice(text, voice)
+        except Exception as exc:  # noqa: BLE001 - the server may simply be down
+            if cancel_event.is_set() or cancel_event is not self.cancel_event:
+                return
+            LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
+            self._voice = LOCAL_VOICE_EDGE_FALLBACK
+            if edge_tts is not None:
+                try:
+                    if self._before_play is not None:
+                        self._start_natural_file(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
+                    else:
+                        self._start_natural_stream(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
+                    return
+                except Exception as exc2:  # noqa: BLE001 - multimedia boundary
+                    self._start_fallback_worker(text, rate, cancel_event, str(exc2))
+                    return
+            self._start_fallback_worker(text, rate, cancel_event, "the local voice server is down")
+            return
+        if cancel_event.is_set() or cancel_event is not self.cancel_event:
+            return
+        with tempfile.NamedTemporaryFile(prefix="voxa-voice-", suffix=".wav", delete=False) as handle:
+            handle.write(cap_wav_peaks(data))
+            path = handle.name
+        if self._before_play is not None:
+            try:
+                self._before_play(path)
+            except Exception:  # noqa: BLE001 - callback must not prevent speech
+                pass
+        _ui_once(self._play_file, path, cancel_event)
+
     def prepare(self, text: str, rate: int, voice: str, on_ready=None) -> Prepared:
         """Fetch the voice for ``text`` in the background, without touching what is playing now.
 
@@ -467,8 +573,33 @@ class SpeechService:
             item.ready.set()
             return item
 
+        def notify_ready() -> None:
+            if on_ready is not None and item.path and not item.cancelled.is_set():
+                try:
+                    on_ready(item)
+                except Exception:  # noqa: BLE001 - preparation extras must never lose the audio
+                    LOGGER.warning("Prepared-speech callback failed", exc_info=True)
+
         def worker() -> None:
             try:
+                if is_local_voice(voice):
+                    # vx16: designed local voice in the SAME piece/prefetch pipeline: fetch the
+                    # WAV from the local server to a file, exactly like the Edge fetch below.
+                    try:
+                        data = synthesize_local_voice(text, voice)
+                    except Exception as exc:  # noqa: BLE001 - the server may simply be down
+                        LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
+                        voice = LOCAL_VOICE_EDGE_FALLBACK
+                        item.voice = voice
+                    else:
+                        with tempfile.NamedTemporaryFile(
+                            prefix="voxa-voice-", suffix=".wav", delete=False
+                        ) as handle:
+                            handle.write(cap_wav_peaks(data))
+                            item.path = handle.name
+                        item.error = ""
+                        notify_ready()
+                        return
                 if edge_tts is None:
                     raise RuntimeError("Edge TTS is unavailable")
                 for attempt in range(NATURAL_VOICE_ATTEMPTS):
@@ -477,11 +608,7 @@ class SpeechService:
                             self._fetch_to_file(text, rate, voice, item.cancelled.is_set)
                         )
                         item.error = ""
-                        if on_ready is not None and item.path and not item.cancelled.is_set():
-                            try:
-                                on_ready(item)
-                            except Exception:  # noqa: BLE001 - preparation extras must never lose the audio
-                                LOGGER.warning("Prepared-speech callback failed", exc_info=True)
+                        notify_ready()
                         break
                     except Exception as exc:  # noqa: BLE001 - network/service boundary
                         item.error = str(exc)

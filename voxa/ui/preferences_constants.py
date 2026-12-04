@@ -17,6 +17,10 @@ WEB_SEARCH_VALUES = ["auto", "always", "never"]
 WEB_SEARCH_LABELS = ["Automatically when needed", "Always search", "Never search"]
 
 TTS_VOICES = [
+    # vx16: Maggie is DESIGNED and fully local (voice-server/ + voxa/voiceinstall.py); her id
+    # starts with "local:", which routes speech.py to the local voice server and its fallbacks.
+    # The DEFAULT voice is untouched — rhY decides after listening (docs/notes/vx16-maggie.md).
+    ("Maggie — Ireland female (local)", "local:maggie"),
     ("Aria — US female", "en-US-AriaNeural"),
     ("Jenny — US female", "en-US-JennyNeural"),
     ("Guy — US male", "en-US-GuyNeural"),
