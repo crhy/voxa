@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""vx09: does Voxa's echo reference see what she plays inside the Flatpak?
+
+Run against an installed Flatpak (the tone plays through the speakers):
+
+    flatpak run --command=python3 io.github.crhy.voxa - < tools/echo_reference_probe.py
+
+Run against a checkout (same probe, host sandbox not involved):
+
+    python3 tools/echo_reference_probe.py
+
+It plays a short tone through Voxa's own SpeechService on BOTH output paths (the playbin file
+path and the appsrc stream path) and prints, for each:
+
+* whether the render tap attached (``SpeechService.tap``) and, when it did not, why;
+* whether the render timeline filled up (``timeline.total``);
+* whether ``AudioService.reference_level()`` rises above 0 while the tone plays (the number
+  ``window._maybe_barge_in`` hands to the barge-in gate as ``ref_level01``).
+
+Exit code 0 means every path produced a non-silent reference; 1 means the silent-reference
+bug reproduced.
+"""
+
+from __future__ import annotations
+
+import os
+import struct
+import sys
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+
+def _bootstrap_voxa_path() -> None:
+    """Import the package whether this is the sandbox (/app/lib/voxa) or a checkout."""
+    try:
+        import voxa  # noqa: F401
+        return
+    except ImportError:
+        pass
+    for candidate in ("/app/lib/voxa", str(Path(__file__).resolve().parent.parent)):
+        if candidate not in sys.path:
+            sys.path.insert(0, candidate)
+    import voxa  # noqa: F401
+
+
+_bootstrap_voxa_path()
+
+import numpy as np  # noqa: E402
+
+from voxa.audio import AudioCapture  # noqa: E402
+from voxa.speech import SpeechService  # noqa: E402
+from voxa.timeline import RenderTimeline  # noqa: E402
+
+
+def make_tone(path: str, seconds: float = 1.0, rate: int = 48000, hz: float = 440.0) -> None:
+    """One short 16-bit mono sine, loud enough to see in the reference."""
+    frames = int(seconds * rate)
+    with wave.open(path, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"".join(
+            struct.pack("<h", int(0.4 * 32767 * np.sin(2 * np.pi * hz * n / rate)))
+            for n in range(frames)))
+
+
+def timeline_rms(timeline: RenderTimeline) -> float:
+    """RMS of the newest samples the timeline says her sink was handed."""
+    if timeline.total <= 0:
+        return 0.0
+    length = min(timeline.total, timeline.sample_rate // 2)
+    window = timeline.ring.window(timeline.total - length, length)
+    return float(np.sqrt(np.mean(np.asarray(window, dtype=np.float64) ** 2)))
+
+
+def probe_path(name: str, play) -> tuple[bool, bool]:
+    """Run one output path; returns (tap_attached, reference_non_silent)."""
+    timeline = RenderTimeline()
+    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+    service.attach_render_timeline(timeline)
+    audio = AudioCapture()
+    audio.use_own_reference(timeline)
+    tone = tempfile.mktemp(suffix=".wav", prefix="vx09-tone-")
+    make_tone(tone)
+    try:
+        play(service, tone)
+        level = 0.0
+        power = 0.0
+        deadline = time.monotonic() + 2.5
+        while time.monotonic() < deadline:
+            time.sleep(0.02)
+            # What the capture path does with every microphone buffer (voxa/audio.py _on_sample):
+            # stamp the arrival, then read the reference the canceller and attribution see.
+            audio._last_arrival = time.monotonic()  # noqa: SLF001 - probe drives the real read
+            level = max(level, audio.reference_level())
+            power = max(power, audio.reference_power())
+            if timeline.total >= timeline.sample_rate:
+                break
+        tap = dict(service.tap)
+        print(f"[{name}] tap={tap}")
+        print(f"[{name}] timeline: epoch={timeline.epoch} total_samples={timeline.total} "
+              f"counters={timeline.counters()} rms={timeline_rms(timeline):.4f}")
+        print(f"[{name}] reference_level()={level:.1f} reference_power()={power:.6f}")
+        attached = bool(tap.get("attached"))
+        non_silent = timeline.total > 0 and timeline_rms(timeline) > 0.0
+        print(f"[{name}] tap_attached={attached} reference_non_silent={non_silent} "
+              f"reference_power_above_0={power > 0.0} reference_level_above_0={level > 0.0}")
+        service.stop()
+        return attached, non_silent and power > 0.0 and level > 0.0
+    finally:
+        try:
+            os.unlink(tone)
+        except OSError:
+            pass
+
+
+def play_file(service: SpeechService, tone: str) -> None:
+    """The reply path the live face uses: prepared/fetched audio through a playbin."""
+    service._open_generation("tts-file")  # noqa: SLF001 - probe drives the real method
+    service._play_file(tone, service.cancel_event)  # noqa: SLF001
+
+
+def play_speak(service: SpeechService, _tone: str) -> None:
+    """The streamed reply path: speak() -> appsrc -> decodebin -> autoaudiosink name=sink."""
+    service.speak("The quick brown fox jumps over the lazy dog.", 0, "en-US-AriaNeural",
+                  on_started=None, on_done=None, on_error=lambda message: print(f"speak error: {message}"))
+
+
+def main() -> int:
+    print(f"echo reference probe: python {sys.version.split()[0]} "
+          f"sandbox={Path('/app/lib/voxa/voxa.py').exists()}")
+    failed = []
+    for name, play in (("tts-file", play_file), ("tts-stream", play_speak)):
+        attached, non_silent = probe_path(name, play)
+        if not (attached and non_silent):
+            failed.append(name)
+    if failed:
+        print(f"PROBE FAIL: silent reference on: {', '.join(failed)}")
+        return 1
+    print("PROBE PASS: every path produced a non-silent echo reference")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
