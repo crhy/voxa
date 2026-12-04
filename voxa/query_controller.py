@@ -13,7 +13,6 @@ request started under. It never imports Gtk, gi or voxa.window.
 from __future__ import annotations
 
 import logging
-import random
 import threading
 import time
 from collections.abc import Callable
@@ -51,23 +50,15 @@ SEARCH_REUSE_SECONDS = 180.0
 # "Open the website" after a web search: the site of the last searched URL, remembered this long.
 WEBSITE_MEMORY_SECONDS = 600.0
 
-# #116 §3: the small brain's bridge line for a deep answer that has not started talking
-# yet. 0.8 s is well inside the big brain's own first-token budget (settings), and the
-# bridge is what the user hears while the big brain keeps streaming behind it.
-BRIDGE_SECONDS = 0.8
-# vb06 #116: a thinking big brain can hold the turn for a while after its first delta.
-# If no content has arrived 8 s in, one short status line is spoken (never a question,
-# never repeated, and never a second one); past Settings.big_brain_max_think_s the
-# request stops and the small brain answers.
-THINKING_STATUS_SECONDS = 8.0
-THINKING_STATUS_LINE = "Still working on it."
-# Short, spoken once per turn, chosen per request so the same words do not own every
-# hard question. Never a refusal and never a question back (core tenet of #116).
-BRIDGE_LINES = (
-    "Let me think about that.",
-    "Let me look into that properly.",
-    "Good question - one moment.",
-    "That one needs some thought, one moment.",
+# #116 §3 + vx11: when the router picks the big brain, the SMALL brain answers
+# first and the big brain continues or corrects that answer out loud - there is
+# no bridge line and no silence before her first word. A short answer is on its
+# way to the ear within the small brain's own budget; the deep answer follows
+# it streamed, exactly like any answer written while she talks.
+BIG_CONTINUATION = (
+    "Continue or correct that answer for the ear: say only what you add or fix, "
+    "never repeat it, and never ask a question back. Add the depth the short "
+    "answer lacked, in one or two spoken sentences."
 )
 
 
@@ -273,27 +264,21 @@ class QueryController:
                     # pending record of the query that replaced it.
                     self._action_pending = (heard, route, self._clock(), generation)
                 # crhy/voxa#116 §2: which of the two resident brains takes this turn.
-                # "small" is exactly today's path below; "big" streams the big brain
-                # into the SAME chunk batcher and sentence streamer, and the small
-                # brain probes (busy note, "Loading …", backend restart) only run
-                # when the small brain actually answers.
+                # vx11: even a "big" turn starts exactly like the path below - the
+                # probes, the busy note and the "Loading …" note only ever concern
+                # the small brain, and the small brain ALWAYS answers first; the big
+                # brain CONTINUES or corrects that answer in the same stream, so the
+                # ear never waits on a bridge line or on a thinking big brain.
                 wants_big = (
                     self._big_brain is not None
-                    and choose_brain(heard, tool_hit=False, last_brain=self.last_brain) == "big"
+                    and choose_brain(
+                        heard,
+                        tool_hit=False,
+                        last_brain=self.last_brain,
+                        search_results=bool(context),
+                    )
+                    == "big"
                 )
-                if wants_big and self._answer_big_brain(
-                    prompt,
-                    messages,
-                    heard,
-                    generation,
-                    cancel_event,
-                    on_chunk,
-                    flush_chunks,
-                    pending_chunks,
-                    first_batch_at,
-                    turn_started,
-                ):
-                    return
                 # Behavior differs: only llama.cpp/Strata servers serve one request
                 # at a time, so a heard question can queue behind a coding agent;
                 # Ollama answers both at once and must not pay for that probe.
@@ -362,17 +347,29 @@ class QueryController:
                             on_chunk=on_chunk,
                             messages=messages,
                         )
+                continuation = ""
+                if wants_big:
+                    # vx11: she has already answered and is on her way to the ear;
+                    # now the deep brain continues or corrects that answer, streamed
+                    # through the same batcher, or says nothing at all.
+                    continuation = self._big_continuation(
+                        prompt, messages, answer, generation, cancel_event, on_chunk
+                    )
+                    if continuation:
+                        answer = f"{answer} {continuation}".strip()
                 flush_chunks()
                 self._ui.schedule(self._on_query_finished, answer, generation, cancel_event, heard)
                 if not cancel_event.is_set():
-                    self.last_brain = LITTLE_BRAIN
+                    self.last_brain = BIG_BRAIN if continuation else LITTLE_BRAIN
                     self._record_turn(
-                        LITTLE_BRAIN, escalated=wants_big, first_batch_at=first_batch_at, turn_started=turn_started
+                        self.last_brain, escalated=wants_big, first_batch_at=first_batch_at, turn_started=turn_started
                     )
-                    # vb04 §2: the reply is finished and on its way to the ear, so
-                    # the big brain may start checking it now - on its own worker,
-                    # never delaying anything this thread still does.
-                    self._review_small_answer(heard, answer, escalated=wants_big, context=context)
+                    if not continuation:
+                        # vb04 §2: the reply is finished and on its way to the ear, so
+                        # the big brain may start checking it now - on its own worker,
+                        # never delaying anything this thread still does. (When the big
+                        # brain continued live, its correction has already been heard.)
+                        self._review_small_answer(heard, answer, escalated=wants_big, context=context)
             except BackendError as exc:
                 # vf02/vf04: every client now says the same normalized thing for a
                 # dead backend, a missing model, an out-of-memory or a too-long
@@ -419,104 +416,57 @@ class QueryController:
             return websearch.format_for_prompt(query, results)
         return ""
 
-    # ---- the big brain of crhy/voxa#116: depth without making anyone wait ---------
+    # ---- the big brain of crhy/voxa#116: depth that follows her first words ----
 
-    def _answer_big_brain(
+    def _big_continuation(
         self,
         prompt: str,
         messages: list[dict[str, str]] | None,
-        heard: str,
+        answer: str,
         generation: int,
         cancel_event: threading.Event,
         on_chunk: Callable[[str], None],
-        flush_chunks: Callable[[], None],
-        pending_chunks: list[str],
-        first_batch_at: list[float],
-        turn_started: float,
-    ) -> bool:
-        """Let the big brain answer one free-form turn, streamed into speech as it writes.
+    ) -> str:
+        """Let the big brain continue or correct the small brain's answer, streamed as it writes.
 
-        The chunks go through the SAME batcher and sentence streamer the small brain
-        uses, so speaking starts at the first complete sentence (#116 §3). While the
-        big brain has not said anything after 0.8 s one short bridge line is spoken,
-        while the stream keeps running and the answer follows it; a big brain still
-        writing no content after 8 s of thinking (vb06) adds one short status line,
-        never a second one, and past ``Settings.big_brain_max_think_s`` the request
-        stops here as a hand-back and the small brain answers. A big brain that cannot
-        answer at all (down, or too slow by its own first-token budget, or silent
-        mid-answer with nothing spoken) hands the turn to the small path with no
-        extra words; with a half-spoken sentence the early-speech state is retired
-        first, exactly like the false-claim replacement in ``_on_query_finished``.
+        vx11 (crhy/voxa#116 §3): the router marked this turn "big", so the small
+        brain's answer above already reached the ear; this asks the big brain,
+        with that answer in front of it, for the depth it missed - the chunks
+        run through the SAME batcher the answer used, so the correction is
+        spoken sentence by sentence, exactly like the answer. No bridge line,
+        no status line, no long silence: the deep half arrives when it arrives
+        or the turn simply ends with what she said. The big brain's own budget
+        (``big_brain_first_token_s`` to the first delta, ``big_brain_max_think_s``
+        to content) still decides whether it gets that far; a big brain that is
+        off, down or too slow adds NOTHING - the answer already stands.
 
-        True when the turn was handled (answered or retired); False when the small
-        brain must take the turn.
+        Returns the continuation actually streamed, or "" when there was none.
         """
         big = self._big_brain
-        if big is None or not hasattr(big, "stream"):
-            return False
+        if big is None or not hasattr(big, "stream") or not answer or cancel_event.is_set():
+            return ""
         chat: list[dict] = list(messages) if messages else [{"role": "user", "content": (prompt or "").strip()}]
+        chat.append({"role": "assistant", "content": answer})
+        chat.append({"role": "user", "content": BIG_CONTINUATION})
         try:
             chunks = big.stream(chat)
         except BigBrainUnavailable:
-            # The cached /models probe says the big brain is not answering: the small
-            # brain takes the turn immediately, no apology, no notice (#116 §3).
-            return False
-        bridge_line = random.choice(BRIDGE_LINES)
-        first_chunk = threading.Event()
-
-        def speak_bridge() -> None:
-            if first_chunk.is_set() or cancel_event.is_set() or not self._ui.conversation_active():
-                return
-            if not first_batch_at:
-                first_batch_at.append(self._clock())  # this line is the turn's first spoken word
-            self._ui.schedule(self._ui.speak, bridge_line)
-
-        timer = threading.Timer(BRIDGE_SECONDS, speak_bridge)
-        timer.daemon = True
-        timer.start()
-
-        def speak_status() -> None:
-            if first_chunk.is_set() or cancel_event.is_set() or not self._ui.conversation_active():
-                return
-            if not first_batch_at:
-                first_batch_at.append(self._clock())  # this line is the turn's first spoken word
-            self._ui.schedule(self._ui.speak, THINKING_STATUS_LINE)
-
-        status_timer = threading.Timer(THINKING_STATUS_SECONDS, speak_status)
-        status_timer.daemon = True
-        status_timer.start()
+            # The cached /models probe says the big brain is not answering: the
+            # small brain's answer stands, no apology, no notice (#116 §3).
+            return ""
         parts: list[str] = []
         try:
             for chunk in chunks:
-                timer.cancel()
-                status_timer.cancel()
-                first_chunk.set()
                 if cancel_event.is_set():
                     break
-                parts.append(chunk)
-                on_chunk(chunk)
+                if chunk:
+                    parts.append(chunk)
+                    on_chunk(chunk)
         except BigBrainUnavailable:
-            timer.cancel()
-            status_timer.cancel()
-            if not parts:
-                return False
-            # Half an answer was already spoken: do not let the small brain's answer
-            # continue from a fragment of the big one.
-            pending_chunks.clear()
-            self._ui.schedule(self._ui.reset_early_speech)
-            self._ui.schedule(self._ui.show_reply, "")
-            parts.clear()
-            first_batch_at.clear()
-            return False
-        timer.cancel()
-        status_timer.cancel()
-        first_chunk.set()
-        flush_chunks()
-        self._ui.schedule(self._on_query_finished, "".join(parts), generation, cancel_event, heard)
-        if not cancel_event.is_set():
-            self.last_brain = BIG_BRAIN
-            self._record_turn(BIG_BRAIN, escalated=True, first_batch_at=first_batch_at, turn_started=turn_started)
-        return True
+            # Mid-continuation the big brain went silent: what it said of itself
+            # stands with the answer; the rest is not coming and needs no words.
+            pass
+        return "".join(parts).strip()
 
     def _record_turn(self, brain: str, *, escalated: bool, first_batch_at: list[float], turn_started: float) -> None:
         """Write this turn into the opt-in local log (#116 §6): brain, decision, timing."""
