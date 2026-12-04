@@ -100,7 +100,7 @@ from .agent.turnlog import TurnLog  # noqa: E402
 from .anc import Aec3Canceller, EchoCanceller as AncCanceller, aec3_available  # noqa: E402
 from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
-from .bargectl import BargeInController, HOLD, YIELD  # noqa: E402
+from .bargectl import BargeInController, BargeOutcome, HOLD, YIELD  # noqa: E402
 from .bargein import (BargeInGate, TurnStateMachine, decide_bargein,  # noqa: E402
                       is_own_voice)
 from .turngate import LiveTurnDirector  # noqa: E402

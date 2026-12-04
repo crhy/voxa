@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # annotation only: this module stays import-free at run time
+    from .attribution import SourceDecision
 
 OWN_VOICE_OVERLAP = 0.6
 BASELINE_ALPHA = 0.05

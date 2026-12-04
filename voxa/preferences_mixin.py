@@ -10,10 +10,16 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import smallbrain, speechfit  # noqa: E402
+from . import smallbrain, speechfit, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, ConfigStore  # noqa: E402
-from .hardware import MODEL_CATALOG, detect_available_model_memory_gb  # noqa: E402
+from .hardware import (  # noqa: E402
+    MODEL_CATALOG,
+    detect_available_model_memory_gb,
+    no_gpu_suggestions,
+    reserved_gpu_gb,
+    suggest_models,
+)
 from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
