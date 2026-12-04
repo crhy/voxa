@@ -34,7 +34,6 @@ def _state(pieces: list[str]) -> dict:
 class _FakeWindow:
     """A minimal stand-in exposing exactly what ``_early_speech_pump`` touches (Medium/Low, not live)."""
 
-    _next_speakable_piece = staticmethod(MainWindow._next_speakable_piece)
     _early_speech_pump = MainWindow._early_speech_pump
 
     def __init__(self) -> None:

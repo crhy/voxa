@@ -333,6 +333,19 @@ def is_speakable(text: str) -> bool:
     return any(unicodedata.category(c) in ("Ll", "Lu", "Lt", "Lo", "Nd") for c in cleaned)
 
 
+def pop_next_speakable(queue: list) -> str:
+    """Pop and return the first speakable piece from ``queue``; drop chunks with nothing to say.
+
+    vx10: the early-speech pump speaks one piece at a time (never the whole joined queue) and
+    skips a chunk of only punctuation, a citation or an emoji so it is never sent to the voice.
+    """
+    while queue:
+        piece = queue.pop(0)
+        if is_speakable(piece):
+            return piece
+    return ""
+
+
 def _download_google_voice(text: str, path: str, lang: str = "en", tld: str = "com") -> None:
     """Download natural MP3 speech without pulling in gTTS's conflicting CLI dependencies."""
     chunks = textwrap.wrap(text, width=180, break_long_words=True, replace_whitespace=True)

@@ -149,7 +149,7 @@ from .query_controller import (  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService, ensure_local_voice_server, is_speakable  # noqa: E402
+from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
@@ -4583,20 +4583,6 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         state["queue"].extend(state["feeder"].feed(batch))
         self._early_speech_pump()
 
-    @staticmethod
-    def _next_speakable_piece(state) -> str:
-        """The next piece the voice can say, dropping any chunk of only markup/punctuation/emoji.
-
-        vx10: one piece at a time, never the whole joined queue: a single sentence is a short,
-        gap-free edge-tts utterance, while a joined reply of several sentences reads as one long
-        piece with pauses inside it.
-        """
-        while state["queue"]:
-            piece = state["queue"].pop(0)
-            if is_speakable(piece):
-                return piece
-        return ""
-
     def _early_speech_pump(self) -> None:
         """Play the next piece, or — while one is playing — fetch the one after it so there is no gap."""
         state = getattr(self, "_early", None)
@@ -4606,7 +4592,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         rate, voice = self.settings.tts_rate, self._reply_voice()
         if state["playing"]:
             if state.get("next") is None and state["queue"]:
-                text = self._next_speakable_piece(state)
+                text = pop_next_speakable(state["queue"])
                 if text:
                     state["next"] = self.speech.prepare(text, rate, voice, on_ready=self._live_prepare if live else None)
                     state["next_text"] = text
@@ -4617,7 +4603,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         state["next_text"] = ""
         text = ""
         if item is None:
-            text = self._next_speakable_piece(state)
+            text = pop_next_speakable(state["queue"])
             if not text:
                 return
             if live or state["started"]:
