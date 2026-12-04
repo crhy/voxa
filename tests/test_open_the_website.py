@@ -13,7 +13,8 @@ if not Gtk.init_check():
 
 Adw.init()
 
-from voxa.window import WEBSITE_MEMORY_SECONDS, site_of_url, website_fresh, website_request  # noqa: E402
+from voxa.query_controller import WEBSITE_MEMORY_SECONDS, site_of_url, website_fresh  # noqa: E402
+from voxa.window import website_request  # noqa: E402
 
 WEBSITE_PHRASES = [
     "open the website",

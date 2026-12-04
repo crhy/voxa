@@ -121,7 +121,7 @@ def test_character_choices_offer_roster_with_portraits(monkeypatch, tmp_path) ->
 
 def test_roster_voice_ids_are_in_tts_voice_choices() -> None:
     try:
-        from voxa.window import TTS_VOICES
+        from voxa.ui.preferences_constants import TTS_VOICES
     except Exception as exc:  # noqa: BLE001 - window/GTK is optional in headless tests
         pytest.skip(f"could not import TTS_VOICES: {exc}")
 

@@ -109,15 +109,11 @@ class AssistantShell(Gtk.Overlay):
         self.notice_bar = NoticeBar()
         self.add_overlay(self.notice_bar)
 
-        # Contextual choice card, above the bottom controls.
+        # Contextual choice card: in the left column (below), under the tips and above
+        # the task rail, so it can never overlap the rail or the bottom-left controls.
         self.choice_overlay = ChoiceOverlay(on_choice=self._answer_choice)
-        # Top-left, level with the task rail: it can never overlap the centered
-        # tasks list, the assistant, or the bottom controls at any window size.
         self.choice_overlay.set_halign(Gtk.Align.START)
         self.choice_overlay.set_valign(Gtk.Align.START)
-        self.choice_overlay.set_margin_start(EDGE_MARGIN)
-        self.choice_overlay.set_margin_top(EDGE_MARGIN)
-        self.add_overlay(self.choice_overlay)
 
         # Contextual tips for whatever the user is doing: the top of the left column.
         self.tips_panel = TipsPanel()
@@ -188,6 +184,7 @@ class AssistantShell(Gtk.Overlay):
         self._left_column.set_margin_top(EDGE_MARGIN)
         self._left_column.set_margin_bottom(EDGE_MARGIN + 44)
         self._left_column.append(self.tips_panel)
+        self._left_column.append(self.choice_overlay)
         self._left_column.append(self.task_panel)
         column_spacer = Gtk.Box()
         column_spacer.set_vexpand(True)
