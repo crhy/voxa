@@ -362,6 +362,9 @@ class ConversationController:
         # The transcript of the pinned span last inspected, with the span it came from, so the
         # same audio is never transcribed twice while nothing new has arrived.
         self._candidate_cache: tuple[int, int, str] | None = None
+        # vx07: the newest frame the capture path put on the worker queue. When the utterance
+        # it ends becomes a request, everything queued for it is spent (consume_request).
+        self._last_enqueued_seq = -1
         # Transcript of the captured span before her own words were stripped, so the caller
         # can see what the echo filter removed (the barge-in trace and the bench keep it).
         self.last_candidate_raw = ""
@@ -439,6 +442,7 @@ class ConversationController:
             # would make the user's words reach the request twice.
             return frame
         self._enqueue(frame.pcm, frame.level)
+        self._last_enqueued_seq = frame.seq
         return frame
 
     def _enqueue(self, pcm: bytes, level: float) -> None:
@@ -927,6 +931,20 @@ class ConversationController:
             self._turn_prefix_text = f"{self._turn_prefix_text} {self._candidate_text}".strip()
             self._turn_prefix_words = [*self._turn_prefix_words, *self.last_candidate_words]
         return frames
+
+    def consume_request(self) -> None:
+        """The utterance just handed to ``on_prompt`` WAS the request, so every frame the
+        capture path queued for it is spent (vx07).
+
+        Without this the pin keeps every earlier utterance until the 120 s cap, so the next
+        barge-in ``INTERRUPT`` promotes - and the candidate check re-transcribes - turns the
+        user already asked and already got answers for, and she "interrupts herself" on
+        answered speech. Marking them consumed starts the next pinned span at the first
+        speech AFTER the request; frames captured while the microphone was closed (her own
+        reply, a barge-in still being judged) are not part of the request and stay unconsumed,
+        and a pinned span still owed to the record keeps its pin.
+        """
+        self.capture.consume_through(self._last_enqueued_seq)
 
     def promote_waiting(self) -> bool:
         """A pinned span still owed to the user turn or the record (f181): the promote_wait
