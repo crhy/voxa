@@ -21,7 +21,6 @@ import json
 import os
 import resource
 import statistics
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -66,9 +65,9 @@ def stats(values: list[float]) -> dict:
 
 def confusion(labels: list[str], decisions: list[bool]) -> tuple[float, float, float]:
     """(accuracy, false finished on incomplete, false incomplete on complete)."""
-    correct = sum(1 for lab, decided in zip(labels, decisions) if (lab == "complete") == decided)
-    incomplete = [d for lab, d in zip(labels, decisions) if lab == "incomplete"]
-    complete = [d for lab, d in zip(labels, decisions) if lab == "complete"]
+    correct = sum(1 for lab, decided in zip(labels, decisions, strict=False) if (lab == "complete") == decided)
+    incomplete = [d for lab, d in zip(labels, decisions, strict=False) if lab == "incomplete"]
+    complete = [d for lab, d in zip(labels, decisions, strict=False) if lab == "complete"]
     false_finished = sum(incomplete) / len(incomplete) if incomplete else float("nan")
     false_incomplete = sum(not d for d in complete) / len(complete) if complete else float("nan")
     return correct / len(labels), false_finished, false_incomplete
@@ -176,7 +175,7 @@ def main() -> int:
                                       "decided": [jev_choice[f] > 0.5 for f in files],
                                       "lat": [jev_choice_lat[f] for f in files]}
 
-    for name, m in methods.items():
+    for m in methods.values():
         acc, ff, fi = confusion(labels, m["decided"])
         m["accuracy"] = acc
         m["false_finished"] = ff
