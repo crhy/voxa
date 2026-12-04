@@ -8,26 +8,19 @@ stay instant (#69). It is a backstop to the little brain's own escalation call,
 not a guardrail: it never refuses anything and asks nothing back (#116, core
 tenet: Voxa has no guardrails).
 
-The default for free text is the big brain: an open question is taken
-seriously by default, and only fast, closed requests are kept on the fast
-path. A turn stays on the small brain only when it is one of
-
-* a router tool hit (``intents.route``): a command;
-* chit-chat or an acknowledgement ("thanks", a bare follow-up fragment like
-  "why?" when nothing big preceded it);
-* a desktop command phrased as an imperative ("print the last pdf");
-* a short closed lookup the little brain answers in one line: math, a unit or
-  currency conversion, a definition or spelling, time/date/weather, a price or
-  score, a who/when/where/how-many/how-far/how-tall/population/capital fact,
-  or a single-entity "who is".
-
-Everything else - how-to ("how do I", "how can I"), advice and decisions
-("should I", "which is better", "worth it"), causes and mechanisms
-("what causes", "how does X work", "what would happen"), history and overviews
-("tell me about", "history of", "what happened"), creation ("draft", "write",
-"come up with", "give me a <plan/routine/list/recipe>", "teach me"), long
-turns, multi-question turns and follow-ups on an earlier big-brain answer
-(``last_brain == "big"``) - goes to the big brain.
+vx11 (#116, task vx11): the default for free text is the SMALL brain. Most
+users have no big brain resident at all - the big brain is a cloud Claude or
+ChatGPT they opted into - and the little brain answers chit-chat, commands,
+short closed lookups and, once the web lookup landed, open "tell me about X"
+turns well enough and a whole order of magnitude sooner. Only genuinely
+multi-step or hard phrasings - creation, planning, advice and decisions,
+research and analysis, "step by step" or "in detail", jokes, two questions at
+once, long turns and follow-ups on an earlier big-brain answer - ask for the
+big brain. An open informational clause ("why does the sky look blue", "tell
+me about X", "history of X", "how do I ...") stays with the big brain only
+while the turn has no search results to answer from; with them the small
+brain answers from what was found (#116 §3, and the small brain is always
+asked first, so the wait is never longer than the lookup).
 """
 
 from __future__ import annotations
@@ -60,11 +53,12 @@ _OPEN = re.compile(
     r"|\b(?:do|does|would)\b.{0,20}\bI\b.{0,20}\b(?:should|need to|want to|better)\b"
     r"|\bwhich (?:is|one|of|should|would|do)\b"
     r"|\bis it (?:better|safer|faster|worth|smart|okay|right)\b"
-    r"\bworth (?:it|that|the|buying|getting|doing|using|switching)\b"
+    r"|\bworth (?:it|that|the|buying|getting|doing|using|switching)\b"
     r"|compare\b|comparison\b|pros and cons|trade-?offs?\b"
     r"|\b(?:help me|help us) (?:decide|choose|pick|weigh|figure|work out|think)\b"
     r"|\bthink (?:hard|about|deeply|through)\b|\bstep[s]? by step\b|\bin (?:detail|depth)\b"
     r"|\b(?:explain|analyse|analyze|analysis|evaluate|assess|breakdown)\b"
+    r"|\bsummar(?:ize|ise|y)\b"
     r"|\b(?:research|investigate)\b"
     r"|\bplann?ing\b|\bplan (?:a|an|the|my|our|your|his|her|to|me|how|for|somet)\b"
     r"|\ba plan (?:for|to|that|of)\b|\broad ?map\b"
@@ -79,6 +73,31 @@ _OPEN = re.compile(
     r"|\b(?:tell|show) me (?:about|how|what|why|more about|the|whether)\b"
     r"|\bwalk (?:me )?through\b|\bbreak ?down\b"
     r"|\b(?:history|background|context|overview|timeline)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# The depth words that make an open clause a task, not a lookup: "tell me
+# about the wiring in detail" or "walk me through ..." is never answered from
+# a page of search results. Checked before the softener below.
+_DEPTH = re.compile(
+    r"(?:\bstep[s]? by step\b|\bin (?:detail|depth)\b|\bwalk (?:me )?through\b"
+    r"|\bbreak ?down\b|\b(?:line|month|week) by (?:line|month|week)\b)",
+    re.IGNORECASE,
+)
+
+# The open clauses a web lookup grounds: an explanation of a fact, a how-to,
+# an overview or a cause. With search results in hand the small brain answers
+# these from what was found, in the time it takes to read one line (vx11).
+_SOFT = re.compile(
+    r"(?:"
+    r"\b(?:tell|show) me (?:about|more about)\b|\btell me about\b|\bmore about\b"
+    r"|\bwhat happened\b|\bhappened to\b"
+    r"|\b(?:history|background|context|overview|timeline)\b"
+    r"|\bhow (?:do|does|can|will|would)\b"
+    r"|\bwhy (?:is|are|does|do|did|was|were|would|will|need)\b"
+    r"|\bwhat (?:causes?|makes?)\b"
+    r"|\bwhat (?:is|are)\b.{0,40}\bdifference\b"
     r")",
     re.IGNORECASE,
 )
@@ -152,6 +171,19 @@ _CHITCHAT = re.compile(
     re.IGNORECASE,
 )
 
+# Phatic openings: greetings, thanks, goodbye, "how are you". Checked before
+# the open signals so "Good morning! How are you today?" stays a small turn
+# even though "how are" reads open (vx11); the full _CHITCHAT list below still
+# keeps its place after the closed lookups.
+_SMALLTALK = re.compile(
+    r"(?:"
+    r"\bgood (?:morning|afternoon|evening|night|day|bye)\b|\bhi\b|\bhello\b|\bhey\b"
+    r"|\bhow are you\b|\bhow(?:'s| is) it going\b|\bhow are things\b|\bwhat'?s up\b"
+    r"|\bha{1,2}\b|\bthanks?\b|\bthank you\b|\bno thanks\b|\bcheers\b|\bbye\b|\bsee (?:you|ya)\b"
+    r")",
+    re.IGNORECASE,
+)
+
 # Imperative desktop commands that never matched a router tool. Anchored to the
 # first word, so an open question (which opens with a question word or an
 # article) is never caught here.
@@ -213,11 +245,14 @@ def choose_brain(
     *,
     tool_hit: bool,
     last_brain: str | None,
+    search_results: bool = False,
 ) -> BrainChoice:
     """Pick "small" or "big" for one turn. Pure and cheap: one pass of regexes.
 
-    The default for free text is the big brain; only commands, chit-chat and
-    short closed lookups are pulled back to the fast path.
+    vx11: the small brain answers by default; only genuinely multi-step or
+    hard phrasings ask for the big brain, and an open informational clause
+    softens to the small brain once the web lookup brought results to answer
+    from (``search_results``).
     """
     if tool_hit:
         return "small"
@@ -225,7 +260,16 @@ def choose_brain(
         return "big"
     if _DEFN.search(text):
         return "small"
+    if _SMALLTALK.search(text) and len(text.split()) <= 6:
+        return "small"
+    if _DEPTH.search(text):
+        # "line by line", "step by step", "in detail": a task, not a lookup.
+        return "big"
     if _OPEN.search(text):
+        if _DEPTH.search(text):
+            return "big"
+        if search_results and _SOFT.search(text):
+            return "small"
         return "big"
     if _CLOSED.search(text):
         return "small"
@@ -237,4 +281,7 @@ def choose_brain(
         return "small"
     if _COMMAND.search(text):
         return "small"
-    return "big"
+    # The vx11 flip: free text that matches none of the hard signals above is
+    # small's to answer; the big brain is for depth, not for "we did not
+    # recognise the wording".
+    return "small"

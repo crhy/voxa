@@ -28,7 +28,12 @@ ROWS = _rows()
 
 
 def _decide(row: dict) -> str:
-    return choose_brain(row["text"], tool_hit=row["tool_hit"], last_brain=row["last_brain"])
+    return choose_brain(
+        row["text"],
+        tool_hit=row["tool_hit"],
+        last_brain=row["last_brain"],
+        search_results=row.get("search_results", False),
+    )
 
 
 def test_the_fixture_covers_the_split() -> None:
@@ -76,7 +81,7 @@ def test_ordinary_questions_are_not_marked_for_lookup(text: str) -> None:
 
 
 def test_ten_thousand_router_decisions_take_under_a_second() -> None:
-    assert len(ROWS) == 140
+    assert len(ROWS) == 150
     started = time.perf_counter()
     for _ in range(100):
         for row in ROWS:

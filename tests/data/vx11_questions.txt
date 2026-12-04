@@ -1,0 +1,20 @@
+chitchat	Good morning! How are you today?
+chitchat	Ha ha, that was a funny one.
+chitchat	Thanks for the help earlier!
+chitchat	See you in the morning then.
+fact	What's the weather like in Tokyo tomorrow?
+fact	What's the capital of Australia?
+fact	How far is the Moon from Earth?
+fact	Who's the prime minister of Canada right now?
+fact	What time is it in Sydney right now?
+fact	How many moons does Jupiter have?
+fact	Who wrote the novel Dune?
+about	Tell me about the fall of the Roman Empire.
+about	Tell me about black holes.
+about	What happened to the Titanic?
+about	Tell me about good running routes near Lisbon.
+multi	Compare Lisbon and Porto for a week in May, pros and cons.
+multi	Write me a plan to test the brakes on my old bike, step by step.
+multi	Should I keep the old diesel or sell it? What will it cost me over five years?
+multi	Come up with a weekly workout plan around a pool and a gym.
+multi	Explain how a heat pump works and why it saves money.
