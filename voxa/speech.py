@@ -1155,7 +1155,9 @@ class SpeechService:
         bus.connect("message::error", self._on_error_message, cancel_event)
         self.pipeline = pipeline
         self.appsrc = appsrc
-        appsrc.set_caps(Gst.Caps.from_string(
+        # this system's PyGObject does not expose the Gst.AppSrc class (no set_caps
+        # method), but appsrc's "caps" property sets exactly what it does.
+        appsrc.set_property("caps", Gst.Caps.from_string(
             f"audio/x-raw,format=S16LE,channels={channels},rate={sample_rate},layout=interleaved"))
         result = pipeline.set_state(Gst.State.PLAYING)
         if result == Gst.StateChangeReturn.FAILURE:

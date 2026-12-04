@@ -132,6 +132,54 @@ def play_speak(service: SpeechService, _tone: str) -> None:
                   on_started=None, on_done=None, on_error=lambda message: print(f"speak error: {message}"))
 
 
+def _tone_pcm(seconds: float, rate: int = 24000, hz: float = 440.0) -> bytes:
+    frames = int(seconds * rate)
+    return b"".join(
+        struct.pack("<h", int(0.4 * 32767 * np.sin(2 * np.pi * hz * n / rate)))
+        for n in range(frames))
+
+
+def start_fake_stream_server() -> int:
+    """A /synthesize_stream stub that flushes PCM clause by clause (vx19, no model).
+
+    The same framing the real voice_server.py uses: one JSON meta line, then raw
+    s16le PCM flushed as each clause "synthesizes". Serving it under
+    VOXA_VOICE_SERVER also keeps the supervisor away (an external URL is never
+    spawned for), so the probe measures Maggie's pipeline, not a real server.
+    """
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class _Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args) -> None:
+            pass
+
+        def do_POST(self) -> None:  # noqa: N802 - http.server API
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()
+            self.close_connection = True
+            rate = 24000
+            self.wfile.write(json.dumps({"rate": rate, "channels": 1, "bits": 16}).encode() + b"\n")
+            for clause in range(3):  # 0.5 s per clause, flushed as it is "rendered"
+                time.sleep(0.2)
+                self.wfile.write(_tone_pcm(0.5, rate))
+                self.wfile.flush()
+
+    server = HTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True, name="probe-voice-server").start()
+    return server.server_address[1]
+
+
+def play_local_voice(service: SpeechService, _tone: str) -> None:
+    """vx19: Maggie's path - voice server PCM streamed through appsrc to the sink."""
+    service.speak("Maggie, does her own echo reference hear herself?", 0, "local:maggie",
+                  on_started=None, on_done=None, on_error=lambda message: print(f"local speak error: {message}"))
+
+
 def probe_mic() -> bool:
     """Open the microphone like the live app does and read the reference under a played tone.
 
@@ -194,6 +242,14 @@ def main() -> int:
         attached, non_silent = probe_path(name, play)
         if not (attached and non_silent):
             failed.append(name)
+    # vx19: Maggie's streamed PCM must be heard by her own reference too, or the
+    # barge-in gate would fire on her own voice.
+    port = start_fake_stream_server()
+    os.environ["VOXA_VOICE_SERVER"] = f"http://127.0.0.1:{port}"
+    attached, non_silent = probe_path("local-voice", play_local_voice)
+    if not (attached and non_silent):
+        failed.append("local-voice")
+    del os.environ["VOXA_VOICE_SERVER"]
     if "--no-mic" not in sys.argv:
         if not probe_mic():
             failed.append("mic")
