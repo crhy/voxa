@@ -491,6 +491,13 @@ def busy_devices(devices: list[GpuDevice]) -> set[str]:
 SMALL_BRAIN_GPU_HEADROOM = 1.3
 SMALL_BRAIN_GPU_MARGIN_BYTES = 768 * 1024 * 1024
 
+# Task vx06: a server deciding which card to hand to Ollama has not loaded the
+# model and cannot ask Ollama's own list yet, so the default small brain's own
+# size (spaced:0.8b-facts, measured 777 MiB in task vx04) is the stand-in for
+# "can this machine hold a small brain at all". A larger brain is corrected by
+# the per-request vx04 decision once the model is running.
+SMALL_BRAIN_DEFAULT_BYTES = 777 * 1024 * 1024
+
 
 def small_brain_on_gpu(
     model_bytes: int,
@@ -516,6 +523,29 @@ def free_gpu_vram_bytes(devices: list[GpuDevice] | None = None) -> tuple[int | N
         gb = _free_vram_gb(device, 0.0)
         free.append(None if gb is None else int(gb * (1024.0**3)))
     return tuple(free)
+
+
+def card_with_most_free_vram(devices: list[GpuDevice] | None = None) -> int | None:
+    """The ``nvidia-smi`` index of the card with the most VRAM free right now.
+
+    Task vx06: with Strata on one card and the brain wanted on another, the
+    busiest card is the wrong thing to look at - the card with room is. Returns
+    None when the choice cannot be known: no card at all, or a machine whose
+    tools report no memory figures for any card. A card reporting nothing is
+    skipped rather than guessed at; ties fall to the lower index.
+    """
+    cards = detect_gpu_devices() if devices is None else devices
+    chosen_index: int | None = None
+    chosen_free: int | None = None
+    for device in cards:
+        gb = _free_vram_gb(device, 0.0)
+        if gb is None:
+            continue
+        free = int(gb * (1024.0**3))
+        if chosen_free is None or free > chosen_free:
+            chosen_free = free
+            chosen_index = device.index
+    return chosen_index
 
 
 def parse_device_id(value: str) -> tuple[str, int] | None:
