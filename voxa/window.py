@@ -1984,9 +1984,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             models = smallbrain.available_labels(self.settings.llamacpp_model)
         server_status = self.ai_server.health().status
         if backend == "ollama" and generation is not None:
-            # A live list (the disk list has no generation) means Ollama answered: online,
-            # even when the 5 s start-up readiness wait gave up first.
+            # Ollama answered (a live list): online even if the 5 s start-up wait gave up; load the brain now.
             server_status = SERVER_READY
+            self._query.warm_up_once(self.settings.ollama_model)
         status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
@@ -3848,16 +3848,13 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._external_dictation = True
         self._last_dictated = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
-        # Live dictation: words are typed while the user talks, corrected at each pause.
         self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
                                                     lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
         if self.conversation is not None:
             self.conversation.hold_prompt()
             self.conversation.on_partial_text = self._live_dictation.partial
         if target:
-            # Window discovery/application launch can take seconds. Dictation
-            # mode must become active immediately, so focus the destination in
-            # parallel and let the acknowledgement play without waiting on it.
+            # Focusing the destination can take seconds: do it in parallel, dictation starts now.
             def focus_destination() -> None:
                 try:
                     result = windows.switch_to({"name": target})
@@ -4539,6 +4536,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         buffer.insert(buffer.get_end_iter(), batch)
         self._scroll_to_end(self.response_view)
         self.shell.exchange_panel.show_answer(strip_reasoning(self._get_text(self.response_view)))
+        if not (getattr(self, "_early", None) or {}).get("started"):  # timing: text shown, not yet spoken
+            self._barge_trace("reply-text", t=time.monotonic(), chars=len(batch))
         self._early_speech_feed(batch, generation)
         return False
 
@@ -4630,7 +4629,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         else:
             # The evidence restarts per piece: speaker onset is the loudest moment.
             self._hearing.piece_started()
-        self._barge_trace("speak-start", path="piece", conversation=self.conversation_active,
+        self._barge_trace("speak-start", path="piece", t=time.monotonic(), conversation=self.conversation_active,
                           muted=bool(self.conversation is not None and self.conversation.muted),
                           level_timer=bool(self._level_source), live=bool(live), text=(piece or "")[:50])
         if not state["started"]:
@@ -4664,6 +4663,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         if state is None or state["generation"] != generation:
             return False
         state["playing"] = False
+        self._barge_trace("speak-end", t=time.monotonic(), queued=len(state["queue"]), next_ready=state.get("next") is not None)
         if state["queue"] or state.get("next") is not None:
             self._early_speech_pump()
         elif state["finished"]:
