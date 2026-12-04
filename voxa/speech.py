@@ -11,6 +11,7 @@ import tempfile
 import textwrap
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -255,6 +256,19 @@ _MD_APPROX = re.compile(r"(?<![\w~])~(?=\d)")
 _MD_HEADING = re.compile(r"(?m)^[ \t]{0,3}#{1,6}[ \t]+")
 _MD_BLOCKQUOTE = re.compile(r"(?m)^[ \t]*>[ \t]?")
 _MD_BULLET = re.compile(r"(?m)^[ \t]*[-+][ \t]+")
+
+# vx10: a reply that cites its own source ("... of children.” (SpacedFacts1226.md:15), but ...")
+# reads that tag out and, worse, edge-tts turns the surrounding markup and the blank lines between
+# sentences into long low-level pauses inside a single piece. A "(File.ext:NN)" tag is a citation,
+# not words to speak: strip it (the reply shown on screen keeps it). Blank lines and the stray
+# quote marks that models put around a cited sentence are removed too, so one sentence is spoken as
+# one short clause with no internal gap.
+_SOURCE_TAG = re.compile(r"\(\s*[\w./-]*\.\w{1,6}\s*:\s*\d+(?:[-,]\s*\d+)*\s*\)")
+_BLANK_LINES = re.compile(r"\n[ \t]*(?:\n[ \t]*)+")
+# Double quotes (curly or straight) and guillemets wrap a cited sentence; edge-tts reads them as a
+# quoted clause and adds a pause around it. An apostrophe, curly (’) or straight ('), is part of a
+# contraction and is left alone.
+_STRAY_QUOTES = re.compile(r"[“”„‟«»\"]")
 # Emoji, pictographs, dingbats, variation selectors and the zero-width joiner
 # that stitches multi-codepoint emoji together. No ASCII and no ordinary
 # punctuation falls in these ranges, so only real emoji are removed.
@@ -277,6 +291,13 @@ def _speakable_text(text: str) -> str:
     # it now, before the Markdown passes create their own spacing, so a removed
     # emoji never makes TTS pause and the escaped-mark test's spacing is kept.
     text = re.sub(r" {2,}", " ", text)
+    # vx10: a "(File.ext:NN)" source tag is a citation, not words; and the blank lines a model
+    # puts between sentences become a long low-level pause inside one edge-tts piece. Drop the
+    # tag (the reply shown on screen keeps it) and collapse blank lines to a single newline, so
+    # the Markdown heading/quote/bullet passes below still see their line starts.
+    text = _SOURCE_TAG.sub("", text)
+    text = re.sub(r"\(\s*\)", "", text)
+    text = _BLANK_LINES.sub("\n", text)
     text = _MD_LINK.sub(r"\1", text)
     text = _MD_HEADING.sub("", text)
     text = _MD_BLOCKQUOTE.sub("", text)
@@ -293,8 +314,23 @@ def _speakable_text(text: str) -> str:
     # a model writes them without the canonical spaces.
     text = re.sub(r"(?<![\w])#(?=\w)", "", text)
     text = text.replace("|", " ")
+    # vx10: quote marks around a cited sentence make edge-tts speak a quoted clause and pause
+    # around it; remove them (an apostrophe, curly or straight, stays). A lone newline is a
+    # line wrap, not a pause: speak it as a single space.
+    text = _STRAY_QUOTES.sub("", text)
+    text = text.replace("\n", " ")
     stripped = text.strip()
     return stripped
+
+
+def is_speakable(text: str) -> bool:
+    """True when a piece has words to say once markup, emoji, source tags and blank lines go.
+
+    False for a chunk that is only punctuation, a citation or an emoji (vx10): such a piece is
+    skipped and never handed to the voice, where it would only add a silent beat.
+    """
+    cleaned = _speakable_text(text)
+    return any(unicodedata.category(c) in ("Ll", "Lu", "Lt", "Lo", "Nd") for c in cleaned)
 
 
 def _download_google_voice(text: str, path: str, lang: str = "en", tld: str = "com") -> None:
