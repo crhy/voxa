@@ -68,15 +68,24 @@ def test_a_question_nothing_answers_for_sends_the_same_messages(factbase) -> Non
     assert sent is messages
     assert len(sent) == 2
 
-    # A fact base with something to say adds exactly one system message, and it
-    # sits right before the user turn.
+    # A fact base with something to say joins the LEADING system message: chat
+    # templates such as Qwen3.5's reject a system message anywhere but first
+    # ("System message must be at the beginning", Ollama HTTP 500, 2026-12-03).
     asked = factsdb.inject(messages, "what does voxa use")
     assert asked is not messages
-    assert len(asked) == 3
-    assert asked[-2]["role"] == "system"
-    assert "Whisper" in asked[-2]["content"]
+    assert len(asked) == 2
+    assert [m["role"] for m in asked] == ["system", "user"]
+    assert asked[0]["content"].startswith("You are Voxa.")
+    assert "Whisper" in asked[0]["content"]
     assert asked[-1] == messages[-1]
-    assert len(messages) == 2  # the history itself is left alone
+    assert messages[0]["content"] == "You are Voxa."  # the history itself is left alone
+
+    # No system message yet: the facts become the first one.
+    bare = [{"role": "user", "content": "what does voxa use"}]
+    asked = factsdb.inject(bare, "what does voxa use")
+    assert [m["role"] for m in asked] == ["system", "user"]
+    assert "Whisper" in asked[0]["content"]
+    assert len(bare) == 1
 
 
 def test_the_words_the_fact_base_takes_and_the_words_it_leaves_alone() -> None:
