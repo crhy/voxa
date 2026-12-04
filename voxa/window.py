@@ -146,7 +146,7 @@ from .query_controller import (  # noqa: E402
     QueryController,
     QueryHooks,
 )
-from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
+from .replylang import LANGUAGES, is_only_a_language_request, language_voice, note_reply_language, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
 from .speech import SpeechService, ensure_local_voice_server  # noqa: E402
@@ -3172,12 +3172,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
     def _reply_voice(self) -> str:
         """The voice to speak with: the reply language's, matching the
         character's gender, while a foreign reply language is active."""
-        if self._reply_language and self._reply_language != self._own_language():
-            _, female, male = LANGUAGES[self._reply_language]
-            avatar = get_avatar(self.settings.character_id)
-            gender = avatar.gender if avatar is not None else "Other"
-            return female if gender == "Female" else male
-        return ensure_local_voice_server(self.settings.tts_voice)
+        return language_voice(self._reply_language, self._own_language(), self.settings.character_id) or ensure_local_voice_server(self.settings.tts_voice)
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""
@@ -4061,6 +4056,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         """One reply in another language's voice ("how do I say … in Japanese"), then back to normal."""
         if not hasattr(self, "_language_before_once"):
             self._language_before_once = self._reply_language
+        note_reply_language(self.settings.tts_voice, language, self._own_language(), self.settings.character_id)
         self._reply_language = language
 
     def _restore_reply_language(self) -> None:
@@ -4315,12 +4311,13 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # same earlier turns regardless of how the user entered them.
         if self.conversation_active and interpreter_turn is None:
             wanted = requested_language(prompt)
-            if wanted is not None:
-                self._reply_language = (
-                    None if wanted == self._own_language() else wanted
-                )
-                if is_only_a_language_request(prompt) and self._last_user_prompt:
-                    prompt = self._last_user_prompt
+            # vx12 (rhY 2026-12-04 "she also switched voices suddenly"): another language only
+            # for THIS prompt, reset every prompt so "answer in French" cannot leak.
+            if wanted is not None and wanted != self._own_language():
+                note_reply_language(self.settings.tts_voice, wanted, self._own_language(), self.settings.character_id)
+            self._reply_language = wanted if wanted != self._own_language() else None
+            if is_only_a_language_request(prompt) and self._last_user_prompt:
+                prompt = self._last_user_prompt
         self._conversation_history.add_user(prompt)
         messages: list[dict[str, str]] | None = self._conversation_history.messages()
         # vd03b (crhy/spaced-0.8b docs/factbase-voxa.md): look the question up in the fact
@@ -4569,6 +4566,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
                 "disabled": False,
                 "token": None,
                 "reply_id": None,
+                # vx12 (rhY 2026-12-04): ONE reply, ONE voice at ONE rate, captured here.
+                "rate": self.settings.tts_rate,
+                "voice": self._reply_voice(),
             }
             self._early = state
         if state["disabled"]:
@@ -4589,7 +4589,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         if state is None:
             return
         live = self._live_client is not None and self.settings.face_mode == "live"
-        rate, voice = self.settings.tts_rate, self._reply_voice()
+        rate, voice = state["rate"], state["voice"]  # vx12: the pair captured at the reply's start
         if state["playing"]:
             if state.get("next") is None and state["queue"]:
                 text = " ".join(state["queue"])
@@ -4712,7 +4712,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self.speech.speak(
             text,
             self.settings.tts_rate,
-            self.settings.tts_voice,
+            self._reply_voice(),
             on_started=lambda: idle(self._set_status, "Speaking…", True),
             on_done=lambda: idle(self._set_status, "Ready"),
             on_error=lambda error: idle(self._speech_error, error),
