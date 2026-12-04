@@ -385,3 +385,32 @@ def test_endpoint_probe_reruns_on_each_new_pause() -> None:
         seg.step(b"\x00\x00" * 1600, 100.0, t)
         t += 0.1
     assert len(calls) == 2
+
+
+def test_segment_stream_hands_the_growing_utterance_to_on_partial_before_the_pause() -> None:
+    # Live dictation: the words are read while the user is still talking.
+    q: queue.Queue = queue.Queue()
+    for _ in range(20):  # 20 x 2000 bytes = 1.25 s of 16 kHz audio, no pause yet
+        q.put(LOUD_CHUNK)
+    partials: list[int] = []
+    stop_event = threading.Event()
+
+    def on_partial(pending: bytes) -> None:
+        partials.append(len(pending))
+        if len(partials) >= 3:
+            stop_event.set()
+
+    list(
+        segment_stream(
+            q,
+            stop_event,
+            threshold=500.0,
+            silence_seconds=10.0,
+            max_segment_seconds=30.0,
+            on_partial=on_partial,
+            partial_every_seconds=0.0,
+        )
+    )
+    assert len(partials) >= 3
+    assert partials == sorted(partials) and len(set(partials)) == len(partials)  # it grows
+    assert partials[0] >= 12800  # at least 0.4 s before the first pass

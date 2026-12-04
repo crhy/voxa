@@ -132,6 +132,7 @@ from .hardware import (  # noqa: E402
 from .hearing import HearingDirector, HearingSample  # noqa: E402
 from .installer import ollama_installed  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
+from .livedictation import LiveDictationSession  # noqa: E402
 from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
@@ -2724,10 +2725,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # Test builds: every accepted request, as heard and as passed on (see _trace_ignored).
         self._barge_trace("request", heard=heard[:160], text=text[:160])
         if self.conversation is not None:
-            # vx07: this utterance IS the request, so the capture that made it is spent:
-            # everything the microphone queued up to it is marked consumed and the pin moves
-            # past it. The next barge-in span starts at the first speech after this request,
-            # never at 120 s of already-answered turns (rhY's barge.log, 2026-12-03).
+            # vx07: this request spends its audio, so barge-in never re-reads answered turns.
             self.conversation.consume_request()
         if self.assistant.is_paused:
             allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share())
@@ -3850,8 +3848,12 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._external_dictation = True
         self._last_dictated = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
+        # Live dictation: words are typed while the user talks, corrected at each pause.
+        self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
+                                                    lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
         if self.conversation is not None:
             self.conversation.hold_prompt()
+            self.conversation.on_partial_text = self._live_dictation.partial
         if target:
             # Window discovery/application launch can take seconds. Dictation
             # mode must become active immediately, so focus the destination in
@@ -3887,7 +3889,10 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._external_dictation = False
         if self.assistant_model.state is AssistantState.DICTATING:
             self.assistant_model.set_state(AssistantState.READY, "")
+        if getattr(self, "_live_dictation", None) is not None:
+            self._live_dictation.close()
         if self.conversation is not None:
+            self.conversation.on_partial_text = None
             self.conversation.release_prompt()
 
     def _start_issue_flow(self, project: str, heard: str) -> None:
@@ -4027,6 +4032,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         """Handle one utterance while dictating: type it, undo it, send it, or stop."""
         generation = self._dictation_generation.value
         action = parse_dictation_control(text)
+        live = getattr(self, "_live_dictation", None)
+        if action and live is not None:
+            live.discard()  # a command's own words, typed live, are taken back
         if action == "stop":
             self._stop_external_dictation()
             self._on_tool_finished(ToolResult.success("Stopping dictation."))
@@ -4048,17 +4056,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             self._run_tool(intents.ToolCall("send_gmail", {}), text)
             return
 
-        typed = format_dictation(text)
-        self._last_dictated = typed
+        self._last_dictated = format_dictation(text)
         self._log_action(text, "dictation", ok=True)
-
-        def worker() -> None:
-            try:
-                typing.type_text(typed)
-            except Exception:  # noqa: BLE001 - worker boundary
-                idle(self._dictation_note, "I can't type here.", generation)
-
-        threading.Thread(target=worker, name="external-dictation", daemon=True).start()
+        live.final(text)  # what was typed live becomes exactly this sentence
 
     def _speak_next_reply_in(self, language: str) -> None:
         """One reply in another language's voice ("how do I say … in Japanese"), then back to normal."""

@@ -209,6 +209,8 @@ def segment_stream(
     endpoint_probe: Callable[[bytes], bool | None] | None = None,
     endpoint_policy: object = None,
     pause_transcribe: Callable[[bytes], None] | None = None,
+    on_partial: Callable[[bytes], None] | None = None,
+    partial_every_seconds: float = 0.7,
 ) -> Iterator[bytes]:
     """Yield PCM segments split at speech pauses from a live audio queue.
 
@@ -241,6 +243,10 @@ def segment_stream(
 
     The per-chunk rules live in :class:`SpeechSegmenter`; this function only supplies
     the queue, the stop event and the two wall-clock timeouts.
+
+    ``on_partial`` (live dictation, voxa/livedictation.py) receives the utterance heard so
+    far every ``partial_every_seconds`` while it grows, so words can be typed before the
+    pause.
     """
     segmenter = SpeechSegmenter(
         threshold=threshold,
@@ -253,6 +259,8 @@ def segment_stream(
         endpoint_policy=endpoint_policy,
         pause_transcribe=pause_transcribe,
     )
+    last_partial = time.monotonic()
+    last_partial_size = 0
 
     while not stop_event.is_set():
         try:
@@ -267,7 +275,16 @@ def segment_stream(
             now,
         )
         if completed is not None:
+            last_partial = now
+            last_partial_size = 0
             yield completed
+        elif on_partial is not None and now - last_partial >= partial_every_seconds:
+            pending = segmenter.pending()
+            # At least 0.4 s of 16 kHz 16-bit audio, and only when it grew.
+            if len(pending) >= 12800 and len(pending) > last_partial_size:
+                last_partial = now
+                last_partial_size = len(pending)
+                on_partial(pending)
 
         if (
             trailing_silence_seconds is not None
