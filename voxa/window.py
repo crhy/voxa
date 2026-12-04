@@ -149,7 +149,7 @@ from .query_controller import (  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService, is_local_voice, voice_server_healthy  # noqa: E402
+from .speech import SpeechService, ensure_local_voice_server  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
@@ -232,28 +232,6 @@ def face_server_command() -> list[str] | None:
             # Five diffusion steps retain the detail that distinguishes High.
             # The frame rate must match LIVE_FACE_FPS below.
             return [path, "--steps", "5", "--max-fps", str(LIVE_FACE_FPS)]
-    return None
-
-
-def voice_server_command() -> list[str] | None:
-    """The command that starts Maggie's local voice server (vx16), or None when not installed.
-
-    $VOXA_VOICE_SERVER_BIN overrides the search; the default is voiceinstall.py's host folder.
-    The server picks cuda with >= 4 GB of a card free and the CPU otherwise — it never touches
-    Strata's server beyond sharing the machine.
-    """
-    override = os.environ.get("VOXA_VOICE_SERVER_BIN", "").strip()
-    home = os.path.expanduser("~")
-    candidates = [override] if override else [
-        f"{home}/.local/share/voxa/voice-server/run-voice-server.sh",
-    ]
-    for path in candidates:
-        try:
-            found = subprocess.run(host_command(["test", "-x", path]), check=False, timeout=5).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            found = False
-        if found:
-            return [path]
     return None
 
 
@@ -3199,26 +3177,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             avatar = get_avatar(self.settings.character_id)
             gender = avatar.gender if avatar is not None else "Other"
             return female if gender == "Female" else male
-        self._ensure_local_voice_server(self.settings.tts_voice)
-        return self.settings.tts_voice
-
-    def _ensure_local_voice_server(self, voice: str) -> None:
-        """Start Maggie's host voice server the first time a local voice is about to speak (vx16).
-
-        One spawn attempt per run: when the bundle is not installed, or the server never comes
-        up, speech.py's fallbacks (Edge TTS, then eSpeak NG) answer instead — speech is never
-        blocked on a voice server.
-        """
-        if not is_local_voice(voice) or getattr(self, "_voice_server_attempted", False):
-            return
-        if voice_server_healthy():
-            return
-        command = voice_server_command()
-        if command is None:
-            return
-        self._voice_server_attempted = True
-        if not host_spawn(command):
-            log.info("the local voice server launcher exited immediately")
+        return ensure_local_voice_server(self.settings.tts_voice)
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""

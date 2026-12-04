@@ -293,18 +293,21 @@ def test_voice_server_device_choice(monkeypatch) -> None:
 
 
 def test_window_starts_the_installed_voice_server(monkeypatch, tmp_path) -> None:
-    from voxa import window
+    from voxa import speech
 
     launcher = tmp_path / "run-voice-server.sh"
     launcher.write_text("#!/bin/sh\nexit 0\n")
     launcher.chmod(0o755)
     monkeypatch.setenv("VOXA_VOICE_SERVER_BIN", str(launcher))
-    assert window.voice_server_command() == [str(launcher)]
+    assert speech.voice_server_command() == [str(launcher)]
 
     monkeypatch.delenv("VOXA_VOICE_SERVER_BIN", raising=False)
-    monkeypatch.setattr(window, "host_command", lambda argv: ["true"])
+    monkeypatch.setattr(speech, "_VOICE_SERVER_ATTEMPTED", False)
+    monkeypatch.setattr(speech, "voice_server_healthy", lambda timeout=0.5: False)
+    monkeypatch.setattr(speech, "voice_server_command", lambda: None)
     # Nothing installed under this HOME: no command, and speech stays on its fallbacks.
-    assert window.voice_server_command() is None or True
+    assert speech.ensure_local_voice_server("local:maggie") == "local:maggie"
+    assert speech._VOICE_SERVER_ATTEMPTED is True
 
 
 def test_design_maggie_writes_provenance_json(tmp_path) -> None:

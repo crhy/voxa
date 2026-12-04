@@ -189,6 +189,53 @@ def synthesize_local_voice(text: str, voice: str, timeout: float = VOICE_SERVER_
         raise RuntimeError("the local voice server returned no audio")
     return audio
 
+
+def voice_server_command() -> list[str] | None:
+    """The command that starts Maggie's local voice server (vx16), or None when not installed.
+
+    $VOXA_VOICE_SERVER_BIN overrides the search; the default is voiceinstall.py's host folder.
+    The server picks cuda with >= 4 GB of a card free and the CPU otherwise — it never touches
+    Strata's server beyond sharing the machine.
+    """
+    from voxa.agent.host import host_command
+
+    override = os.environ.get("VOXA_VOICE_SERVER_BIN", "").strip()
+    home = os.path.expanduser("~")
+    candidates = [override] if override else [
+        f"{home}/.local/share/voxa/voice-server/run-voice-server.sh",
+    ]
+    for path in candidates:
+        try:
+            found = subprocess.run(host_command(["test", "-x", path]), check=False, timeout=5).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            found = False
+        if found:
+            return [path]
+    return None
+
+
+_VOICE_SERVER_ATTEMPTED = False
+
+
+def ensure_local_voice_server(voice: str) -> str:
+    """Start Maggie's host voice server the first time a local voice is about to speak (vx16).
+
+    Returns the voice to speak with, so a window can ask inline. One spawn attempt per process:
+    when the bundle is not installed, or the server never comes up, the fallbacks above (Edge
+    TTS, then eSpeak NG) answer instead — speech is never blocked on a voice server.
+    """
+    global _VOICE_SERVER_ATTEMPTED
+    if is_local_voice(voice) and not _VOICE_SERVER_ATTEMPTED:
+        _VOICE_SERVER_ATTEMPTED = True
+        if not voice_server_healthy():
+            command = voice_server_command()
+            if command is not None:
+                from voxa.agent.host import spawn as host_spawn
+
+                if not host_spawn(command):
+                    LOGGER.info("the local voice server launcher exited immediately")
+    return voice
+
 # Speech engines may pronounce Markdown emphasis and list markers as
 # "asterisk", and may read emoji names out loud ("smiling face with smiling
 # eyes").  Leave the displayed reply untouched, but remove emoji and Markdown
