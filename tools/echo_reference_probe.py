@@ -27,7 +27,6 @@ import os
 import struct
 import sys
 import tempfile
-import threading
 import time
 import wave
 from pathlib import Path
@@ -50,6 +49,7 @@ _bootstrap_voxa_path()
 
 import numpy as np  # noqa: E402
 
+from voxa.anc import EchoCanceller  # noqa: E402
 from voxa.audio import AudioCapture  # noqa: E402
 from voxa.speech import SpeechService  # noqa: E402
 from voxa.timeline import RenderTimeline  # noqa: E402
@@ -129,6 +129,61 @@ def play_speak(service: SpeechService, _tone: str) -> None:
                   on_started=None, on_done=None, on_error=lambda message: print(f"speak error: {message}"))
 
 
+def probe_mic() -> bool:
+    """Open the microphone like the live app does and read the reference under a played tone.
+
+    The live silence reproduced in the Flatpak sits on this side: the tap fills the timeline,
+    but the capture path's clock (``capture_clock.stamp`` of the buffer arrival) and the
+    canceller's window must agree with the render clock, or ``reference_power()`` reads
+    silence while she talks and attribution abstains. This prints the numbers the live path
+    uses, per read, so the alignment can be judged from the probe output alone.
+    """
+    timeline = RenderTimeline()
+    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+    service.attach_render_timeline(timeline)
+    audio = AudioCapture()
+    audio.use_own_reference(timeline)
+    frames = []
+
+    def on_audio(_pcm, _level) -> None:
+        frames.append(_pcm)
+
+    audio.start("", on_audio, None, lambda message: print(f"capture error: {message}"))
+    audio.canceller = EchoCanceller()
+    audio._canceller_enabled = True  # noqa: SLF001 - probe mirrors window._prepare_microphone
+    tone = tempfile.mktemp(suffix=".wav", prefix="vx09-tone-")
+    make_tone(tone, seconds=2.0)
+    try:
+        service._open_generation("tts-file")  # noqa: SLF001 - probe drives the real method
+        service._play_file(tone, service.cancel_event)  # noqa: SLF001
+        level = power = 0.0
+        reads = 0
+        worst_gap = 0
+        for _ in range(150):
+            time.sleep(0.02)
+            level = max(level, audio.reference_level())
+            power = max(power, audio.reference_power())
+            if audio._last_arrival is not None and timeline.total > 0:
+                reads += 1
+                mic_start, _ = audio.capture_clock.stamp(audio._last_arrival, 1600)  # noqa: SLF001
+                asked = timeline.index_at_audible_time(mic_start)
+                worst_gap = max(worst_gap, asked - timeline.total)
+        print(f"[mic] frames={len(frames)} capture_latency={audio.capture_clock.latency} "
+              f"timeline_epoch={timeline.epoch} total={timeline.total}")
+        print(f"[mic] reference_level_max={level:.1f} reference_power_max={power:.6f} "
+              f"max_read_past_render={worst_gap} samples")
+        ok = level > 0.0 and power > 1e-5
+        print(f"[mic] reference_non_silent={ok}")
+        return ok
+    finally:
+        audio.stop()
+        service.stop()
+        try:
+            os.unlink(tone)
+        except OSError:
+            pass
+
+
 def main() -> int:
     print(f"echo reference probe: python {sys.version.split()[0]} "
           f"sandbox={Path('/app/lib/voxa/voxa.py').exists()}")
@@ -137,6 +192,9 @@ def main() -> int:
         attached, non_silent = probe_path(name, play)
         if not (attached and non_silent):
             failed.append(name)
+    if "--no-mic" not in sys.argv:
+        if not probe_mic():
+            failed.append("mic")
     if failed:
         print(f"PROBE FAIL: silent reference on: {', '.join(failed)}")
         return 1
