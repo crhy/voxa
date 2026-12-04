@@ -24,6 +24,7 @@ MAX_BUTTON_CHARS = 24
 # pick is not Voxa's choice to report.
 GPU_AUTO_LABEL = ""
 GPU_CPU_LABEL = "processor"
+GPU_CPU_FULL_LABEL = "CPU (GPUs full)"
 GPU_MISSING_LABEL = "card {index} (not in this machine)"
 
 AI_STATUS = {"online": "● Online", "starting": "● Starting…", "offline": "● Offline"}
@@ -39,18 +40,20 @@ def ai_status_for(models: list[str]) -> str:
     return "online" if any(name and " " not in name for name in models) else "offline"
 
 
-def gpu_status_detail(choice: str, card_indexes: tuple[int, ...]) -> str:
+def gpu_status_detail(choice: str, card_indexes: tuple[int, ...], gpus_full: bool = False) -> str:
     """Name the graphics card the Local AI status dot should report.
 
     ``card_indexes`` are the indexes ``hardware.detect_gpus`` listed on this machine,
     so a saved choice pointing at a card that is not here says so instead of lying.
+    ``gpus_full`` is the measured decision of task vx04: nothing saved says "cpu",
+    but no card can hold the small brain right now, so the dot says where it runs.
     """
     choice = normalize_gpu_choice(choice)
     if choice == "cpu":
         return GPU_CPU_LABEL
     index = gpu_choice_index(choice)
     if index is None:
-        return GPU_AUTO_LABEL
+        return GPU_CPU_FULL_LABEL if gpus_full else GPU_AUTO_LABEL
     if index not in card_indexes:
         return GPU_MISSING_LABEL.format(index=index)
     return f"card {index}"

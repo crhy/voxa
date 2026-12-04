@@ -277,16 +277,22 @@ class AiServerManager:
         if not model:
             return None, None
 
+        # Task vx04: decide before llama.cpp starts fitting layers. With the
+        # cards full of another workload, the GGUF brain runs on the CPU.
+        offload = self._small_brain_offloadable(model)
+
         choice = normalize_gpu_choice(self.settings.gpu_choice)
         env_overrides = self._gpu_env(card_named_in_command=True)
         bundled = engine.bundled_server()
         if bundled is not None:
             command = engine.server_command(
-                model, host, port, server=bundled, gpu_choice=choice, device=device
+                model, host, port, server=bundled, gpu_choice=choice, device=device, offload=offload
             )
             return command, env_overrides
 
         command = ["llama-server", "--model", model, "--host", host, "--port", str(port)]
+        if not offload:
+            command += ["-ngl", "0"]
         flags = engine.device_flags(device)
         if flags:
             command += flags
@@ -345,6 +351,19 @@ class AiServerManager:
             hardware.detect_gpu_devices(),
             reserved_gb=hardware.reserved_gpu_gb(self.settings.face_mode, True),
         )
+
+    @staticmethod
+    def _small_brain_offloadable(model: str) -> bool:
+        """True when llama.cpp may put the brain's layers on a graphics card.
+
+        The size is the GGUF file on disk (task vx04); a brain that is not on
+        disk yet keeps today's choice, because the download starts next.
+        """
+        try:
+            model_bytes = Path(model).stat().st_size
+        except OSError:
+            return True
+        return hardware.small_brain_on_gpu(model_bytes, hardware.free_gpu_vram_bytes())
 
     @staticmethod
     def _ollama_gpu_env(device: str) -> dict[str, str]:

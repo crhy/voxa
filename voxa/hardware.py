@@ -482,6 +482,42 @@ def busy_devices(devices: list[GpuDevice]) -> set[str]:
     return {device.device_id for device in devices if (device.used_vram_gb or 0.0) >= BUSY_VRAM_GB}
 
 
+# Task vx04: with Strata loaded the cards here hold only a few hundred MiB each
+# (measured: 287 and 261 MiB), and a small brain whose layers Ollama cannot fit
+# spends its loads thrashing and aborting. The decision is made before loading:
+# the model rides on the GPU only when some card holds it with headroom, and
+# the headroom is 1.3x the weights (hardware.py's own fit rule) plus a fixed
+# margin for the KV cache and whatever else starts beside it.
+SMALL_BRAIN_GPU_HEADROOM = 1.3
+SMALL_BRAIN_GPU_MARGIN_BYTES = 768 * 1024 * 1024
+
+
+def small_brain_on_gpu(
+    model_bytes: int,
+    free_vram_bytes_per_card: tuple[int | None, ...],
+    margin_bytes: int = SMALL_BRAIN_GPU_MARGIN_BYTES,
+) -> bool:
+    """True only when some card has ``model_bytes`` * 1.3 + ``margin_bytes`` free.
+
+    A card whose free VRAM cannot be read (None) is not a card with room; an
+    empty listing means no card at all, which is CPU too.
+    """
+    needed = model_bytes * SMALL_BRAIN_GPU_HEADROOM + margin_bytes
+    return any(free is not None and free >= needed for free in free_vram_bytes_per_card)
+
+
+def free_gpu_vram_bytes(devices: list[GpuDevice] | None = None) -> tuple[int | None, ...]:
+    """The VRAM free on each card right now, in bytes; None for a card that
+    reports no memory figures at all. Cheap enough to re-read per request:
+    other workloads (Strata) come and go between turns."""
+    cards = detect_gpu_devices() if devices is None else devices
+    free: list[int | None] = []
+    for device in cards:
+        gb = _free_vram_gb(device, 0.0)
+        free.append(None if gb is None else int(gb * (1024.0**3)))
+    return tuple(free)
+
+
 def parse_device_id(value: str) -> tuple[str, int] | None:
     """Split a saved card id ("nvidia:1") into vendor token and index.
 

@@ -2008,8 +2008,11 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
+        gpus_full = backend == "ollama" and not self._ai_client().small_brain_on_gpu(
+            self.settings.ollama_model
+        )
         detail = "" if backend == "strata" else gpu_status_detail(
-            self.settings.gpu_choice, tuple(gpu.index for gpu in self._detected_gpus)
+            self.settings.gpu_choice, tuple(gpu.index for gpu in self._detected_gpus), gpus_full
         )
         self.shell.model_selector.set_status(status, detail)
         self.ollama_models = models
