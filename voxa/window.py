@@ -149,7 +149,7 @@ from .query_controller import (  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService, ensure_local_voice_server  # noqa: E402
+from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
@@ -4592,10 +4592,10 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         rate, voice = self.settings.tts_rate, self._reply_voice()
         if state["playing"]:
             if state.get("next") is None and state["queue"]:
-                text = " ".join(state["queue"])
-                state["queue"].clear()
-                state["next"] = self.speech.prepare(text, rate, voice, on_ready=self._live_prepare if live else None)
-                state["next_text"] = text
+                text = pop_next_speakable(state["queue"])
+                if text:
+                    state["next"] = self.speech.prepare(text, rate, voice, on_ready=self._live_prepare if live else None)
+                    state["next_text"] = text
             return
         item = state.get("next")
         item_text = state.get("next_text") or ""
@@ -4603,10 +4603,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         state["next_text"] = ""
         text = ""
         if item is None:
-            if not state["queue"]:
+            text = pop_next_speakable(state["queue"])
+            if not text:
                 return
-            text = " ".join(state["queue"])
-            state["queue"].clear()
             if live or state["started"]:
                 # High needs a complete audio piece so its neural frames can
                 # be generated before playback.  Medium and Low may stream the

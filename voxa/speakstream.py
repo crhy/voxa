@@ -8,13 +8,27 @@ the rest is still being written. Pure Python: the window owns the queue and the 
 from __future__ import annotations
 
 import re
+import unicodedata
 
-# A sentence ends at . ! ? … (optionally followed by a closing quote or bracket) and then whitespace.
+# A sentence ends at . ! ? (optionally followed by a closing quote or bracket) and then whitespace.
+# "…" and "..." are pauses, not sentence ends, so they are handled separately (never a break).
 _SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]]*(?=\s)")
 # CJK sentences end at 。！？｡ with no following space.
 _CJK_SENTENCE_END = re.compile(r"[。！？｡]+[\"'”’)\]]*")
 # Models that write their working first: their stream must not be read aloud until the answer is known.
 _THINKING_MODEL = re.compile(r"qwen3|qwq|deepseek-r1|\br1\b|think|reason|gpt-oss|magistral", re.IGNORECASE)
+
+# A "." is NOT a sentence end when it belongs to an abbreviation or title, a single-letter initial
+# ("J. R. R. Tolkien", "U.S. Army"), "e.g."/"i.e.", a list marker ("1. Install it."), or a time
+# ("3:30 p.m."). The cases below mirror scorbo2/TalkWithMe's splitter (MIT); one test per case.
+_ABBREVIATIONS = frozenset(
+    """dr mr mrs ms mz prof st sr jr capt maj gen col sgt lt cm col approx vs etc ie eg et al
+    inc ltd co corp no fig rev ref sen rep gov rep supt det sgt maj a.m p.m am pm mt st""".split()
+)
+# An optional run of closing punctuation/quotes that can follow a sentence end.
+_TRAILING_CLOSERS = "\"'”’)\\]}"
+# vx10: a chunk that says nothing but a citation, punctuation or an emoji is dropped, never spoken.
+_SOURCE_TAG = re.compile(r"\(\s*[\w./-]*\.\w{1,6}\s*:\s*\d+(?:[-,]\s*\d+)*\s*\)")
 
 FIRST_CHUNK_MIN_CHARS = 20   # do not start on a two-word fragment such as "Sure."
 LATER_CHUNK_MIN_CHARS = 60   # later chunks are a sentence or two, so playback is not chopped up
@@ -45,6 +59,63 @@ def _last_clause_cut(pending: str, breaks: tuple[str, ...], min_piece: int) -> i
                 cut = candidate
             start = index + 1
     return cut
+
+
+def _is_real_period_end(pending: str, run_start: int) -> bool:
+    """True when a lone '.' at ``run_start`` really ends a sentence (not an abbreviation etc.)."""
+    prev = pending[run_start - 1] if run_start else ""
+    nxt = pending[run_start + 1] if run_start + 1 < len(pending) else ""
+    if prev == "." or nxt == ".":  # part of an ellipsis or a dotted acronym continuation
+        return False
+    if prev.isdigit() and nxt.isdigit():  # a decimal or version, e.g. 3.5, 11.26.4
+        return False
+    # A single letter before the dot, standing alone or continuing an acronym: J. R. R., U.S.
+    letter = re.search(r"([A-Za-z])$", pending[:run_start])
+    if letter:
+        before = run_start - 1
+        if before <= 0 or pending[before - 1].isspace() or pending[before - 1] == ".":
+            return False
+    # A whole abbreviation/title word: Dr., Mr., Mrs., etc., e.g., a.m., p.m.
+    head = re.findall(r"[A-Za-z]+", pending[max(0, run_start - 12):run_start])
+    if head:
+        last = head[-1].lower()
+        two = "".join(h.lower() for h in head[-2:])
+        if last in _ABBREVIATIONS or two in _ABBREVIATIONS:
+            return False
+    # A numbered-list marker at the start of a line ("1. Install it."), never a sentence end.
+    marker = re.search(r"(\d+)$", pending[:run_start])
+    if marker:
+        start = marker.start()
+        if start == 0 or pending[start - 1].isspace() or pending[start - 1] in "([{":
+            return False
+    return True
+
+
+def _iter_sentence_ends(pending: str):
+    """Yield the index just after every genuine sentence end in ``pending``."""
+    index, n = 0, len(pending)
+    while index < n:
+        if pending[index] in ".!?":
+            run_start = index
+            while index < n and pending[index] in ".!?":
+                index += 1
+            run_end = index
+            while index < n and pending[index] in _TRAILING_CLOSERS:
+                index += 1
+            if index < n and not pending[index].isspace():
+                continue  # the run is mid-word (a decimal, a URL, a domain): not a sentence end
+            has_mark = any(c in "!?" for c in pending[run_start:run_end])
+            if has_mark or (run_end - run_start == 1 and _is_real_period_end(pending, run_start)):
+                yield index
+        elif pending[index] == "…":
+            index += 1  # an ellipsis is a pause, never a sentence end
+        else:
+            index += 1
+
+
+def _piece_speakable(piece: str) -> bool:
+    """False when a piece has no letters/digits once a source tag is removed (emoji are symbols)."""
+    return any(unicodedata.category(c) in ("Ll", "Lu", "Lt", "Lo", "Nd") for c in _SOURCE_TAG.sub("", piece))
 
 
 def is_thinking_model(name: str) -> bool:
@@ -90,13 +161,13 @@ class SentenceFeeder:
             cut = len(pending)
         else:
             cut = 0
-            for match in _SENTENCE_END.finditer(pending):
-                minimum = LATER_CHUNK_MIN_CHARS if self.released_any else FIRST_CHUNK_MIN_CHARS
-                if match.end() >= minimum:
-                    cut = max(cut, match.end())
+            minimum = LATER_CHUNK_MIN_CHARS if self.released_any else FIRST_CHUNK_MIN_CHARS
+            for end in _iter_sentence_ends(pending):
+                if end >= minimum:
+                    cut = max(cut, end)
             for match in _CJK_SENTENCE_END.finditer(pending):
-                minimum = CJK_CHUNK_MIN_CHARS if self.released_any else 0
-                if match.end() >= minimum:
+                cminimum = CJK_CHUNK_MIN_CHARS if self.released_any else 0
+                if match.end() >= cminimum:
                     cut = max(cut, match.end())
             if not self.released_any and cut == 0:  # nothing long enough ended yet (a short "¡Claro!" does not count)
                 # First piece and no sentence end at all: try to start at a clause break.
@@ -109,6 +180,10 @@ class SentenceFeeder:
         piece = pending[:cut].strip()
         self._taken += cut
         if not piece:
+            return []
+        if not _piece_speakable(piece):
+            # A chunk with only punctuation, a source tag or an emoji has nothing to say: consume
+            # it so it is not repeated, but never hand it to the voice.
             return []
         self.released_any = True
         return [piece]
