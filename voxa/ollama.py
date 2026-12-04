@@ -290,6 +290,21 @@ class OllamaClient:
             return True
         return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
 
+    def _small_brain_request_on_gpu(self, model: str) -> bool:
+        """The decision ``generate_stream`` sends, without asking Ollama again.
+
+        The picker (``small_brain_on_gpu``) measures the size once per model and
+        fills ``_SMALL_BRAIN_SIZES``; a request re-reads the free VRAM, which
+        follows Strata loading and unloading between turns. A model the picker
+        has never seen keeps today's behaviour: no num_gpu in the request.
+        """
+        if self._small_brain_on_gpu is not None:
+            return self._small_brain_on_gpu
+        size = _SMALL_BRAIN_SIZES.get(_small_brain_model_key(model))
+        if size is None:
+            return True
+        return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+
     def _small_brain_size_bytes(self, model: str) -> int | None:
         """The installed size Ollama reports for ``model``, read once per model."""
         key = _small_brain_model_key(model)
@@ -442,7 +457,7 @@ class OllamaClient:
             # keeps short spoken answers factual and repeatable.
             "options": {"num_predict": num_predict, "temperature": 0.2},
         }
-        if not self.small_brain_on_gpu(model):
+        if not self._small_brain_request_on_gpu(model):
             # The GPUs cannot hold this brain: every request says so, before
             # Ollama starts fitting layers, spills and aborts the load (vx04).
             body["options"]["num_gpu"] = 0

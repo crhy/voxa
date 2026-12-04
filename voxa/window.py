@@ -2008,10 +2008,17 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
-        gpus_full = backend == "ollama" and not self._ai_client().small_brain_on_gpu(
-            self.settings.ollama_model
+        client = self._ai_client() if backend != "strata" else None
+        # Task vx04: with no card able to hold the brain, Ollama runs it on the
+        # CPU; the dot says so once. A client that predates the contract (the
+        # same guard as is_model_loaded) has no decision to report.
+        small_brain_probe = getattr(client, "small_brain_on_gpu", None)
+        gpus_full = (
+            backend == "ollama"
+            and small_brain_probe is not None
+            and not small_brain_probe(self.settings.ollama_model)
         )
-        detail = "" if backend == "strata" else gpu_status_detail(
+        detail = "" if client is None else gpu_status_detail(
             self.settings.gpu_choice, tuple(gpu.index for gpu in self._detected_gpus), gpus_full
         )
         self.shell.model_selector.set_status(status, detail)

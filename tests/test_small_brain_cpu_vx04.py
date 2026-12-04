@@ -154,13 +154,20 @@ def _tags_and_chat(model: str, size: int):
 
 
 def test_measured_machine_decides_cpu_per_request() -> None:
-    # No flag is passed: the size comes from Ollama's own list and the free
-    # VRAM from the canned nvidia-smi, exactly rhY's numbers.
+    # No flag is passed: the size comes from Ollama's own list (the picker
+    # measures it once per model) and the free VRAM from the canned nvidia-smi,
+    # exactly rhY's numbers.
+    client = OllamaClient()
+    with (
+        patch("subprocess.run", return_value=_run(FULL_CARDS)),
+        patch("voxa.ollama.open_url", side_effect=_tags_and_chat("spaced:0.8b-facts", MODEL_BYTES)),
+    ):
+        assert client.small_brain_on_gpu("spaced:0.8b-facts") is False
     with (
         patch("subprocess.run", return_value=_run(FULL_CARDS)),
         patch("voxa.ollama.open_url", side_effect=_tags_and_chat("spaced:0.8b-facts", MODEL_BYTES)) as opened,
     ):
-        OllamaClient().generate_stream(
+        client.generate_stream(
             model="spaced:0.8b-facts",
             prompt="hi",
             cancel_event=threading.Event(),
@@ -173,11 +180,17 @@ def test_measured_machine_decides_cpu_per_request() -> None:
 
 def test_roomy_machine_keeps_today_behaviour() -> None:
     roomy = "0, NVIDIA GeForce RTX 3060, 8192, 0, 0\n"
+    client = OllamaClient()
+    with (
+        patch("subprocess.run", return_value=_run(roomy)),
+        patch("voxa.ollama.open_url", side_effect=_tags_and_chat("gemma3:1b", 800 * MIB)),
+    ):
+        assert client.small_brain_on_gpu("gemma3:1b") is True
     with (
         patch("subprocess.run", return_value=_run(roomy)),
         patch("voxa.ollama.open_url", side_effect=_tags_and_chat("gemma3:1b", 800 * MIB)) as opened,
     ):
-        OllamaClient().generate_stream(
+        client.generate_stream(
             model="gemma3:1b",
             prompt="hi",
             cancel_event=threading.Event(),
@@ -195,11 +208,13 @@ def test_unknown_size_keeps_today_behaviour() -> None:
             return FakeResponse(b'{"models":[{"name":"spaced:0.8b-facts"}]}')
         return FakeResponse(_chat_lines())
 
+    client = OllamaClient()
     with (
         patch("subprocess.run", return_value=_run(FULL_CARDS)),
         patch("voxa.ollama.open_url", side_effect=open_url) as opened,
     ):
-        OllamaClient().generate_stream(
+        assert client.small_brain_on_gpu("spaced:0.8b-facts") is True
+        client.generate_stream(
             model="spaced:0.8b-facts",
             prompt="hi",
             cancel_event=threading.Event(),
