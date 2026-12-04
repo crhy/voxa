@@ -137,6 +137,13 @@ def test_shell_active_and_offline_manage_the_local_ai_server(window, monkeypatch
     window._on_shell_active()
     window._on_shell_offline()
 
+    # vx13: OFFLINE shows at once and the slow stops run off the GTK thread, within 1 s.
+    import time
+
+    deadline = time.monotonic() + 1.0
+    while actions != ["start", "stop"] and time.monotonic() < deadline:
+        _pump(10)
+        time.sleep(0.01)
     assert actions == ["start", "stop"]
 
 
