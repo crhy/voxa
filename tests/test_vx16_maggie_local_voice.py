@@ -352,7 +352,7 @@ def test_maggie_clip_provenance_ships_with_the_voice_server() -> None:
         assert 10.0 <= seconds <= 20.0
     assert meta["engine"] == "kokoro"
     assert meta["model"] == "onnx-community/Kokoro-82M-v1.0-ONNX"
-    assert meta["blend"] == {"bf_lily": 0.5, "bf_emma": 0.5}
+    assert meta["blend"] == {"bf_emma": 0.34, "bf_isabella": 0.33, "bf_lily": 0.33}  # rhY picked it by ear, 2026-12-04
     assert "adult" in meta["description"] and meta["designed_not_cloned"] is True
     assert meta["screen"]["pass"] is True
 
