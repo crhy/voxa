@@ -42,6 +42,8 @@ from .ui.preferences_constants import (  # noqa: E402
 # vx03: the one item a Local big-brain picker shows when its server is down;
 # the factory paints it insensitive, so rhY reads WHY the list is empty.
 _BIG_SERVER_DOWN = "Server not answering"
+# The picker's first item: an empty Model entry, the server's own default.
+_BIG_SERVER_DEFAULT = "Server default"
 
 
 class PreferencesMixin:
@@ -882,7 +884,9 @@ class PreferencesMixin:
             if model is None or not 0 <= index < model.get_n_items():
                 return
             text = model.get_string(index)
-            if text and text != _BIG_SERVER_DOWN:
+            if text == _BIG_SERVER_DEFAULT:
+                big_local_model_row.set_text("")
+            elif text and text != _BIG_SERVER_DOWN:
                 big_local_model_row.set_text(text)
 
         big_model_picker.connect("notify::selected-item", pick_big_model)
@@ -963,8 +967,14 @@ class PreferencesMixin:
             if generation != big_models_generation[0] or not big_models_alive[0]:
                 return
             big_models_applying[0] = True
-            items = [str(model_id) for model_id in ids] if ids else [_BIG_SERVER_DOWN]
+            # A DropDown always has a selection and re-picking it changes nothing,
+            # so the list leads with "Server default" and starts on the item that
+            # matches the entry: every model id, even a server's only one, is a
+            # real choice.
+            items = [_BIG_SERVER_DEFAULT] + [str(model_id) for model_id in ids] if ids else [_BIG_SERVER_DOWN]
             big_model_picker.set_model(Gtk.StringList.new(items))
+            current = big_local_model_row.get_text().strip()
+            big_model_picker.set_selected(items.index(current) if current in items[1:] else 0)
             big_models_applying[0] = False
 
         def query_big_models(*_args) -> None:
