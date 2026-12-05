@@ -77,6 +77,20 @@
 
 ### Fixed
 
+- **Paused: nothing but the user's addressed wake word wakes her, acts, or exits (vx22,
+  crhy/voxa#136).** One decision in `voxa/pausepolicy.py` now gates every paused path: the
+  wake-word resume, the request gate, and the exit phrases. Exit phrases must carry the SAME
+  addressed wake word as a resume - a sentence that merely opens with a word spelling like the
+  wake word ("vox abacus, cancel") stays paused. And with the echo reference honest at last
+  (vx09/vx19), the policy rejects what the capture ATTRIBUTES to her own voice
+  (`voxa/attribution.py`, source `echo`) whatever it spells and whatever the text share says: a
+  misheard echo of her own reply - "Voxa, the timer is set for five minutes", "Voxa, cancel"
+  coming back through the speakers - no longer ends the pause. `voxa/bargectl.py` still refuses
+  every barge-in while paused, but keeps measuring the source decision on those frames so the
+  pause gate has fresh evidence to read. `tests/test_vx22_pause_replay.py` replays the whole
+  voxatest paused corpus plus the collected holes (near-misses, partial wake words, noise
+  hallucinations, attributed echoes): 87 + 18 utterances, zero false triggers, wake recall 1.0.
+
 - **Hearing: mid-reply she no longer hears and answers herself.** A reference tap that measures
   silence while she is speaking is the missing reference (roadmap task 1), not a near-end turn,
   so the reference is treated as active by definition and the microphone is never credited to the
