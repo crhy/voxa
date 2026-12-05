@@ -33,7 +33,7 @@ from .factbase.db import FactDB
 from .factbase.ingest import Ingester, default_dirs
 from .factbase.query import forget as db_forget
 from .factbase.schema import Schema
-from .factbase.voxa_adapter import fact_context
+from .factbase.voxa_adapter import _NOTES_HEAD, fact_context
 from .smallbrain import DownloadCancelled, DownloadError, ModelFile, download
 
 log = logging.getLogger(__name__)
@@ -121,6 +121,48 @@ def inject(
     else:
         out.insert(0, {"role": "system", "content": known})
     return out
+
+
+# -- reading his notes aloud (vx21) -------------------------------------------
+# The best two matching notes, spoken as the user's own notes before she answers;
+# the ranking and the line format belong to fact_context, this only reads them.
+_SPEECH_NOTES_LIMIT = 2
+_SOURCE_TAG = re.compile(r" \(from [^()]*:\d+\)$")
+
+
+def matching_notes(question: str, directory: Path | None = None) -> list[str]:
+    """The notes of ``context`` that answered the question, as he wrote them:
+    best matches first, at most two, with the source tag the notes store appends
+    removed and no trailing punctuation."""
+    found = context(question, directory)
+    _, sep, tail = found.partition(_NOTES_HEAD)
+    if not sep:
+        return []
+    notes: list[str] = []
+    for line in tail.strip().splitlines():
+        line = line.strip()
+        if not line.startswith("- "):
+            break
+        text = _SOURCE_TAG.sub("", line[2:]).strip().rstrip(".!?,;:")
+        if text:
+            notes.append(text)
+        if len(notes) >= _SPEECH_NOTES_LIMIT:
+            break
+    return notes
+
+
+def notes_prefix(question: str, directory: Path | None = None) -> str:
+    """The matching notes quoted as the user's own notes ("" when none fit):
+    "Your notes say: ...". His words, said as his, never restated by Voxa as her
+    claim or as established fact; the model's answer continues behind them.
+    At most the best two; source tags are not spoken."""
+    notes = matching_notes(question, directory)
+    if not notes:
+        return ""
+    said = f"Your notes say: {notes[0]}."
+    if len(notes) > 1:
+        said += f" Your notes also say: {notes[1]}."
+    return said
 
 
 def ensure_shipped_db(

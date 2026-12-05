@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from . import websearch
+from . import factsdb, websearch
 from .agent import intents, planner
 from .agent.bigbrain import BigBrainUnavailable
 from .agent.brainreview import ReviewCase, Reviewer
@@ -147,6 +147,9 @@ class QueryHooks:
     # vb04 §2: is the user talking or a reply mid-flight? A background review's
     # correction waits for her to be idle, so it is never said over anyone.
     reply_running: Callable[[], bool] = lambda: False
+    # vx21: "Read my notes aloud when they match" (Preferences, on by default).
+    # A fake without the hook never reads notes: exactly the old query.
+    read_notes_aloud: Callable[[], bool] = lambda: False
 
 
 class QueryController:
@@ -221,6 +224,15 @@ class QueryController:
         # bridge line was spoken: the turn log's time-to-first-spoken-word (#116 §6).
         first_batch_at: list[float] = []
         turn_started = self._clock()
+
+        # vx21: when his own notes answer the question, she first reads them out as his, before
+        # the model gets started on it. If the setting is off, this is exactly the query it was.
+        notes_prefix = ""
+        if getattr(self._ui, "read_notes_aloud", lambda: False)():
+            notes_prefix = factsdb.notes_prefix(prompt)
+        if notes_prefix and self._ui.conversation_active():
+            first_batch_at.append(self._clock())  # his notes are the first words spoken in this turn
+            self._ui.speak(notes_prefix)
 
         def flush_chunks() -> None:
             if pending_chunks:
@@ -358,7 +370,7 @@ class QueryController:
                     if continuation:
                         answer = f"{answer} {continuation}".strip()
                 flush_chunks()
-                self._ui.schedule(self._on_query_finished, answer, generation, cancel_event, heard)
+                self._ui.schedule(self._on_query_finished, answer, generation, cancel_event, heard, notes_prefix)
                 if not cancel_event.is_set():
                     self.last_brain = BIG_BRAIN if continuation else LITTLE_BRAIN
                     self._record_turn(
@@ -824,7 +836,7 @@ class QueryController:
     # ---- the generation-tagged reports MainWindow reacts to -------------------------
 
     def _on_query_finished(self, answer: str, generation: int, cancel_event: threading.Event,
-                           heard: str = "") -> bool:
+                           heard: str = "", notes_prefix: str = "") -> bool:
         if not self._ui.current(generation, cancel_event):
             return False
         self.stop_model_loading()
@@ -850,9 +862,12 @@ class QueryController:
         if spoken and spoken != FALSE_CLAIM_REPLY and self.search_results:
             query = ((self.search_record or {}).get("args") or {}).get("query", "")
             spoken = websearch.grounded_answer(spoken, self.search_results, query)
-        if spoken != answer:
-            self._ui.show_reply(spoken)
-        self._ui.show_answer(spoken)
+        # vx21: what was read out as the user's own notes rides in front of the
+        # answer on screen too; the answer itself is kept and remembered as hers.
+        display = f"{notes_prefix} {spoken}" if notes_prefix and spoken else spoken
+        if display != answer:
+            self._ui.show_reply(display)
+        self._ui.show_answer(display)
         replaced = spoken == FALSE_CLAIM_REPLY
         if spoken:
             self._history.add_assistant(spoken)

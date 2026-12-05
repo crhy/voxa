@@ -585,6 +585,13 @@ class PreferencesMixin:
         )
         auto_speak_row.set_active(self.settings.auto_speak)
         conversation_group.add(auto_speak_row)
+        # vx21: his own fact-base notes, read aloud as his before she answers.
+        notes_row = Adw.SwitchRow(
+            title="Read my notes aloud when they match",
+            subtitle="When your fact base has notes that answer a question, she reads them first, as your notes",
+        )
+        notes_row.set_active(bool(self.settings.read_notes_aloud))
+        conversation_group.add(notes_row)
         # Where the local weather, the local news and "near me" look (issue #101).
         location_group = Adw.PreferencesGroup(
             title="Location",
@@ -1033,6 +1040,7 @@ class PreferencesMixin:
             endpoint_row,
             strata_row,
             auto_speak_row,
+            notes_row,
             web_search_row,
             wake_word_row,
             character_row,
@@ -1065,6 +1073,7 @@ class PreferencesMixin:
         endpoint_row,
         strata_row,
         auto_speak_row,
+        notes_row,
         web_search_row,
         wake_word_row,
         character_row,
@@ -1141,6 +1150,7 @@ class PreferencesMixin:
             key_row.set_text("")
             key_note.set_text("key saved" if kept.ok else "could not be kept in your keyring")
         self.settings.auto_speak = auto_speak_row.get_active()
+        self.settings.read_notes_aloud = notes_row.get_active()
         echo_modes = self._echo_mode_choices()
         self.settings.echo_mode = echo_modes[min(echo_row.get_selected(), len(echo_modes) - 1)]
         self.settings.echo_mode_user_picked = True
