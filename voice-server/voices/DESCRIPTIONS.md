@@ -30,3 +30,5 @@ voices speak English. Nothing is ever cloned from a real person
 | Seamus | A warm, friendly, sexy adult Irish man of 21-26, English with an easy Dublin accent, low-medium pitch, dry and amiable, close microphone, quiet room. | bm_lewis 1.0 |
 | Valentina | A warm, friendly, sexy adult Mexican woman of 21-26, English with a Mexican Spanish accent, medium pitch, bright and open, close microphone, quiet room. | ef_dora 0.7, hf_alpha 0.3 |
 | Étienne | A warm, friendly, sexy adult French man of 21-26, English with a Parisian French accent, medium-low pitch, soft and amused, close microphone, quiet room. | hm_omega 0.7, bm_fable 0.3 |
+| Maggie | A warm, friendly, sexy adult Irish woman of 21-26 (early-to-mid twenties), clear Dublin accent, medium pitch, natural and expressive, close microphone, quiet room. | vx16 (see docs/notes/vx16-maggie.md) |
+| Aoife | A warm, friendly, sexy adult Irish woman of 21-26, soft Dublin accent, medium-high pitch, lively and reassuring, close microphone, quiet room. | Maggie (voice-server/voices/maggie.wav) |
