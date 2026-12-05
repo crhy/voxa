@@ -132,9 +132,17 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult British woman of 21-26, English with Received "
         "Pronunciation, medium pitch, polite and quick, close microphone, quiet room.",
         (
+            # Kokoro cannot make a distinct RP woman: its female pool is one tight
+            # cluster (every two-voice blend stays within Maggie/Grace distance of
+            # the shipped bf/af voices; tools/voice_distances.py). Charlotte is
+            # therefore DESIGNED with Qwen3-TTS VoiceDesign instead (the documented
+            # fallback), and the Kokoro blends below stay for listening only.
+            Candidate(tag="qwen-rp-woman", engine="qwen", blend={},
+                      instruct="A warm, friendly, sexy adult British woman of 21-26, English "
+                               "with Received Pronunciation, medium pitch, polite and quick.",
+                      seed=140),
             _c("alice-sky", {"bf_alice": 0.6, "af_sky": 0.4}, 142),
-            _c("alice-sky-sarah", {"bf_alice": 0.4, "af_sky": 0.3, "af_sarah": 0.3}, 143),
-            _c("alice", {"bf_alice": 1.0}, 141),
+            _c("nova-sky-alpha", {"af_nova": 0.4, "af_sky": 0.3, "hf_alpha": 0.3}, 144),
         ),
     ),
     "chidi": Character(
@@ -225,9 +233,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult Arabic-speaking woman of 21-26, English with a "
         "Levantine Arabic lilt, medium pitch, melodic and friendly, close microphone, quiet room.",
         (
+            _c("alpha-nova-nezumi", {"hf_alpha": 0.4, "af_nova": 0.3, "jf_nezumi": 0.3}, 234),
             _c("dora-pt-alpha", {"pf_dora": 0.6, "hf_alpha": 0.4}, 232),
             _c("dora-pt", {"pf_dora": 1.0}, 231),
-            _c("dora-pt-sara", {"pf_dora": 0.5, "if_sara": 0.5}, 233),
         ),
     ),
     "oliver": Character(
@@ -285,9 +293,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult Mexican woman of 21-26, English with a Mexican "
         "Spanish accent, medium pitch, bright and open, close microphone, quiet room.",
         (
-            _c("dora-es-sara-alpha", {"ef_dora": 0.4, "if_sara": 0.35, "hf_alpha": 0.25}, 294),
-            _c("dora-es-sara", {"ef_dora": 0.6, "if_sara": 0.4}, 292),
-            _c("dora-es", {"ef_dora": 1.0}, 291),
+            _c("dora-alpha", {"ef_dora": 0.7, "hf_alpha": 0.3}, 295),
+            _c("dora-beta", {"ef_dora": 0.7, "hf_beta": 0.3}, 296),
+            _c("dora-sky", {"ef_dora": 0.7, "af_sky": 0.3}, 297),
         ),
     ),
     "etienne": Character(
@@ -295,9 +303,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult French man of 21-26, English with a Parisian French "
         "accent, medium-low pitch, soft and amused, close microphone, quiet room.",
         (
-            _c("eric-fable", {"am_eric": 0.4, "bm_fable": 0.6}, 304),
-            _c("alex-pt-fable", {"pm_alex": 0.5, "bm_fable": 0.5}, 303),
-            _c("alex-pt", {"pm_alex": 1.0}, 301),
+            _c("omega-fable", {"hm_omega": 0.7, "bm_fable": 0.3}, 305),
+            _c("omega-puck", {"hm_omega": 0.6, "am_puck": 0.4}, 306),
+            _c("omega-echo", {"hm_omega": 0.7, "am_echo": 0.3}, 307),
         ),
     ),
 }
@@ -308,7 +316,7 @@ def used_embeddings() -> set[str]:
     return {name for ch in CHARACTERS.values() for cand in ch.candidates for name in cand.blend}
 
 
-def load_embeddings(voices_dir: Path) -> dict[str, "np.ndarray"]:
+def load_embeddings(voices_dir: Path) -> dict:
     """One Kokoro style embedding per name: 510 rows x 256 float32 (ONNX .bin layout)."""
     import numpy as np
 
@@ -394,8 +402,9 @@ def render_sentences(kokoro, style, sentences=TEST_SENTENCES, settings=SETTINGS)
 
 def write_wav(path: Path, audio, sr: int) -> float:
     """24 kHz mono PCM16 with a steady peak; returns the seconds written."""
-    import numpy as np
     import wave
+
+    import numpy as np
 
     clip = np.asarray(audio, dtype=np.float32).reshape(-1)
     peak = float(np.max(np.abs(clip))) or 1.0
@@ -513,21 +522,21 @@ def voice_json(character: Character, cand: Candidate, wav_path: Path, screen_rep
 def generate_character(character: Character, samples_dir: Path, kokoro=None, embeds: dict | None = None,
                        screen_fn=screen_report_for, only: list[int] | None = None) -> list[Path]:
     """Render + screen + save every candidate of one character; returns the WAVs made."""
-    if kokoro is None:
-        from kokoro_onnx import Kokoro
-
-        merge = Path(samples_dir) / "merged_vx17.npz"
-        import numpy as np
-
-        embeddings = embeds or load_embeddings(Path(DEFAULT_EMBEDS))
-        np.savez(merge, **{name: embeddings[name] for name in used_embeddings()})
-        kokoro = Kokoro(DEFAULT_MODEL, str(merge))
-        embeds = embeddings
     made: list[Path] = []
     for index, cand in enumerate(character.candidates, start=1):
         if only and index not in only:
             continue
         if cand.engine == "kokoro":
+            if kokoro is None:  # lazy: a --only qwen render needs no kokoro at all
+                from kokoro_onnx import Kokoro
+
+                merge = Path(samples_dir) / "merged_vx17.npz"
+                import numpy as np
+
+                embeddings = embeds or load_embeddings(Path(DEFAULT_EMBEDS))
+                np.savez(merge, **{name: embeddings[name] for name in used_embeddings()})
+                kokoro = Kokoro(DEFAULT_MODEL, str(merge))
+                embeds = embeddings
             audio, sr = render_sentences(kokoro, blend_style(embeds, cand.blend))
         else:  # qwen voice design: the design model is the runtime (CPU only)
             audio, sr = render_qwen(cand)
@@ -594,10 +603,12 @@ def main(argv: list[str] | None = None) -> int:
     samples_dir = Path(args.samples)
     embeds = None
     kokoro = None
-    if any(CHARACTERS[cid].candidates[0].engine == "kokoro" or
-           any(cand.engine == "kokoro" for cand in CHARACTERS[cid].candidates) for cid in ids):
-        from kokoro_onnx import Kokoro
+    picked = {cid: [cand for i, cand in enumerate(CHARACTERS[cid].candidates, 1)
+                    if not args.only or i in args.only]
+              for cid in ids}
+    if any(cand.engine == "kokoro" for cid in ids for cand in picked[cid]):
         import numpy as np
+        from kokoro_onnx import Kokoro
 
         embeds = load_embeddings(Path(DEFAULT_EMBEDS))
         need = {name for cid in ids for cand in CHARACTERS[cid].candidates for name in cand.blend}
