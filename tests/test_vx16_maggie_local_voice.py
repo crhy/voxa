@@ -282,11 +282,21 @@ def test_voice_server_contract_without_a_model(tmp_path) -> None:
 
 def test_voice_server_device_choice(monkeypatch) -> None:
     module = _load_voice_server()
+    monkeypatch.setattr(module, "cuda_providers", lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"])
     monkeypatch.setattr(module, "cuda_free_gb", lambda: 11.2)
     assert module.pick_device("auto") == "cuda"
     monkeypatch.setattr(module, "cuda_free_gb", lambda: 3.9)
+    # vx19: the floor is 2 GB, not 4 - a CUDA build that boots is worth using even
+    # when the cards are tight (the server only ever takes what it can).
+    assert module.pick_device("auto") == "cuda"
+    monkeypatch.setattr(module, "cuda_free_gb", lambda: 1.5)
     assert module.pick_device("auto") == "cpu"
     monkeypatch.setattr(module, "cuda_free_gb", lambda: None)
+    assert module.pick_device("auto") == "cpu"
+    # vx19: the provider lie - an onnxruntime build without CUDA support never
+    # gets a cuda device, however much VRAM is free.
+    monkeypatch.setattr(module, "cuda_providers", lambda: ["CPUExecutionProvider"])
+    monkeypatch.setattr(module, "cuda_free_gb", lambda: 11.2)
     assert module.pick_device("auto") == "cpu"
     assert module.pick_device("cpu") == "cpu"
     assert module.pick_device("cuda") == "cuda"
@@ -302,12 +312,13 @@ def test_window_starts_the_installed_voice_server(monkeypatch, tmp_path) -> None
     assert speech.voice_server_command() == [str(launcher)]
 
     monkeypatch.delenv("VOXA_VOICE_SERVER_BIN", raising=False)
-    monkeypatch.setattr(speech, "_VOICE_SERVER_ATTEMPTED", False)
     monkeypatch.setattr(speech, "voice_server_healthy", lambda timeout=0.5: False)
     monkeypatch.setattr(speech, "voice_server_command", lambda: None)
-    # Nothing installed under this HOME: no command, and speech stays on its fallbacks.
+    # Nothing installed under this HOME: no launcher to supervise, and speech stays
+    # on its fallbacks. vx19: the one-attempt _VOICE_SERVER_ATTEMPTED flag is gone -
+    # the supervisor simply has nothing to start, so it is not active.
     assert speech.ensure_local_voice_server("local:maggie") == "local:maggie"
-    assert speech._VOICE_SERVER_ATTEMPTED is True
+    assert not speech.default_supervisor().active()
 
 
 def test_design_maggie_writes_provenance_json(tmp_path) -> None:
