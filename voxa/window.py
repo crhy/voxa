@@ -124,6 +124,7 @@ from .endpoint import EndpointPolicy  # noqa: E402
 from .generation import Generation  # noqa: E402
 from .hardware import (  # noqa: E402
     Gpu,
+    GpuPollPolicy,
     GpuUsage,
     detect_available_model_memory_gb,
     detect_gpus,
@@ -186,7 +187,6 @@ WAKE_WHISPER_MODEL = "tiny"
 # How long a number or a station name is taken as the answer to the open station list.
 RADIO_CHOICE_SECONDS = 45.0
 MEDIA_START_TOOLS = frozenset({"play_radio", "play_tv", "play_music", "play_video", "play_youtube"})
-GPU_POLL_INTERVAL_SECONDS = 2.0
 # The "Graphics card" row of Preferences (crhy/voxa#9). The first two entries are
 # fixed; detected cards are appended after them, in detect_gpus() order.
 # A few turns of history keeps the model aware of what was just said without
@@ -1956,13 +1956,14 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         generation = self._gpu_generation.bump()
 
         def worker() -> None:
-            # Sample immediately (off the UI thread) so the gauge doesn't sit
-            # at 0% for a full interval before its first real reading.
+            # Sample immediately (off the UI thread); the policy slows the
+            # nvidia-smi/rocm-smi probe once the card reads idle (#134).
+            policy = GpuPollPolicy()
             while True:
                 usage = sample_gpu_usage()
                 if usage is not None and not stop_event.is_set():
                     idle(self._apply_gpu_usage, usage, generation)
-                if stop_event.wait(GPU_POLL_INTERVAL_SECONDS):
+                if stop_event.wait(policy.next_delay(usage)):
                     break
 
         threading.Thread(target=worker, name="gpu-monitor", daemon=True).start()
