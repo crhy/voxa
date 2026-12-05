@@ -2633,6 +2633,11 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         except (TypeError, ValueError):
             return 0.0
 
+    def _paused_source(self) -> str | None:
+        """Who the capture path thinks spoke (voxa/attribution.py: user, echo, uncertain)."""
+        evidence = getattr(self.conversation, "audio_evidence", None)
+        return getattr(evidence, "source", None)
+
     def _on_conversation_woken(self) -> bool:
         if self.assistant.is_paused:
             # Paused, the wake word is the ONLY thing that ends a pause. The conversation
@@ -2641,7 +2646,8 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
             # paused assistant (issue 136), and neither may an echo of her last reply, which
             # keeps its protected "Voxa" even after the echo filter strips her words.
             heard = self.conversation.last_heard if self.conversation is not None else ""
-            allowed, _rest, _why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share())
+            allowed, _rest, _why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
+                                                self._paused_source())
             if not allowed:
                 self._barge_trace("pause-reject", heard=heard[:160], why=_why)
                 return False
@@ -2713,7 +2719,8 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
             # vx07: this request spends its audio, so barge-in never re-reads answered turns.
             self.conversation.consume_request()
         if self.assistant.is_paused:
-            allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share())
+            allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
+                                              self._paused_source())
             if not allowed:
                 # Stay paused: the sentence is neither a resume nor a request.
                 self._barge_trace("pause-reject", heard=heard[:160], why=why)
@@ -2759,7 +2766,8 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
             # "never mind", "done" and "see you" end nothing (issue 136). Only a
             # sentence that names Voxa acts ("Voxa, go offline").
             heard = self.conversation.last_heard if self.conversation is not None else ""
-            if paused_exit_action(heard, self.settings.wake_word) is None:
+            if paused_exit_action(heard, self.settings.wake_word, self._paused_own_share(),
+                                  self._paused_source()) is None:
                 self._barge_trace("pause-reject", heard=heard[:160], why=f"exit {kind}")
                 return False
         self.query_cancel.set()
