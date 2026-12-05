@@ -206,7 +206,23 @@ def _ensure_glib_loop() -> None:
 
     loop = GLib.MainLoop()
     _LOOP["run"] = loop
-    threading.Thread(target=loop.run, name="test-glib-loop", daemon=True).start()
+    thread = threading.Thread(target=loop.run, name="test-glib-loop", daemon=True)
+    _LOOP["thread"] = thread
+    thread.start()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _stop_glib_loop_after_this_module():
+    """The default main loop must not outlive this module: left running on a side thread it
+    dispatches GTK sources off the main thread for every later GTK test (segfault in
+    test_window_offline.py during the full suite)."""
+    yield
+    loop = _LOOP.pop("run", None)
+    thread = _LOOP.pop("thread", None)
+    if loop is not None:
+        loop.quit()
+    if thread is not None:
+        thread.join(timeout=5)
 
 
 def _tone_pcm(seconds: float, rate: int = 24000, amplitude: int = 12000) -> bytes:
