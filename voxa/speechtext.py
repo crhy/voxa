@@ -94,7 +94,7 @@ def _int_to_roman(n: int) -> str:
     if not 0 < n < 4000:
         return ""
     out: list[str] = []
-    for value, symbol in _ROMAN_VALUES:
+    for symbol, value in _ROMAN_VALUES:
         while n >= value:
             out.append(symbol)
             n -= value
@@ -181,7 +181,9 @@ def _expand_years(text: str) -> str:
 
 _ORDINAL = re.compile(r"\b(\d{1,4})(st|nd|rd|th)\b", re.IGNORECASE)
 # "3:30 pm", "9:00 a.m.", "6:45PM" - never a ratio ("1:2") or a timestamp ("12:34:56").
-_TIME = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\s?(a\.?m\.?|p\.?m\.?)?\b")
+_TIME = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?((?:\s?)(?:a\.?m\.?|p\.?m\.?))?\b")
+# "3 p.m.", "2:30pm", "at 9 am": an hour alone with a meridiem still reads as a time.
+_MERIDIEM = re.compile(r"(?i)\b(\d{1,2})(?::([0-5]\d))?(\s?)([ap])\.?\s?m\.?(?![a-z])")
 _MONEY = re.compile(r"(?<![\w.])([$€£¥])(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?)(?![\w.])")
 _PERCENT = re.compile(r"(?<![\w.])\b(\d+(?:\.\d+)?)\s?%")
 
@@ -194,7 +196,7 @@ def _expand_times(text: str) -> str:
     def repl(match: re.Match[str]) -> str:
         if match.group(0).count(":") > 1:
             return match.group(0)  # a timestamp reads itself: 12:34:56
-        hour, minute, meridiem = int(match.group(1)), match.group(2), (match.group(3) or "").lower()
+        hour, minute, meridiem = int(match.group(1)), match.group(2), (match.group(3) or "").strip().lower()
         hour_word = cardinal(hour) if 0 < hour else "midnight"
         if hour == 12:
             hour_word = "twelve"
@@ -208,7 +210,19 @@ def _expand_times(text: str) -> str:
             spoken += " A M" if meridiem.startswith("a") else " P M"
         return spoken
 
-    return _TIME.sub(repl, text)
+    text = _TIME.sub(repl, text)
+
+    def meridiem_repl(match: re.Match[str]) -> str:
+        hour, minute, _, ampm = match.group(1), match.group(2), match.group(3), match.group(4).lower()
+        if not 0 < int(hour) <= 12:
+            return match.group(0)  # "13 pm" is not an hour: leave the digits alone
+        if minute:
+            spoken = _TIME.sub(repl, f"{hour}:{minute}")
+        else:
+            spoken = cardinal(int(hour)) + (" o'clock" if ampm else "")
+        return spoken + (" A M" if ampm == "a" else " P M")
+
+    return _MERIDIEM.sub(meridiem_repl, text)
 
 
 _MONEY_UNITS = {"$": "dollar", "€": "euro", "£": "pound", "¥": "yen"}
@@ -242,7 +256,11 @@ _UNITS = [
     (r"(\d+(?:\.\d+)?)\s?kph\b", "kilometers per hour"),
     (r"(\d+(?:\.\d+)?)\s?mph\b", "miles per hour"),
     (r"(\d+(?:\.\d+)?)\s?km\b", "kilometers"),
+    (r"(\d+(?:\.\d+)?)\s?(?:miles?|mi)\b", "miles"),
+    (r"(\d+(?:\.\d+)?)\s?(?:lbs?|pounds?)\b", "pounds"),
     (r"(\d+(?:\.\d+)?)\s?kg\b", "kilograms"),
+    (r"(\d+(?:\.\d+)?)\s?cm\b", "centimeters"),
+    (r"(\d+(?:\.\d+)?)\s?mm\b", "millimeters"),
     (r"(\d+(?:\.\d+)?)\s?GHz\b", "gigahertz"),
     (r"(\d+(?:\.\d+)?)\s?MHz\b", "megahertz"),
     (r"(\d+(?:\.\d+)?)\s?GB\b", "gigabytes"),

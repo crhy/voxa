@@ -164,7 +164,7 @@ def start_fake_stream_server() -> int:
             self.close_connection = True
             rate = 24000
             self.wfile.write(json.dumps({"rate": rate, "channels": 1, "bits": 16}).encode() + b"\n")
-            for clause in range(3):  # 0.5 s per clause, flushed as it is "rendered"
+            for _ in range(3):  # 0.5 s per clause, flushed as it is "rendered"
                 time.sleep(0.2)
                 self.wfile.write(_tone_pcm(0.5, rate))
                 self.wfile.flush()

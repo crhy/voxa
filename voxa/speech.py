@@ -765,7 +765,9 @@ def _audio_sink_tail() -> str:
         if path:
             # named "sink" like the live path: the render tap and the vx19 audio-start probe
             # attach in front of / onto the sink whichever output this machine uses.
-            return f'wavenc ! filesink name=sink location="{path}"'
+            # async=false: a filesink that waits for its first buffer to finish the
+            # state change (this machine's default) leaves the pipeline in PAUSED.
+            return f'wavenc ! filesink name=sink async=false location="{path}"'
     return "autoaudiosink"
 def _file_sink_path() -> str:
     """The WAV path VOXA_AUDIO_SINK=file:<path> asks the speech pipeline to write.
@@ -875,9 +877,17 @@ class SpeechService:
             return
         from .timeline import GstSinkClock, attach_render_tap
 
+        sink_element = None
+        if _audio_sink_spec().startswith("file:"):
+            # VOXA_AUDIO_SINK=file appends wavenc to the tail: tapping the encoded
+            # bytes is useless AND unlinkable (wavenc speaks x-wav, the tap branch
+            # wants raw). Feed the tee the PCM one stage earlier, like the live
+            # autoaudiosink chain always does.
+            sink_element = pipeline.get_by_name("voxa_volume")
         try:
             self.tap = attach_render_tap(
                 pipeline, timeline, self._generation or path, path, Gst,
+                sink_element=sink_element,
                 sink_clock=GstSinkClock(pipeline, timeline.sample_rate))
         except Exception as exc:  # noqa: BLE001 - multimedia boundary
             self.tap = {"attached": False, "error": str(exc)}
