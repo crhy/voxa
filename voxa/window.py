@@ -486,6 +486,7 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
                 reset_early_speech=lambda: setattr(self, "_early", None),
                 auto_speak_enabled=lambda: bool(self.settings.auto_speak),
                 auto_speak=self.speak_response,
+                read_notes_aloud=lambda: bool(self.settings.read_notes_aloud),
                 log_action=self._log_action,
                 cmd_timings=self._cmd_timings,
                 tool_ran=lambda: self._tool_ran_for_request,
