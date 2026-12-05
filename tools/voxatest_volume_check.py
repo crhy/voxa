@@ -209,7 +209,7 @@ def main() -> int:
             noise_db = min(rms_dbfs(t) for t in thirds)  # the room floor, not a transient
             proc: list = []
 
-            def start_play() -> None:
+            def start_play(proc=proc) -> None:
                 proc.append(subprocess.Popen(["paplay", str(phrase)],
                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
 
@@ -240,7 +240,7 @@ def main() -> int:
                                "never lowered below the initial level")
                 print(json.dumps(out))
                 return 1
-            run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"+5%"])
+            run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"])
             time.sleep(0.2)
 
 

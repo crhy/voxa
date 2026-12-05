@@ -126,7 +126,6 @@ def main() -> int:
         stream_mean[item["file"]] = float(np.mean(probs))
         stream_max[item["file"]] = float(np.max(probs))
 
-    rows = []
     methods = [
         ("Silero VAD 0.5", silero_prob, "mean_window_prob > 0.5", silero_ms),
         ("Jev-Tiny noul", noul_prob, "prob > 0.5", noul_ms),
@@ -136,9 +135,9 @@ def main() -> int:
     summary = {}
     for name, probs, rule, lat in methods:
         decided = [probs[item["file"]] > args.threshold for item in labels_doc]
-        acc = sum(1 for lab, dec in zip(labels, decided) if (lab == "speech") == dec) / len(labels)
-        fp = sum(dec for lab, dec in zip(labels, decided) if lab == "non-speech") / 20
-        fn = sum(not dec for lab, dec in zip(labels, decided) if lab == "speech") / 20
+        acc = sum(1 for lab, dec in zip(labels, decided, strict=False) if (lab == "speech") == dec) / len(labels)
+        fp = sum(dec for lab, dec in zip(labels, decided, strict=False) if lab == "non-speech") / 20
+        fn = sum(not dec for lab, dec in zip(labels, decided, strict=False) if lab == "speech") / 20
         summary[name] = {"accuracy": round(acc, 4), "false_speech_on_nonspeech": round(fp, 4),
                          "missed_speech": round(fn, 4), "rule": rule,
                          "latency_ms_per_clip": stats([lat[item["file"]] for item in labels_doc])}

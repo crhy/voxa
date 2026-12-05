@@ -43,10 +43,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from voxa.anc import DelayTracker, EchoCanceller, estimate_delay, erle_db
+from voxa.anc import DelayTracker, EchoCanceller, erle_db, estimate_delay
 from voxa.bench.render import ECHO_RMS, SR, fft_convolve, make_rir
-from voxa.echo import (OUTPUT_BT_A2DP, OUTPUT_HEADPHONES, OUTPUT_SPEAKERS, OutputTuning,
-                       output_tuning)
+from voxa.echo import OUTPUT_BT_A2DP, OUTPUT_HEADPHONES, OUTPUT_SPEAKERS, OutputTuning, output_tuning
 from voxa.onset import OnsetDetector, level_dbfs
 
 CHUNK = 320  # 20 ms frames, like the bench

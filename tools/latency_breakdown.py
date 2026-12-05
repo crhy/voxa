@@ -227,7 +227,6 @@ def run_pipeline(samples: np.ndarray, text: str, services: dict, settings,
         result = registry.call(call.tool, call.args)
         reply_first = result.speech
     else:
-        from voxa.ollama import OllamaClient
 
         feeder = SentenceFeeder()
         clauses: list[str] = []

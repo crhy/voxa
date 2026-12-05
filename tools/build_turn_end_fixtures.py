@@ -97,8 +97,8 @@ def add_dataset_clips(labels: list[dict]) -> None:
     pyarrow. Needs the bench venv (huggingface_hub + pyarrow + soundfile)."""
     import io
 
-    from huggingface_hub import hf_hub_download
     import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download
 
     shard = hf_hub_download(
         repo_id="pipecat-ai/smart-turn-data-v3.2-test", repo_type="dataset",
