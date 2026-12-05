@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import os
+import platform
+import re
+import shutil
 import subprocess
+import tarfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -12,6 +18,11 @@ from pathlib import Path
 from .agent.host import host_command  # noqa: E402
 
 INSTALL_SCRIPT_URL = "https://ollama.com/install.sh"
+
+# vx23 (crhy/voxa#132): the install the button runs. Official GitHub release
+# assets, each matched against the SHA-256 the release itself publishes, into a
+# user-owned prefix; no root and no remote script reaches a shell.
+RELEASES_BASE_URL = "https://github.com/ollama/ollama"
 
 # Scripts Voxa is willing to hand to a root shell, keyed by SHA-256 of their exact
 # bytes. Left empty on purpose: a digest may only be added after a human has read
@@ -146,3 +157,215 @@ def install_ollama(
             on_output(stripped)
 
     return process.wait()
+
+
+# --- vx23: verified official-release install (crhy/voxa#132) --------------------
+#
+# What the button runs instead of the script-to-root path above: download the
+# official GitHub release archive for this machine, authenticate it against the
+# SHA-256 that same release publishes (fail closed: an unverified byte never
+# reaches the disk where it can run), extract it into a user-owned prefix under
+# ~/.local, and point ~/.local/bin/ollama at it. No administrator password: a
+# user prefix needs no service step, because Voxa starts and stops the server
+# itself (voxa/server.py runs ``ollama serve``, BackendCapabilities.managed).
+# Spaced is sysvinit-only, so a systemd unit is never created or named here.
+# Nothing is moved into place until the archive is fully verified and extracted
+# in a staging folder, so a refused checksum, a cancel or a bad archive leaves
+# the prefix exactly as it was; the final step is one rename.
+
+_ASSET_ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
+
+
+def host_arch(machine: str | None = None) -> str:
+    """The Ollama release architecture for this machine, or a clear refusal."""
+    name = machine or platform.machine()
+    try:
+        return _ASSET_ARCHES[name]
+    except KeyError as exc:
+        raise InstallerError(
+            f"Ollama publishes no official release build for '{name}'. "
+            "Install Ollama yourself from a terminal, following your distribution's instructions."
+        ) from exc
+
+
+def _fetch_url(url: str, timeout: float):
+    request = urllib.request.Request(url, method="GET")
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise InstallerError(f"Voxa could not reach {url} ({exc}). Check your network connection and try again.") from exc
+
+
+def _latest_release_tag(base_url: str, timeout: float) -> str:
+    with _fetch_url(f"{base_url}/releases/latest", timeout) as response:
+        path = urllib.parse.urlparse(response.geturl()).path
+    marker = "/releases/tag/"
+    if marker not in path:
+        raise InstallerError("GitHub did not say which Ollama release is the latest, so Voxa will not guess one.")
+    return path.rsplit(marker, 1)[-1]
+
+
+def _fetch_checksums(base_url: str, tag: str, timeout: float) -> dict[str, str]:
+    with _fetch_url(f"{base_url}/releases/download/{tag}/sha256sum.txt", timeout) as response:
+        text = response.read().decode("utf-8", errors="replace")
+    known: dict[str, str] = {}
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and re.fullmatch(r"[0-9a-f]{64}", fields[0]):
+            known[fields[1].removeprefix("./")] = fields[0]
+    if not known:
+        raise InstallerError(f"The checksum file published for Ollama {tag} could not be understood; Voxa installs nothing without it.")
+    return known
+
+
+def _select_asset(arch: str, checksums: dict[str, str]) -> tuple[str, str]:
+    for name in (f"ollama-linux-{arch}.tar.zst", f"ollama-linux-{arch}.tgz"):
+        if name in checksums:
+            return name, checksums[name]
+    raise InstallerError(f"Ollama publishes no official build for this machine ('ollama-linux-{arch}.tar.zst' is missing).")
+
+
+def _download_verified(url: str, dest: Path, expected: str, *, cancel_event: threading.Event, timeout: float) -> None:
+    hasher = hashlib.sha256()
+    with _fetch_url(url, timeout) as response, dest.open("wb") as out:
+        while True:
+            if cancel_event.is_set():
+                raise InstallerError("Installation cancelled.")
+            chunk = response.read(1 << 20)
+            if not chunk:
+                break
+            hasher.update(chunk)
+            out.write(chunk)
+    actual = hasher.hexdigest()
+    if actual != expected:
+        raise InstallerError(
+            f"The Ollama download has SHA-256 {actual}, but the release publishes {expected}. "
+            "Voxa will not install content it cannot verify."
+        )
+
+
+def _plain_tar(archive: Path, workdir: Path) -> Path:
+    """The uncompressed .tar inside ``archive``; only official release bytes reach it."""
+    if not archive.name.endswith(".tar.zst"):
+        return archive
+    tar_path = workdir / archive.name.removesuffix(".zst")
+    try:
+        from compression import zstd  # Python 3.14+: the stdlib, no extra programs
+    except ImportError:
+        zstd_bin = shutil.which("zstd")
+        if zstd_bin is None:
+            raise InstallerError(
+                "This system cannot decompress the Ollama release: it has neither Python 3.14's zstd support "
+                "nor a 'zstd' command. Install zstd, or install Ollama yourself from a terminal."
+            ) from None
+        with tar_path.open("wb") as out:
+            try:
+                subprocess.run([zstd_bin, "-dc", "--", str(archive)], check=True, stdout=out, stderr=subprocess.DEVNULL)  # noqa: S603
+            except (subprocess.CalledProcessError, OSError) as exc:
+                tar_path.unlink(missing_ok=True)
+                raise InstallerError("The zstd command could not decompress the Ollama release download.") from exc
+        return tar_path
+    with archive.open("rb") as source, tar_path.open("wb") as out, zstd.ZstdFile(source, mode="rb") as plain:
+        shutil.copyfileobj(plain, out)
+    return tar_path
+
+
+def _safe_extract(tar_path: Path, staging: Path) -> None:
+    staging.mkdir(parents=True, exist_ok=True)
+    try:
+        with tarfile.open(tar_path, mode="r") as tar:
+            try:
+                tar.extractall(staging, filter="data")
+            except TypeError:  # Python before 3.11.4 has no filter keyword: check by hand instead.
+                for member in tar.getmembers():
+                    parts = Path(member.name).parts
+                    if Path(member.name).is_absolute() or ".." in parts or member.issym() or member.islnk():
+                        raise tarfile.ExtractError(f"unsafe entry {member.name!r}") from None
+                tar.extractall(staging)
+    except (tarfile.TarError, OSError) as exc:
+        raise InstallerError(f"The Ollama release archive was rejected or unreadable ({exc}). Nothing was installed.") from exc
+
+
+def install_ollama_release(
+    *,
+    on_output: Callable[[str], None],
+    cancel_event: threading.Event,
+    base_url: str = RELEASES_BASE_URL,
+    prefix: Path | None = None,
+    arch: str | None = None,
+    timeout: float = 30.0,
+) -> int:
+    """Install Ollama from its official GitHub release without ever using root.
+
+    The download is matched against the SHA-256 the same release publishes
+    before anything is extracted, extraction happens in a staging folder that
+    can only be written inside the prefix, and the only step that touches the
+    prefix is one atomic rename of the verified folder plus one symlink. A
+    mismatched checksum, an unknown architecture, a cancelled download or a
+    rejected archive leave the prefix untouched. Voxa manages the server itself,
+    so no service (and on sysvinit-only Spaced, never a systemd unit) is needed.
+    """
+    release_arch = arch or host_arch()
+    if is_flatpak():
+        raise InstallerError(
+            "Voxa runs inside a Flatpak sandbox, so it cannot install Ollama onto your computer from here. "
+            "Download the official release from https://ollama.com/download on the outside, then restart Voxa."
+        )
+    if cancel_event.is_set():
+        raise InstallerError("Installation cancelled.")
+
+    home_prefix = Path.home()
+    root_prefix = (prefix if prefix is not None else home_prefix / ".local").expanduser()
+    user_owned = root_prefix == home_prefix / ".local"
+    if not user_owned and prefix is not None:
+        user_owned = prefix.exists() and os.access(prefix, os.W_OK)
+    if not user_owned:
+        raise InstallerError(
+            f"{root_prefix} is not yours to write, so Voxa cannot install Ollama there without an administrator password. "
+            "Install it from a terminal instead."
+        )
+
+    on_output(f"Looking up the latest Ollama release from {base_url}…")
+    tag = _latest_release_tag(base_url, timeout)
+    on_output(f"Latest Ollama release: {tag}")
+    checksums = _fetch_checksums(base_url, tag, timeout)
+    asset, expected_digest = _select_asset(release_arch, checksums)
+
+    release_dir = root_prefix / "lib" / "voxa" / "ollama" / tag
+    bin_dir = root_prefix / "bin"
+    if release_dir.exists():
+        on_output(f"Ollama {tag} is already installed in {release_dir}; reinstalling it.")
+        shutil.rmtree(release_dir)
+
+    workdir = root_prefix / "lib" / "voxa" / f".ollama-install-{tag}"
+    shutil.rmtree(workdir, ignore_errors=True)
+    workdir.mkdir(parents=True)
+    try:
+        on_output(f"Downloading {asset}…")
+        _download_verified(f"{base_url}/releases/download/{tag}/{asset}", workdir / asset, expected_digest, cancel_event=cancel_event, timeout=timeout)
+        on_output(f"SHA-256 verified against the published checksum for {tag}.")
+        on_output("Extracting…")
+        _safe_extract(_plain_tar(workdir / asset, workdir), workdir / "staging")
+        staged_binary = workdir / "staging" / "bin" / "ollama"
+        if not staged_binary.is_file():
+            raise InstallerError(f"The {asset} archive has no bin/ollama; nothing was installed.")
+
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        staged_binary.chmod(staged_binary.stat().st_mode | 0o755)
+        release_dir.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(workdir / "staging", release_dir)  # the only step that touches the prefix
+        link = bin_dir / "ollama"
+        temp_link = bin_dir / f".ollama-{tag}.tmp"
+        temp_link.symlink_to(os.path.relpath(release_dir / "bin" / "ollama", bin_dir))
+        os.replace(temp_link, link)  # atomic swap: the old link keeps working until the new one lands
+        # The update landed: an older release folder is dead weight (gigabytes),
+        # and a failed install never reached this point to delete anything.
+        for stale in release_dir.parent.iterdir():
+            if stale.is_dir() and stale.name != tag:
+                shutil.rmtree(stale, ignore_errors=True)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    on_output(f"Ollama {tag} installed into {release_dir}; {link.name} links to it.")
+    on_output("Voxa starts and stops Ollama itself, so no administrator password was needed.")
+    return 0
