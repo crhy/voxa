@@ -485,10 +485,35 @@ _LOCATION_SET = re.compile(
 _LOCATION_USE = re.compile(r"use\s+(.+?)\s+as\s+my\s+location", re.IGNORECASE)
 _LOCATION_FORGET = re.compile(r"forget\s+my\s+location", re.IGNORECASE)
 _URL = re.compile(r"(?:open|go to|visit|navigate to)\s+([^\s]+)", re.IGNORECASE)
+_SITE_TLDS = "com|org|net|io|edu|gov|co|us|uk|ca|de|info|tv|app|dev|ai|me|xyz"
 # "Open open air ships dot com", "go to spaced linux .org": a spoken web address, words run together.
 _SPOKEN_URL = re.compile(
     r"(?:open|go to|visit|navigate to|bring up|show me)\s+(?:the\s+website\s+)?(.+?)\s*(?:\s+dot\s+|\.)\s*"
-    r"(com|org|net|io|edu|gov|co|us|uk|ca|de|info|tv|app|dev|ai|me|xyz)",
+    rf"({_SITE_TLDS})",
+    re.IGNORECASE,
+)
+# Whisper glues "open" onto the address it heard ("Voxa openspacedlinux.com" ->
+# "openspacedlinux.com", "Voxa opensupermox.me." -> "opensupermox.me"). The command is still
+# open + that address; vx20 never lets a glued domain fall through to chat.
+_OPEN_GLUED_URL = re.compile(
+    rf"open([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.(?:{_SITE_TLDS}))\.?",
+    re.IGNORECASE,
+)
+# An address whose words stand alone with no dot at all ("open spaced linux com",
+# "open rhye music com"). Only ordinary words: "open the app and go to me tv" is not a site.
+_OPEN_TLD_WORD = re.compile(
+    rf"(?:open|go to|visit|navigate to|bring up|show me)\s+((?:[a-z0-9-]{{1,24}}\s+){{1,3}})({_SITE_TLDS})\b",
+    re.IGNORECASE,
+)
+_OPEN_TLD_STOP = frozenset(
+    "the a an this that these those my your our me to in for and or go open app website site page home it some any new one another other".split()
+)
+# "Summarize this website", "tell me about rhymusic.com": read the page once and say what it says.
+_SUMMARIZE_SITE = re.compile(
+    r"(?:summari[sz]e|sum up|explain|describe) (?:the|this|that|my|your)? ?(?:whole )?(?:web ?site|web ?page|website|site|page)(?: (?:about|of|for) (?P<site>\S.*))?"
+    r"|tell me (?:something|anything|more) about (?:the|this|that|my|your)? ?(?:web ?site|web ?page|website|site|page)(?: (?P<site2>\S.*))?"
+    r"|tell me about (?:the |this |that )?(?:web ?site|website|site|page) (?P<site3>\S.*)"
+    r"|tell me about (?P<site4>[a-z0-9-]+(?:\.[a-z0-9-]+)+)",
     re.IGNORECASE,
 )
 _SITE = re.compile(r"(?:open|go to|visit)\s+(.+)", re.IGNORECASE)
@@ -1565,6 +1590,7 @@ ROUTED_TOOLS = frozenset(
     {
         "open_site",
         "open_url",
+        "summarize_site",
         "compose_gmail",
         "mail_read",
         "mail_summary",
@@ -3053,15 +3079,33 @@ def _route_command(text: str) -> ToolCall | None:
     spoken_url = _SPOKEN_URL.fullmatch(s)
     # Only for an address said as words ("open air ships dot com"); a typed one is left to the rules below.
     if spoken_url and (" " in spoken_url.group(1).strip() or re.search(r"\sdot\s", s, re.IGNORECASE)):
-        site = re.sub(r"[^a-z0-9-]", "", spoken_url.group(1).casefold())
-        if site:
-            return call("open_url", url=f"{site}.{spoken_url.group(2).casefold()}")
+        if re.search(r"\sdot\s", s, re.IGNORECASE):
+            # The user said "dot": the address is fully given, join it and open it ("open wikipedia dot org").
+            site = re.sub(r"[^a-z0-9-]", "", spoken_url.group(1).casefold())
+            if site:
+                return call("open_url", url=f"{site}.{spoken_url.group(2).casefold()}")
+        # vx20: an address whose words run together goes to open_site, which maps a spoken site to
+        # the real domain ("rhye music com" -> rhymusic.com when it resolves or was just named).
+        words = re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", spoken_url.group(1).casefold())
+        if words:
+            return call("open_site", name=" ".join(words) + " " + spoken_url.group(2).casefold())
+    glued_url = _OPEN_GLUED_URL.fullmatch(s)
+    # Whisper can glue "open" onto the address ("openspacedlinux.com"): still open + that address.
+    if glued_url:
+        return call("open_url", url=glued_url.group(1))
     url_match = _URL.fullmatch(s)
     if url_match and "." in url_match.group(1):
         return call("open_url", url=url_match.group(1))
     site_match = _SITE.fullmatch(s)
     if site_match and site_url(site_match.group(1)) is not None:
         return call("open_site", name=site_match.group(1))
+    spaced_tld = _OPEN_TLD_WORD.fullmatch(s)
+    if spaced_tld and not any(w in _OPEN_TLD_STOP for w in spaced_tld.group(1).casefold().split()):
+        return call("open_site", name=spaced_tld.group(1).casefold().strip() + " " + spaced_tld.group(2).casefold())
+    site_summary = _SUMMARIZE_SITE.fullmatch(s)
+    if site_summary:
+        site = next((g for g in (site_summary.group(n) for n in ("site", "site2", "site3", "site4")) if g), "")
+        return call("summarize_site", url=site.strip())
 
     if _PLAY_PAUSE.fullmatch(s) and s.casefold() != "pause":
         # A bare "pause" is for Voxa herself (handled by the window); media needs to be named.
