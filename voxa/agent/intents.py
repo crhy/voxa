@@ -3079,8 +3079,13 @@ def _route_command(text: str) -> ToolCall | None:
     spoken_url = _SPOKEN_URL.fullmatch(s)
     # Only for an address said as words ("open air ships dot com"); a typed one is left to the rules below.
     if spoken_url and (" " in spoken_url.group(1).strip() or re.search(r"\sdot\s", s, re.IGNORECASE)):
-        # vx20: an address said as words goes to open_site, which maps a spoken site to the
-        # real domain ("rhye music com" -> rhymusic.com when it resolves or was just named).
+        if re.search(r"\sdot\s", s, re.IGNORECASE):
+            # The user said "dot": the address is fully given, join it and open it ("open wikipedia dot org").
+            site = re.sub(r"[^a-z0-9-]", "", spoken_url.group(1).casefold())
+            if site:
+                return call("open_url", url=f"{site}.{spoken_url.group(2).casefold()}")
+        # vx20: an address whose words run together goes to open_site, which maps a spoken site to
+        # the real domain ("rhye music com" -> rhymusic.com when it resolves or was just named).
         words = re.findall(r"[a-z0-9]+(?:'[a-z0-9]+)*", spoken_url.group(1).casefold())
         if words:
             return call("open_site", name=" ".join(words) + " " + spoken_url.group(2).casefold())
