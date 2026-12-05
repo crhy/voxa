@@ -1,0 +1,36 @@
+{
+  "voice": "charlotte",
+  "engine": "kokoro",
+  "blend": {
+    "bf_alice": 0.6,
+    "af_sky": 0.4
+  },
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "model_revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+  "licences": "Kokoro-82M model+code: Apache-2.0 (hexgrad/Kokoro-82M); ONNX export: Apache-2.0 (onnx-community)",
+  "description": "A warm, friendly, sexy adult British woman of 21-26, English with Received Pronunciation, medium pitch, polite and quick, close microphone, quiet room.",
+  "lang": "en-us",
+  "speed": 1.0,
+  "sampling_rate": 24000,
+  "channels": 1,
+  "seconds": 11.46,
+  "sample_text": "Good morning \u2014 I'm Maggie, and I'll be your voice from now on. Tell me what you'd like to do next, and I'll take care of it right away. That's a lovely idea; let's find somewhere quiet and have a look together, shall we?",
+  "created_utc": "2026-12-05T13:23:36+00:00",
+  "designed_not_cloned": true,
+  "note": "Kokoro-82M voice blend (bf_alice 0.6, af_sky 0.4) designed by tools/design_voices.py for the Charlotte character; charlotte.wav is a sample render, not a model input.",
+  "screen": {
+    "wav": "/media/rhy/data/voxa-voice/samples/charlotte-1.wav",
+    "seconds": 11.46,
+    "f0_median_hz": 190.03829372690728,
+    "f0_std_hz": 52.31718115230732,
+    "wer": 0.0,
+    "heard": "Good morning, I'm Maggie and I'll be your voice from now on. Tell me what you'd like to do next and I'll take care of it right away. That's a lovely idea, let's find somewhere quiet and have a look together shall we?",
+    "language": "en",
+    "language_probability": 0.9999,
+    "clipped": false,
+    "internal_silence_s": 0.35,
+    "lufs": -19.14273455609083,
+    "fails": [],
+    "pass": true
+  }
+}

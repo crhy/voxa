@@ -132,9 +132,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult British woman of 21-26, English with Received "
         "Pronunciation, medium pitch, polite and quick, close microphone, quiet room.",
         (
-            _c("alice", {"bf_alice": 1.0}, 141),
             _c("alice-sky", {"bf_alice": 0.6, "af_sky": 0.4}, 142),
             _c("alice-sky-sarah", {"bf_alice": 0.4, "af_sky": 0.3, "af_sarah": 0.3}, 143),
+            _c("alice", {"bf_alice": 1.0}, 141),
         ),
     ),
     "chidi": Character(
@@ -205,9 +205,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult German man of 21-26, English with a clear German "
         "accent, medium-low pitch, direct and steady, close microphone, quiet room.",
         (
-            _c("eric", {"am_eric": 1.0}, 211),
             _c("eric-lewis", {"am_eric": 0.6, "bm_lewis": 0.4}, 212),
             _c("eric-daniel", {"am_eric": 0.4, "bm_daniel": 0.3, "am_echo": 0.3}, 213),
+            _c("eric", {"am_eric": 1.0}, 211),
         ),
     ),
     "koda": Character(
@@ -225,8 +225,8 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult Arabic-speaking woman of 21-26, English with a "
         "Levantine Arabic lilt, medium pitch, melodic and friendly, close microphone, quiet room.",
         (
+            _c("dora-pt-alpha", {"pf_dora": 0.6, "hf_alpha": 0.4}, 232),
             _c("dora-pt", {"pf_dora": 1.0}, 231),
-            _c("dora-pt-nicole", {"pf_dora": 0.6, "af_nicole": 0.4}, 232),
             _c("dora-pt-sara", {"pf_dora": 0.5, "if_sara": 0.5}, 233),
         ),
     ),
@@ -285,9 +285,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult Mexican woman of 21-26, English with a Mexican "
         "Spanish accent, medium pitch, bright and open, close microphone, quiet room.",
         (
-            _c("dora-es", {"ef_dora": 1.0}, 291),
+            _c("dora-es-sara-alpha", {"ef_dora": 0.4, "if_sara": 0.35, "hf_alpha": 0.25}, 294),
             _c("dora-es-sara", {"ef_dora": 0.6, "if_sara": 0.4}, 292),
-            _c("dora-es-pt", {"ef_dora": 0.5, "pf_dora": 0.5}, 293),
+            _c("dora-es", {"ef_dora": 1.0}, 291),
         ),
     ),
     "etienne": Character(
@@ -295,9 +295,9 @@ CHARACTERS: dict[str, Character] = {
         "A warm, friendly, sexy adult French man of 21-26, English with a Parisian French "
         "accent, medium-low pitch, soft and amused, close microphone, quiet room.",
         (
-            _c("alex-pt", {"pm_alex": 1.0}, 301),
-            _c("alex-pt-alex-es", {"pm_alex": 0.6, "em_alex": 0.4}, 302),
+            _c("eric-fable", {"am_eric": 0.4, "bm_fable": 0.6}, 304),
             _c("alex-pt-fable", {"pm_alex": 0.5, "bm_fable": 0.5}, 303),
+            _c("alex-pt", {"pm_alex": 1.0}, 301),
         ),
     ),
 }

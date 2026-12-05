@@ -1,0 +1,1742 @@
+{
+ "embeddings": "speechbrain/spkrec-ecapa-voxceleb",
+ "threshold_pair": [
+  "maggie",
+  "grace"
+ ],
+ "threshold": 0.3863,
+ "names": [
+  "aiyana",
+  "amara",
+  "arjun",
+  "camille",
+  "charlotte",
+  "chidi",
+  "etienne",
+  "grace",
+  "greta",
+  "hiroshi",
+  "jack",
+  "juan",
+  "klaus",
+  "koda",
+  "layla",
+  "maggie",
+  "oliver",
+  "omar",
+  "priya",
+  "sakura",
+  "seamus",
+  "valentina"
+ ],
+ "matrix": {
+  "aiyana": {
+   "aiyana": 0.0,
+   "amara": 0.4379,
+   "arjun": 0.9095,
+   "camille": 0.9378,
+   "charlotte": 0.6777,
+   "chidi": 0.8067,
+   "etienne": 0.7752,
+   "grace": 0.4016,
+   "greta": 0.8195,
+   "hiroshi": 0.9828,
+   "jack": 0.9178,
+   "juan": 0.9651,
+   "klaus": 0.8898,
+   "koda": 0.8481,
+   "layla": 0.696,
+   "maggie": 0.5921,
+   "oliver": 0.8285,
+   "omar": 0.9166,
+   "priya": 0.8313,
+   "sakura": 0.968,
+   "seamus": 1.0032,
+   "valentina": 0.6956
+  },
+  "amara": {
+   "aiyana": 0.4379,
+   "amara": 0.0,
+   "arjun": 0.9343,
+   "camille": 0.9196,
+   "charlotte": 0.698,
+   "chidi": 0.7977,
+   "etienne": 0.8014,
+   "grace": 0.6044,
+   "greta": 0.8548,
+   "hiroshi": 0.9642,
+   "jack": 0.8908,
+   "juan": 0.92,
+   "klaus": 0.9383,
+   "koda": 0.8362,
+   "layla": 0.8137,
+   "maggie": 0.6693,
+   "oliver": 0.84,
+   "omar": 0.9179,
+   "priya": 0.829,
+   "sakura": 0.9799,
+   "seamus": 1.0977,
+   "valentina": 0.8104
+  },
+  "arjun": {
+   "aiyana": 0.9095,
+   "amara": 0.9343,
+   "arjun": 0.0,
+   "camille": 1.0301,
+   "charlotte": 0.834,
+   "chidi": 0.881,
+   "etienne": 0.8494,
+   "grace": 0.8744,
+   "greta": 0.8907,
+   "hiroshi": 0.5365,
+   "jack": 0.921,
+   "juan": 0.7358,
+   "klaus": 0.5269,
+   "koda": 0.8936,
+   "layla": 0.8038,
+   "maggie": 0.8694,
+   "oliver": 0.7073,
+   "omar": 0.7798,
+   "priya": 0.8719,
+   "sakura": 0.913,
+   "seamus": 0.7242,
+   "valentina": 0.7952
+  },
+  "camille": {
+   "aiyana": 0.9378,
+   "amara": 0.9196,
+   "arjun": 1.0301,
+   "camille": 0.0,
+   "charlotte": 0.9054,
+   "chidi": 1.0141,
+   "etienne": 1.0149,
+   "grace": 0.8884,
+   "greta": 0.7462,
+   "hiroshi": 0.9974,
+   "jack": 0.9258,
+   "juan": 0.9084,
+   "klaus": 1.0036,
+   "koda": 1.0352,
+   "layla": 0.7542,
+   "maggie": 0.8604,
+   "oliver": 0.9683,
+   "omar": 0.9355,
+   "priya": 0.7694,
+   "sakura": 0.8448,
+   "seamus": 0.9906,
+   "valentina": 0.7458
+  },
+  "charlotte": {
+   "aiyana": 0.6777,
+   "amara": 0.698,
+   "arjun": 0.834,
+   "camille": 0.9054,
+   "charlotte": 0.0,
+   "chidi": 0.7749,
+   "etienne": 0.7591,
+   "grace": 0.4804,
+   "greta": 0.7605,
+   "hiroshi": 0.8975,
+   "jack": 0.8738,
+   "juan": 0.7611,
+   "klaus": 0.7749,
+   "koda": 1.0175,
+   "layla": 0.5206,
+   "maggie": 0.3738,
+   "oliver": 0.7733,
+   "omar": 0.7971,
+   "priya": 0.7408,
+   "sakura": 0.7082,
+   "seamus": 1.0166,
+   "valentina": 0.6045
+  },
+  "chidi": {
+   "aiyana": 0.8067,
+   "amara": 0.7977,
+   "arjun": 0.881,
+   "camille": 1.0141,
+   "charlotte": 0.7749,
+   "chidi": 0.0,
+   "etienne": 0.6523,
+   "grace": 0.7451,
+   "greta": 0.9375,
+   "hiroshi": 0.7573,
+   "jack": 0.8071,
+   "juan": 0.8515,
+   "klaus": 0.6716,
+   "koda": 0.8757,
+   "layla": 0.9091,
+   "maggie": 0.781,
+   "oliver": 0.7424,
+   "omar": 0.8625,
+   "priya": 0.9308,
+   "sakura": 0.9521,
+   "seamus": 0.9127,
+   "valentina": 0.9061
+  },
+  "etienne": {
+   "aiyana": 0.7752,
+   "amara": 0.8014,
+   "arjun": 0.8494,
+   "camille": 1.0149,
+   "charlotte": 0.7591,
+   "chidi": 0.6523,
+   "etienne": 0.0,
+   "grace": 0.6746,
+   "greta": 0.8949,
+   "hiroshi": 0.9243,
+   "jack": 0.3783,
+   "juan": 0.6921,
+   "klaus": 0.515,
+   "koda": 0.8521,
+   "layla": 0.8116,
+   "maggie": 0.723,
+   "oliver": 0.742,
+   "omar": 0.8539,
+   "priya": 0.9917,
+   "sakura": 0.9231,
+   "seamus": 0.8272,
+   "valentina": 0.8257
+  },
+  "grace": {
+   "aiyana": 0.4016,
+   "amara": 0.6044,
+   "arjun": 0.8744,
+   "camille": 0.8884,
+   "charlotte": 0.4804,
+   "chidi": 0.7451,
+   "etienne": 0.6746,
+   "grace": -0.0,
+   "greta": 0.7757,
+   "hiroshi": 0.9119,
+   "jack": 0.8446,
+   "juan": 0.8558,
+   "klaus": 0.7876,
+   "koda": 0.875,
+   "layla": 0.6367,
+   "maggie": 0.3863,
+   "oliver": 0.8002,
+   "omar": 0.9245,
+   "priya": 0.779,
+   "sakura": 0.7382,
+   "seamus": 0.9452,
+   "valentina": 0.6268
+  },
+  "greta": {
+   "aiyana": 0.8195,
+   "amara": 0.8548,
+   "arjun": 0.8907,
+   "camille": 0.7462,
+   "charlotte": 0.7605,
+   "chidi": 0.9375,
+   "etienne": 0.8949,
+   "grace": 0.7757,
+   "greta": -0.0,
+   "hiroshi": 0.9215,
+   "jack": 0.9805,
+   "juan": 0.8127,
+   "klaus": 0.8361,
+   "koda": 0.9839,
+   "layla": 0.5862,
+   "maggie": 0.7151,
+   "oliver": 0.8598,
+   "omar": 0.8212,
+   "priya": 0.8976,
+   "sakura": 0.7873,
+   "seamus": 1.0392,
+   "valentina": 0.3028
+  },
+  "hiroshi": {
+   "aiyana": 0.9828,
+   "amara": 0.9642,
+   "arjun": 0.5365,
+   "camille": 0.9974,
+   "charlotte": 0.8975,
+   "chidi": 0.7573,
+   "etienne": 0.9243,
+   "grace": 0.9119,
+   "greta": 0.9215,
+   "hiroshi": 0.0,
+   "jack": 0.9445,
+   "juan": 0.8365,
+   "klaus": 0.8627,
+   "koda": 0.9911,
+   "layla": 0.7958,
+   "maggie": 0.9479,
+   "oliver": 0.8509,
+   "omar": 0.8167,
+   "priya": 0.8545,
+   "sakura": 0.767,
+   "seamus": 0.845,
+   "valentina": 0.8125
+  },
+  "jack": {
+   "aiyana": 0.9178,
+   "amara": 0.8908,
+   "arjun": 0.921,
+   "camille": 0.9258,
+   "charlotte": 0.8738,
+   "chidi": 0.8071,
+   "etienne": 0.3783,
+   "grace": 0.8446,
+   "greta": 0.9805,
+   "hiroshi": 0.9445,
+   "jack": 0.0,
+   "juan": 0.7763,
+   "klaus": 0.8204,
+   "koda": 0.8222,
+   "layla": 0.8788,
+   "maggie": 0.8791,
+   "oliver": 0.8391,
+   "omar": 0.8171,
+   "priya": 1.0256,
+   "sakura": 0.9428,
+   "seamus": 0.8783,
+   "valentina": 0.8955
+  },
+  "juan": {
+   "aiyana": 0.9651,
+   "amara": 0.92,
+   "arjun": 0.7358,
+   "camille": 0.9084,
+   "charlotte": 0.7611,
+   "chidi": 0.8515,
+   "etienne": 0.6921,
+   "grace": 0.8558,
+   "greta": 0.8127,
+   "hiroshi": 0.8365,
+   "jack": 0.7763,
+   "juan": -0.0,
+   "klaus": 0.6147,
+   "koda": 0.9249,
+   "layla": 0.7379,
+   "maggie": 0.8195,
+   "oliver": 0.7323,
+   "omar": 0.5375,
+   "priya": 0.8993,
+   "sakura": 0.8269,
+   "seamus": 0.7591,
+   "valentina": 0.7455
+  },
+  "klaus": {
+   "aiyana": 0.8898,
+   "amara": 0.9383,
+   "arjun": 0.5269,
+   "camille": 1.0036,
+   "charlotte": 0.7749,
+   "chidi": 0.6716,
+   "etienne": 0.515,
+   "grace": 0.7876,
+   "greta": 0.8361,
+   "hiroshi": 0.8627,
+   "jack": 0.8204,
+   "juan": 0.6147,
+   "klaus": 0.0,
+   "koda": 0.8749,
+   "layla": 0.8308,
+   "maggie": 0.8007,
+   "oliver": 0.6158,
+   "omar": 0.8277,
+   "priya": 0.9118,
+   "sakura": 0.9373,
+   "seamus": 0.5563,
+   "valentina": 0.8309
+  },
+  "koda": {
+   "aiyana": 0.8481,
+   "amara": 0.8362,
+   "arjun": 0.8936,
+   "camille": 1.0352,
+   "charlotte": 1.0175,
+   "chidi": 0.8757,
+   "etienne": 0.8521,
+   "grace": 0.875,
+   "greta": 0.9839,
+   "hiroshi": 0.9911,
+   "jack": 0.8222,
+   "juan": 0.9249,
+   "klaus": 0.8749,
+   "koda": 0.0,
+   "layla": 0.9981,
+   "maggie": 0.8801,
+   "oliver": 0.9075,
+   "omar": 0.8244,
+   "priya": 0.9194,
+   "sakura": 0.9804,
+   "seamus": 0.9768,
+   "valentina": 0.9645
+  },
+  "layla": {
+   "aiyana": 0.696,
+   "amara": 0.8137,
+   "arjun": 0.8038,
+   "camille": 0.7542,
+   "charlotte": 0.5206,
+   "chidi": 0.9091,
+   "etienne": 0.8116,
+   "grace": 0.6367,
+   "greta": 0.5862,
+   "hiroshi": 0.7958,
+   "jack": 0.8788,
+   "juan": 0.7379,
+   "klaus": 0.8308,
+   "koda": 0.9981,
+   "layla": 0.0,
+   "maggie": 0.7201,
+   "oliver": 0.8907,
+   "omar": 0.8041,
+   "priya": 0.7171,
+   "sakura": 0.6238,
+   "seamus": 1.0064,
+   "valentina": 0.1267
+  },
+  "maggie": {
+   "aiyana": 0.5921,
+   "amara": 0.6693,
+   "arjun": 0.8694,
+   "camille": 0.8604,
+   "charlotte": 0.3738,
+   "chidi": 0.781,
+   "etienne": 0.723,
+   "grace": 0.3863,
+   "greta": 0.7151,
+   "hiroshi": 0.9479,
+   "jack": 0.8791,
+   "juan": 0.8195,
+   "klaus": 0.8007,
+   "koda": 0.8801,
+   "layla": 0.7201,
+   "maggie": 0.0,
+   "oliver": 0.7357,
+   "omar": 0.8903,
+   "priya": 0.7865,
+   "sakura": 0.7949,
+   "seamus": 1.0035,
+   "valentina": 0.6799
+  },
+  "oliver": {
+   "aiyana": 0.8285,
+   "amara": 0.84,
+   "arjun": 0.7073,
+   "camille": 0.9683,
+   "charlotte": 0.7733,
+   "chidi": 0.7424,
+   "etienne": 0.742,
+   "grace": 0.8002,
+   "greta": 0.8598,
+   "hiroshi": 0.8509,
+   "jack": 0.8391,
+   "juan": 0.7323,
+   "klaus": 0.6158,
+   "koda": 0.9075,
+   "layla": 0.8907,
+   "maggie": 0.7357,
+   "oliver": 0.0,
+   "omar": 0.811,
+   "priya": 0.9539,
+   "sakura": 0.9387,
+   "seamus": 0.8134,
+   "valentina": 0.8738
+  },
+  "omar": {
+   "aiyana": 0.9166,
+   "amara": 0.9179,
+   "arjun": 0.7798,
+   "camille": 0.9355,
+   "charlotte": 0.7971,
+   "chidi": 0.8625,
+   "etienne": 0.8539,
+   "grace": 0.9245,
+   "greta": 0.8212,
+   "hiroshi": 0.8167,
+   "jack": 0.8171,
+   "juan": 0.5375,
+   "klaus": 0.8277,
+   "koda": 0.8244,
+   "layla": 0.8041,
+   "maggie": 0.8903,
+   "oliver": 0.811,
+   "omar": -0.0,
+   "priya": 0.9201,
+   "sakura": 0.8408,
+   "seamus": 0.8103,
+   "valentina": 0.7872
+  },
+  "priya": {
+   "aiyana": 0.8313,
+   "amara": 0.829,
+   "arjun": 0.8719,
+   "camille": 0.7694,
+   "charlotte": 0.7408,
+   "chidi": 0.9308,
+   "etienne": 0.9917,
+   "grace": 0.779,
+   "greta": 0.8976,
+   "hiroshi": 0.8545,
+   "jack": 1.0256,
+   "juan": 0.8993,
+   "klaus": 0.9118,
+   "koda": 0.9194,
+   "layla": 0.7171,
+   "maggie": 0.7865,
+   "oliver": 0.9539,
+   "omar": 0.9201,
+   "priya": 0.0,
+   "sakura": 0.7981,
+   "seamus": 0.9881,
+   "valentina": 0.7567
+  },
+  "sakura": {
+   "aiyana": 0.968,
+   "amara": 0.9799,
+   "arjun": 0.913,
+   "camille": 0.8448,
+   "charlotte": 0.7082,
+   "chidi": 0.9521,
+   "etienne": 0.9231,
+   "grace": 0.7382,
+   "greta": 0.7873,
+   "hiroshi": 0.767,
+   "jack": 0.9428,
+   "juan": 0.8269,
+   "klaus": 0.9373,
+   "koda": 0.9804,
+   "layla": 0.6238,
+   "maggie": 0.7949,
+   "oliver": 0.9387,
+   "omar": 0.8408,
+   "priya": 0.7981,
+   "sakura": 0.0,
+   "seamus": 0.8814,
+   "valentina": 0.6904
+  },
+  "seamus": {
+   "aiyana": 1.0032,
+   "amara": 1.0977,
+   "arjun": 0.7242,
+   "camille": 0.9906,
+   "charlotte": 1.0166,
+   "chidi": 0.9127,
+   "etienne": 0.8272,
+   "grace": 0.9452,
+   "greta": 1.0392,
+   "hiroshi": 0.845,
+   "jack": 0.8783,
+   "juan": 0.7591,
+   "klaus": 0.5563,
+   "koda": 0.9768,
+   "layla": 1.0064,
+   "maggie": 1.0035,
+   "oliver": 0.8134,
+   "omar": 0.8103,
+   "priya": 0.9881,
+   "sakura": 0.8814,
+   "seamus": 0.0,
+   "valentina": 1.0078
+  },
+  "valentina": {
+   "aiyana": 0.6956,
+   "amara": 0.8104,
+   "arjun": 0.7952,
+   "camille": 0.7458,
+   "charlotte": 0.6045,
+   "chidi": 0.9061,
+   "etienne": 0.8257,
+   "grace": 0.6268,
+   "greta": 0.3028,
+   "hiroshi": 0.8125,
+   "jack": 0.8955,
+   "juan": 0.7455,
+   "klaus": 0.8309,
+   "koda": 0.9645,
+   "layla": 0.1267,
+   "maggie": 0.6799,
+   "oliver": 0.8738,
+   "omar": 0.7872,
+   "priya": 0.7567,
+   "sakura": 0.6904,
+   "seamus": 1.0078,
+   "valentina": 0.0
+  }
+ },
+ "pairs_sorted": [
+  [
+   0.1267,
+   "layla",
+   "valentina"
+  ],
+  [
+   0.3028,
+   "greta",
+   "valentina"
+  ],
+  [
+   0.3738,
+   "charlotte",
+   "maggie"
+  ],
+  [
+   0.3783,
+   "etienne",
+   "jack"
+  ],
+  [
+   0.3863,
+   "grace",
+   "maggie"
+  ],
+  [
+   0.4016,
+   "aiyana",
+   "grace"
+  ],
+  [
+   0.4379,
+   "aiyana",
+   "amara"
+  ],
+  [
+   0.4804,
+   "charlotte",
+   "grace"
+  ],
+  [
+   0.515,
+   "etienne",
+   "klaus"
+  ],
+  [
+   0.5206,
+   "charlotte",
+   "layla"
+  ],
+  [
+   0.5269,
+   "arjun",
+   "klaus"
+  ],
+  [
+   0.5365,
+   "arjun",
+   "hiroshi"
+  ],
+  [
+   0.5375,
+   "juan",
+   "omar"
+  ],
+  [
+   0.5563,
+   "klaus",
+   "seamus"
+  ],
+  [
+   0.5862,
+   "greta",
+   "layla"
+  ],
+  [
+   0.5921,
+   "aiyana",
+   "maggie"
+  ],
+  [
+   0.6044,
+   "amara",
+   "grace"
+  ],
+  [
+   0.6045,
+   "charlotte",
+   "valentina"
+  ],
+  [
+   0.6147,
+   "juan",
+   "klaus"
+  ],
+  [
+   0.6158,
+   "klaus",
+   "oliver"
+  ],
+  [
+   0.6238,
+   "layla",
+   "sakura"
+  ],
+  [
+   0.6268,
+   "grace",
+   "valentina"
+  ],
+  [
+   0.6367,
+   "grace",
+   "layla"
+  ],
+  [
+   0.6523,
+   "chidi",
+   "etienne"
+  ],
+  [
+   0.6693,
+   "amara",
+   "maggie"
+  ],
+  [
+   0.6716,
+   "chidi",
+   "klaus"
+  ],
+  [
+   0.6746,
+   "etienne",
+   "grace"
+  ],
+  [
+   0.6777,
+   "aiyana",
+   "charlotte"
+  ],
+  [
+   0.6799,
+   "maggie",
+   "valentina"
+  ],
+  [
+   0.6904,
+   "sakura",
+   "valentina"
+  ],
+  [
+   0.6921,
+   "etienne",
+   "juan"
+  ],
+  [
+   0.6956,
+   "aiyana",
+   "valentina"
+  ],
+  [
+   0.696,
+   "aiyana",
+   "layla"
+  ],
+  [
+   0.698,
+   "amara",
+   "charlotte"
+  ],
+  [
+   0.7073,
+   "arjun",
+   "oliver"
+  ],
+  [
+   0.7082,
+   "charlotte",
+   "sakura"
+  ],
+  [
+   0.7151,
+   "greta",
+   "maggie"
+  ],
+  [
+   0.7171,
+   "layla",
+   "priya"
+  ],
+  [
+   0.7201,
+   "layla",
+   "maggie"
+  ],
+  [
+   0.723,
+   "etienne",
+   "maggie"
+  ],
+  [
+   0.7242,
+   "arjun",
+   "seamus"
+  ],
+  [
+   0.7323,
+   "juan",
+   "oliver"
+  ],
+  [
+   0.7357,
+   "maggie",
+   "oliver"
+  ],
+  [
+   0.7358,
+   "arjun",
+   "juan"
+  ],
+  [
+   0.7379,
+   "juan",
+   "layla"
+  ],
+  [
+   0.7382,
+   "grace",
+   "sakura"
+  ],
+  [
+   0.7408,
+   "charlotte",
+   "priya"
+  ],
+  [
+   0.742,
+   "etienne",
+   "oliver"
+  ],
+  [
+   0.7424,
+   "chidi",
+   "oliver"
+  ],
+  [
+   0.7451,
+   "chidi",
+   "grace"
+  ],
+  [
+   0.7455,
+   "juan",
+   "valentina"
+  ],
+  [
+   0.7458,
+   "camille",
+   "valentina"
+  ],
+  [
+   0.7462,
+   "camille",
+   "greta"
+  ],
+  [
+   0.7542,
+   "camille",
+   "layla"
+  ],
+  [
+   0.7567,
+   "priya",
+   "valentina"
+  ],
+  [
+   0.7573,
+   "chidi",
+   "hiroshi"
+  ],
+  [
+   0.7591,
+   "charlotte",
+   "etienne"
+  ],
+  [
+   0.7591,
+   "juan",
+   "seamus"
+  ],
+  [
+   0.7605,
+   "charlotte",
+   "greta"
+  ],
+  [
+   0.7611,
+   "charlotte",
+   "juan"
+  ],
+  [
+   0.767,
+   "hiroshi",
+   "sakura"
+  ],
+  [
+   0.7694,
+   "camille",
+   "priya"
+  ],
+  [
+   0.7733,
+   "charlotte",
+   "oliver"
+  ],
+  [
+   0.7749,
+   "charlotte",
+   "chidi"
+  ],
+  [
+   0.7749,
+   "charlotte",
+   "klaus"
+  ],
+  [
+   0.7752,
+   "aiyana",
+   "etienne"
+  ],
+  [
+   0.7757,
+   "grace",
+   "greta"
+  ],
+  [
+   0.7763,
+   "jack",
+   "juan"
+  ],
+  [
+   0.779,
+   "grace",
+   "priya"
+  ],
+  [
+   0.7798,
+   "arjun",
+   "omar"
+  ],
+  [
+   0.781,
+   "chidi",
+   "maggie"
+  ],
+  [
+   0.7865,
+   "maggie",
+   "priya"
+  ],
+  [
+   0.7872,
+   "omar",
+   "valentina"
+  ],
+  [
+   0.7873,
+   "greta",
+   "sakura"
+  ],
+  [
+   0.7876,
+   "grace",
+   "klaus"
+  ],
+  [
+   0.7949,
+   "maggie",
+   "sakura"
+  ],
+  [
+   0.7952,
+   "arjun",
+   "valentina"
+  ],
+  [
+   0.7958,
+   "hiroshi",
+   "layla"
+  ],
+  [
+   0.7971,
+   "charlotte",
+   "omar"
+  ],
+  [
+   0.7977,
+   "amara",
+   "chidi"
+  ],
+  [
+   0.7981,
+   "priya",
+   "sakura"
+  ],
+  [
+   0.8002,
+   "grace",
+   "oliver"
+  ],
+  [
+   0.8007,
+   "klaus",
+   "maggie"
+  ],
+  [
+   0.8014,
+   "amara",
+   "etienne"
+  ],
+  [
+   0.8038,
+   "arjun",
+   "layla"
+  ],
+  [
+   0.8041,
+   "layla",
+   "omar"
+  ],
+  [
+   0.8067,
+   "aiyana",
+   "chidi"
+  ],
+  [
+   0.8071,
+   "chidi",
+   "jack"
+  ],
+  [
+   0.8103,
+   "omar",
+   "seamus"
+  ],
+  [
+   0.8104,
+   "amara",
+   "valentina"
+  ],
+  [
+   0.811,
+   "oliver",
+   "omar"
+  ],
+  [
+   0.8116,
+   "etienne",
+   "layla"
+  ],
+  [
+   0.8125,
+   "hiroshi",
+   "valentina"
+  ],
+  [
+   0.8127,
+   "greta",
+   "juan"
+  ],
+  [
+   0.8134,
+   "oliver",
+   "seamus"
+  ],
+  [
+   0.8137,
+   "amara",
+   "layla"
+  ],
+  [
+   0.8167,
+   "hiroshi",
+   "omar"
+  ],
+  [
+   0.8171,
+   "jack",
+   "omar"
+  ],
+  [
+   0.8195,
+   "aiyana",
+   "greta"
+  ],
+  [
+   0.8195,
+   "juan",
+   "maggie"
+  ],
+  [
+   0.8204,
+   "jack",
+   "klaus"
+  ],
+  [
+   0.8212,
+   "greta",
+   "omar"
+  ],
+  [
+   0.8222,
+   "jack",
+   "koda"
+  ],
+  [
+   0.8244,
+   "koda",
+   "omar"
+  ],
+  [
+   0.8257,
+   "etienne",
+   "valentina"
+  ],
+  [
+   0.8269,
+   "juan",
+   "sakura"
+  ],
+  [
+   0.8272,
+   "etienne",
+   "seamus"
+  ],
+  [
+   0.8277,
+   "klaus",
+   "omar"
+  ],
+  [
+   0.8285,
+   "aiyana",
+   "oliver"
+  ],
+  [
+   0.829,
+   "amara",
+   "priya"
+  ],
+  [
+   0.8308,
+   "klaus",
+   "layla"
+  ],
+  [
+   0.8309,
+   "klaus",
+   "valentina"
+  ],
+  [
+   0.8313,
+   "aiyana",
+   "priya"
+  ],
+  [
+   0.834,
+   "arjun",
+   "charlotte"
+  ],
+  [
+   0.8361,
+   "greta",
+   "klaus"
+  ],
+  [
+   0.8362,
+   "amara",
+   "koda"
+  ],
+  [
+   0.8365,
+   "hiroshi",
+   "juan"
+  ],
+  [
+   0.8391,
+   "jack",
+   "oliver"
+  ],
+  [
+   0.84,
+   "amara",
+   "oliver"
+  ],
+  [
+   0.8408,
+   "omar",
+   "sakura"
+  ],
+  [
+   0.8446,
+   "grace",
+   "jack"
+  ],
+  [
+   0.8448,
+   "camille",
+   "sakura"
+  ],
+  [
+   0.845,
+   "hiroshi",
+   "seamus"
+  ],
+  [
+   0.8481,
+   "aiyana",
+   "koda"
+  ],
+  [
+   0.8494,
+   "arjun",
+   "etienne"
+  ],
+  [
+   0.8509,
+   "hiroshi",
+   "oliver"
+  ],
+  [
+   0.8515,
+   "chidi",
+   "juan"
+  ],
+  [
+   0.8521,
+   "etienne",
+   "koda"
+  ],
+  [
+   0.8539,
+   "etienne",
+   "omar"
+  ],
+  [
+   0.8545,
+   "hiroshi",
+   "priya"
+  ],
+  [
+   0.8548,
+   "amara",
+   "greta"
+  ],
+  [
+   0.8558,
+   "grace",
+   "juan"
+  ],
+  [
+   0.8598,
+   "greta",
+   "oliver"
+  ],
+  [
+   0.8604,
+   "camille",
+   "maggie"
+  ],
+  [
+   0.8625,
+   "chidi",
+   "omar"
+  ],
+  [
+   0.8627,
+   "hiroshi",
+   "klaus"
+  ],
+  [
+   0.8694,
+   "arjun",
+   "maggie"
+  ],
+  [
+   0.8719,
+   "arjun",
+   "priya"
+  ],
+  [
+   0.8738,
+   "charlotte",
+   "jack"
+  ],
+  [
+   0.8738,
+   "oliver",
+   "valentina"
+  ],
+  [
+   0.8744,
+   "arjun",
+   "grace"
+  ],
+  [
+   0.8749,
+   "klaus",
+   "koda"
+  ],
+  [
+   0.875,
+   "grace",
+   "koda"
+  ],
+  [
+   0.8757,
+   "chidi",
+   "koda"
+  ],
+  [
+   0.8783,
+   "jack",
+   "seamus"
+  ],
+  [
+   0.8788,
+   "jack",
+   "layla"
+  ],
+  [
+   0.8791,
+   "jack",
+   "maggie"
+  ],
+  [
+   0.8801,
+   "koda",
+   "maggie"
+  ],
+  [
+   0.881,
+   "arjun",
+   "chidi"
+  ],
+  [
+   0.8814,
+   "sakura",
+   "seamus"
+  ],
+  [
+   0.8884,
+   "camille",
+   "grace"
+  ],
+  [
+   0.8898,
+   "aiyana",
+   "klaus"
+  ],
+  [
+   0.8903,
+   "maggie",
+   "omar"
+  ],
+  [
+   0.8907,
+   "arjun",
+   "greta"
+  ],
+  [
+   0.8907,
+   "layla",
+   "oliver"
+  ],
+  [
+   0.8908,
+   "amara",
+   "jack"
+  ],
+  [
+   0.8936,
+   "arjun",
+   "koda"
+  ],
+  [
+   0.8949,
+   "etienne",
+   "greta"
+  ],
+  [
+   0.8955,
+   "jack",
+   "valentina"
+  ],
+  [
+   0.8975,
+   "charlotte",
+   "hiroshi"
+  ],
+  [
+   0.8976,
+   "greta",
+   "priya"
+  ],
+  [
+   0.8993,
+   "juan",
+   "priya"
+  ],
+  [
+   0.9054,
+   "camille",
+   "charlotte"
+  ],
+  [
+   0.9061,
+   "chidi",
+   "valentina"
+  ],
+  [
+   0.9075,
+   "koda",
+   "oliver"
+  ],
+  [
+   0.9084,
+   "camille",
+   "juan"
+  ],
+  [
+   0.9091,
+   "chidi",
+   "layla"
+  ],
+  [
+   0.9095,
+   "aiyana",
+   "arjun"
+  ],
+  [
+   0.9118,
+   "klaus",
+   "priya"
+  ],
+  [
+   0.9119,
+   "grace",
+   "hiroshi"
+  ],
+  [
+   0.9127,
+   "chidi",
+   "seamus"
+  ],
+  [
+   0.913,
+   "arjun",
+   "sakura"
+  ],
+  [
+   0.9166,
+   "aiyana",
+   "omar"
+  ],
+  [
+   0.9178,
+   "aiyana",
+   "jack"
+  ],
+  [
+   0.9179,
+   "amara",
+   "omar"
+  ],
+  [
+   0.9194,
+   "koda",
+   "priya"
+  ],
+  [
+   0.9196,
+   "amara",
+   "camille"
+  ],
+  [
+   0.92,
+   "amara",
+   "juan"
+  ],
+  [
+   0.9201,
+   "omar",
+   "priya"
+  ],
+  [
+   0.921,
+   "arjun",
+   "jack"
+  ],
+  [
+   0.9215,
+   "greta",
+   "hiroshi"
+  ],
+  [
+   0.9231,
+   "etienne",
+   "sakura"
+  ],
+  [
+   0.9243,
+   "etienne",
+   "hiroshi"
+  ],
+  [
+   0.9245,
+   "grace",
+   "omar"
+  ],
+  [
+   0.9249,
+   "juan",
+   "koda"
+  ],
+  [
+   0.9258,
+   "camille",
+   "jack"
+  ],
+  [
+   0.9308,
+   "chidi",
+   "priya"
+  ],
+  [
+   0.9343,
+   "amara",
+   "arjun"
+  ],
+  [
+   0.9355,
+   "camille",
+   "omar"
+  ],
+  [
+   0.9373,
+   "klaus",
+   "sakura"
+  ],
+  [
+   0.9375,
+   "chidi",
+   "greta"
+  ],
+  [
+   0.9378,
+   "aiyana",
+   "camille"
+  ],
+  [
+   0.9383,
+   "amara",
+   "klaus"
+  ],
+  [
+   0.9387,
+   "oliver",
+   "sakura"
+  ],
+  [
+   0.9428,
+   "jack",
+   "sakura"
+  ],
+  [
+   0.9445,
+   "hiroshi",
+   "jack"
+  ],
+  [
+   0.9452,
+   "grace",
+   "seamus"
+  ],
+  [
+   0.9479,
+   "hiroshi",
+   "maggie"
+  ],
+  [
+   0.9521,
+   "chidi",
+   "sakura"
+  ],
+  [
+   0.9539,
+   "oliver",
+   "priya"
+  ],
+  [
+   0.9642,
+   "amara",
+   "hiroshi"
+  ],
+  [
+   0.9645,
+   "koda",
+   "valentina"
+  ],
+  [
+   0.9651,
+   "aiyana",
+   "juan"
+  ],
+  [
+   0.968,
+   "aiyana",
+   "sakura"
+  ],
+  [
+   0.9683,
+   "camille",
+   "oliver"
+  ],
+  [
+   0.9768,
+   "koda",
+   "seamus"
+  ],
+  [
+   0.9799,
+   "amara",
+   "sakura"
+  ],
+  [
+   0.9804,
+   "koda",
+   "sakura"
+  ],
+  [
+   0.9805,
+   "greta",
+   "jack"
+  ],
+  [
+   0.9828,
+   "aiyana",
+   "hiroshi"
+  ],
+  [
+   0.9839,
+   "greta",
+   "koda"
+  ],
+  [
+   0.9881,
+   "priya",
+   "seamus"
+  ],
+  [
+   0.9906,
+   "camille",
+   "seamus"
+  ],
+  [
+   0.9911,
+   "hiroshi",
+   "koda"
+  ],
+  [
+   0.9917,
+   "etienne",
+   "priya"
+  ],
+  [
+   0.9974,
+   "camille",
+   "hiroshi"
+  ],
+  [
+   0.9981,
+   "koda",
+   "layla"
+  ],
+  [
+   1.0032,
+   "aiyana",
+   "seamus"
+  ],
+  [
+   1.0035,
+   "maggie",
+   "seamus"
+  ],
+  [
+   1.0036,
+   "camille",
+   "klaus"
+  ],
+  [
+   1.0064,
+   "layla",
+   "seamus"
+  ],
+  [
+   1.0078,
+   "seamus",
+   "valentina"
+  ],
+  [
+   1.0141,
+   "camille",
+   "chidi"
+  ],
+  [
+   1.0149,
+   "camille",
+   "etienne"
+  ],
+  [
+   1.0166,
+   "charlotte",
+   "seamus"
+  ],
+  [
+   1.0175,
+   "charlotte",
+   "koda"
+  ],
+  [
+   1.0256,
+   "jack",
+   "priya"
+  ],
+  [
+   1.0301,
+   "arjun",
+   "camille"
+  ],
+  [
+   1.0352,
+   "camille",
+   "koda"
+  ],
+  [
+   1.0392,
+   "greta",
+   "seamus"
+  ],
+  [
+   1.0977,
+   "amara",
+   "seamus"
+  ]
+ ],
+ "below": [
+  [
+   0.1267,
+   "layla",
+   "valentina"
+  ],
+  [
+   0.3028,
+   "greta",
+   "valentina"
+  ],
+  [
+   0.3738,
+   "charlotte",
+   "maggie"
+  ],
+  [
+   0.3783,
+   "etienne",
+   "jack"
+  ]
+ ],
+ "pass": false
+}
