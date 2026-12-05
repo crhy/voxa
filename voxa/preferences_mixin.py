@@ -24,7 +24,7 @@ from .installer import InstallerError, install_ollama  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
-from .speech import ensure_local_voice_server  # noqa: E402
+from .speech import ensure_local_voice_server, local_voice_installed  # noqa: E402
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.list_factory import string_item_factory  # noqa: E402
@@ -693,8 +693,17 @@ class PreferencesMixin:
             selected_index = row.get_selected()
             character_id = character_ids[min(selected_index, len(character_ids) - 1)]
             avatar = get_avatar(character_id)
-            if avatar is not None and avatar.voice in voice_ids:
-                voice_row.set_selected(voice_ids.index(avatar.voice))
+            if avatar is None:
+                return
+            # vx17: a character's local voice is its DESIGNED voice ("local:<id>"), used
+            # whenever the local voice server is installed; Aoife's designed voice is
+            # Maggie's. Only when it is not installed does the picker drop to the
+            # character's Edge voice as today.
+            designed = f"local:{'maggie' if avatar.id == 'aoife' else avatar.id}"
+            installed = local_voice_installed()
+            chosen = designed if installed and designed in voice_ids else avatar.voice
+            if chosen in voice_ids:
+                voice_row.set_selected(voice_ids.index(chosen))
 
         character_row.connect("notify::selected", _sync_voice_from_character)
         rate_row = Adw.SpinRow.new_with_range(80, 350, 5)

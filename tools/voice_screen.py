@@ -28,8 +28,13 @@ import sys
 from pathlib import Path
 
 # vx16b thresholds (task step 1); the unit tests pin these exact numbers.
+# vx17: the F0 band is gender-aware — adult female 165-255 Hz (unchanged), adult
+# male 85-155 Hz; apply_checks keeps the female band as its DEFAULT so every
+# vx16b call site and pinned test behaves exactly as before.
 F0_MIN_HZ = 165.0
 F0_MAX_HZ = 255.0
+F0_MALE_MIN_HZ = 85.0
+F0_MALE_MAX_HZ = 155.0
 MAX_WER = 0.05
 MIN_LANG_PROB = 0.9
 EXPECTED_LANGUAGE = "en"
@@ -168,14 +173,19 @@ def measure(wav_path: Path, intended_text: str, *, transcribe=None) -> dict:
     return m
 
 
-def apply_checks(m: dict) -> dict:
-    """Judge one metrics dict against the vx16b thresholds; adds fails/pass."""
+def apply_checks(m: dict, gender: str = "female") -> dict:
+    """Judge one metrics dict against the vx16b thresholds; adds fails/pass.
+
+    vx17: ``gender`` picks the F0 band — adult female 165-255 Hz (the default,
+    exactly as vx16b pinned it) or adult male 85-155 Hz.
+    """
     fails: list[str] = []
     f0 = m.get("f0_median_hz")
+    f0_min, f0_max = (F0_MALE_MIN_HZ, F0_MALE_MAX_HZ) if gender == "male" else (F0_MIN_HZ, F0_MAX_HZ)
     if f0 is None:
         fails.append("no voiced F0 frames")
-    elif not F0_MIN_HZ <= f0 <= F0_MAX_HZ:
-        fails.append(f"F0 median {f0:.1f} Hz outside adult-female {F0_MIN_HZ:.0f}-{F0_MAX_HZ:.0f} Hz")
+    elif not f0_min <= f0 <= f0_max:
+        fails.append(f"F0 median {f0:.1f} Hz outside adult-{gender} {f0_min:.0f}-{f0_max:.0f} Hz")
     if m.get("wer", 1.0) > MAX_WER:
         fails.append(f"WER {m['wer'] * 100:.1f}% > {MAX_WER * 100:.0f}%")
     if m.get("language") != EXPECTED_LANGUAGE:
@@ -228,8 +238,8 @@ def transcribe_turbo(wav_path: Path) -> tuple[str, str, float]:
     return text, info.language, info.language_probability
 
 
-def screen(wav_path: Path, intended_text: str, *, transcribe=None) -> dict:
-    return apply_checks(measure(wav_path, intended_text, transcribe=transcribe))
+def screen(wav_path: Path, intended_text: str, *, transcribe=None, gender: str = "female") -> dict:
+    return apply_checks(measure(wav_path, intended_text, transcribe=transcribe), gender=gender)
 
 
 def rank_candidates(candidates: list[dict]) -> list[dict]:
@@ -247,9 +257,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--text", default="", help="intended text (or --text-file)")
     parser.add_argument("--text-file", type=Path, default=None)
     parser.add_argument("--json", type=Path, default=None, help="write the full report here")
+    parser.add_argument("--gender", choices=("female", "male"), default="female",
+                        help="adult F0 band to require (vx17: male characters screen 85-155 Hz)")
     args = parser.parse_args(argv)
     text = args.text or (args.text_file.read_text() if args.text_file else "")
-    report = screen(args.wav, text)
+    report = screen(args.wav, text, gender=args.gender)
     out = json.dumps(report, indent=2)
     if args.json:
         args.json.write_text(out + "\n")

@@ -167,11 +167,12 @@ def google_voice_params(voice: str) -> tuple[str, str]:
 def espeak_voice(voice: str) -> str:
     """eSpeak voice for an Edge voice id: its language, "+f3" for a female voice; "en-us" when unknown.
 
-    A local voice (vx16, "local:maggie") falls back to the female British English that its Edge
-    fallback speaks, so the offline robot sounds like the rest of the Irish-female chain.
+    A local voice (vx16, "local:maggie"; vx17 every character) falls back to the Edge
+    voice its character answers for, so the offline robot matches that character's
+    language and gender ("en-gb+f3" for Maggie, plain "en-us" for a US man, and so on).
     """
     if is_local_voice(voice):
-        return "en-gb+f3"
+        return espeak_voice(local_voice_edge_fallback(voice))
     locale = "-".join(voice.split("-")[:2])
     language = _ESPEAK_LANGUAGE.get(locale, "en-us")
     if voice in FEMALE_VOICES:
@@ -198,6 +199,22 @@ def is_local_voice(voice: str) -> bool:
 def local_voice_name(voice: str) -> str:
     """"maggie" from "local:maggie"; "maggie" for a bare "local:"."""
     return (voice or "")[len(LOCAL_VOICE_PREFIX) :].strip() or "maggie"
+
+
+def local_voice_edge_fallback(voice: str) -> str:
+    """The Edge voice a local voice answers for when its server is down (vx17).
+
+    Each designed voice falls back to the roster character's own Edge voice, so the
+    accent and gender of the ladder match the character picked; Maggie/Aoife keep
+    Emily, the vx16 fallback. Unknown local ids fall back to Emily unchanged.
+    """
+    name = local_voice_name(voice)
+    if name in ("maggie", "aoife"):
+        return LOCAL_VOICE_EDGE_FALLBACK
+    from .ui.avatars import get_avatar
+
+    avatar = get_avatar(name)
+    return avatar.voice if avatar is not None else LOCAL_VOICE_EDGE_FALLBACK
 
 
 def voice_server_url() -> str:
@@ -545,6 +562,12 @@ def default_supervisor() -> VoiceServerSupervisor:
     if _SUPERVISOR is None:
         _SUPERVISOR = VoiceServerSupervisor()
     return _SUPERVISOR
+
+
+def local_voice_installed() -> bool:
+    """True when Maggie's voice server is installed on this host (vx17: the character
+    picker offers a designed local voice only when it is, before supervising anything)."""
+    return voice_server_command() is not None
 
 
 def ensure_local_voice_server(voice: str) -> str:
@@ -999,7 +1022,7 @@ class SpeechService:
                 lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk), cancel_event
             ):
                 return
-            log_voice_switch("local voice server could not start", voice, LOCAL_VOICE_EDGE_FALLBACK)
+            log_voice_switch("local voice server could not start", voice, local_voice_edge_fallback(voice))
             self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server could not start")
             return
 
@@ -1018,7 +1041,7 @@ class SpeechService:
                 return
             LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
             # vx12: Maggie down mid-conversation is a voice switch, and now a visible one.
-            log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
+            log_voice_switch("local voice server is down", voice, local_voice_edge_fallback(voice))
             self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server is down")
             return
         if cancel_event.is_set() or cancel_event is not self.cancel_event:
@@ -1037,11 +1060,11 @@ class SpeechService:
         self, text: str, rate: int, voice: str, cancel_event: threading.Event, error: str
     ) -> None:
         """The last resort, announced: Edge TTS (then Google, eSpeak NG) answer for Maggie."""
-        self._voice = LOCAL_VOICE_EDGE_FALLBACK
+        self._voice = local_voice_edge_fallback(voice)
         if edge_tts is not None:
             # vx12: the Edge fallback gets the same one-retry natural start as every
             # other voice before the ladder drops to Google and eSpeak NG.
-            self._start_natural_once(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
+            self._start_natural_once(text, rate, self._voice, cancel_event)
             return
         self._start_fallback_worker(text, rate, cancel_event, error)
 
@@ -1058,7 +1081,7 @@ class SpeechService:
             except Exception as exc:  # noqa: BLE001 - external server: down means the ladder
                 LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
                 # vx12: a prepared piece switching voice is as visible as any switch.
-                log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
+                log_voice_switch("local voice server is down", voice, local_voice_edge_fallback(voice))
                 return None
         for _attempt in range(10):
             if cancelled.is_set():
@@ -1072,7 +1095,7 @@ class SpeechService:
             wav = self._in_process_kokoro_wav(text, voice)
             if wav is None:
                 log_voice_switch("local voice server could not start", voice,
-                                 LOCAL_VOICE_EDGE_FALLBACK)
+                                 local_voice_edge_fallback(voice))
             return wav
         return None
 
@@ -1288,7 +1311,7 @@ class SpeechService:
                         item.error = ""
                         notify_ready()
                         return
-                    edge_voice = LOCAL_VOICE_EDGE_FALLBACK
+                    edge_voice = local_voice_edge_fallback(voice)
                     item.voice = edge_voice
                 if edge_tts is None:
                     raise RuntimeError("Edge TTS is unavailable")
