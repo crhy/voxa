@@ -77,9 +77,12 @@ def test_blends_are_weighted_mixes_of_named_embeddings() -> None:
         assert len(ch.candidates) >= 2, ch.id
         for cand in ch.candidates:
             assert cand.engine in ("kokoro", "qwen")
-            assert cand.blend, ch.id
-            assert abs(sum(cand.blend.values()) - 1.0) < 1e-6, (ch.id, cand.tag)
-            assert all(v > 0 for v in cand.blend.values())
+            if cand.engine == "kokoro":
+                assert cand.blend, ch.id
+                assert abs(sum(cand.blend.values()) - 1.0) < 1e-6, (ch.id, cand.tag)
+                assert all(v > 0 for v in cand.blend.values())
+            else:
+                assert cand.instruct, ch.id
             assert cand.seed not in seen_seeds, cand.seed
             seen_seeds.add(cand.seed)
     assert dv.used_embeddings() <= set(_embeds())
@@ -123,8 +126,12 @@ def test_rhys_pick_is_never_overwritten(tmp_path) -> None:
 
 
 def test_silence_compression(tmp_path) -> None:
-    tone = lambda secs: (0.5 * np.sin(2 * np.pi * 200 * np.arange(int(secs * SR)) / SR)).astype(np.float32)
-    quiet = lambda secs: np.zeros(int(secs * SR), dtype=np.float32)
+    def tone(secs: float) -> np.ndarray:
+        return (0.5 * np.sin(2 * np.pi * 200 * np.arange(int(secs * SR)) / SR)).astype(np.float32)
+
+    def quiet(secs: float) -> np.ndarray:
+        return np.zeros(int(secs * SR), dtype=np.float32)
+
     x = np.concatenate([tone(1), quiet(0.8), tone(1), quiet(0.3), tone(0.5), quiet(3.0)])
     y = dv.compress_silence(dv.trim_silence(x, SR), SR)
     assert abs(y.size / SR - 3.2) < 0.03  # edges trimmed, 0.8 s run -> 0.4 s, 0.3 s kept

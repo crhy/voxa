@@ -551,18 +551,25 @@ def generate_character(character: Character, samples_dir: Path, kokoro=None, emb
 
 
 def render_qwen(cand: Candidate):
-    """Qwen3-TTS VoiceDesign on CPU: allowed where Kokoro cannot make a distinct voice."""
+    """Qwen3-TTS VoiceDesign on CPU: allowed where Kokoro cannot make a distinct voice.
+
+    The same 3 test sentences, one generation each with the design instruct, so the
+    screening (WER/F0/loudness/silence) runs unchanged over the stream.
+    """
     import numpy as np
     import torch
-
-    torch.manual_seed(cand.seed)
     from qwen_tts import Qwen3TTSModel  # noqa: PLC0415 - only on the qwen path
 
-    model = Qwen3TTSModel.from_pretrained(QWEN_MODEL_ID, device="cpu", dtype=torch.float32)
-    wavs, sr = model.generate_voice_design(text=list(TEST_SENTENCES), instruct=[cand.instruct],
-                                           language=["English"])
-    parts = [np.asarray(wavs[0], dtype=np.float32).reshape(-1)]
-    return np.concatenate(parts), int(sr)
+    model = Qwen3TTSModel.from_pretrained(QWEN_MODEL_ID)
+    parts, sr = [], 24_000
+    for sentence in TEST_SENTENCES:
+        torch.manual_seed(cand.seed)
+        (wav,), sr = model.generate_voice_design(text=sentence, instruct=cand.instruct,
+                                                 language="English", do_sample=True)
+        audio = np.asarray(wav, dtype=np.float32).reshape(-1)
+        parts.append(compress_silence(trim_silence(audio, sr), sr))
+        parts.append(np.zeros(int(GAP_S * sr), dtype=np.float32))
+    return np.concatenate(parts[:-1]), int(sr)
 
 
 def install_voice(character: Character, samples_dir: Path, voices_dir: Path) -> Path | None:

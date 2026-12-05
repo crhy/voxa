@@ -25,8 +25,9 @@ warm and friendly, and the word "sexy" — the house rules from vx16. Each candi
 
 Candidate 1 becomes `voice-server/voices/<id>.wav` + `<id>.json` (the voice the local
 server serves as `local:<id>`); candidates 1-3 stay in
-`/media/rhy/data/voxa-voice/samples/<id>-<n>.wav` for rhY to pick from. A Qwen3-TTS
-VoiceDesign path exists in the tool but no character needed it.
+`/media/rhy/data/voxa-voice/samples/<id>-<n>.wav` for rhY to pick from. Charlotte's
+shipped voice is the one exception: a **Qwen3-TTS-12Hz-1.7B-VoiceDesign** render
+(`engine: qwen`, fixed seed 140, instruct = her description) — see Distinctness below.
 
 Regenerate everything (CPU, ~40 min):
 
@@ -44,9 +45,17 @@ this same-text corpus (every pair < 0.01). ECAPA-TDNN
 - threshold = d(maggie, grace) = **0.3863**,
 - first pass found three offenders: Etienne/Juan 0.035 (both "Alex" — pm_alex/em_alex
   are the same speaker), Layla/Valentina 0.070 (both "Dora"), Charlotte/Maggie 0.374 —
-  fixed by shipping blends instead of single embeddings (Etienne `alex-pt-fable`,
-  Layla `dora-pt-alpha`, Valentina `dora-es-sara`, Charlotte `alice-sky-sarah`);
-- final matrix: docs/notes/vx17-distances.json.
+  fixed by shipping blends instead of single embeddings (Etienne `omega-fable`,
+  Layla `alpha-nova-nezumi`, Valentina `dora-alpha`);
+- Kokoro's female pool is saturated: only the Dora and jf_alpha regions stay far from
+  the shipped men, and jf_alpha/jf_tebukuro fail the female F0 band (339 Hz). Three
+  women (Charlotte, Layla, Valentina) cannot all be Kokoro blends and stay pairwise
+  distinct — a search over the whole two-voice blend space (tools/search_voice_candidates.py,
+  2 440 candidates) plus a joint solver over their top blends maxes at worst-pair 0.12.
+  So Valentina keeps `dora-alpha` (fits her Spanish accent), Layla ships
+  `alpha-nova-nezumi`, and Charlotte ships the Qwen3-TTS VoiceDesign voice: every
+  shipped pair clears the bar;
+- final matrix: docs/notes/vx17-distances.json — 22 voices, 231 pairs, PASS.
 
 ## Screen notes (what failed and why)
 
@@ -54,7 +63,8 @@ this same-text corpus (every pair < 0.01). ECAPA-TDNN
   F0 339 and WER > 5 %; `am_adam` WER 6.1 %; `hm_omega`/`hm_psi` alone WER 8.2 % —
   Arjun ships `psi-adam-50-50` (WER 0).
 - `am_eric` alone F0 155.6 — just over the male 155 Hz bar; Klaus ships `eric-lewis`.
-- `bf_alice` alone WER 12 % ("Maggie" -> "Mickey"); Charlotte ships `alice-sky-sarah`.
+- `bf_alice` alone WER 12 % ("Maggie" -> "Mickey"); her blends stay in Charlotte's
+  sample set (listening only) — Charlotte ships the VoiceDesign voice.
 - Japanese `jf_nezumi` trails a long breath: fixed by `trim_silence`, not by a weaker bar.
 
 ## Wiring
