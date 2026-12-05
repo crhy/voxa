@@ -11,6 +11,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from . import APP_ID, APP_NAME, APP_VERSION, p2p  # noqa: E402
+from .watchdog import start_watchdog  # noqa: E402
 from .window import MainWindow  # noqa: E402
 
 
@@ -18,6 +19,7 @@ class VoxaApplication(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.window: MainWindow | None = None
+        self._watchdog = None
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: self.quit())
         self.add_action(quit_action)
@@ -43,9 +45,23 @@ class VoxaApplication(Adw.Application):
         if self.window is None:
             self.window = MainWindow(self)
         self.window.present()
+        if self._watchdog is None:
+            # Watch for the main thread blocking long enough to grey the window out
+            # (issue #134), but not during the one-time construction above: wait
+            # until the loop is idle. start_watchdog() is a no-op off a desktop.
+            GLib.timeout_add_seconds(2, self._arm_watchdog)
+
+    def _arm_watchdog(self) -> bool:
+        self._watchdog = start_watchdog()
+        return False
 
     def do_shutdown(self) -> None:
         # However Voxa ends, a face server it started must not be left holding the graphics card.
+        if self._watchdog is not None:
+            try:
+                self._watchdog.stop()
+            except Exception:  # noqa: BLE001 - never block quitting
+                pass
         window = self.window
         if window is not None:
             try:
