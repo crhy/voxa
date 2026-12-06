@@ -39,27 +39,49 @@ class ToolCall:
     args: dict[str, str]
 
 
-_LEADING = re.compile(
+class _LazyPattern:
+    # vx30 (crhy/voxa#75): this module compiles 377 patterns at import time, a real
+    # share of Voxa's startup, and one command rarely touches more than a handful of
+    # them. Deferring each compile to its first use (then caching it) keeps the names
+    # and call sites identical to re.Pattern while moving the work off the launch path.
+    __slots__ = ("_spec", "_flags", "_compiled")
+
+    def __init__(self, pattern: str, flags: int = 0) -> None:
+        self._spec = pattern
+        self._flags = flags
+        self._compiled = None
+
+    def _get(self):
+        compiled = self._compiled
+        if compiled is None:
+            compiled = self._compiled = re.compile(self._spec, self._flags)
+        return compiled
+
+    def __getattr__(self, name: str):
+        return getattr(self._get(), name)
+
+
+_LEADING = _LazyPattern(
     r"^(?:please|can you|could you|would you|hey|hi|ok|okay)\b\s*[,:]?\s*",
     re.IGNORECASE,
 )
-_TRAILING = re.compile(r"\s+(?:please|for me|thanks|thank you)$", re.IGNORECASE)
+_TRAILING = _LazyPattern(r"\s+(?:please|for me|thanks|thank you)$", re.IGNORECASE)
 # A greeting or wake word Whisper wrote glued onto the first word of the command
 # ("Heymark buy stamps as done" for "mark buy stamps as done").
-_GLUED_LEADING = re.compile(
+_GLUED_LEADING = _LazyPattern(
     r"^(?:hey|hi|hello|ok|okay|voxa|vox|voxer|boxa|boxer|vaxa|foxa)(?=[a-z])",
     re.IGNORECASE,
 )
-_QUESTION = re.compile(r"(?:how|what|why|when|where|who)\b", re.IGNORECASE)
+_QUESTION = _LazyPattern(r"(?:how|what|why|when|where|who)\b", re.IGNORECASE)
 
-_OPEN_MAIL = re.compile(
+_OPEN_MAIL = _LazyPattern(
     r"(?:open|check|go to|show|look at)\s+(?:my\s+)?(?:gmail|google mail|e-?mail|mail|inbox)",
     re.IGNORECASE,
 )
 # "any important email?", "how many unread emails?", "what's in my inbox?": read the
 # inbox hands-free instead of opening it in the browser (#56, part 1). "show my email"
 # and "check my inbox" deliberately stay with the browser, so their verbs are not here.
-_MAIL_SUMMARY = re.compile(
+_MAIL_SUMMARY = _LazyPattern(
     r"\b[^.?!]*\b(?:unread|important|latest|recent)\s+(?:e-?mails?|mail|messages?|inbox)s?\b[^.?!]*"
     r"|\b(?:any|how many|how much|number of|count|what(?:'s|s)?|read|tell me)\b[^.?!]*"
     r"\b(?:in|from|to|in my|my)\s+(?:e-?mail|mail|inbox|mailing)s?\b(?!\s+address)[^.?!]*",
@@ -67,7 +89,7 @@ _MAIL_SUMMARY = re.compile(
 )
 # "read me the email from Sam": the body is spoken. Without a person or subject
 # named it falls back to the summary.
-_MAIL_READ = re.compile(
+_MAIL_READ = _LazyPattern(
     r"(?:"
     r"read\s+(?:me\s+)?(?:(?:the|an|that|this|my|your)\s+)?(?:e-?mail|mail|message)s?\b"
     r"|(?:read|open)\s+(?:me\s+)?(?:the|an|that|this)\s+(?:e-?mail|mail|message)s?\b"
@@ -76,55 +98,55 @@ _MAIL_READ = re.compile(
     r"(?:\s+(?:from|about|regarding|for)\s+(?P<who>.+))?",
     re.IGNORECASE,
 )
-_COMPOSE = re.compile(
+_COMPOSE = _LazyPattern(
     r"(?:write|compose|start|draft|new)\s+(?:a|an|the)?\s*(?:new\s+)?(?:e-?mail|message)"
     r"(?:\s+in\s+gmail)?",
     re.IGNORECASE,
 )
-_PLAY_YT_MUSIC = re.compile(r"play\s+(.+?)\s+on\s+youtube\s+music", re.IGNORECASE)
-_PLAY_LATEST = re.compile(r"play\s+(?:the\s+)?latest\s+(?:video\s+)?from\s+(.+)", re.IGNORECASE)
-_SET_CHANNEL = re.compile(r"my (?:you ?tube )?channel(?: name)? is (?:called )?(.+)", re.IGNORECASE)
-_HELP_ASK = re.compile(
+_PLAY_YT_MUSIC = _LazyPattern(r"play\s+(.+?)\s+on\s+youtube\s+music", re.IGNORECASE)
+_PLAY_LATEST = _LazyPattern(r"play\s+(?:the\s+)?latest\s+(?:video\s+)?from\s+(.+)", re.IGNORECASE)
+_SET_CHANNEL = _LazyPattern(r"my (?:you ?tube )?channel(?: name)? is (?:called )?(.+)", re.IGNORECASE)
+_HELP_ASK = _LazyPattern(
     r"(?:what can you do|what do you do|what are you able to do|what can i (?:say|ask)(?: you)?|help|help me"
     r"|what are your (?:abilities|skills|commands))",
     re.IGNORECASE,
 )
-_HELP_TOPIC = re.compile(
+_HELP_TOPIC = _LazyPattern(
     r"(?:what can you do|what can i (?:say|do)|help(?: me)?) (?:with|about|for) (.+)"
     r"|(.+) help",
     re.IGNORECASE,
 )
-_TELL_TIME = re.compile(
+_TELL_TIME = _LazyPattern(
     r"(?:what(?:'s| is) the time|what time is it(?: now| right now)?|do you (?:have|know) the time"
     r"|tell me the time|time please)",
     re.IGNORECASE,
 )
-_WORLD_TIME = re.compile(
+_WORLD_TIME = _LazyPattern(
     r"(?:what(?:'s| is) the time|what time is it|what time is it right now|tell me the time|current time)"
     r" (?:in|at) (?:the )?(.+)",
     re.IGNORECASE,
 )
-_TIME_DIFF = re.compile(
+_TIME_DIFF = _LazyPattern(
     r"(?:what(?:'s| is) the time difference (?:between here and|with|to|from here to) (?:the )?(.+)"
     r"|how many hours (?:ahead|behind) is (?:the )?(.+)"
     r"|how far ahead is (?:the )?(.+))",
     re.IGNORECASE,
 )
-_TELL_DATE = re.compile(
+_TELL_DATE = _LazyPattern(
     r"(?:what(?:'s| is) (?:the|today'?s) date(?: today)?|what day is it(?: today)?"
     r"|what(?:'s| is) today(?:'?s date)?|what day of the week is it)",
     re.IGNORECASE,
 )
-_DISK_SPACE = re.compile(
+_DISK_SPACE = _LazyPattern(
     r"how much (?:disk |drive |hard drive |storage )?space (?:do i have|is (?:left|free)|have i got)"
     r"(?: left| free)?(?: on (?:my|the|this) (?:computer|disk|drive))?",
     re.IGNORECASE,
 )
-_MEMORY_FREE = re.compile(
+_MEMORY_FREE = _LazyPattern(
     r"how much (?:memory|ram) (?:is (?:free|left|available)|do i have(?: free| left)?)",
     re.IGNORECASE,
 )
-_GPU_STATUS = re.compile(
+_GPU_STATUS = _LazyPattern(
     r"how hot is (?:my|the) (?:gpu|graphics card|video card)"
     r"|what(?:'s| is) (?:my|the) (?:gpu|graphics card) (?:temperature|temp|usage|doing|status)"
     r"|how is (?:my|the) (?:gpu|graphics card)(?: doing)?"
@@ -133,39 +155,39 @@ _GPU_STATUS = re.compile(
 )
 # Which card Voxa's own brain runs on, and asking for it to be moved (crhy/voxa#113).
 # Kept apart from _GPU_STATUS, which is about the card's temperature and load.
-_GPU_BRAIN_WHERE = re.compile(
+_GPU_BRAIN_WHERE = _LazyPattern(
     r"(?:which|what|where) (?:gpu|graphics card|card) (?:is )?voxa(?:'s)?(?: (?:brain|ai|model))?(?: (?:using|used|on|running|sitting|going))?"
     r"|voxa(?:'s)? (?:brain|ai|model) (?:gpu|graphics card|card)"
     r"|voxa(?:'s)? (?:brain|ai|model) on (?:a |the |which |another |other )?(?:gpu|graphics card|card)"
     r"|(?:which|what) (?:gpu|graphics card|card) (?:does|is) voxa (?:use|using|run|running)",
     re.IGNORECASE,
 )
-_GPU_BRAIN_MOVE = re.compile(
+_GPU_BRAIN_MOVE = _LazyPattern(
     r"(?:put|move|switch|change|set) voxa(?:'s)?(?: (?:brain|ai|model))?(?: (?:on|onto|to|in))?(?: (?:the |a |an |another |her |discrete ))?(?:other|second|different|free|spare|discrete|main)? ?(?:gpu|graphics card|card)"
     r"|(?:keep|put|move|switch|set|use) voxa(?:'s)?(?: (?:brain|ai|model))?(?: on)? (?:on |to |in )?(?:the |her )?cpu"
     r"|(?:is )?voxa(?:'s)? (?:brain|ai|model) on (?:the |a |another )?(?:other |different |free |spare )?(?:gpu|graphics card|cpu)",
     re.IGNORECASE,
 )
-_CPU_STATUS = re.compile(
+_CPU_STATUS = _LazyPattern(
     r"how hot is (?:my|the) (?:cpu|processor|computer)"
     r"|what(?:'s| is) (?:my|the) (?:cpu|processor) (?:temperature|temp|usage|load)"
     r"|cpu (?:temperature|usage|load)"
     r"|how busy is (?:my|the) (?:cpu|processor|computer)",
     re.IGNORECASE,
 )
-_SYSTEM_HEALTH = re.compile(
+_SYSTEM_HEALTH = _LazyPattern(
     r"how is (?:my|the|this) (?:computer|pc|system|machine)(?: (?:doing|running))?"
     r"|system (?:health|status)(?: (?:check|report))?"
     r"|is (?:my|the) (?:computer|pc) (?:ok|okay|healthy|overheating)"
     r"|(?:run )?(?:a )?health check",
     re.IGNORECASE,
 )
-_BATTERY_LEVEL = re.compile(
+_BATTERY_LEVEL = _LazyPattern(
     r"(?:how much battery (?:is left|do i have(?: left)?)|what(?:'s| is) (?:the|my) battery"
     r"(?: level| percentage)?|battery (?:level|status))",
     re.IGNORECASE,
 )
-_WHY_SLOW = re.compile(
+_WHY_SLOW = _LazyPattern(
     r"why (?:is|are) (?:my |the |this )?(?:computer|pc|machine|system|it|everything|things|stuff|performance) (?:so |very |too |really |extremely )?(?:slow|laggy|sluggish|lagging|slowing(?: down)?)"
     r"|why (?:is|are)? ?(?:everything|things|it) (?:so )?slow"
     r"|why so slow"
@@ -173,82 +195,82 @@ _WHY_SLOW = re.compile(
     r"|what(?:'s| is) (?:using|eating|hogging|consuming) (?:all |all of )?(?:the|my|this)? ?(?:cpu|processor)(?: (?:usage|power|time|load))?",
     re.IGNORECASE,
 )
-_WHY_MEMORY = re.compile(
+_WHY_MEMORY = _LazyPattern(
     r"what(?:'s| is) (?:using|eating|hogging|consuming|taking(?: up)?|using up) (?:all |all of )?(?:my|the) (?:memory|ram)",
     re.IGNORECASE,
 )
-_TROUBLE = re.compile(
+_TROUBLE = _LazyPattern(
     r"(?:is |do you (?:see|notice|think) )?(?:anything|something) (?:wrong|unusual|odd|weird|amiss)(?: going on)?(?: with (?:my|the|this) (?:computer|pc|system|machine))?"
     r"|(?:is |do you (?:see|notice) )?there (?:anything|something) (?:wrong|unusual|odd|weird)(?: with (?:my|the|this) (?:computer|pc|system|machine))?(?: going on)?"
     r"|any (?:problems|issues|trouble|errors|warnings)(?: with (?:my|the|this) (?:computer|pc|system|machine))?"
     r"|(?:diagnose|troubleshoot|check for problems|check for issues)(?: with| on)? (?:the|my|this)? ?(?:pc|computer|system|machine|it)?",
     re.IGNORECASE,
 )
-_SET_GITHUB_OWNER = re.compile(
+_SET_GITHUB_OWNER = _LazyPattern(
     r"my (?:git ?hub|get hub) (?:user ?name|name|account|handle)(?: is)? (?:called )?(.+)",
     re.IGNORECASE,
 )
-_NOISE_ON = re.compile(
+_NOISE_ON = _LazyPattern(
     r"(?:(?:turn|switch|set)\s+(?:the\s+)?(?:adaptive\s+)?noise\s+cancellation\s+on"
     r"|(?:enable)\s+(?:the\s+)?(?:adaptive\s+)?noise\s+cancellation)",
     re.IGNORECASE,
 )
-_NOISE_OFF = re.compile(
+_NOISE_OFF = _LazyPattern(
     r"(?:(?:turn|switch|set)\s+(?:the\s+)?(?:adaptive\s+)?noise\s+cancellation\s+off"
     r"|(?:disable)\s+(?:the\s+)?(?:adaptive\s+)?noise\s+cancellation)",
     re.IGNORECASE,
 )
-_NOISE_GET = re.compile(
+_NOISE_GET = _LazyPattern(
     r"is\s+(?:the\s+)?(?:adaptive\s+)?noise\s+cancellation\s+on",
     re.IGNORECASE,
 )
-_SET_EMAIL = re.compile(r"(?:my )?(.+?)(?:'s|s')? e-?mail(?: address)? is (.+)", re.IGNORECASE)
-_GET_EMAIL = re.compile(r"what(?:'s| is) (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
-_FORGET_EMAIL = re.compile(r"forget (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
+_SET_EMAIL = _LazyPattern(r"(?:my )?(.+?)(?:'s|s')? e-?mail(?: address)? is (.+)", re.IGNORECASE)
+_GET_EMAIL = _LazyPattern(r"what(?:'s| is) (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
+_FORGET_EMAIL = _LazyPattern(r"forget (?:my )?(.+?)(?:'s|s')? e-?mail(?: address)?", re.IGNORECASE)
 # The personal profile (#41): your name, your home address, your phone number. Plain
 # facts, kept in the settings file, so they may be read back out loud; a secret goes
 # to the keyring instead and is never said back.
-_SET_NAME = re.compile(r"(?:please )?my name is (.+)", re.IGNORECASE)
-_GET_NAME = re.compile(
+_SET_NAME = _LazyPattern(r"(?:please )?my name is (.+)", re.IGNORECASE)
+_GET_NAME = _LazyPattern(
     r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the )?name(?: do (?:you|i) have)?",
     re.IGNORECASE,
 )
-_FORGET_NAME = re.compile(r"(?:please )?forget (?:my |the )?name", re.IGNORECASE)
-_SET_ADDRESS = re.compile(r"(?:my )?(?:home )?address is (.+)", re.IGNORECASE)
-_GET_ADDRESS = re.compile(
+_FORGET_NAME = _LazyPattern(r"(?:please )?forget (?:my |the )?name", re.IGNORECASE)
+_SET_ADDRESS = _LazyPattern(r"(?:my )?(?:home )?address is (.+)", re.IGNORECASE)
+_GET_ADDRESS = _LazyPattern(
     r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the |your )?(?:home )?address"
     r"(?: do (?:you|i) have)?",
     re.IGNORECASE,
 )
-_FORGET_ADDRESS = re.compile(r"(?:please )?forget (?:my |the |your )?(?:home )?address", re.IGNORECASE)
-_SET_PHONE = re.compile(
+_FORGET_ADDRESS = _LazyPattern(r"(?:please )?forget (?:my |the |your )?(?:home )?address", re.IGNORECASE)
+_SET_PHONE = _LazyPattern(
     r"(?:my )?(?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)? is (.+)",
     re.IGNORECASE,
 )
-_GET_PHONE = re.compile(
+_GET_PHONE = _LazyPattern(
     r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the |your )?(?:home |cell |mobile )?"
     r"(?:phone|telephone|landline)(?: number)?(?: do (?:you|i) have)?",
     re.IGNORECASE,
 )
-_FORGET_PHONE = re.compile(
+_FORGET_PHONE = _LazyPattern(
     r"(?:please )?forget (?:my |the |your )?(?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)?",
     re.IGNORECASE,
 )
-_PLAY_YT_ON = re.compile(r"(?:play|watch|put on)\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
+_PLAY_YT_ON = _LazyPattern(r"(?:play|watch|put on)\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
 # "play boz skaggs on my audacious", "play UFO in my Audacious player" -> the Music folder, in that app (#109).
-_PLAY_ON_APP = re.compile(
+_PLAY_ON_APP = _LazyPattern(
     r"(play|open|put on|listen to)\s+(.+?)\s+(?:on|in|with|using)\s+(?:my\s+|the\s+)?(.+?)"
     r"(?:\s+(?:music\s+)?(?:player|app|application))?",
     re.IGNORECASE,
 )
 _OPEN_MEDIA_APPS = frozenset({"audacious", "vlc", "vlc media player", "rhythmbox"})
-_RESUME_APP = re.compile(
+_RESUME_APP = _LazyPattern(
     r"(?:play|resume|continue)\s+(?:the\s+)?(?:currently\s+loaded\s+|current\s+)?"
     r"(?:playlist|queue)\s+(?:on|in|with|using)\s+(?:my\s+|the\s+)?(.+?)"
     r"(?:\s+(?:music\s+)?(?:player|app|application))?",
     re.IGNORECASE,
 )
-_NOW_PLAYING = re.compile(
+_NOW_PLAYING = _LazyPattern(
     r"what(?:'s| is)\s+(?:the\s+)?(?:song|track|music|video)\s+(?:playing|on)(?:\s+now)?"
     r"|what\s+(?:song|track|music|video)\s+is\s+(?:playing|on)(?:\s+now)?"
     r"|what(?:'s| is)\s+playing(?:\s+now)?|what\s+am\s+i\s+listening\s+to",
@@ -257,38 +279,38 @@ _NOW_PLAYING = re.compile(
 _NOT_AN_APP = frozenset({"youtube", "you tube", "yt", "youtube music", "spotify", "radio", "tv", "television", "repeat", "loop",
                         "shuffle", "speaker", "speakers", "headphones", "full screen", "fullscreen", "background",
                         "volume", "low", "high"})
-_BRIEFING = re.compile(
+_BRIEFING = _LazyPattern(
     r"good\s+(?:morning|afternoon|evening)|brief\s+me|(?:give\s+me\s+)?(?:my\s+|the\s+)?(?:daily\s+|morning\s+)?briefing"
     r"|what\s+does\s+my\s+day\s+look\s+like|what(?:'s|\s+is)\s+on\s+(?:for\s+)?today",
     re.IGNORECASE,
 )
-_SAY_IN = re.compile(
+_SAY_IN = _LazyPattern(
     r"(?:how\s+(?:do\s+(?:i|you)|would\s+(?:i|you))\s+say|say|translate|what(?:'s|\s+is))\s+(.+?)\s+(?:in|into|to)\s+([a-z]+)",
     re.IGNORECASE,
 )
 # Interpreter mode (#66): one session alternating two languages live. The pair may
 # be named in the request ("interpreter mode english and spanish") or left out, in
 # which case the tool asks for it.
-_INTERPRETER_START = re.compile(
+_INTERPRETER_START = _LazyPattern(
     r"(?:(?:start|begin|resume|enter|use|try)\s+(?:live\s+)?|(?:live\s+)?)"
     r"(?:interpreter(?:\s+mode)?|interpreting|interpret)(?:\s+(.*))?",
     re.IGNORECASE,
 )
 # Words that carry no language, so "interpreter mode now" still asks for the pair.
 _INTERPRETER_TAIL_FILLERS = frozenset({"mode", "live", "real", "time", "now", "please", "again", "session", "for", "me", "on"})
-_INTERPRETER_STOP = re.compile(
+_INTERPRETER_STOP = _LazyPattern(
     r"(?:stop|end|leave|exit|quit|disable|(?:turn|switch)\s+off)\s*(?:(?:the|my|live)\s+)?"
     r"(?:interpreter\s+mode|interpreting|interpreter|interpretation)(?:\s+(?:now|mode))?",
     re.IGNORECASE,
 )
 # Only the plural object: "switch languages" flips the pair, while "switch to Spanish"
 # stays a reply-language request.
-_INTERPRETER_SWITCH = re.compile(
+_INTERPRETER_SWITCH = _LazyPattern(
     r"(?:switch|swap|change|flip|alternate)\s*(?:(?:the|my|our)\s+)?"
     r"(?:interpreter\s+|interpreting\s+)?(?:languages|sides)(?:\s+(?:now|back|again|in\s+interpreter\s+mode))?",
     re.IGNORECASE,
 )
-_INTERPRETER_STATUS = re.compile(
+_INTERPRETER_STATUS = _LazyPattern(
     r"(?:what|which)\s+(?:the\s+|my\s+)?(?:languages?|sides?|language\s+pair)"
     r"(?:\s+(?:am\s+i|do\s+i|are\s+we)\s+(?:interpreting|interpreter(?:\s+mode)?|in\s+interpreter\s+mode)"
     r"|\s+(?:in|of|now|this|mode|pair)\b(?:\s+.*)?|\s+it\s+(?:interpreting|in\s+interpreter\s+mode))?"
@@ -298,14 +320,14 @@ _INTERPRETER_STATUS = re.compile(
     r"|(?:which|what)\s+side\s+(?:speaks|is\s+it|goes|answers)\b(?:\s+.*)?",
     re.IGNORECASE,
 )
-_RADIO_PLAY = re.compile(
+_RADIO_PLAY = _LazyPattern(
     r"(?:play|put\s+on|turn\s+on|listen\s+to|tune\s+(?:in\s+)?to)\s+(?:the\s+|some\s+|me\s+some\s+)?"
     r"(?:(.+?)\s+)?(?:internet\s+)?radio(?:\s+station)?",
     re.IGNORECASE,
 )
 # A bare station request with no verb at all: "Business Lounge Radio" (#134). It is a noun
 # phrase ending in radio, so words like "I heard it on the radio" stay in the chat.
-_RADIO_BARE = re.compile(r"([a-z][a-z0-9'-]*(?:\s+[a-z0-9'-]+){0,3})\s+(?:internet\s+)?radio(?:\s+station)?",
+_RADIO_BARE = _LazyPattern(r"([a-z][a-z0-9'-]*(?:\s+[a-z0-9'-]+){0,3})\s+(?:internet\s+)?radio(?:\s+station)?",
                          re.IGNORECASE)
 _RADIO_BARE_STOP = frozenset(
     {"i", "you", "we", "they", "it", "this", "that", "on", "in", "at", "to", "of", "for", "from",
@@ -316,56 +338,56 @@ _RADIO_BARE_STOP = frozenset(
      "pause", "resume", "switch", "start", "say", "find", "search", "volume", "louder", "quieter"}
 )
 # "change to Windows 7 dark theme", "switch the desktop theme to mac", "use the ubuntu theme" (#115)
-_CHANGE_THEME = re.compile(
+_CHANGE_THEME = _LazyPattern(
     r"(?:change|switch|set)\s+(?:the\s+|my\s+)?(?:desktop\s+)?theme\s+to\s+(?:the\s+)?(.+?)(?:\s+theme)?"
     r"|(?:change|switch)\s+to\s+(?:the\s+)?(.+?)\s+theme|(?:use|apply)\s+(?:the\s+)?(.+?)\s+theme",
     re.IGNORECASE,
 )
-_PLAY_ANY = re.compile(r"(?:play|put\s+on|listen\s+to)\s+(.+)", re.IGNORECASE)
-_RADIO_LIST = re.compile(
+_PLAY_ANY = _LazyPattern(r"(?:play|put\s+on|listen\s+to)\s+(.+)", re.IGNORECASE)
+_RADIO_LIST = _LazyPattern(
     r"(?:what|which)\s+(?:radio\s+)?stations\s+(?:do\s+you\s+have|are\s+there|can\s+you\s+play)"
     r"|list\s+(?:the\s+|your\s+)?(?:radio\s+)?stations",
     re.IGNORECASE,
 )
-_RADIO_WHAT = re.compile(
+_RADIO_WHAT = _LazyPattern(
     r"(?:what|which)\s+(?:radio\s+)?station\s+is\s+(?:this|playing|that)|what\s+genre\s+is\s+this(?:\s+station)?",
     re.IGNORECASE,
 )
-_PLAY_MUSIC_QUERY = re.compile(r"play\s+music\s+(.+)", re.IGNORECASE)
-_PLAY_SOME_MUSIC = re.compile(r"play\s+(?:some\s+)?music", re.IGNORECASE)
-_LISTEN_TO = re.compile(r"listen\s+to\s+(.+)", re.IGNORECASE)
-_PUT_ON_SOME = re.compile(r"put\s+on\s+some\s+(.+)", re.IGNORECASE)
-_PLAY_YT = re.compile(r"(?:play|put on)\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
-_WATCH_ANY = re.compile(r"watch\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
+_PLAY_MUSIC_QUERY = _LazyPattern(r"play\s+music\s+(.+)", re.IGNORECASE)
+_PLAY_SOME_MUSIC = _LazyPattern(r"play\s+(?:some\s+)?music", re.IGNORECASE)
+_LISTEN_TO = _LazyPattern(r"listen\s+to\s+(.+)", re.IGNORECASE)
+_PUT_ON_SOME = _LazyPattern(r"put\s+on\s+some\s+(.+)", re.IGNORECASE)
+_PLAY_YT = _LazyPattern(r"(?:play|put on)\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
+_WATCH_ANY = _LazyPattern(r"watch\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
 _GENRE = r"(?:jazz|rock|classical|blues|lo-?fi|hip\s?hop|country|metal|ambient|reggae|soul|funk|pop|techno|house|folk|piano|guitar)"
 _MOOD = r"(?:relaxing|upbeat|chill|calm)"
-_PLAY_MUSIC_BY = re.compile(r"play\s+music\s+by\s+(.+)", re.IGNORECASE)
-_PLAY_GENRE_MUSIC = re.compile(r"play\s+(?:(?:some|a little|a bit of)\s+)?(.+?)\s+music", re.IGNORECASE)
-_PLAY_SOMETHING_MOOD = re.compile(r"play\s+something\s+(" + _MOOD + r")", re.IGNORECASE)
-_PLAY_SOME_GENRE = re.compile(r"play\s+(?:some|a little|a bit of)\s+(" + _GENRE + r")", re.IGNORECASE)
-_PLAY_THE_SONG = re.compile(r"play\s+the\s+song\s+(.+)", re.IGNORECASE)
-_PLAY_BY_ARTIST = re.compile(r"play\s+(.+?)\s+by\s+(.+)", re.IGNORECASE)
-_PLAY_THE_VIDEO = re.compile(r"play\s+the\s+(?:video|movie|trailer|episode)\s+(.+)", re.IGNORECASE)
-_PLAY_VIDEO_SUFFIX = re.compile(r"play\s+(.+?)\s+video", re.IGNORECASE)
-_SEARCH_YT = re.compile(r"search\s+youtube\s+for\s+(.+)", re.IGNORECASE)
-_FIND_YT = re.compile(r"find\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
-_SEARCH_WEB = re.compile(
+_PLAY_MUSIC_BY = _LazyPattern(r"play\s+music\s+by\s+(.+)", re.IGNORECASE)
+_PLAY_GENRE_MUSIC = _LazyPattern(r"play\s+(?:(?:some|a little|a bit of)\s+)?(.+?)\s+music", re.IGNORECASE)
+_PLAY_SOMETHING_MOOD = _LazyPattern(r"play\s+something\s+(" + _MOOD + r")", re.IGNORECASE)
+_PLAY_SOME_GENRE = _LazyPattern(r"play\s+(?:some|a little|a bit of)\s+(" + _GENRE + r")", re.IGNORECASE)
+_PLAY_THE_SONG = _LazyPattern(r"play\s+the\s+song\s+(.+)", re.IGNORECASE)
+_PLAY_BY_ARTIST = _LazyPattern(r"play\s+(.+?)\s+by\s+(.+)", re.IGNORECASE)
+_PLAY_THE_VIDEO = _LazyPattern(r"play\s+the\s+(?:video|movie|trailer|episode)\s+(.+)", re.IGNORECASE)
+_PLAY_VIDEO_SUFFIX = _LazyPattern(r"play\s+(.+?)\s+video", re.IGNORECASE)
+_SEARCH_YT = _LazyPattern(r"search\s+youtube\s+for\s+(.+)", re.IGNORECASE)
+_FIND_YT = _LazyPattern(r"find\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
+_SEARCH_WEB = _LazyPattern(
     r"search\s+(?:the\s+)?(?:web|google|online|internet)\s+for\s+(.+)", re.IGNORECASE
 )
-_GOOGLE = re.compile(r"google\s+(.+)", re.IGNORECASE)
-_LOOK_UP = re.compile(
+_GOOGLE = _LazyPattern(r"google\s+(.+)", re.IGNORECASE)
+_LOOK_UP = _LazyPattern(
     r"look\s*up\s+(?!the\s+company\b)(?!.*\bon\s+wikipedia$)(.+)",
     re.IGNORECASE,
 )
-_IMAGE_SEARCH_FOR = re.compile(
+_IMAGE_SEARCH_FOR = _LazyPattern(
     r"(?:image|picture|photo)\s+search\s+(?:for\s+)?(.+)", re.IGNORECASE
 )
-_IMAGE_SEARCH_DO = re.compile(
+_IMAGE_SEARCH_DO = _LazyPattern(
     r"do\s+an?\s+(?:brave\s+)?image\s+search\s+(?:for|of)\s+(.+)", re.IGNORECASE
 )
-_IMAGE_LOOK_LIKE = re.compile(r"what\s+does\s+(.+?)\s+look\s+like", re.IGNORECASE)
+_IMAGE_LOOK_LIKE = _LazyPattern(r"what\s+does\s+(.+?)\s+look\s+like", re.IGNORECASE)
 # "Give me directions to X", "how do I get to X", "navigate to X", "take me to X" -> Google Maps directions.
-_DIRECTIONS = re.compile(
+_DIRECTIONS = _LazyPattern(
     r"(?:(?:can you |could you |please )?(?:give me|get me|get|show me|show|find|i need|i want)\s+)?"
     r"(?:driving |walking |biking |cycling |transit |bus |the )?directions?\s+(?:to|for)\s+(.+)"
     r"|how do i get to\s+(?:the\s+)?(.+)|navigate (?:me )?to\s+(.+)|take me to\s+(.+)",
@@ -376,38 +398,38 @@ _DIRECTIONS = re.compile(
 _TV_NAMES = frozenset(
     livetv.clean_request(name) for channel in livetv.CHANNELS for name in (channel.name, *channel.aliases)
 ) - {"news", "world news", "space", "dw", "d w"}
-_DIRECTIONS_FROM = re.compile(
+_DIRECTIONS_FROM = _LazyPattern(
     r"(?:(?:can you |could you |please )?(?:give me|get me|get|show me|show|find|i need|i want)\s+)?"
     r"(?:(?:driving |walking |biking |cycling |transit |bus |the )?(?:directions?|route|way)|navigate(?: me)?"
     r"|how (?:do|can|would) i get|how to get|take me|drive(?: me)?)"
     r"\s+from\s+(?:the\s+)?(.+?)\s+to\s+(?:the\s+)?(.+)",
     re.IGNORECASE,
 )
-_DIRECTIONS_LOOSE = re.compile(
+_DIRECTIONS_LOOSE = _LazyPattern(
     r"(?:(?:can you |could you |please )?(?:give me|get me|show me|show|find|i need|i want)\s+)?"
     r"(?:(?:the\s+)?(?:route|way|best way|fastest way|quickest way)\s+to|how (?:can|would) i get to|how to get to"
     r"|drive (?:me )?to|guide me to|map (?:me )?(?:a route )?to)\s+(?:the\s+)?(.+)",
     re.IGNORECASE,
 )
-_TV_LIST = re.compile(
+_TV_LIST = _LazyPattern(
     r"(?:what|which)\s+(?:live\s+)?(?:tv\s+|television\s+)?channels\s+(?:do\s+you\s+have|are\s+there|can\s+you\s+play)"
     r"|(?:list|show(?:\s+me)?)\s+(?:the\s+|your\s+)?(?:live\s+)?(?:tv|television)\s+(?:channels|stations)",
     re.IGNORECASE,
 )
-_TV_PLAY = re.compile(
+_TV_PLAY = _LazyPattern(
     r"(?:open|play|watch|put\s+on|turn\s+on|show(?:\s+me)?|start)\s+(?:the\s+|some\s+)?"
     r"(?:live\s+|internet\s+)*(?:tv|television)",
     re.IGNORECASE,
 )
-_TV_CHANNEL = re.compile(r"(?:open|play|watch|put\s+on|turn\s+on|show(?:\s+me)?|start)\s+(?:the\s+)?(.+)", re.IGNORECASE)
-_LOCAL_WEATHER = re.compile(
+_TV_CHANNEL = _LazyPattern(r"(?:open|play|watch|put\s+on|turn\s+on|show(?:\s+me)?|start)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_LOCAL_WEATHER = _LazyPattern(
     r"(?:(?:show|tell|give)(?:\s+me)?\s+|what(?:'s| is)\s+|how(?:'s| is)\s+|check\s+|open\s+)?(?:the\s+|my\s+)?"
     r"(?:local\s+)?(?:weather|forecast|weather\s+forecast)(?:\s+(?:like|report))?"
     r"(?:\s+(?:today|tonight|tomorrow|right\s+now|outside|here|near\s+me|in\s+my\s+area"
     r"|for\s+(?:today|tonight|tomorrow|this week|this weekend)))?",
     re.IGNORECASE,
 )
-_WEATHER_IN = re.compile(
+_WEATHER_IN = _LazyPattern(
     r"(?:(?:show|tell|give)(?:\s+me)?\s+|what(?:'s| is)\s+|how(?:'s| is)\s+|check\s+)?(?:the\s+)?"
     r"(?:weather|forecast)(?:\s+like)?\s+(?:in|for|at)\s+(.+)",
     re.IGNORECASE,
@@ -415,35 +437,35 @@ _WEATHER_IN = re.compile(
 # Trailing time words after a place ("the weather in Paris tomorrow"): the forecast
 # already answers now, today and tomorrow, so the time is not part of the place and
 # would break the geocode (Open-Meteo has no place called "Paris tomorrow").
-_WEATHER_TIME_TAIL = re.compile(
+_WEATHER_TIME_TAIL = _LazyPattern(
     r"(?:\s+(?:this\s+|tomorrow\s+|on\s+|this\s+coming\s+)?"
     r"(?:morning|noon|afternoon|evening|tonight|tonite|today|tomorrow|now|later|soon|right\s+now))+$",
     re.IGNORECASE,
 )
 # "is it going to rain this afternoon": the forecast answers that exactly, and the
 # forecast beats a search engine for it.
-_RAIN_ASK = re.compile(
+_RAIN_ASK = _LazyPattern(
     r"(?:is|will|does|would) it (?:going to\s+|be\s+)?(?:rain|rains|raining|snow|snows|snowing"
     r"|storm\w*|hail\w*)"
     r"(?:\s+(?:this\s+|tomorrow\s+|on\s+|this\s+coming\s+)?"
     r"(?:morning|noon|afternoon|evening|tonight|tonite|today|tomorrow|now|later|soon|right\s+now))*",
     re.IGNORECASE,
 )
-_WHERE_AM_I = re.compile(
+_WHERE_AM_I = _LazyPattern(
     r"where\s+am\s+i(?:\s+(?:right\s+now|now))?|what(?:'s| is)\s+my\s+location|what\s+(?:city|town)\s+am\s+i\s+in"
     r"|where\s+do\s+you\s+think\s+i\s+am",
     re.IGNORECASE,
 )
-_LOCAL_NEWS = re.compile(
+_LOCAL_NEWS = _LazyPattern(
     r"(?:play|show(?:\s+me)?|open|watch|put\s+on|what(?:'s| is))\s+(?:the\s+|my\s+|some\s+|a\s+)?local\s+news"
     r"(?:\s+(?:today|tonight|now|near\s+me|in\s+my\s+area))?",
     re.IGNORECASE,
 )
-_NEWS_PAGE = re.compile(
+_NEWS_PAGE = _LazyPattern(
     r"(?:open|show|go\s+to)(?:\s+to)?\s+the\s+news(?:\s+page)?|open\s+the\s+local\s+news\s+page",
     re.IGNORECASE,
 )
-_LOCAL_EVENTS = re.compile(
+_LOCAL_EVENTS = _LazyPattern(
     r"(?:(?:show(?:\s+me)?|find(?:\s+me)?|what(?:'s| is)|is\s+there(?:\s+any)?|any)\s+)?(?:the\s+|some\s+)?"
     r"(live\s+music|concerts?|events|shows|things\s+to\s+do|comedy(?:\s+shows?)?|farmers\s+markets?)"
     r"(?:\s+(?:on|happening|playing|going\s+on))?"
@@ -452,42 +474,42 @@ _LOCAL_EVENTS = re.compile(
     r"(?:\s+(tonight|today|tomorrow|this\s+weekend|this\s+week))?",
     re.IGNORECASE,
 )
-_NEAREST = re.compile(
+_NEAREST = _LazyPattern(
     r"(?:where(?:'s| is| are)\s+|find\s+(?:me\s+)?|show\s+(?:me\s+)?|what(?:'s| is)\s+)?"
     r"(?:the\s+|a\s+)?(?:nearest|closest)\s+(.+)",
     re.IGNORECASE,
 )
-_NEAR_ME = re.compile(r"(?:find\s+(?:me\s+)?|show\s+(?:me\s+)?|where(?:'s| is| are)\s+)?(?:a\s+|an\s+|the\s+)?(.+?)\s+(?:near me|nearby|around here|close to me)", re.IGNORECASE)
+_NEAR_ME = _LazyPattern(r"(?:find\s+(?:me\s+)?|show\s+(?:me\s+)?|where(?:'s| is| are)\s+)?(?:a\s+|an\s+|the\s+)?(.+?)\s+(?:near me|nearby|around here|close to me)", re.IGNORECASE)
 # "book a table for four at Luigi's on Friday at seven": the restaurant's booking page, pre-filled.
 # A booking with everything said opens the page; a partial one is said back and asked for.
-_RESERVATION_PAGE = re.compile(
+_RESERVATION_PAGE = _LazyPattern(
     r"(?:(?:fill|pre[- ]?fill|open|show|load|go\s+to)\s+(?:the\s+|her\s+|a\s+|his\s+|their\s+)?)?"
     r"(?:restaurant\s+|online\s+|booking\s+|reservation\s+)*(?:booking|reservation)\s+page",
     re.IGNORECASE,
 )
-_IMAGE_OF = re.compile(
+_IMAGE_OF = _LazyPattern(
     r"(?:show\s+me|find|look\s+for|search\s+for|get)\s+(?:\w+\s+)?"
     r"(?:images|pictures|photos|pics)\s+of\s+(.+)",
     re.IGNORECASE,
 )
-_IMAGE_BARE = re.compile(
+_IMAGE_BARE = _LazyPattern(
     r"(?:images|pictures|photos|pics)\s+of\s+(.+)", re.IGNORECASE
 )
-_IMAGE_KIND = re.compile(
+_IMAGE_KIND = _LazyPattern(
     r"(?:show\s+me|find(?:\s+me)?|look\s+for|search\s+for|get(?:\s+me)?|pull\s+up|bring\s+up)\s+"
     r"(?:some\s+|a\s+few\s+|more\s+)?(.+?)\s+(?:images|pictures|photos|pics|wallpapers)",
     re.IGNORECASE,
 )
 _IMAGE_OWN_WORDS = frozenset({"my", "the", "your", "our", "these", "those", "all my"})
-_LOCATION_SET = re.compile(
+_LOCATION_SET = _LazyPattern(
     r"(?:i[\u2019']?m\s+in|my\s+location\s+is)\s+(.+)", re.IGNORECASE
 )
-_LOCATION_USE = re.compile(r"use\s+(.+?)\s+as\s+my\s+location", re.IGNORECASE)
-_LOCATION_FORGET = re.compile(r"forget\s+my\s+location", re.IGNORECASE)
-_URL = re.compile(r"(?:open|go to|visit|navigate to)\s+([^\s]+)", re.IGNORECASE)
+_LOCATION_USE = _LazyPattern(r"use\s+(.+?)\s+as\s+my\s+location", re.IGNORECASE)
+_LOCATION_FORGET = _LazyPattern(r"forget\s+my\s+location", re.IGNORECASE)
+_URL = _LazyPattern(r"(?:open|go to|visit|navigate to)\s+([^\s]+)", re.IGNORECASE)
 _SITE_TLDS = "com|org|net|io|edu|gov|co|us|uk|ca|de|info|tv|app|dev|ai|me|xyz"
 # "Open open air ships dot com", "go to spaced linux .org": a spoken web address, words run together.
-_SPOKEN_URL = re.compile(
+_SPOKEN_URL = _LazyPattern(
     r"(?:open|go to|visit|navigate to|bring up|show me)\s+(?:the\s+website\s+)?(.+?)\s*(?:\s+dot\s+|\.)\s*"
     rf"({_SITE_TLDS})",
     re.IGNORECASE,
@@ -495,13 +517,13 @@ _SPOKEN_URL = re.compile(
 # Whisper glues "open" onto the address it heard ("Voxa openspacedlinux.com" ->
 # "openspacedlinux.com", "Voxa opensupermox.me." -> "opensupermox.me"). The command is still
 # open + that address; vx20 never lets a glued domain fall through to chat.
-_OPEN_GLUED_URL = re.compile(
+_OPEN_GLUED_URL = _LazyPattern(
     rf"open([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\.(?:{_SITE_TLDS}))\.?",
     re.IGNORECASE,
 )
 # An address whose words stand alone with no dot at all ("open spaced linux com",
 # "open rhye music com"). Only ordinary words: "open the app and go to me tv" is not a site.
-_OPEN_TLD_WORD = re.compile(
+_OPEN_TLD_WORD = _LazyPattern(
     rf"(?:open|go to|visit|navigate to|bring up|show me)\s+((?:[a-z0-9-]{{1,24}}\s+){{1,3}})({_SITE_TLDS})\b",
     re.IGNORECASE,
 )
@@ -509,80 +531,80 @@ _OPEN_TLD_STOP = frozenset(
     "the a an this that these those my your our me to in for and or go open app website site page home it some any new one another other".split()
 )
 # "Summarize this website", "tell me about rhymusic.com": read the page once and say what it says.
-_SUMMARIZE_SITE = re.compile(
+_SUMMARIZE_SITE = _LazyPattern(
     r"(?:summari[sz]e|sum up|explain|describe) (?:the|this|that|my|your)? ?(?:whole )?(?:web ?site|web ?page|website|site|page)(?: (?:about|of|for) (?P<site>\S.*))?"
     r"|tell me (?:something|anything|more) about (?:the|this|that|my|your)? ?(?:web ?site|web ?page|website|site|page)(?: (?P<site2>\S.*))?"
     r"|tell me about (?:the |this |that )?(?:web ?site|website|site|page) (?P<site3>\S.*)"
     r"|tell me about (?P<site4>[a-z0-9-]+(?:\.[a-z0-9-]+)+)",
     re.IGNORECASE,
 )
-_SITE = re.compile(r"(?:open|go to|visit)\s+(.+)", re.IGNORECASE)
-_PLAY_PAUSE = re.compile(
+_SITE = _LazyPattern(r"(?:open|go to|visit)\s+(.+)", re.IGNORECASE)
+_PLAY_PAUSE = _LazyPattern(
     r"(?:pause|resume)(?:\s+(?:the\s+)?(?:music|video|song|playback|radio|tv|television|vlc))?",
     re.IGNORECASE,
 )
-_NEXT = re.compile(
+_NEXT = _LazyPattern(
     r"(?:next|skip)(?:\s+(?:the\s+)?(?:song|track|video))?", re.IGNORECASE
 )
-_CLEANUP_TEXT = re.compile(
+_CLEANUP_TEXT = _LazyPattern(
     r"clean\s+up\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|paragraph|sentence|selection|document|email))?",
     re.IGNORECASE,
 )
-_FIX_TEXT = re.compile(
+_FIX_TEXT = _LazyPattern(
     r"fix\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|grammar|spelling|paragraph|sentence|selection|document|email))?",
     re.IGNORECASE,
 )
-_PROOFREAD = re.compile(
+_PROOFREAD = _LazyPattern(
     r"proofread\s+(?:this|it|that|(?:the\s+)?(?:text|writing|paragraph|sentence|selection|document|email))",
     re.IGNORECASE,
 )
-_EDIT_CLARITY = re.compile(r"edit\s+(?:this|it)\s+for\s+clarity", re.IGNORECASE)
-_CLEANUP_SELECTION = re.compile(
+_EDIT_CLARITY = _LazyPattern(r"edit\s+(?:this|it)\s+for\s+clarity", re.IGNORECASE)
+_CLEANUP_SELECTION = _LazyPattern(
     r"clean\s+up\s+(?:this|the|my|that)\s+(?:selection|paragraph|sentence)", re.IGNORECASE
 )
-_FIX_SELECTION = re.compile(
+_FIX_SELECTION = _LazyPattern(
     r"fix\s+(?:this|the|my|that)\s+(?:selection|paragraph|sentence)", re.IGNORECASE
 )
-_CLEAN_IT_UP = re.compile(r"clean\s+(?:this|it|that)\s+up", re.IGNORECASE)
-_READ_SELECTION = re.compile(
+_CLEAN_IT_UP = _LazyPattern(r"clean\s+(?:this|it|that)\s+up", re.IGNORECASE)
+_READ_SELECTION = _LazyPattern(
     r"read (?:that|this|it|the selection|the selected text|what i selected)(?: to me| out loud| aloud)?",
     re.IGNORECASE,
 )
-_READ_THIS_FILE = re.compile(
+_READ_THIS_FILE = _LazyPattern(
     r"read (?:this|that|the selected|the) (?:text )?file(?: to me| out loud| aloud)?", re.IGNORECASE
 )
-_READ_FILE = re.compile(
+_READ_FILE = _LazyPattern(
     r"read (?:me )?(?:the |my )?(?:text )?file (?:called |named )?(.+?)(?: to me| out loud| aloud)?",
     re.IGNORECASE,
 )
-_RECITE_BY = re.compile(
+_RECITE_BY = _LazyPattern(
     r"(?:recite|read|say)\s+(?:me\s+)?(?:a|an|some|one|another)\s+poem\s+(?:by|from)\s+(.+)", re.IGNORECASE
 )
-_RECITE_TITLE = re.compile(r"recite\s+(?:me\s+)?(?!(?:a|an|some|one|another)\s+poem\b)(.+?)(?:\s+by\s+(.+))?", re.IGNORECASE)
-_READ_CLIPBOARD = re.compile(
+_RECITE_TITLE = _LazyPattern(r"recite\s+(?:me\s+)?(?!(?:a|an|some|one|another)\s+poem\b)(.+?)(?:\s+by\s+(.+))?", re.IGNORECASE)
+_READ_CLIPBOARD = _LazyPattern(
     r"(?:what(?:'s| is) (?:on|in) (?:my |the )?clipboard|read (?:my |the )?clipboard(?: to me)?)",
     re.IGNORECASE,
 )
-_SUMMARIZE_SELECTION = re.compile(
+_SUMMARIZE_SELECTION = _LazyPattern(
     r"(?:summari[sz]e|sum up) (?:that|this|it|the selection|the selected text)(?: for me)?"
     r"|give me (?:a|the) summary of (?:that|this|the selection)",
     re.IGNORECASE,
 )
-_COPY_FILE = re.compile(r"copy (?:the )?(?:file )?(.+?) from (.+?) to (.+)", re.IGNORECASE)
-_MOVE_FILE = re.compile(r"move (?:the )?(?:file )?(.+?) from (.+?) to (.+)", re.IGNORECASE)
-_TRASH_FILE = re.compile(
+_COPY_FILE = _LazyPattern(r"copy (?:the )?(?:file )?(.+?) from (.+?) to (.+)", re.IGNORECASE)
+_MOVE_FILE = _LazyPattern(r"move (?:the )?(?:file )?(.+?) from (.+?) to (.+)", re.IGNORECASE)
+_TRASH_FILE = _LazyPattern(
     r"(?:delete|trash|remove) (?:the )?(?:file )?(.+?) (?:from|in) (.+)", re.IGNORECASE
 )
-_EMPTY_TRASH = re.compile(r"empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE)
-_LARGE_FILES = re.compile(
+_EMPTY_TRASH = _LazyPattern(r"empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE)
+_LARGE_FILES = _LazyPattern(
     r"(?:find|locate|show)(?: me)?(?: all)?(?: the)? files (?:bigger|larger) than (\d+) ?"
     r"(megabytes?|gigabytes?|mb|gb|megs?|gigs?)",
     re.IGNORECASE,
 )
-_FIND_FILE = re.compile(
+_FIND_FILE = _LazyPattern(
     r"(?:find|locate|where is|where's) (?:the |my |a )?file (?:called |named? )?(.+)", re.IGNORECASE
 )
-_FILE_CONTENTS = re.compile(
+_FILE_CONTENTS = _LazyPattern(
     r"(?:search|look in|look through)(?: my | the | all )?(?:(?:all |any |every |the |my )*"
     r"(documents?|downloads?|files?|folders?|my computer|my machine))\s+for\s+(.+)"
     r"|(?:find|locate|show)(?: me)?(?: all)?(?: the)? files? "
@@ -592,62 +614,62 @@ _FILE_CONTENTS = re.compile(
     r"(?: the words?| the phrase| the text)?\s+(.+)",
     re.IGNORECASE,
 )
-_OPEN_FOLDER = re.compile(
+_OPEN_FOLDER = _LazyPattern(
     r"(?:open|show)(?: me)? (?:my |the )?(.+?) (?:folder|directory)", re.IGNORECASE
 )
-_LIST_FOLDER = re.compile(
+_LIST_FOLDER = _LazyPattern(
     r"(?:what(?:'s| is)|list(?: the files)?) in (?:my |the )?(.+?)(?: folder| directory)?",
     re.IGNORECASE,
 )
-_RENAME_FILE = re.compile(
+_RENAME_FILE = _LazyPattern(
     r"rename (?:the )?(?:file )?(.+?) (?:in|from) (.+?) to (.+)", re.IGNORECASE
 )
-_MAKE_FOLDER = re.compile(
+_MAKE_FOLDER = _LazyPattern(
     r"(?:create|make|add) (?:a )?(?:new )?(?:folder|directory) (?:called |named )?(.+?) in (.+)",
     re.IGNORECASE,
 )
-_HIDDEN_FILES = re.compile(
+_HIDDEN_FILES = _LazyPattern(
     r"(show|check|turn on|hide|uncheck|turn off|toggle) hidden files",
     re.IGNORECASE,
 )
-_PREVIOUS = re.compile(
+_PREVIOUS = _LazyPattern(
     r"previous\s+(?:song|track|video)|go\s+back\s+a\s+song", re.IGNORECASE
 )
-_VOLUME_UP = re.compile(
+_VOLUME_UP = _LazyPattern(
     r"volume\s+up|louder|turn\s+(?:it|the\s+volume)\s+up|turn\s+up\s+(?:the\s+)?volume",
     re.IGNORECASE,
 )
-_VOLUME_DOWN = re.compile(
+_VOLUME_DOWN = _LazyPattern(
     r"volume\s+down|quieter|turn\s+(?:it|the\s+volume)\s+down|turn\s+down\s+(?:the\s+)?volume",
     re.IGNORECASE,
 )
-_STOP = re.compile(r"stop\s+(?:the\s+)?(?:music|video|playback|radio)", re.IGNORECASE)
-_SKIP_AHEAD = re.compile(r"skip\s+ahead|forward\s+(?:30\s+)?seconds?", re.IGNORECASE)
-_GO_BACK_30 = re.compile(r"go\s+back\s+(?:30\s+)?seconds", re.IGNORECASE)
-_MUTE = re.compile(r"(?:un)?mute(?:\s+(?:the\s+)?(?:music|video|computer|sound|pc))?", re.IGNORECASE)
-_SET_VOLUME = re.compile(r"set\s+(?:the\s+)?volume\s+(?:to|of|at)\s+(\d{1,3})\s*(?:percent|%)?", re.IGNORECASE)
-_VOLUME_NUM = re.compile(r"volume\s+(\d{1,3})(?:\s*(?:percent|%))?", re.IGNORECASE)
-_MAX_VOLUME = re.compile(r"max(?:imum)?\s+volume", re.IGNORECASE)
-_HALF_VOLUME = re.compile(r"half\s+volume", re.IGNORECASE)
-_GET_VOLUME = re.compile(r"what(?:'s| is)?\s+the\s+volume|current\s+volume", re.IGNORECASE)
-_CUBE_RIGHT = re.compile(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?right", re.IGNORECASE)
-_CUBE_LEFT = re.compile(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?left", re.IGNORECASE)
-_CUBE_SPIN = re.compile(r"(?:spin|start\s+spinning|keep\s+spinning)\s+(?:the\s+)?cube", re.IGNORECASE)
-_CUBE_SPIN_STOP = re.compile(r"stop\s+(?:spinning|the\s+cube|spinning\s+the\s+cube)", re.IGNORECASE)
-_ZOOM_IN_MORE = re.compile(r"zoom\s+in\s+more", re.IGNORECASE)
-_ZOOM_IN = re.compile(r"zoom\s+in", re.IGNORECASE)
-_ZOOM_LEFT = re.compile(r"zoom\s+left", re.IGNORECASE)
-_ZOOM_RIGHT = re.compile(r"zoom\s+right", re.IGNORECASE)
-_HOME_TURN_ON = re.compile(r"(?:turn|switch)\s+on\s+(?:the\s+)?(.+)", re.IGNORECASE)
-_HOME_TURN_OFF = re.compile(r"(?:turn|switch)\s+off\s+(?:the\s+)?(.+)", re.IGNORECASE)
-_HOME_TURN_SUFFIX = re.compile(r"turn\s+(?:the\s+)?(.+?)\s+(on|off)", re.IGNORECASE)
-_HOME_DIM = re.compile(r"dim\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%)", re.IGNORECASE)
-_HOME_THERMOSTAT = re.compile(r"set\s+the\s+thermostat\s+to\s+(\d+)", re.IGNORECASE)
-_HOME_SET = re.compile(r"set\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%|degrees?|\u00b0)?", re.IGNORECASE)
-_HOME_SCENE = re.compile(r"(?:run|start|activate)\s+(?:the\s+)?(.+?)\s+scene", re.IGNORECASE)
-_HOME_STATUS = re.compile(r"is\s+(?:the\s+)?(.+?)\s+(on|off|open|closed|locked)", re.IGNORECASE)
+_STOP = _LazyPattern(r"stop\s+(?:the\s+)?(?:music|video|playback|radio)", re.IGNORECASE)
+_SKIP_AHEAD = _LazyPattern(r"skip\s+ahead|forward\s+(?:30\s+)?seconds?", re.IGNORECASE)
+_GO_BACK_30 = _LazyPattern(r"go\s+back\s+(?:30\s+)?seconds", re.IGNORECASE)
+_MUTE = _LazyPattern(r"(?:un)?mute(?:\s+(?:the\s+)?(?:music|video|computer|sound|pc))?", re.IGNORECASE)
+_SET_VOLUME = _LazyPattern(r"set\s+(?:the\s+)?volume\s+(?:to|of|at)\s+(\d{1,3})\s*(?:percent|%)?", re.IGNORECASE)
+_VOLUME_NUM = _LazyPattern(r"volume\s+(\d{1,3})(?:\s*(?:percent|%))?", re.IGNORECASE)
+_MAX_VOLUME = _LazyPattern(r"max(?:imum)?\s+volume", re.IGNORECASE)
+_HALF_VOLUME = _LazyPattern(r"half\s+volume", re.IGNORECASE)
+_GET_VOLUME = _LazyPattern(r"what(?:'s| is)?\s+the\s+volume|current\s+volume", re.IGNORECASE)
+_CUBE_RIGHT = _LazyPattern(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?right", re.IGNORECASE)
+_CUBE_LEFT = _LazyPattern(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?left", re.IGNORECASE)
+_CUBE_SPIN = _LazyPattern(r"(?:spin|start\s+spinning|keep\s+spinning)\s+(?:the\s+)?cube", re.IGNORECASE)
+_CUBE_SPIN_STOP = _LazyPattern(r"stop\s+(?:spinning|the\s+cube|spinning\s+the\s+cube)", re.IGNORECASE)
+_ZOOM_IN_MORE = _LazyPattern(r"zoom\s+in\s+more", re.IGNORECASE)
+_ZOOM_IN = _LazyPattern(r"zoom\s+in", re.IGNORECASE)
+_ZOOM_LEFT = _LazyPattern(r"zoom\s+left", re.IGNORECASE)
+_ZOOM_RIGHT = _LazyPattern(r"zoom\s+right", re.IGNORECASE)
+_HOME_TURN_ON = _LazyPattern(r"(?:turn|switch)\s+on\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_TURN_OFF = _LazyPattern(r"(?:turn|switch)\s+off\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_TURN_SUFFIX = _LazyPattern(r"turn\s+(?:the\s+)?(.+?)\s+(on|off)", re.IGNORECASE)
+_HOME_DIM = _LazyPattern(r"dim\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%)", re.IGNORECASE)
+_HOME_THERMOSTAT = _LazyPattern(r"set\s+the\s+thermostat\s+to\s+(\d+)", re.IGNORECASE)
+_HOME_SET = _LazyPattern(r"set\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%|degrees?|\u00b0)?", re.IGNORECASE)
+_HOME_SCENE = _LazyPattern(r"(?:run|start|activate)\s+(?:the\s+)?(.+?)\s+scene", re.IGNORECASE)
+_HOME_STATUS = _LazyPattern(r"is\s+(?:the\s+)?(.+?)\s+(on|off|open|closed|locked)", re.IGNORECASE)
 _HOME_APP_NOUNS = frozenset({"computer", "pc", "laptop", "it", "the computer"})
-_HOME_COVER = re.compile(r"(open|close)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_COVER = _LazyPattern(r"(open|close)\s+(?:the\s+)?(.+)", re.IGNORECASE)
 # "open the door" is a home command only when the words name something a cover
 # moves, so "open the browser" and "close the text editor" still mean apps.
 _HOME_COVER_NOUNS = frozenset(
@@ -657,15 +679,15 @@ _HOME_COVER_NOUNS = frozenset(
         "hatches",
     }
 )
-_HOME_LOCK = re.compile(r"(lock|unlock)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_LOCK = _LazyPattern(r"(lock|unlock)\s+(?:the\s+)?(.+)", re.IGNORECASE)
 _HOME_LOCK_NOUNS = frozenset(
     {"door", "doors", "lock", "locks", "gate", "gates", "garage", "deadbolt", "latch", "padlock"}
 )
-_HOME_TOGGLE = re.compile(r"toggle\s+(?:the\s+)?(.+)", re.IGNORECASE)
+_HOME_TOGGLE = _LazyPattern(r"toggle\s+(?:the\s+)?(.+)", re.IGNORECASE)
 # "list my home devices" is the way to ask what Voxa can see; a "what …" question
 # is answered by the web rules before the home rules are tried.
-_HOME_DEVICES = re.compile(r"(?:list|show)\s+(?:my\s+|the\s+)?(?:home\s+)?devices?", re.IGNORECASE)
-_HOME_COLOUR = re.compile(r"(?:set|change|make)\s+(?:the\s+)?(.+?)\s+(?:to|in)\s+(.+)", re.IGNORECASE)
+_HOME_DEVICES = _LazyPattern(r"(?:list|show)\s+(?:my\s+|the\s+)?(?:home\s+)?devices?", re.IGNORECASE)
+_HOME_COLOUR = _LazyPattern(r"(?:set|change|make)\s+(?:the\s+)?(.+?)\s+(?:to|in)\s+(.+)", re.IGNORECASE)
 # A colour command needs a device to colour in: these names belong to other rules
 # even when the word after "to" happens to be a colour.
 _HOME_COLOUR_STOPS = frozenset(
@@ -675,7 +697,7 @@ _HOME_COLOUR_STOPS = frozenset(
         "yourself", "myself", "name", "colour", "color",
     }
 )
-_PRESS_KEY = re.compile(
+_PRESS_KEY = _LazyPattern(
     r"press\s+(enter|tab|escape|backspace|space|home|end|delete)", re.IGNORECASE
 )
 _BARE_KEYS = {
@@ -688,17 +710,17 @@ _BARE_KEYS = {
     "new tab",
     "close tab",
 }
-_TYPE = re.compile(r"(?:type|write|dictate|enter)\s+(.+)", re.IGNORECASE)
-_SAY_TEXT = re.compile(r"say\s+(.+)", re.IGNORECASE)
-_REPEAT_AFTER_ME = re.compile(r"repeat\s+after\s+me\s+(.+)", re.IGNORECASE)
-_REPEAT_LAST = re.compile(
+_TYPE = _LazyPattern(r"(?:type|write|dictate|enter)\s+(.+)", re.IGNORECASE)
+_SAY_TEXT = _LazyPattern(r"say\s+(.+)", re.IGNORECASE)
+_REPEAT_AFTER_ME = _LazyPattern(r"repeat\s+after\s+me\s+(.+)", re.IGNORECASE)
+_REPEAT_LAST = _LazyPattern(
     r"(?:say|repeat)\s+that(?:\s+again)?|what\s+did\s+you\s+say",
     re.IGNORECASE,
 )
 # The local, opt-in turn log of crhy/voxa#116 §6: "show my turn log" speaks the
 # summary and names the file, "clear my turn log" deletes it. Deliberately narrow,
 # and matched before the generic delete/cancel rules further down.
-_TURN_LOG_SHOW = re.compile(
+_TURN_LOG_SHOW = _LazyPattern(
     r"(?:"
     r"(?:show|display|read|print|summarize|summarise|review)(?: me)?(?: my| the| voxa'?s| her)? turn logs?"
     r"|turn logs?(?: summary)?"
@@ -706,44 +728,44 @@ _TURN_LOG_SHOW = re.compile(
     r"|how many turns (?:are|were|have been) logged)",
     re.IGNORECASE,
 )
-_TURN_LOG_CLEAR = re.compile(
+_TURN_LOG_CLEAR = _LazyPattern(
     r"(?:clear|delete|erase|remove|wipe|forget)(?: my| the| voxa'?s| her)? turn logs?"
     r"|turn log (?:clear|delete|reset)",
     re.IGNORECASE,
 )
-_COPY_THAT = re.compile(r"copy (?:that|this)", re.IGNORECASE)
-_NEW_TAB = re.compile(r"(?:open|add|create)\s+(?:a\s+)?new tab", re.IGNORECASE)
-_SAVE_FILE = re.compile(
+_COPY_THAT = _LazyPattern(r"copy (?:that|this)", re.IGNORECASE)
+_NEW_TAB = _LazyPattern(r"(?:open|add|create)\s+(?:a\s+)?new tab", re.IGNORECASE)
+_SAVE_FILE = _LazyPattern(
     r"(?:save\s+(?:the\s+|this\s+)?(?:file|document)(?:\s+as\s+(\S+))?"
     r"|save\s+as\s+(\S+))",
     re.IGNORECASE,
 )
-_LOAD_FILE = re.compile(r"(?:load|open)\s+(?:the\s+|a\s+|this\s+)?(?:file|document)", re.IGNORECASE)
-_CLOSE_FILE = re.compile(r"(?:close|quit|exit)\s+(?:the\s+|this\s+)?(?:file|document)", re.IGNORECASE)
-_NEW_DOC = re.compile(r"(?:create|start|make)?\s*(?:a\s+)?new\s+(?:document|file)", re.IGNORECASE)
-_DOCUMENT = re.compile(
+_LOAD_FILE = _LazyPattern(r"(?:load|open)\s+(?:the\s+|a\s+|this\s+)?(?:file|document)", re.IGNORECASE)
+_CLOSE_FILE = _LazyPattern(r"(?:close|quit|exit)\s+(?:the\s+|this\s+)?(?:file|document)", re.IGNORECASE)
+_NEW_DOC = _LazyPattern(r"(?:create|start|make)?\s*(?:a\s+)?new\s+(?:document|file)", re.IGNORECASE)
+_DOCUMENT = _LazyPattern(
     r"^(?:a|an|the)?\s*(?:new\s+)?(?:e-?mail|message|document|report|letter|essay|"
     r"note|notes|post|article|memo|draft|resume|summary)",
     re.IGNORECASE,
 )
-_SEND = re.compile(r"send\s+(?:it|the\s+email|this\s+email|the\s+message)", re.IGNORECASE)
-_OPEN_APP = re.compile(
+_SEND = _LazyPattern(r"send\s+(?:it|the\s+email|this\s+email|the\s+message)", re.IGNORECASE)
+_OPEN_APP = _LazyPattern(
     r"(?:(?:i\s+need\s+to|try\s+to)\s+)?(?:open|launch|start|run)\s+(.+)", re.IGNORECASE
 )
-_OPEN_FILE_FOLDER = re.compile(
+_OPEN_FILE_FOLDER = _LazyPattern(
     r"open (?:the |my )?(?:file|document) (?:called |named )?(.+?) (?:in|from|on) (.+)",
     re.IGNORECASE,
 )
-_OPEN_FILE = re.compile(
+_OPEN_FILE = _LazyPattern(
     r"open (?:the |my )?(?:file|document) (?:called |named )?(.+)",
     re.IGNORECASE,
 )
-_INSTALL_APP = re.compile(
+_INSTALL_APP = _LazyPattern(
     r"open spaced bazaar and install (.+)"
     r"|(?:please )?install (.+?)(?: (?:from|with|using|in|through) (?:spaced )?(?:bazaar|flathub|the app store|the store))?",
     re.IGNORECASE,
 )
-_UNINSTALL_APP = re.compile(
+_UNINSTALL_APP = _LazyPattern(
     r"(?:uninstall|remove the (?:app|program)|delete the (?:app|program)) (.+)",
     re.IGNORECASE,
 )
@@ -760,95 +782,95 @@ _INSTALL_SKIP = (
     "that",
     "this",
 )
-_CLOSE_WINDOW = re.compile(
+_CLOSE_WINDOW = _LazyPattern(
     r"close (?:this|it|that|the app|(?:this|the|that) window)", re.IGNORECASE
 )
-_CLOSE_APP = re.compile(
+_CLOSE_APP = _LazyPattern(
     r"(?:close|quit|exit|kill|shut down)\s+(?:the\s+)?(\w+(?:\s+\w+){0,4})", re.IGNORECASE
 )
-_CLOSE_YOURSELF = re.compile(
+_CLOSE_YOURSELF = _LazyPattern(
     r"(?:close|quit|exit)\s+(?:yourself|voxa)"
     r"|shut\s+yourself\s+down"
     r"|goodbye\s+voxa",
     re.IGNORECASE,
 )
-_LOCK_SCREEN = re.compile(
+_LOCK_SCREEN = _LazyPattern(
     r"lock (?:the |my )?(?:screen|computer|pc|desktop)|lock it|lock up", re.IGNORECASE
 )
-_SWITCH_TO = re.compile(
+_SWITCH_TO = _LazyPattern(
     r"(?:switch to|go to|focus|bring up)\s+(\w+(?:\s+\w+){0,4})"
     r"|show\s+me\s+(?!images\b|pictures\b|photos\b|pics\b|a\b|an\b|the\b|some\b|how\b|what\b)"
     r"(\w+(?:\s+\w+){0,2})",
     re.IGNORECASE,
 )
-_CHARACTER_CHANGE = re.compile(
+_CHARACTER_CHANGE = _LazyPattern(
     r"(?:change\s+(?:the\s+)?characters?\s*(?:to\s+)?|be\s+)([a-z][\w'-]*)",
     re.IGNORECASE,
 )
-_LIST_CHARACTERS = re.compile(
+_LIST_CHARACTERS = _LazyPattern(
     r"(?:list|show)\s+(?:the\s+)?(?:available\s+)?characters?"
     r"|who can you be"
     r"|what characters (?:can|do) you (?:be|have)",
     re.IGNORECASE,
 )
 
-_MINIMIZE_ALL = re.compile(
+_MINIMIZE_ALL = _LazyPattern(
     r"(?:minimi[sz]e|hide)\s+(?:everything|all(?:\s+(?:of\s+)?(?:the|my))?(?:\s+open)?"
     r"\s+(?:windows|apps|applications|programs))"
     r"|show\s+(?:me\s+)?(?:the\s+|my\s+)?desktop",
     re.IGNORECASE,
 )
-_RESTORE_ALL = re.compile(
+_RESTORE_ALL = _LazyPattern(
     r"(?:restore|unminimi[sz]e)\s+(?:everything|all(?:\s+(?:of\s+)?(?:the|my))?(?:\s+open)?"
     r"\s+(?:windows|apps|applications|programs))"
     r"|bring\s+(?:everything|all)\s+back",
     re.IGNORECASE,
 )
-_MINIMIZE_APP = re.compile(
+_MINIMIZE_APP = _LazyPattern(
     r"(?:minimi[sz]e|hide)\s+(\w+(?:\s+\w+){0,4})", re.IGNORECASE
 )
-_MAXIMIZE_APP = re.compile(
+_MAXIMIZE_APP = _LazyPattern(
     r"(?:maximi[sz]e)\s+(\w+(?:\s+\w+){0,4})|make\s+(\w+(?:\s+\w+){0,4})\s+(?:bigger|full size)",
     re.IGNORECASE,
 )
-_RESTORE_APP = re.compile(
+_RESTORE_APP = _LazyPattern(
     r"(?:restore|bring back|unminimi[sz]e)\s+(\w+(?:\s+\w+){0,4})", re.IGNORECASE
 )
-_MINIMIZE_ACTIVE = re.compile(
+_MINIMIZE_ACTIVE = _LazyPattern(
     r"(?:minimi[sz]e|hide)\s+(?:this|it|that|the window|the app|window|app)", re.IGNORECASE
 )
-_MINIMIZE_SELF = re.compile(
+_MINIMIZE_SELF = _LazyPattern(
     r"(?:minimi[sz]e|hide)\s+(?:yourself|your\s+window|voxa|the\s+voxa\s+window)", re.IGNORECASE
 )
-_MAXIMIZE_SELF = re.compile(
+_MAXIMIZE_SELF = _LazyPattern(
     r"(?:maximi[sz]es?)\s+(?:yourself|your\s+window|voxa|the\s+voxa\s+window)"
     r"|make\s+(?:yourself|your\s+window)\s+(?:bigger|full\s+(?:size|screen))",
     re.IGNORECASE,
 )
-_WHATS_OPEN = re.compile(
+_WHATS_OPEN = _LazyPattern(
     r"(?:what(?:'s| is) open"
     r"|what(?: programs| apps| windows)? (?:do i have|are) open"
     r"|list (?:the |my )?(?:open )?windows"
     r"|which (?:programs|apps|windows) are (?:open|running))",
     re.IGNORECASE,
 )
-_WHICH_WINDOW = re.compile(
+_WHICH_WINDOW = _LazyPattern(
     r"(?:what window (?:is|was) this"
     r"|which window (?:is|was) (?:this|in front|active)"
     r"|what(?:'s| is| was) (?:this|the active|the current) window"
     r"|what am i looking at)",
     re.IGNORECASE,
 )
-_MAXIMIZE_ACTIVE = re.compile(
+_MAXIMIZE_ACTIVE = _LazyPattern(
     r"(?:maximi[sz]e)\s+(?:this|it|that|the window|the app|window|app)"
     r"|make\s+(?:this|it|that|the window|the app|window|app)\s+(?:bigger|full\s+(?:size|screen))"
     r"|full\s*screen",
     re.IGNORECASE,
 )
-_RESTORE_ACTIVE = re.compile(
+_RESTORE_ACTIVE = _LazyPattern(
     r"(?:restore|bring back|unminimi[sz]e)\s+(?:this|it|that|the window|the app|window|app)", re.IGNORECASE
 )
-_UNDO_FILE = re.compile(
+_UNDO_FILE = _LazyPattern(
     r"undo that"
     r"|undo the (?:move|copy|rename|delete|last file action)"
     r"|put (?:it|that|the file) back"
@@ -858,51 +880,51 @@ _UNDO_FILE = re.compile(
     re.IGNORECASE,
 )
 
-_TIMER_SET = re.compile(
+_TIMER_SET = _LazyPattern(
     r"(?:(?:set|start)\s+(?:a\s+|the\s+|an\s+)?)?"
     r"(?:(?P<dur>(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s+(?:minutes?|hours?|seconds?))\s+timer"
     r"|timer\s*(?:for\s+|of\s+)?(?P<dur2>.+))",
     re.IGNORECASE,
 )
-_REMIND_TO = re.compile(r"remind\s+me\s+to\s+(.+?)\s+(?:in|at)\s+(.+)", re.IGNORECASE)
-_REMIND_WHEN = re.compile(r"remind\s+me\s+(in|at)\s+(.+?)\s+to\s+(.+)", re.IGNORECASE)
-_LIST_REMINDERS = re.compile(
+_REMIND_TO = _LazyPattern(r"remind\s+me\s+to\s+(.+?)\s+(?:in|at)\s+(.+)", re.IGNORECASE)
+_REMIND_WHEN = _LazyPattern(r"remind\s+me\s+(in|at)\s+(.+?)\s+to\s+(.+)", re.IGNORECASE)
+_LIST_REMINDERS = _LazyPattern(
     r"(?:what(?:\s+are)?|any|list|show(?:\s+me)?|read(?:\s+me)?)\s+(?:the\s+|my\s+)?(?:timers?\s*(?:and|or)\s*)?"
     r"(?:reminders?|timers?)\s*(?:do\s+i\s+have|are\s+(?:set|running))?",
     re.IGNORECASE,
 )
-_CANCEL_REMINDERS = re.compile(
+_CANCEL_REMINDERS = _LazyPattern(
     r"cancel\s+(?:(?:my|all|the)\s+)?(?:timers?|reminders?)(?:\s+now)?",
     re.IGNORECASE,
 )
-_TAKE_NOTE = re.compile(
+_TAKE_NOTE = _LazyPattern(
     r"(?:take|make|write|add|save) (?:a |this |down a )?note(?:,|:)?(?: that| saying| to| of)?(?:,|:)? (.+)",
     re.IGNORECASE,
 )
-_NOTE_SAYS = re.compile(r"note (?:that |down )?(.+)", re.IGNORECASE)
-_WRITE_DOWN = re.compile(r"(?:write|jot) (?:this|that) down:? (.+)", re.IGNORECASE)
-_READ_NOTES = re.compile(
+_NOTE_SAYS = _LazyPattern(r"note (?:that |down )?(.+)", re.IGNORECASE)
+_WRITE_DOWN = _LazyPattern(r"(?:write|jot) (?:this|that) down:? (.+)", re.IGNORECASE)
+_READ_NOTES = _LazyPattern(
     r"(?:read|what are|show me|tell me) (?:me )?my notes|what(?:'s| is) in my notes|do i have any notes",
     re.IGNORECASE,
 )
-_DELETE_LAST_NOTE = re.compile(r"(?:delete|remove|erase|scratch) (?:my |the )?last note", re.IGNORECASE)
-_OPEN_NOTES = re.compile(r"open (?:my )?notes", re.IGNORECASE)
+_DELETE_LAST_NOTE = _LazyPattern(r"(?:delete|remove|erase|scratch) (?:my |the )?last note", re.IGNORECASE)
+_OPEN_NOTES = _LazyPattern(r"open (?:my )?notes", re.IGNORECASE)
 # A list is named either by a word that can only mean one ("shopping", "to-do") or by any word followed
 # by "list" ("packing list"). A bare unknown word is not a list: "what's on TV", "what's on my calendar".
 _LIST_KNOWN = r"to[- ]?do|todo|task|tasks|shopping|grocery|groceries"
 _LIST = rf"(?:my |the )?(?:(?:{_LIST_KNOWN})(?: list)?|(?!clipboard\b)[a-z]+ list)"
 _LIST_NAMED = rf"(?:my |the )?(?:{_LIST_KNOWN}|(?!clipboard\b)[a-z]+(?: plan)?) list"
 # Whisper often drops the last letter of "add" ("can you at finish the report to my to-do list").
-_LIST_ADD = re.compile(rf"(?:add|ad|at|put) (?P<item>.+?) (?:to|on) (?P<list>{_LIST})", re.IGNORECASE)
+_LIST_ADD = _LazyPattern(rf"(?:add|ad|at|put) (?P<item>.+?) (?:to|on) (?P<list>{_LIST})", re.IGNORECASE)
 # "I've finished the report to my to-do list" (mangled "add finish the report to my to-do list"):
 # the words name a list, so the item is being added, not marked done.
-_LIST_ADDED = re.compile(
+_LIST_ADDED = _LazyPattern(
     rf"(?:i(?:'?ve| have)? (?:just )?)finished (?P<item>.+?) (?:to|on|in) (?P<list>{_LIST})",
     re.IGNORECASE,
 )
 # Ordering/delivering groceries is its own intent, not the shopping list: it must not
 # steal "add X to my shopping list" (which stays on list_add) or any list phrase.
-_GROCERY_ORDER = re.compile(
+_GROCERY_ORDER = _LazyPattern(
     r"(?:"
     r"(?:order|deliver|delivery)\s+(?:my\s+|the\s+|some\s+)?"
     r"(?P<items>.+?)"
@@ -915,33 +937,33 @@ _GROCERY_ORDER = re.compile(
     r")",
     re.IGNORECASE,
 )
-_PRESENTATION = re.compile(
+_PRESENTATION = _LazyPattern(
     r"(?:make|create|build|give|do)\s+(?:me\s+)?(?:a\s+)?"
     r"(?:(?P<count>\d+|one|two|three|four|five|six|seven|eight)\s+slides?"
     r"|presentation|slide\s+deck|deck|slides?)\s+"
     r"(?:about|on|regarding)\s+(?P<topic>.+)",
     re.IGNORECASE,
 )
-_FINANCE_SORT = re.compile(
+_FINANCE_SORT = _LazyPattern(
     r"(?:organise|organize|sort|file) (?:my |the )?(?:financial|finance) (?:documents?|docs?|papers?)",
     re.IGNORECASE,
 )
-_FINANCE_UNDO = re.compile(r"undo (?:the |my )?(?:filing|sorting|sort)", re.IGNORECASE)
+_FINANCE_UNDO = _LazyPattern(r"undo (?:the |my )?(?:filing|sorting|sort)", re.IGNORECASE)
 _FINANCE_KIND = r"(?:invoices?|receipts?|warrant(?:y|ies)|tax|(?:(?:bank )?statements?))"
-_FINANCE_COUNT = re.compile(
+_FINANCE_COUNT = _LazyPattern(
     rf"(?:"
     rf"how many (?P<kind1>{_FINANCE_KIND})(?: (?:do i have|are there))?"
     rf"|where (?:are|is) (?:my |the )?(?P<kind2>{_FINANCE_KIND})"
     rf")",
     re.IGNORECASE,
 )
-_FAMILY_ADD = re.compile(
+_FAMILY_ADD = _LazyPattern(
     r"(?:add|put) (?P<event>.+?) for (?P<person>[a-z]+) (?:on |for )?(?P<when>.+)",
     re.IGNORECASE,
 )
-_FAMILY_WEEK = re.compile(r"what(?:'s| is) on for (?:the |our )?family(?: this week)?", re.IGNORECASE)
-_FAMILY_REMOVE = re.compile(r"(?:remove|delete) (?P<person>[a-z]+)'s (?P<event>.+)", re.IGNORECASE)
-_TRAVEL_OPTIONS = re.compile(
+_FAMILY_WEEK = _LazyPattern(r"what(?:'s| is) on for (?:the |our )?family(?: this week)?", re.IGNORECASE)
+_FAMILY_REMOVE = _LazyPattern(r"(?:remove|delete) (?P<person>[a-z]+)'s (?P<event>.+)", re.IGNORECASE)
+_TRAVEL_OPTIONS = _LazyPattern(
     r"(?:"
     r"(?:my |the )?(?P<what>flight|train|bus|connection) (?:to|for) (?P<place>.+?) "
     r"(?:was |got |is )?(?P<problem>cancelled|canceled|delayed)"
@@ -950,7 +972,7 @@ _TRAVEL_OPTIONS = re.compile(
     r"(?:\s+(?:what are my options|what can i do|options|what now).*)?",
     re.IGNORECASE,
 )
-_HOTEL_OPTIONS = re.compile(
+_HOTEL_OPTIONS = _LazyPattern(
     r"(?:"
     r"(?:find|book|get|grab|reserve|need|want|look for|search for)\s+"
     r"(?:(?:a|an|some|the)\s+)?"
@@ -962,7 +984,7 @@ _HOTEL_OPTIONS = re.compile(
     r"(?:\s+(?:for|with)\s+(?P<guests>\d+|one|two|three|four|five|six|seven|eight)\s+(?:guests?|people|adults?|nights?))?",
     re.IGNORECASE,
 )
-_DOC_EXTRACT = re.compile(
+_DOC_EXTRACT = _LazyPattern(
     r"(?:"
     r"what (?:are|is) the (?:dates?|amounts?|details?|important details?)"
     r"(?: and (?:amounts?|dates?|details?))? in (?P<n1>.+)"
@@ -975,21 +997,21 @@ _TRAVEL_DOC_NOUN = (
     r"passport|visa|licen[cs]e|id|identification|insurance|registration|"
     r"green card|credit card|sim card|certificate|health certificate|vaccination"
 )
-_TRAVEL_DOC_ADD = re.compile(
+_TRAVEL_DOC_ADD = _LazyPattern(
     rf"(?:remember|note|save|store)\s+(?:my\s+|the\s+)?(?P<doc>{_TRAVEL_DOC_NOUN})\s+"
     rf"(?:that\s+)?(?:it\s+)?expires?\s+(?:on\s+|in\s+|by\s+)?(?P<expires>.+)",
     re.IGNORECASE,
 )
-_TRAVEL_DOC_WHEN = re.compile(
+_TRAVEL_DOC_WHEN = _LazyPattern(
     rf"when does (?:my\s+|the\s+)?(?P<doc>{_TRAVEL_DOC_NOUN})\s+expire[s]?",
     re.IGNORECASE,
 )
-_TRAVEL_DOC_LIST = re.compile(
+_TRAVEL_DOC_LIST = _LazyPattern(
     r"(?:what|which) travel documents (?:do i have|i have|are there|do you have)"
     r"|(?:list|show)(?: me)? (?:my )?travel documents",
     re.IGNORECASE,
 )
-_TRAVEL_DOC_FORGET = re.compile(
+_TRAVEL_DOC_FORGET = _LazyPattern(
     rf"(?:forget|delete|remove|drop) (?:my\s+|the\s+)?(?P<doc>{_TRAVEL_DOC_NOUN})\b",
     re.IGNORECASE,
 )
@@ -998,12 +1020,12 @@ _EVENT_NOUN = (
     r"picnic|wedding|gathering|get[- ]?together|reunion|fundraiser|celebration|"
     r"feast|banquet|party"
 )
-_EVENT_PLAN = re.compile(
+_EVENT_PLAN = _LazyPattern(
     rf"(?:help me )?(?:plan|organise|organize|arrange)\s+(?:an?\s+|the\s+|my\s+)?"
     rf"(?P<event>{_EVENT_NOUN})\s*(?P<tail>.*)",
     re.IGNORECASE,
 )
-_CONVO_SUMMARY = re.compile(
+_CONVO_SUMMARY = _LazyPattern(
     r"(?:summarize|summarise|sum up|recap)(?: (?:our|the|this|my))? conversation"
     r"|what did we (?:decide|agree)(?: on)?"
     r"|what are my action items(?: from (?:this|our) conversation)?",
@@ -1011,59 +1033,59 @@ _CONVO_SUMMARY = re.compile(
 )
 _TRIP_DAYS = r"one|two|three|four|five|six|seven|weekend"
 _TRIP_NOUN = r"trip|trips|itinerary|itineraries|getaway|getaways|vacation|vacations|holiday|holidays|weekend"
-_TRIP_PLAN = re.compile(
+_TRIP_PLAN = _LazyPattern(
     rf"(?:plan|make) (?:an? |my )?(?:(?P<days>{_TRIP_DAYS})|(?P<noun>{_TRIP_NOUN}))(?P<tail>.+)",
     re.IGNORECASE,
 )
-_TRIP_DAY_WORD = re.compile(r"\b(one|two|three|four|five|six|seven|weekend)\b", re.IGNORECASE)
-_TRIP_CONNECTOR = re.compile(r"\b(?:to|in|for)\b", re.IGNORECASE)
-_TRIP_READ = re.compile(
+_TRIP_DAY_WORD = _LazyPattern(r"\b(one|two|three|four|five|six|seven|weekend)\b", re.IGNORECASE)
+_TRIP_CONNECTOR = _LazyPattern(r"\b(?:to|in|for)\b", re.IGNORECASE)
+_TRIP_READ = _LazyPattern(
     r"(?:read|show) (?:me )?(?:my |the )?(?:trip|itinerary|getaway|vacation|holiday)(?: (?:to|for))? (?P<place>.+)",
     re.IGNORECASE,
 )
-_TRIP_FORGET = re.compile(
+_TRIP_FORGET = _LazyPattern(
     r"(?:forget|delete|remove) (?:my |the )?(?:trip|itinerary|getaway|vacation|holiday)(?: (?:to|for))? (?P<place>.+)",
     re.IGNORECASE,
 )
-_PROJECT_STEPS = re.compile(
+_PROJECT_STEPS = _LazyPattern(
     r"break down (?P<g1>.+?)(?: into steps)?"
     r"|help me plan (?P<g2>.+)"
     r"|what are the steps to (?P<g3>.+)"
     r"|make a plan for (?P<g4>.+)",
     re.IGNORECASE,
 )
-_BACKUP_NOW = re.compile(
+_BACKUP_NOW = _LazyPattern(
     r"back up (?:my |voxa(?:'s)? )?(?:data|notes|lists|files|everything)"
     r"|(?:make|create) a backup",
     re.IGNORECASE,
 )
-_BACKUP_LAST = re.compile(
+_BACKUP_LAST = _LazyPattern(
     r"when (?:was|did) (?:my |the )?last backup(?: run| happen)?"
     r"|do i have a backup",
     re.IGNORECASE,
 )
-_SORT_PREVIEW = re.compile(
+_SORT_PREVIEW = _LazyPattern(
     r"(?:how|what) (?:do|does|would|will|should) (?:my |the )?(.+?) (?:folder|directory)? (?:sort|sorts|sorted)"
     r"|(?:preview|sort) (?:my |the )?(.+?) (?:folder|directory)?",
     re.IGNORECASE,
 )
-_MEAL_IDEA = re.compile(
+_MEAL_IDEA = _LazyPattern(
     r"what(?:'s| is| should we have| should i make| can i cook) for dinner(?: tonight)?"
     r"|(?:give me|suggest) (?:a |an )?(?P<tag>quick|vegetarian|chicken|beef|fish|pasta|soup|salad)? ?(?:dinner|meal|recipe)(?: idea)?"
     r"|what should i cook(?: tonight)?",
     re.IGNORECASE,
 )
-_MEAL_PLAN = re.compile(
+_MEAL_PLAN = _LazyPattern(
     r"plan (?:my |our |the )?(?:meals|dinners)(?: for (?:the|this) week)?"
     r"|(?:make|give me) a meal plan",
     re.IGNORECASE,
 )
-_MEAL_SHOP = re.compile(
+_MEAL_SHOP = _LazyPattern(
     r"add (?:the |its |those )?ingredients(?: for (?P<name>.+?))? to (?:my |the )?shopping list"
     r"|i(?:'ll| will) make (?P<name2>that|.+)",
     re.IGNORECASE,
 )
-_PROJECT_STATUS = re.compile(
+_PROJECT_STATUS = _LazyPattern(
     # "get status" is how the speech engine hears "git status"; "of the project" with
     # no name means the one project Voxa can find in the home folder.
     r"what(?:'s| is) the (?:git|get) status(?: of (?:the |my )?(?:project|repo(?:sitory)?))?"
@@ -1073,56 +1095,56 @@ _PROJECT_STATUS = re.compile(
     r"|how is (?:the |my )?(?P<n3>.+?) (?:project| repo(?:sitory)?)(?: doing)?",
     re.IGNORECASE,
 )
-_MODEL_STATUS = re.compile(
+_MODEL_STATUS = _LazyPattern(
     r"is (?:the local model|strata|the coding model) (?:running|up|working|busy)"
     r"|what is (?:the local model|strata) (?:doing|working on)"
     r"|(?:local model|strata) status",
     re.IGNORECASE,
 )
-_HEADS_UP = re.compile(
+_HEADS_UP = _LazyPattern(
     r"what should i know(?: today| about today)?|what(?:'s| is) (?:important|going on) today"
     r"|anything i should know|(?:give me )?a heads up"
     r"|give me (?:a |your |some )?hands? up",
     re.IGNORECASE,
 )
-_FORGOTTEN = re.compile(
+_FORGOTTEN = _LazyPattern(
     r"what am i forgetting|(?:did|have) i forg(?:et|otten)? anything|what have i missed",
     re.IGNORECASE,
 )
-_SUGGEST_NEXT = re.compile(
+_SUGGEST_NEXT = _LazyPattern(
     r"what do you (?:recommend|suggest)(?: i do)?(?: next| now)?|what would you do(?: next| now)?",
     re.IGNORECASE,
 )
-_MEETING_BRIEF = re.compile(
+_MEETING_BRIEF = _LazyPattern(
     r"(?:brief me on|prepare me for|what do i need for|tell me about) (?:my |the )?(?P<title>.+?)"
     r"(?: appointment| meeting)",
     re.IGNORECASE,
 )
-_CAL_WEEK_Q = re.compile(
+_CAL_WEEK_Q = _LazyPattern(
     r"what(?:'s| is) (?:on |happening )?this week"
     r"|what does (?:my|the|our) week look like"
     r"|what(?:'s| is) (?:the|our) family schedule(?: this week)?",
     re.IGNORECASE,
 )
-_CAL_WEEK_PERSON = re.compile(
+_CAL_WEEK_PERSON = _LazyPattern(
     r"what does (?P<name>[a-z]+) have(?: on)? this week"
     r"|what(?:'s| is) (?P<name2>[a-z]+) doing this week"
     r"|what(?:'s| is) on (?P<name3>[a-z]+)'s (?:calendar|schedule)(?: this week)?",
     re.IGNORECASE,
 )
-_CAL_BUSY = re.compile(
+_CAL_BUSY = _LazyPattern(
     r"how busy (?:am i|is my week|is this week)|how many appointments do i have this week",
     re.IGNORECASE,
 )
-_CAL_CONFLICTS = re.compile(
+_CAL_CONFLICTS = _LazyPattern(
     r"(?:do i have|are there) any (?:conflicts|clashes)(?: on my calendar| this week)?"
     r"|check my calendar for (?:conflicts|clashes)",
     re.IGNORECASE,
 )
 _WEEKDAY_WORD = r"monday|tuesday|wednesday|thursday|friday|saturday|sunday"
-_CAL_WEEKLY1 = re.compile(rf"(?:add|put|schedule) (?P<title>.+?) every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+?)(?: (?:on|to|in) my calendar)?", re.IGNORECASE)
-_CAL_WEEKLY2 = re.compile(rf"i have (?P<title>.+?) every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+)", re.IGNORECASE)
-_CAL_WEEKLY3 = re.compile(rf"(?P<title>.+?) is every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+)", re.IGNORECASE)
+_CAL_WEEKLY1 = _LazyPattern(rf"(?:add|put|schedule) (?P<title>.+?) every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+?)(?: (?:on|to|in) my calendar)?", re.IGNORECASE)
+_CAL_WEEKLY2 = _LazyPattern(rf"i have (?P<title>.+?) every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+)", re.IGNORECASE)
+_CAL_WEEKLY3 = _LazyPattern(rf"(?P<title>.+?) is every (?P<day>{_WEEKDAY_WORD}) at (?P<time>.+)", re.IGNORECASE)
 
 
 def _canonical_time(spoken: str) -> str:
@@ -1131,36 +1153,36 @@ def _canonical_time(spoken: str) -> str:
     if parsed is None:
         return " ".join(spoken.split()).strip()
     return spoken_time(parsed).lower()
-_CONVERT_TO = re.compile(
+_CONVERT_TO = _LazyPattern(
     r"convert (?:the |my )?(?:file |document )?(?P<name>.+?) (?:into|in|to) (?:a |an )?(?P<fmt>.+?)"
     r"(?: file| document)?(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
     re.IGNORECASE,
 )
-_CONVERT_AS = re.compile(r"(?:save|export) (?:the |my )?(?P<name>.+?) as (?:a |an )?(?P<fmt>.+?)", re.IGNORECASE)
-_CONVERT_MAKE = re.compile(r"make (?:a |an )?(?P<fmt>.+?) (?:of|from) (?:the |my )?(?P<name>.+?)", re.IGNORECASE)
-_TRANSCRIBE = re.compile(
+_CONVERT_AS = _LazyPattern(r"(?:save|export) (?:the |my )?(?P<name>.+?) as (?:a |an )?(?P<fmt>.+?)", re.IGNORECASE)
+_CONVERT_MAKE = _LazyPattern(r"make (?:a |an )?(?P<fmt>.+?) (?:of|from) (?:the |my )?(?P<name>.+?)", re.IGNORECASE)
+_TRANSCRIBE = _LazyPattern(
     r"transcrib(?:e|ption) (?:the |my |this )?(?:file |recording |audio |clip |voice ?memo )?(?P<name>.+?)"
     r"(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
     re.IGNORECASE,
 )
 # crhy/voxa#65: notes on a call, and what was decided in one already taken.
-_MEETING_NOTE_SAVE = re.compile(
+_MEETING_NOTE_SAVE = _LazyPattern(
     r"(?:take|make|keep|record|note|write|summariz(?:e|ing)|transcrib(?:e|ing))"
     r" (?:me |my |a |an )?(?:meeting |call |conversation |recording |voice ?memo )?notes?"
     r"(?: (?:on|about|for|from) (?:the |my |this |that )?(?P<name>.+?))?"
     r"(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
     re.IGNORECASE,
 )
-_MEETING_NOTE_DECIDED = re.compile(
+_MEETING_NOTE_DECIDED = _LazyPattern(
     r"what (?:did we|was|were) (?:decid\w*|agree\w*|settle\w*)(?: on| about)? (?P<scope>.+)",
     re.IGNORECASE,
 )
-_MEETING_NOTE_READ = re.compile(
+_MEETING_NOTE_READ = _LazyPattern(
     r"(?:read|show|open|list) (?:me |my |the )?(?:meeting |call |conversation )notes?"
     r"(?: (?:on|about|for) (?:the |my )?(?P<keyword>.+?))?",
     re.IGNORECASE,
 )
-_MEETING_NOTE_ACTIONS = re.compile(
+_MEETING_NOTE_ACTIONS = _LazyPattern(
     r"(?:(?:turn|make|take|put|add|save|schedule|move) )?"
     r"(?:(?:the |my |our )|(?P<lead>\w+'s) )?"
     r"(?P<items>action items?|actions?|to dos?|todos?)"
@@ -1168,7 +1190,7 @@ _MEETING_NOTE_ACTIONS = re.compile(
     r"(?: (?:on|to|in|into|for|onto) (?:my |the )?calendar(?: (?:entries?|items?|appointments?)|(?P<when>.+))?)?",
     re.IGNORECASE,
 )
-_NOTE_CONNECTIVE = re.compile(r"(?:on|about|of|for|regarding)", re.IGNORECASE)
+_NOTE_CONNECTIVE = _LazyPattern(r"(?:on|about|of|for|regarding)", re.IGNORECASE)
 
 
 def _note_scope(scope: str) -> tuple[str, str]:
@@ -1187,71 +1209,71 @@ def _note_scope(scope: str) -> tuple[str, str]:
         return ("", "")
     return ("", text)
 _FOCUS_DURATION = r"(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)[\s-]+(?:minutes?|hours?)"
-_FOCUS_START = re.compile(
+_FOCUS_START = _LazyPattern(
     rf"(?:start|begin)\s+(?:a |an |at )?(?:(?P<dur1>{_FOCUS_DURATION})\s+)?focus\s+(?:session|time|timer|block)"
     rf"(?:\s+for\s+(?P<dur2>{_FOCUS_DURATION}))?(?:\s+(?:on|for)\s+(?P<what>.+))?",
     re.IGNORECASE,
 )
-_FOCUS_NEED = re.compile(rf"i\s+need\s+to\s+focus(?:\s+for\s+(?P<dur>{_FOCUS_DURATION}))?", re.IGNORECASE)
-_FOCUS_POMODORO = re.compile(r"(?:start|begin)\s+(?:a\s+)?(?:pomm?[ao]doro|pal[ai]doro|pamodoro)(?:\s+(?:timer|session))?", re.IGNORECASE)
-_FOCUS_PROTECT = re.compile(rf"protect\s+(?:the\s+next\s+)?(?P<dur>{_FOCUS_DURATION})(?:\s+for\s+(?P<what>.+))?", re.IGNORECASE)
-_FOCUS_STATUS = re.compile(
+_FOCUS_NEED = _LazyPattern(rf"i\s+need\s+to\s+focus(?:\s+for\s+(?P<dur>{_FOCUS_DURATION}))?", re.IGNORECASE)
+_FOCUS_POMODORO = _LazyPattern(r"(?:start|begin)\s+(?:a\s+)?(?:pomm?[ao]doro|pal[ai]doro|pamodoro)(?:\s+(?:timer|session))?", re.IGNORECASE)
+_FOCUS_PROTECT = _LazyPattern(rf"protect\s+(?:the\s+next\s+)?(?P<dur>{_FOCUS_DURATION})(?:\s+for\s+(?P<what>.+))?", re.IGNORECASE)
+_FOCUS_STATUS = _LazyPattern(
     r"how\s+much\s+focus\s+time\s+(?:is|do\s+i\s+have)\s+left"
     r"|how\s+long\s+(?:is\s+left|until\s+my\s+break)"
     r"|am\s+i\s+(?:still\s+)?in\s+(?:a\s+)?focus(?:\s+(?:session|time))?",
     re.IGNORECASE,
 )
-_FOCUS_STOP = re.compile(
+_FOCUS_STOP = _LazyPattern(
     r"(?:stop|end|cancel)\s+(?:the\s+|my\s+)?focus(?:\s+(?:session|time|timer))?"
     r"|i'?m\s+done\s+focusing",
     re.IGNORECASE,
 )
-_LIST_READ = re.compile(
+_LIST_READ = _LazyPattern(
     rf"(?:what's|what is) on (?P<a>{_LIST})|read(?: me)? (?P<b>{_LIST_NAMED})|show (?:me )?(?P<c>{_LIST_NAMED})",
     re.IGNORECASE,
 )
-_LIST_DONE = re.compile(
+_LIST_DONE = _LazyPattern(
     rf"check(?:ed)? off (?P<i1>.+?) (?:on|from) (?P<l1>{_LIST})|mark(?:ed)? (?P<i2>.+?) (?:as |is )?done(?: (?:on|from) (?P<l2>{_LIST}))?"
     rf"|i finished (?P<i3>.+?)(?: (?:on|from) (?P<l3>{_LIST}))?|cross(?:ed)? off (?P<i4>.+?)(?: (?:on|from) (?P<l4>{_LIST}))?",
     re.IGNORECASE,
 )
-_LIST_REMOVE = re.compile(rf"(?:remove|take) (?P<item>.+?) (?:from|off) (?P<list>{_LIST})", re.IGNORECASE)
-_LIST_CLEAR = re.compile(rf"(?:clear|empty) (?P<list>{_LIST_NAMED})", re.IGNORECASE)
-_LIST_PROGRESS = re.compile(
+_LIST_REMOVE = _LazyPattern(rf"(?:remove|take) (?P<item>.+?) (?:from|off) (?P<list>{_LIST})", re.IGNORECASE)
+_LIST_CLEAR = _LazyPattern(rf"(?:clear|empty) (?P<list>{_LIST_NAMED})", re.IGNORECASE)
+_LIST_PROGRESS = _LazyPattern(
     r"how am i doing(?: on my (?P<list>to[- ]?do|todo|task|tasks)? ?list)?"
     r"|(?:give me )?(?:a |my )?progress report"
     r"|what have i (?:finished|done|completed)(?: today)?",
     re.IGNORECASE,
 )
-_LIST_PENDING = re.compile(
+_LIST_PENDING = _LazyPattern(
     r"what(?:'s| is) (?:still )?(?:pending|left|outstanding)(?: on my lists?)?"
     r"|what(?:'s| is) still open(?: on my lists)?"
     r"|what do i still have to do"
     r"|what(?:'s| is) left to do",
     re.IGNORECASE,
 )
-_LIST_NEXT = re.compile(
+_LIST_NEXT = _LazyPattern(
     r"what should i (?:do|work on)(?: next| first| now)?"
     r"|what(?:'s| is) (?:my )?(?:next task|top priority|most important)(?: today)?"
     r"|what do i do next",
     re.IGNORECASE,
 )
-_MEMORY_REMEMBER = re.compile(
+_MEMORY_REMEMBER = _LazyPattern(
     r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b)(?P<fact>.+)",
     re.IGNORECASE,
 )
-_MEMORY_RECALL = re.compile(
+_MEMORY_RECALL = _LazyPattern(
     r"what do you (?:remember|know) about (?P<t1>.+)"
     r"|do you (?:remember|know) (?:anything about )?(?P<t2>.+)"
     r"|what did i (?:tell you|say) about (?P<t3>.+)"
     r"|tell me what you (?:remember|know) about (?P<t4>.+)",
     re.IGNORECASE,
 )
-_MEMORY_LIST = re.compile(
+_MEMORY_LIST = _LazyPattern(
     r"what do you remember|what have i told you|show (?:me )?(?:your|my) memory",
     re.IGNORECASE,
 )
-_MEMORY_FORGET = re.compile(
+_MEMORY_FORGET = _LazyPattern(
     r"forget (?:what i said |what i told you )?about (?P<t1>.+)|forget that (?P<t2>.+)",
     re.IGNORECASE,
 )
@@ -1260,35 +1282,35 @@ _CAL_DAY = (
     r"today|tomorrow|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
     r"|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 )
-_CAL_ADD1 = re.compile(r"(?:add|put|book|plan) (?P<title>.+?) (?:on|to|in) my calendar(?: (?:for|on )?(?P<when>.+))?", re.IGNORECASE)
-_CAL_ADD2 = re.compile(r"(?:add|put|book|plan) (?P<title>.+?) (?P<when>.+?) (?:on|to|in) my calendar", re.IGNORECASE)
-_CAL_ADD3 = re.compile(r"(?:schedule|book|plan) (?P<title>.+?) (?:for|on) (?P<when>.+)", re.IGNORECASE)
-_CAL_ADD4 = re.compile(r"i have (?P<title>.+?) (?P<when>.+)", re.IGNORECASE)
-_CAL_DAY1 = re.compile(rf"what(?:'s| is) on my (?:{_CAL})(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
-_CAL_DAY2 = re.compile(rf"what do i have (?:on )?(?P<day>{_CAL_DAY})", re.IGNORECASE)
-_CAL_DAY3 = re.compile(rf"what(?:'s| is) my (?:schedule|agenda|day)(?: look like)?(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
-_CAL_DAY4 = re.compile(rf"do i have anything(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
-_CAL_NEXT = re.compile(
+_CAL_ADD1 = _LazyPattern(r"(?:add|put|book|plan) (?P<title>.+?) (?:on|to|in) my calendar(?: (?:for|on )?(?P<when>.+))?", re.IGNORECASE)
+_CAL_ADD2 = _LazyPattern(r"(?:add|put|book|plan) (?P<title>.+?) (?P<when>.+?) (?:on|to|in) my calendar", re.IGNORECASE)
+_CAL_ADD3 = _LazyPattern(r"(?:schedule|book|plan) (?P<title>.+?) (?:for|on) (?P<when>.+)", re.IGNORECASE)
+_CAL_ADD4 = _LazyPattern(r"i have (?P<title>.+?) (?P<when>.+)", re.IGNORECASE)
+_CAL_DAY1 = _LazyPattern(rf"what(?:'s| is) on my (?:{_CAL})(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
+_CAL_DAY2 = _LazyPattern(rf"what do i have (?:on )?(?P<day>{_CAL_DAY})", re.IGNORECASE)
+_CAL_DAY3 = _LazyPattern(rf"what(?:'s| is) my (?:schedule|agenda|day)(?: look like)?(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
+_CAL_DAY4 = _LazyPattern(rf"do i have anything(?: (?P<day>{_CAL_DAY}))?", re.IGNORECASE)
+_CAL_NEXT = _LazyPattern(
     r"what(?:'s| is) (?:my )?next(?: appointment| meeting| event)?|what(?:'s| is) next on my calendar",
     re.IGNORECASE,
 )
 _CAL_FREE_NEED = r"(?:half |half an |a |an |one |two |three |four |five |six |seven |eight |nine |ten |eleven |twelve |fifteen |twenty |thirty |forty |\d+)?\s*(?:hour|hours|minute|minutes)"
-_CAL_FREE = re.compile(
+_CAL_FREE = _LazyPattern(
     rf"(?:when|what time) (?:am i|do i have|will i be|are i) (?:any |some )?free(?: time)?"
     rf"(?: (?:for|in) (?P<need1>{_CAL_FREE_NEED}))?(?: (?P<day1>.+))?"
     rf"|(?:find|show|check|get) (?:me )?(?:some |any |my )?free time(?: (?P<day2>.+))?"
     rf"|when (?:do|does) i have (?P<need3>{_CAL_FREE_NEED}) free(?: (?P<day3>.+))?",
     re.IGNORECASE,
 )
-_CAL_MOVE = re.compile(
+_CAL_MOVE = _LazyPattern(
     r"(?:move|reschedule|change) (?:my |the )?(?P<title>.+?) (?:to|for|on) (?P<when>.+)",
     re.IGNORECASE,
 )
-_CAL_CANCEL = re.compile(
+_CAL_CANCEL = _LazyPattern(
     r"(?:cancel|remove|delete) (?:my |the )?(?P<title>.+?)(?: appointment| meeting)?(?: from my calendar)?",
     re.IGNORECASE,
 )
-_CAL_NAMED = re.compile(r"calendar|appointment|meeting", re.IGNORECASE)
+_CAL_NAMED = _LazyPattern(r"calendar|appointment|meeting", re.IGNORECASE)
 _EXPENSE_CATEGORY = r"food|transport|home|fun|health|other"
 _EXPENSE_PERIOD = r"today|this week|this month|this year"
 # Where a receipt lives: a folder word, or a file name with a picture's ending.
@@ -1298,7 +1320,7 @@ _RECEIPT_WHERE = (
     r"(?:my |the )?(?:downloads?|download folder|documents?|desktop|pictures|photos)(?: folder)?"
     rf"|{_RECEIPT_FILE}"
 )
-_RECEIPT_LOG = re.compile(
+_RECEIPT_LOG = _LazyPattern(
     r"(?:"
     r"(?:log|add|file|record|read|scan) (?:this |the |my |an? )?(?:photo |scan |image )?"
     rf"(?P<f1>receipt(?:{_RECEIPT_EXT})?)"
@@ -1310,43 +1332,43 @@ _RECEIPT_LOG = re.compile(
     r")",
     re.IGNORECASE,
 )
-_EXPENSE_ADD = re.compile(
+_EXPENSE_ADD = _LazyPattern(
     r"i spent (?P<a1>.+?) on (?P<w1>.+)|i paid (?P<a2>.+?) for (?P<w2>.+)"
     r"|add an expense of (?P<a3>.+?) for (?P<w3>.+)|log (?P<a4>.+?) for (?P<w4>.+)",
     re.IGNORECASE,
 )
-_EXPENSE_TOTAL = re.compile(
+_EXPENSE_TOTAL = _LazyPattern(
     rf"how much (have i|did i) spen[dt](?: on (?P<c1>{_EXPENSE_CATEGORY}))?(?: (?P<p1>{_EXPENSE_PERIOD}))?"
     rf"|what did i spend(?: on (?P<c2>{_EXPENSE_CATEGORY}))?(?: (?P<p2>{_EXPENSE_PERIOD}))?",
     re.IGNORECASE,
 )
-_EXPENSE_BREAKDOWN = re.compile(
+_EXPENSE_BREAKDOWN = _LazyPattern(
     rf"(?:show|give me|what is|what's) my (?:spending|expenses|budget)(?: breakdown)?(?: (?P<p1>{_EXPENSE_PERIOD}))?"
     rf"|where (?:did|does) my money go(?: (?P<p2>{_EXPENSE_PERIOD}))?",
     re.IGNORECASE,
 )
-_EXPENSE_UNDO = re.compile(r"(?:remove|delete|undo) (?:the |my )?last expense", re.IGNORECASE)
-_EXPENSE_SHEET = re.compile(
+_EXPENSE_UNDO = _LazyPattern(r"(?:remove|delete|undo) (?:the |my )?last expense", re.IGNORECASE)
+_EXPENSE_SHEET = _LazyPattern(
     r"(?:make|create|open) (?:a |my )?(?:spreadsheet|sheet) (?:of|with|from) my (?:expenses|spending)"
     r"|export my (?:expenses|spending)(?: to a spreadsheet)?",
     re.IGNORECASE,
 )
 # A statement the user already has on disk: import it, compare two months, report on it.
 _STATEMENT_MONTH = r"(?:this|last|the previous|previous) month"
-_STATEMENT_IMPORT = re.compile(
+_STATEMENT_IMPORT = _LazyPattern(
     r"(?:import|read|load|add|file) (?:the |my |a |an )?(?:bank |credit card |debit card )?statement"
     r"(?: (?:file|document|csv|pdf|export))?"
     r"(?: (?:called|named) (?P<n1>.+)| (?P<n2>.+))?",
     re.IGNORECASE,
 )
-_STATEMENT_COMPARE = re.compile(
+_STATEMENT_COMPARE = _LazyPattern(
     rf"compare (?:my )?(?:spending|expenses|budget|this month)(?: (?:with|to|against|and) (?P<m1>{_STATEMENT_MONTH}|.+?))?"
     rf"|(?:this month|my spending|my expenses) (?:compared?|versus|vs)(?: (?:with|to))? (?P<m2>{_STATEMENT_MONTH})"
     rf"|how much (?:did|have) i spen[dt](?: on (?P<c1>.+?))? (?P<m3>{_STATEMENT_MONTH})"
     rf"|what did i spend(?: on (?P<c2>.+?))? (?P<m3b>{_STATEMENT_MONTH})",
     re.IGNORECASE,
 )
-_STATEMENT_REPORT = re.compile(
+_STATEMENT_REPORT = _LazyPattern(
     r"(?:report|print|write)(?: on)? (?:my |the |a )?(?:spending|expenses|budget|statement)(?: report)?(?: (?:for|on|in) (?P<m1>.+))?"
     r"|(?:spending|expenses|budget|statement) report(?: (?:for|on|in) (?P<m2>.+))?"
     r"|(?:what|which) (?:is|was|are) (?:the |my |a )?(?:biggest|largest|most expensive|unusual|surprising)"
@@ -1355,34 +1377,34 @@ _STATEMENT_REPORT = re.compile(
     r"|(?:any|show me|what are) unusual (?:charges?|expenses?|items?)(?: in my (?:spending|expenses|statement))?",
     re.IGNORECASE,
 )
-_BUDGET_SET = re.compile(
+_BUDGET_SET = _LazyPattern(
     rf"set (?:my |the )?(?P<c1>{_EXPENSE_CATEGORY}) budget to (?P<a1>.+?)(?: a month)?"
     rf"|my (?P<c2>{_EXPENSE_CATEGORY}) budget is (?P<a2>.+)",
     re.IGNORECASE,
 )
-_BUDGET_STATUS = re.compile(
+_BUDGET_STATUS = _LazyPattern(
     rf"how am i doing on my(?: (?P<c1>{_EXPENSE_CATEGORY}))? budget"
     rf"|how much is left in my (?P<c2>{_EXPENSE_CATEGORY}) budget"
     rf"|(?:show|what is|what's) my budgets?",
     re.IGNORECASE,
 )
-_TRIP_ADD = re.compile(r"i spent (?P<a1>.+?) on (?P<w1>.+?) (?:for|on) the (?P<t1>.+) trip", re.IGNORECASE)
-_TRIP_COST = re.compile(
+_TRIP_ADD = _LazyPattern(r"i spent (?P<a1>.+?) on (?P<w1>.+?) (?:for|on) the (?P<t1>.+) trip", re.IGNORECASE)
+_TRIP_COST = _LazyPattern(
     r"how much (?:did|has) the (?P<n1>.+?) trip cost(?: so far)?"
     r"|what did i spend on the (?P<n2>.+?) trip",
     re.IGNORECASE,
 )
 _INVOICE_KIND = r"(?:invoice|delivery\s+slip)s?"
-_INVOICE_MADE = re.compile(
+_INVOICE_MADE = _LazyPattern(
     rf"(?:make|create|generate|write|draft|issue|build)\s+(?:me\s+)?(?:an?|the|one)?\s*(?:new\s+)?{_INVOICE_KIND}"
     rf"\b(?:[\s,:]+(?P<rest>.*))?",
     re.IGNORECASE,
 )
-_INVOICE_BARE = re.compile(
+_INVOICE_BARE = _LazyPattern(
     rf"{_INVOICE_KIND}\s+(?P<rest>(?:net|freight|taxes|tax|for)\b.*|[$\u00a3\u00a4\u00a5\u20ac].*)",
     re.IGNORECASE,
 )
-_INVOICE_READ = re.compile(
+_INVOICE_READ = _LazyPattern(
     r"(?:read|repeat|say)\s+(?:me\s+)?(?:the\s+)?invoice\s+(?:back|again)(?:\s+to\s+me)?"
     r"|read\s+(?:me\s+)?(?:the\s+)?(?:last|newest|most recent)\s+invoice(?:\s+back)?"
     r"|(?:what|how) (?:did\s+)?(?:the\s+)?invoice (?:say|read)"
@@ -1390,55 +1412,55 @@ _INVOICE_READ = re.compile(
     re.IGNORECASE,
 )
 _DATE_KIND = r"birthday|anniversary"
-_DATE_REMEMBER = re.compile(
+_DATE_REMEMBER = _LazyPattern(
     rf"(?:remember (?:that )?)?(?P<name>.+?)'s (?P<kind>{_DATE_KIND}) is (?:on )?(?P<when>.+)",
     re.IGNORECASE,
 )
-_DATE_DUE = re.compile(r"(?:the )?(?P<name>.+?) is due (?:on |by )?(?P<when>.+)", re.IGNORECASE)
-_DATE_DEADLINE = re.compile(r"(?P<name>.+?) deadline is (?:on )?(?P<when>.+)", re.IGNORECASE)
-_DATE_WHEN = re.compile(
+_DATE_DUE = _LazyPattern(r"(?:the )?(?P<name>.+?) is due (?:on |by )?(?P<when>.+)", re.IGNORECASE)
+_DATE_DEADLINE = _LazyPattern(r"(?P<name>.+?) deadline is (?:on )?(?P<when>.+)", re.IGNORECASE)
+_DATE_WHEN = _LazyPattern(
     rf"when is (?P<name>.+?)'s (?P<kind>{_DATE_KIND})|when is (?:the )?(?P<due>.+?) (?:due|do|2)",
     re.IGNORECASE,
 )
-_DATE_UPCOMING = re.compile(
+_DATE_UPCOMING = _LazyPattern(
     r"(?:what|any|which) (?:birthdays|anniversaries|deadlines|dates)(?: (?:are|do i have))?(?: (?:coming up|this week|this month|soon))?"
     r"|what(?:'s| is) (?:coming up|due|do)(?: (?:this week|this month|soon))?",
     re.IGNORECASE,
 )
-_DATE_FORGET = re.compile(
+_DATE_FORGET = _LazyPattern(
     r"forget (?P<name>.+?)'s (?:birthday|anniversary)|forget the (?P<deadline>.+?) deadline"
     r"|forget the (?P<bill>.+?) bill"
     r"|forget the (?P<subscription>.+?) subscription"
     r"|forget the (?P<service>.+?\b(?:service|inspection|registration|maintenance|oil change|check-?up))",
     re.IGNORECASE,
 )
-_DATE_BILL = re.compile(
+_DATE_BILL = _LazyPattern(
     r"(?:the |my )?(?P<name>.+?) bill is due (?:on |by )?(?P<when>.+)"
     r"|i pay (?:the |my )?(?P<pay>.+?)(?: bill)? (?:on |by )(?P<paywhen>.+)",
     re.IGNORECASE,
 )
-_DATE_SUBSCRIPTION = re.compile(
+_DATE_SUBSCRIPTION = _LazyPattern(
     r"(?:the |my )?(?P<name>.+?) subscription (?:renews|is due|bills|charges) (?:on |by )?(?P<when>.+)"
     r"|(?P<renew>.+?) renews (?:on |by )?(?P<renewwhen>.+)",
     re.IGNORECASE,
 )
 # the small brain hears "is due on" as "do 1"/"do 2" and drops the plural s: "the oil changes do 1 March 3rd"
-_DATE_SERVICE = re.compile(
+_DATE_SERVICE = _LazyPattern(
     r"(?:the |my )?(?P<name>.+?\b(?:service|inspection|registration|oil change|check-?up|maintenance))"
     r"(?:s|es)? (?:is due|does|do|due|2)(?:s)? (?:on |in |1 |one )?(?P<when>.+)",
     re.IGNORECASE,
 )
-_DATE_BILLS_QUESTION = re.compile(
+_DATE_BILLS_QUESTION = _LazyPattern(
     r"what bills (?:are|do i have)(?: coming up| due)?(?: this week| this month)?",
     re.IGNORECASE,
 )
-_DATE_SUBSCRIPTIONS_QUESTION = re.compile(
+_DATE_SUBSCRIPTIONS_QUESTION = _LazyPattern(
     r"what subscriptions do i have|(?:list|show) my subscriptions",
     re.IGNORECASE,
 )
-_DATE_WHEN_BILL = re.compile(r"when is (?:the |my )?(?P<name>.+?) bill due", re.IGNORECASE)
+_DATE_WHEN_BILL = _LazyPattern(r"when is (?:the |my )?(?P<name>.+?) bill due", re.IGNORECASE)
 # the small brain hears "when does" as "windows"/"when's": "windows netflix renew" is a date_when question
-_DATE_WHEN_RENEW = re.compile(
+_DATE_WHEN_RENEW = _LazyPattern(
     r"(?:when does|when'?s|windows) (?:the |my )?(?P<name>.+?)(?: subscription)? renews?",
     re.IGNORECASE,
 )
@@ -1447,19 +1469,19 @@ _DATE_WHEN_RENEW = re.compile(
 # #60: bills and subscriptions found in the spending log. These come before the date rules
 # because "this week" means "what the spending log says is due", while "this month" keeps
 # answering from the dates you remembered by hand.
-_BILLS_DUE = re.compile(
+_BILLS_DUE = _LazyPattern(
     r"(?:what|which) (?:bills?|charges?|payments?) (?:is|are|do i have)(?: due)? this week"
     r"|what do i (?:all )?have to pay for this week"
     r"|(?:am i|will i be) charged this week",
     re.IGNORECASE,
 )
-_SUBSCRIPTIONS_LIST = re.compile(
+_SUBSCRIPTIONS_LIST = _LazyPattern(
     r"(?:what|which) subscriptions? do i pay for"
     r"|(?:what|which) subscriptions? (?:am i|do i) pay(?: for)?"
     r"|(?:list|show) (?:the )?subscriptions i pay for",
     re.IGNORECASE,
 )
-_BILLS_REMIND = re.compile(
+_BILLS_REMIND = _LazyPattern(
     r"(?:remind me about|watch|track|keep an eye on) (?:my |the )?(?:bills?|subscriptions?|charges?)"
     r"|(?:set up|create|add|get) (?:bill|subscription|recurring charge)(?:s)? reminders?",
     re.IGNORECASE,
@@ -1472,8 +1494,8 @@ def _date_name(phrase: str) -> str:
     return re.sub(r"^(?:my|the)\s+", "", out, flags=re.IGNORECASE)
 
 
-_FREE_DAY_HEAD = re.compile(r"^(?:on|in|at|for|during|by)\s+", re.IGNORECASE)
-_FREE_DAY_TAIL = re.compile(
+_FREE_DAY_HEAD = _LazyPattern(r"^(?:on|in|at|for|during|by)\s+", re.IGNORECASE)
+_FREE_DAY_TAIL = _LazyPattern(
     r"(?:\b(?:in|at|during|this|the|a|any)\b\s+)*(?:morning|afternoon|evening|night)\b\s*$",
     re.IGNORECASE,
 )
@@ -1499,59 +1521,59 @@ def _list_word(phrase: str | None) -> str:
     return re.sub(r"\s+list$", "", re.sub(r"^(?:my|the)\s+", "", (phrase or "").strip(), flags=re.IGNORECASE), flags=re.IGNORECASE)
 
 
-_TAKE_PICTURE = re.compile(
+_TAKE_PICTURE = _LazyPattern(
     r"(?:take|snap|shoot|grab)\s+(?:a\s+|my\s+|me\s+a\s+)?(?:picture|photo|photograph|selfie|pic)"
     r"(?:\s+of\s+me|\s+with\s+the\s+(?:web\s?cam|camera))?(?:\s+please)?",
     re.IGNORECASE,
 )
-_SHOW_PICTURE = re.compile(
+_SHOW_PICTURE = _LazyPattern(
     r"(?:show|open)(?:\s+me)?\s+(?:the|that|my)\s+(?:picture|photo|selfie)|let\s+me\s+see\s+(?:it|the\s+(?:picture|photo))",
     re.IGNORECASE,
 )
-_TAKE_SCREENSHOT = re.compile(
+_TAKE_SCREENSHOT = _LazyPattern(
     r"(?:take|grab|capture|make) (?:a |me a )?(?:screen ?shot|picture of (?:the|my) screen)"
     r"(?: of (?:the|my) screen)?(?: please)?|screen ?shot(?: this| that| the screen)?",
     re.IGNORECASE,
 )
 
-_BROWSE = re.compile(
+_BROWSE = _LazyPattern(
     r"(?:browse to|go to the website|open the page)\s+(.+)", re.IGNORECASE
 )
-_READ_PAGE = re.compile(
+_READ_PAGE = _LazyPattern(
     r"read (?:this|the) page|read this to me|what does (?:this|the) page say", re.IGNORECASE
 )
-_CLICK = re.compile(
+_CLICK = _LazyPattern(
     r"click (?:on )?(.+)|press the (.+) button|follow the (.+) link", re.IGNORECASE
 )
-_UI_PRESS_IN = re.compile(
+_UI_PRESS_IN = _LazyPattern(
     r"(?:press|click|push|hit|tap)(?: on)?(?: the)? (.+?) in (?:the )?(.+?)(?: window| app| program)?",
     re.IGNORECASE,
 )
-_UI_PRESS_BUTTON = re.compile(
+_UI_PRESS_BUTTON = _LazyPattern(
     r"(?:press|click|push|hit|tap)(?: on)?(?: the)? (.+?) button", re.IGNORECASE
 )
-_UI_LIST_BUTTONS = re.compile(
+_UI_LIST_BUTTONS = _LazyPattern(
     r"(?:what|which) buttons (?:are there|can i press|do you see|are on (?:the |this )?screen)(?: in (.+))?"
     r"|list (?:the )?buttons(?: in (.+))?",
     re.IGNORECASE,
 )
-_UI_READ_WINDOW = re.compile(
+_UI_READ_WINDOW = _LazyPattern(
     r"read (?:this|the) window(?: to me)?|what does (?:this|the) window say|what(?:'s| is) on (?:the|my) screen",
     re.IGNORECASE,
 )
-_SEARCH_SITE = re.compile(
+_SEARCH_SITE = _LazyPattern(
     r"search (?:this site|here|this page) for (.+)", re.IGNORECASE
 )
-_SCROLL = re.compile(
+_SCROLL = _LazyPattern(
     r"(?:scroll|page)\s+(down|up)(?:\s+a\s+little)?"
     r"|scroll\s+to\s+the\s+(top|bottom)"
     r"|go\s+to\s+the\s+(top|bottom)(?:\s+of\s+the\s+page)?",
     re.IGNORECASE,
 )
-_KEEP_SCROLLING = re.compile(r"keep scrolling", re.IGNORECASE)
+_KEEP_SCROLLING = _LazyPattern(r"keep scrolling", re.IGNORECASE)
 _LAST_SCROLL_DIRECTION = "down"
-_GO_BACK = re.compile(r"go back|previous page", re.IGNORECASE)
-_UPDATE_SYSTEM = re.compile(
+_GO_BACK = _LazyPattern(r"go back|previous page", re.IGNORECASE)
+_UPDATE_SYSTEM = _LazyPattern(
     r"(?:please )?(?:update|upgrade) (?:spaced(?: linux)?|the (?:system|computer|os|operating system)"
     r"|my (?:system|computer)|everything|this computer|linux)(?: now| please)?"
     r"|(?:install|get|run|do) (?:all )?(?:the )?(?:latest |system |available )?updates(?: now| please)?"
@@ -1559,14 +1581,14 @@ _UPDATE_SYSTEM = re.compile(
     r"|run (?:a |the )?(?:system|os|full) update",
     re.IGNORECASE,
 )
-_CHECK_VERSION = re.compile(
+_CHECK_VERSION = _LazyPattern(
     r"(?:what|which) version of spaced(?: linux)? (?:am i|is this|do i have)(?: on| running)?"
     r"|(?:am i|is (?:this|my) (?:computer|system)) (?:up to date|on the latest(?: version| release)?)"
     r"|is spaced(?: linux)? up to date",
     re.IGNORECASE,
 )
 _ISO_ARCH_WORD = r"(?:amd64|x86_?64|arm64|aarch64|i386|(?:32|64)[-_ ]?bit)"
-_DOWNLOAD_ISO = re.compile(
+_DOWNLOAD_ISO = _LazyPattern(
     r"(?:download|fetch|get|save|grab) (?:the |a |my )?(?:latest |newest |most recent )?"
     r"(?:spaced(?: linux)? |linux )?"
     r"(?:(?P<arch>" + _ISO_ARCH_WORD + r") )?"
@@ -1890,7 +1912,7 @@ def dictation_target(text: str) -> str | None:
     return target if matched else None
 
 
-_COMPOUND_JOIN = re.compile(r"\s*(?:and then|then|after that|and also|and|,)\s+")
+_COMPOUND_JOIN = _LazyPattern(r"\s*(?:and then|then|after that|and also|and|,)\s+")
 
 
 def is_compound(text: str) -> bool:
@@ -1905,47 +1927,47 @@ def is_compound(text: str) -> bool:
     return False
 
 
-_FLIGHT_STATUS = re.compile(
+_FLIGHT_STATUS = _LazyPattern(
     r"(?:what(?:'s| is) the status of|track|is|check(?: if)?) flight (?P<flight>.+?)(?: is)?(?: on time| delayed| running late)?"
     r"|flight status (?:for |of )?(?P<flight2>.+)",
     re.IGNORECASE,
 )
-_TRACK_PACKAGE = re.compile(
+_TRACK_PACKAGE = _LazyPattern(
     r"track (?:my |the )?(?:package|parcel|order|delivery)(?: number)? (?P<tracking>.+)"
     r"|where is (?:my )?(?:package|parcel) (?P<tracking2>.+)",
     re.IGNORECASE,
 )
-_TRACK_ORDER = re.compile(
+_TRACK_ORDER = _LazyPattern(
     r"track (?:this|these|those) (?:package|parcel|order|delivery|shipment)s?(?: number)? ?(?P<text>.*)",
     re.IGNORECASE,
 )
-_ORDER_NOTE = re.compile(
+_ORDER_NOTE = _LazyPattern(
     r"where(?:'s| is) (?P<note>.*?)(?:'s|s)? order"
     r"|what(?:'s| is) (?P<note2>.*?)(?:'s|s)? order",
     re.IGNORECASE,
 )
-_ARRIVING = re.compile(
+_ARRIVING = _LazyPattern(
     r"what(?:'s|s| is)? arriving(?: (?P<when>this week|today|soon|tomorrow|this month))?"
     r"|(?:when|what) (?:'s|s|is) (?:my |the )?(?:next |any )?(?:order|package|parcel|delivery|shipment)s?"
     r" (?:is |was )?(?:arriving|arrives|due)(?: (?P<when2>this week|today|soon|tomorrow|this month))?",
     re.IGNORECASE,
 )
-_COMPARE_PRICES = re.compile(
+_COMPARE_PRICES = _LazyPattern(
     r"compare prices (?:for |of |on )?(?P<item>.+)"
     r"|who has the (?:best |lowest |cheapest )?price (?:for |on )?(?P<item2>.+)"
     r"|where is (?P<item3>.+) cheapest",
     re.IGNORECASE,
 )
-_LOOK_UP_COMPANY = re.compile(
+_LOOK_UP_COMPANY = _LazyPattern(
     r"(?:look ?up|research|tell me about|who is|what is) (?:the )?company (?P<name>.+)",
     re.IGNORECASE,
 )
-_LOOK_UP_WIKI = re.compile(
+_LOOK_UP_WIKI = _LazyPattern(
     r"(?:look ?up|research) (?:the person )?(?P<name>.+?) on wikipedia",
     re.IGNORECASE,
 )
-_LOOK_UP_PERSON = re.compile(r"who is (?P<name>.+)", re.IGNORECASE)
-_EXCHANGE_RATE = re.compile(
+_LOOK_UP_PERSON = _LazyPattern(r"who is (?P<name>.+)", re.IGNORECASE)
+_EXCHANGE_RATE = _LazyPattern(
     r"(?:what(?:'s| is) (?:the )?(?:price|value) of|what(?:'s| is)|how much is|convert) "
     r"(?:one |a |the )?(?P<base>.+?) (?:worth )?(?:in|to) (?P<quote>.+)"
     r"|(?:what(?:'s| is) )?(?:the )?exchange rate (?:from |for )?(?P<base2>.+?) (?:to|in) (?P<quote2>.+)",
@@ -1954,7 +1976,7 @@ _EXCHANGE_RATE = re.compile(
 # Bitcoin questions go to the user's own exchange (issue #46, read-only slice). They
 # are matched before _EXCHANGE_RATE and _MARKET so "what's Bitcoin at?" never falls
 # into the stock-market rule, while gold, silver and company quotes keep going there.
-_BITCOIN_PRICE = re.compile(
+_BITCOIN_PRICE = _LazyPattern(
     r"what(?:'s| is) (?:the )?(?:current )?(?:price|spot price)(?: of)?(?: the)? bitcoin(?: in (?P<cur1>.+))?"
     r"|what(?:'s| is) bitcoin(?: (?:price|at|right now|today|currently))?(?: in (?P<cur2>.+))?"
     r"|how much is (?:a |one )?bitcoin(?: in (?P<cur3>.+))?"
@@ -1964,20 +1986,20 @@ _BITCOIN_PRICE = re.compile(
 )
 # The other direction (vx14): "what is the price of the British pound in Bitcoin?"
 # answers from the same ticker instead of opening a Google search.
-_BITCOIN_INVERSE = re.compile(
+_BITCOIN_INVERSE = _LazyPattern(
     r"what(?:'s| is) (?:the )?(?:price|value) of (?:the |one |a )?(?P<cur1>.+?) in bitcoin"
     r"|what(?:'s| is) (?:the |one |a )?(?P<cur2>.+?) (?:worth|value) in bitcoin"
     r"|how much is (?:the |one |a )?(?P<cur3>.+?) in bitcoin",
     re.IGNORECASE,
 )
-_BITCOIN_BALANCE = re.compile(
+_BITCOIN_BALANCE = _LazyPattern(
     r"how much bitcoin (?:do i have|have i got|do i hold|i (?:have|hold))"
     r"|what(?:'s| is) my bitcoin (?:balance|holdings?|wallet)"
     r"|(?:show|read|tell me) (?:me )?my bitcoin (?:balance|holdings?)"
     r"|my bitcoin (?:balance|holdings?)",
     re.IGNORECASE,
 )
-_BITCOIN_ORDERS = re.compile(
+_BITCOIN_ORDERS = _LazyPattern(
     r"(?:show|read|list|tell me|what are) (?:me )?(?:my |the |your )?"
     r"(?:recent|latest|last|newest) (?:bitcoin |exchange )?(?:orders?|trades?|purchases?)"
     r"|my (?:bitcoin |exchange )?(?:recent|latest|last) (?:orders?|trades?)"
@@ -1986,13 +2008,13 @@ _BITCOIN_ORDERS = re.compile(
 )
 # Recognised so the phrase reaches the tool, which refuses it: how much may be spent
 # is the decision issue #43 records, and it is not made yet.
-_BITCOIN_BUY = re.compile(
+_BITCOIN_BUY = _LazyPattern(
     r"(?:buy|spend) (?:(?P<amount1>.*?)\s+)?(?:dollars?|bucks|pounds?|euros?|yen) of bitcoin"
     r"|buy bitcoin"
     r"|(?:buy|spend) (?P<amount2>.+?) bitcoin",
     re.IGNORECASE,
 )
-_MARKET = re.compile(
+_MARKET = _LazyPattern(
     r"how is the (?:stock )?market(?: doing)?(?: today)?"
     r"|what(?:'s| is) (?:the )?(?:current )?price (?:of|for) (?P<what>.+)"
     r"|what(?:'s| is) (?:the )?(?:current )?(?:stock|share) price (?:of|for) (?P<what9>.+)"
@@ -2007,7 +2029,7 @@ _MARKET = re.compile(
     r"|check (?:the )?(?:stock )?market(?: doing| today| right now)?",
     re.IGNORECASE,
 )
-_FACT_CHECK = re.compile(
+_FACT_CHECK = _LazyPattern(
     r"fact check (?:that )?(?P<claim>.+)"
     r"|is it true that (?P<claim2>.+)"
     r"|verify (?:that )?(?P<claim3>.+)",
@@ -2019,7 +2041,7 @@ _FACT_CHECK = re.compile(
 # still goes to compare_prices and "best price on a 4070 Ti Super" to find_deal.
 _PRODUCT_NOUN = r"(?:products?|prices?|deals?|ones?|rated|results?|options?|choices?)"
 _PRODUCT_COUNT = r"(?:top|best|first|cheapest|three|two|few|several|\d+)"
-_PRODUCT_READ = re.compile(
+_PRODUCT_READ = _LazyPattern(
     r"(?:read|recite|say|tell)(?:\s+back)?\s+(?:me\s+)?(?:the\s+|these\s+|those\s+)?"
     rf"(?:{_PRODUCT_COUNT}\s+)*(?:{_PRODUCT_NOUN}|{_PRODUCT_COUNT}|them|these|those)\b"
     rf"|(?:what|how|who|where)\w*\b\s+(?:are|is)\s+(?:the\s+|these\s+|those\s+|their\s+)?"
@@ -2057,7 +2079,7 @@ def _route_iso_download(s: str) -> ToolCall | None:
 # Reading a price or booking search back aloud instead of only opening it (crhy/voxa#48).
 _DEAL_NOUN = r"(?:results?|options?|choices?|fares?|flights?|hotels?|tickets?|deals?|prices?|ones?)"
 _DEAL_COUNT = r"(?:top|best|first|cheapest|three|two|few|several|\d+)"
-_DEAL_READ = re.compile(
+_DEAL_READ = _LazyPattern(
     r"(?:read|recite|speak|tell)(?:\s+back)?\s+(?:me\s+)?(?:the\s+|these\s+|those\s+|my\s+)?"
     rf"(?:{_DEAL_COUNT}\s+)*(?:{_DEAL_NOUN}|{_DEAL_COUNT})\b"
     rf"|(?:what|how)\b.*?\b(?:are|is)\s+(?:the\s+)?(?:{_DEAL_COUNT}\s+)*{_DEAL_NOUN}\b"
