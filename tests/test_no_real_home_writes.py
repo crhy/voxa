@@ -20,7 +20,8 @@ import pytest
 
 gi = pytest.importorskip("gi")
 
-from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
+from conftest import make_test_application  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from voxa.ui import styles as ui_styles  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
@@ -46,8 +47,7 @@ def _pump(iterations: int = 150) -> None:
 @pytest.fixture()
 def window(tmp_path, monkeypatch):
     """The window the window tests build (test_window_shell.py), stubs and all."""
-    app = Adw.Application(application_id="io.github.crhy.voxa.norealhometest")
-    app.register(None)
+    app = make_test_application("io.github.crhy.voxa.norealhometest")
     for var, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")):
         monkeypatch.setenv(var, str(tmp_path / sub))
     monkeypatch.setenv("HOME", str(tmp_path))
