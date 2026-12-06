@@ -132,6 +132,7 @@ from .hardware import (  # noqa: E402
     sample_gpu_usage,
 )
 from .hearing import HearingDirector, HearingSample  # noqa: E402
+from .idle_mixin import IdleMotionMixin  # noqa: E402
 from .installer import ollama_installed  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
@@ -210,9 +211,10 @@ FALSE_CLAIM_REPLY = (
 # there, the effects (stopping the reply, unmuting, arming the prompt) are here.
 # How long the high-resolution face server may take to load its model before Voxa gives up on it.
 FACE_SERVER_START_SECONDS = 90.0
-# Version 5 also gates neural rendering against the real audio playback clock,
-# so prepared or paused speech cannot make the GPU run far ahead.
-LIVE_FACE_PROTOCOL_VERSION = 5
+# Version 6 adds the loopable idle clip so the silent High face keeps moving at no GPU cost;
+# version 5 gated neural rendering against the real audio playback clock, so prepared or
+# paused speech still stays in step with the voice.
+LIVE_FACE_PROTOCOL_VERSION = 6
 
 
 def face_server_command() -> list[str] | None:
@@ -327,7 +329,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 
-class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
+class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -864,15 +866,6 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         wanted = AssistantState.LISTENING if truly_listening else AssistantState.READY
         if wanted is not state:
             self.assistant_model.set_state(wanted, "")
-        return True
-
-    def _sync_window_focus(self) -> bool:
-        """Show the focus pop-up whenever the window manager reports the window unfocused."""
-        if self._closing:
-            return False
-        popup = self.shell.focus_window
-        focused = any(w.is_active() for w in Gtk.Window.list_toplevels() if w is not popup)
-        self.shell.set_window_focus(focused)
         return True
 
     def _pause_now(self) -> None:

@@ -105,6 +105,10 @@ class FocusWindow(Gtk.Window):
         """The same neural-face frames the main window is showing (or None to go back to the pack)."""
         self.renderer.set_live_frames(buffer)
 
+    def set_idle_clip(self, clip) -> None:
+        """The same looped idle clip the main window is showing (or None to stop it)."""
+        self.renderer.set_idle_clip(clip)
+
     def set_word_timeline(self, words) -> None:
         self.renderer.set_word_timeline(words)
 

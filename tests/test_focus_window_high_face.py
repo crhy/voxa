@@ -36,22 +36,32 @@ def test_pop_up_follows_the_face_mode_and_takes_live_frames(window):
     assert window.renderer._live_buffer is None
 
 
-def test_shell_hands_the_same_frames_to_both_faces():
+def test_shell_hands_the_same_frames_and_idle_clip_to_both_faces():
     from types import SimpleNamespace
 
+    from voxa.ui.live_face import IdleClip
     from voxa.ui.shell import AssistantShell
 
-    main_face = SimpleNamespace(_live_buffer=None, set_live_frames=lambda buffer: setattr(main_face, "_live_buffer", buffer))
+    main_face = SimpleNamespace(
+        _live_buffer=None,
+        _idle_clip=None,
+        set_live_frames=lambda buffer: setattr(main_face, "_live_buffer", buffer),
+        set_idle_clip=lambda clip: setattr(main_face, "_idle_clip", clip),
+    )
     seen = {}
     shell = SimpleNamespace(
         assistant_view=SimpleNamespace(_photo_renderer=main_face, get_face_mode=lambda: "live"),
         focus_window=SimpleNamespace(
             set_live_frames=lambda buffer: seen.__setitem__("frames", buffer),
             set_face_mode=lambda mode: seen.__setitem__("mode", mode),
+            set_idle_clip=lambda clip: seen.__setitem__("idle", clip),
         ),
     )
     frames = Frames()
+    clip = IdleClip([b"jpeg"], character="ava")
     AssistantShell.show_live_frames(shell, frames)
+    AssistantShell.show_idle_clip(shell, clip)
     assert main_face._live_buffer is frames and seen["frames"] is frames
+    assert main_face._idle_clip is clip and seen["idle"] is clip
     AssistantShell.sync_focus_face(shell)
-    assert seen == {"frames": frames, "mode": "live"}
+    assert seen == {"frames": frames, "mode": "live", "idle": clip}

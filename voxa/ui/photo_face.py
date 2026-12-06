@@ -38,6 +38,7 @@ CLIP_RADIUS = 18
 MOTION_PERIOD = 300.0  # seconds after which the idle motion repeats; keeps FaceMotion cheap
 OVERSCAN = 1.0  # no overscan: the frame is drawn exactly, as sharp as the still portrait
 LIVE_TEXTURE_CACHE = 6  # sequential video only needs the current frame and a small rewind window
+IDLE_TEXTURE_CACHE = 12  # the looped idle clip is replayed at its own rate, one frame ahead
 
 
 def _now() -> float:
@@ -236,6 +237,14 @@ class PhotoFaceRenderer:
         self._live_buffer = None
         self._live_textures: OrderedDict = OrderedDict()
         self._live_frame_key: str | None = None
+        # Looped idle clip (protocol 6): replayed against the wall clock while silent, so an
+        # idle High face keeps moving at zero GPU cost.  ``_idle_active`` marks the canvas as
+        # showing an idle frame so the next live frame can crossfade out of it.
+        self._idle_clip = None
+        self._idle_textures: OrderedDict = OrderedDict()
+        self._idle_frame_key: str | None = None
+        self._idle_active = False
+        self._idle_t0 = _now()
 
         self.widget = FaceCanvas()
         self.widget.add_css_class("voxa-photo-face")
@@ -290,6 +299,10 @@ class PhotoFaceRenderer:
         self._live_buffer = None
         self._live_textures.clear()
         self._live_frame_key = None
+        self._idle_clip = None
+        self._idle_textures.clear()
+        self._idle_frame_key = None
+        self._idle_active = False
         self._base_path = None
         self._queue_pack_frames()
 
@@ -329,6 +342,21 @@ class PhotoFaceRenderer:
         # immediately instead of retaining a second video-sized cache.
         self._live_textures.clear()
         self._live_frame_key = None
+
+    def set_idle_clip(self, clip) -> None:
+        """Hand the renderer a loopable :class:`voxa.ui.live_face.IdleClip` (or ``None``).
+
+        While silent in High mode the renderer replays these frames against its own wall
+        clock, so an idle face keeps moving at zero GPU cost.  Setting a new clip (or None)
+        restarts the loop from its first frame and drops the decoded textures of the old one.
+        """
+        if clip is self._idle_clip:
+            return
+        self._idle_clip = clip
+        self._idle_textures.clear()
+        self._idle_frame_key = None
+        self._idle_active = False
+        self._idle_t0 = _now()
 
     def set_state(self, state: AssistantState, detail: str = "") -> None:
         self._state = state
@@ -412,11 +440,20 @@ class PhotoFaceRenderer:
             speaking = self._speaking_since is not None
             fading = self.widget.previous is not None and self.widget.fade < 1.0
             live = self._live_buffer if self._mode == "live" else None
+            # The looped idle clip only plays while silent in High mode: while the neural
+            # face is speaking its own frames own the canvas, and in every other mode the
+            # face pack / still portrait does.
+            idle = self._idle_clip if self._mode == "live" and not speaking else None
             # GTK can call a tick callback at 60/120 Hz. Do the animation work
             # only as often as it can produce a visible frame; live video is
             # generated at its negotiated rate and the pack animation tops out at 30 fps.
             active = speaking or bool(self._viseme) or fading or now < self._fast_animation_until
-            fps = float(live.fps) if live is not None and speaking else (30.0 if active else 10.0)
+            if live is not None and speaking:
+                fps = float(live.fps)
+            elif idle is not None and len(idle) and not fading:
+                fps = float(idle.fps)
+            else:
+                fps = 30.0 if active else 10.0
             interval = 1.0 / fps
             if now - self._last_redraw < interval:
                 return GLib.SOURCE_CONTINUE
@@ -458,6 +495,30 @@ class PhotoFaceRenderer:
                         self._draw_live(self._live_texture(key, jpeg))
                         self._live_frame_key = key
                     return GLib.SOURCE_CONTINUE
+            if idle is not None and len(idle):
+                if not self._idle_active and self._idle_frame_key is not None:
+                    # The canvas went elsewhere (a reply) and the silence is back: restart the
+                    # loop at its neutral seam, so the cross-fade in is seamless whatever the
+                    # clip length and the last frame the reply left on screen.
+                    self._idle_t0 = now
+                    self._idle_frame_key = None
+                # Replay the pre-rendered loop against the wall clock: the face keeps
+                # moving while silent without any GPU work.  The seam is neutral at both
+                # ends, so wrapping from the last frame to the first is invisible.
+                index = int((now - self._idle_t0) * idle.fps) % len(idle)
+                key = f"idle:{index}"
+                if key != self._idle_frame_key:
+                    self._draw_idle(self._idle_texture(key, idle.frames[index]))
+                    self._idle_frame_key = key
+                elif self.widget.previous is not None and self.widget.fade < 1.0:
+                    # The cross-fade into the clip is still easing between frame changes:
+                    # keep advancing it at the redraw rate so the entry stays smooth.
+                    self.widget.fade = _clamp((now - self._crossfade_t0) * 1000.0 / CROSSFADE_MS, 0.0, 1.0)
+                    if self.widget.fade >= 1.0:
+                        self.widget.previous = None
+                        self.widget.fade = 1.0
+                    self.widget.queue_draw()
+                return GLib.SOURCE_CONTINUE
             frame, self._index = compose(
                 self._pack,
                 fallback_mode(self._mode, speaking),
@@ -545,17 +606,75 @@ class PhotoFaceRenderer:
             items.popitem(last=False)
         return texture
 
+    def _idle_texture(self, key: str, jpeg: bytes):
+        """Return a Gdk.Texture for an idle-clip frame, with a small loop LRU."""
+        items = self._idle_textures
+        if key in items:
+            items.move_to_end(key)
+            return items[key]
+        texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(jpeg))
+        items[key] = texture
+        while len(items) > IDLE_TEXTURE_CACHE:
+            items.popitem(last=False)
+        return texture
+
     def _draw_live(self, texture) -> None:
-        """Draw a live JPEG frame directly (no crossfade, no eye patch)."""
+        """Draw a live JPEG frame directly (no eye patch).
+
+        When the canvas was showing a looped idle frame, the switch into speech is
+        cross-faded so the last idle pose eases into the first neural frame; otherwise
+        (pack or still portrait underneath) the frame is swapped crisply, as before.
+        """
         canvas = self.widget
+        if self._idle_active and canvas.base is not None and canvas.previous is None:
+            canvas.previous = canvas.base
+            self._crossfade_t0 = _now()
+        self._idle_active = False
         canvas.base = texture
         # The canvas no longer shows a pack frame: make the next pre-rendered draw put its frame back even if
         # it is the same resting frame as before, or the last neural frame would stay on screen after speech.
         self._base_path = None
-        canvas.previous = None
         canvas.patch = None
         canvas.offset = (0.0, 0.0)
         canvas.zoom = 1.0
         canvas.rotation = 0.0
+        if canvas.previous is not None:
+            canvas.fade = _clamp((_now() - self._crossfade_t0) * 1000.0 / CROSSFADE_MS, 0.0, 1.0)
+            if canvas.fade >= 1.0:
+                canvas.previous = None
+                canvas.fade = 1.0
+        else:
+            canvas.previous = None
+            canvas.fade = 1.0
+        canvas.queue_draw()
+        self._drawn = None
+
+    def _draw_idle(self, texture) -> None:
+        """Draw one looped idle-clip frame.
+
+        The first frame of a newly set clip cross-fades in from whatever was on screen
+        (the still portrait), so the switch to motion is gentle; every later frame is
+        swapped crisply because the clip is already a smooth animation.  Leaving idle is
+        handled by :meth:`_draw_live`, which cross-fades out of the last idle frame.
+        """
+        canvas = self.widget
+        now = _now()
+        if not self._idle_active and canvas.base is not None:
+            canvas.previous = canvas.base
+            self._crossfade_t0 = now
+        self._idle_active = True
+        canvas.base = texture
+        self._base_path = None
+        canvas.patch = None
+        canvas.offset = (0.0, 0.0)
+        canvas.zoom = 1.0
+        canvas.rotation = 0.0
+        if canvas.previous is not None:
+            canvas.fade = _clamp((now - self._crossfade_t0) * 1000.0 / CROSSFADE_MS, 0.0, 1.0)
+            if canvas.fade >= 1.0:
+                canvas.previous = None
+                canvas.fade = 1.0
+        else:
+            canvas.fade = 1.0
         canvas.queue_draw()
         self._drawn = None
