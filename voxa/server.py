@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import engine, hardware
 from .config import Settings, gpu_choice_index, normalize_gpu_choice
-from .installer import is_flatpak
+from .installer import is_flatpak, ollama_program
 from .ollama import open_url
 
 log = logging.getLogger(__name__)
@@ -51,11 +51,15 @@ class AiServerManager:
         is_reachable: Callable[[str], bool] | None = None,
         flatpak: Callable[[], bool] | None = None,
         log_dir: Path | None = None,
+        ollama_lookup: Callable[[], str] | None = None,
     ) -> None:
         self.settings = settings
         self._popen = popen
         self._is_reachable = is_reachable or self._default_is_reachable
         self._flatpak = flatpak() if flatpak is not None else is_flatpak()
+        # vx23b: host `ollama` on PATH first, else the one Voxa installed by
+        # absolute path (voxa/installer.py ollama_program).
+        self._ollama_lookup = ollama_lookup or ollama_program
         self._process: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._log_dir = Path(log_dir) if log_dir is not None else None
@@ -286,7 +290,7 @@ class AiServerManager:
                             env_overrides["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
                         else:
                             env_overrides["OLLAMA_NUM_GPU"] = "0"
-            command = ["ollama", "serve"]
+            command = [self._ollama_lookup(), "serve"]
             if self._flatpak:
                 command = self._host_command(command, env_overrides)
             return command, env_overrides

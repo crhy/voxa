@@ -40,3 +40,11 @@ path for existing installs, architecture/GPU asset selection, partial-install
 rollback, and the remaining two test cases (host invocation against the real helper,
 rollback). Related: [[voxa-flatpak-host-access-approved]],
 [[voxa-spec-lives-in-github-issues]].
+
+**Addendum (vx23, 2026-12-05):** the user flow is no longer the script path. The
+Preferences button runs `install_ollama_release` — the official GitHub release,
+authenticated against the SHA-256 that release publishes, into a user-owned
+`~/.local` prefix, with no root and no password at all. See
+[[voxa-ollama-release-install]]. `install_ollama` above (and the empty pin list,
+so it still refuses unless a human pins a digest) stays tested but is not wired
+to anything.
