@@ -34,6 +34,56 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.11" date="2026-12-05">
+      <description>
+        <p>Voxa 0.1.11 dictates while you talk, speaks with designed local voices, never hears
+        herself, answers fast with two brains, opens websites you say out loud, and keeps her
+        spending and fact books on your own disk.</p>
+        <ul>
+          <li>Dictation types the words as you speak them, and corrects the sentence at the pause
+          instead of typing each sentence only after it ends.</li>
+          <li>Every character now has a designed local voice - Maggie first of all - served offline
+          by Voxa's own voice server; if the server cannot be used she falls back to her online voice.</li>
+          <li>Her voice never changes suddenly mid-conversation: a failing online voice is retried
+          before falling back, and words in another language no longer leak into later replies.</li>
+          <li>No long silences inside a spoken reply: each reply is read out piece by piece, sentence by sentence.</li>
+          <li>She no longer hears herself: her own replies do not wake her or end a pause, and she
+          hears her own voice at the level the user hears it, so she can be interrupted properly.</li>
+          <li>While paused, only a wake word spoken to her wakes her, makes her act or exits the pause;
+          a sentence that merely sounds like her name - or an echo of her own reply - stays paused.</li>
+          <li>Her first words are fast: everyday questions are answered by the small local brain in a
+          fraction of the time, and the big brain continues that answer out loud instead of being
+          silent - and later corrects it out loud when it disagrees.</li>
+          <li>Quick answers stay instant and deep ones get the strong model: pick the big brain in
+          Preferences - a local server, Claude or ChatGPT - and the key lives in the system keyring.</li>
+          <li>Answers that go stale - a price, a weather, who holds a job now - get a web lookup
+          before answering, and when she would offer to search she just searches and answers; a
+          weather question that names a place and a time ("Paris tomorrow") gets it right.</li>
+          <li>When a note in your fact base answers the question, she reads it out first as your own
+          note - "Your notes say: ..." - before answering.</li>
+          <li>Websites spoken out loud open in the browser, even with the domain run together or said
+          as words; "summarize this website" reads a summary, and the "Searching the web" caption
+          clears itself when the page opens or the next command arrives.</li>
+          <li>"What is the price of Bitcoin" is answered from public tickers with no exchange
+          account, in any currency and the other way round ("one pound in bitcoin").</li>
+          <li>Import a bank statement you already have, compare months of spending, and keep a
+          spending report as a document - merchant corrections stick, and nothing about it leaves
+          the machine.</li>
+          <li>A ride quote is read back from the Lyft, Uber or taxi page with the pick-up and
+          destination pre-filled; nothing is ordered, scheduled or cancelled.</li>
+          <li>The small brain loads when Voxa starts, not at your first question; when no graphics
+          card can hold it, it runs on the CPU, and Whisper and the brain pick the card with room.</li>
+          <li>The brain model comes down over the BitTorrent swarm published with its release, is
+          verified against the release checksum, and Voxa seeds it back to others while it runs.</li>
+          <li>On first run, Voxa downloads the smallest model for you, so setup ends at "You're all
+          set" without a detour through the model screen.</li>
+          <li>Voxa stays responsive on busy machines: her model gauge probes an idle graphics card
+          gently, and switching to OFFLINE takes effect at once.</li>
+          <li>The long task list no longer sits over the controls on the left: tips, task list and
+          controls share one column and the list scrolls inside its own space.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.10" date="2026-11-26">
       <description>
         <p>Voxa always answers: restarts its model backend when it is down and says so out loud instead of staying silent.</p>
