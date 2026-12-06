@@ -71,6 +71,8 @@
           the machine.</li>
           <li>A ride quote is read back from the Lyft, Uber or taxi page with the pick-up and
           destination pre-filled; nothing is ordered, scheduled or cancelled.</li>
+          <li>Maggie starts speaking sooner: her first words play about a seventh of a second after the
+          reply appears on a graphics card, and under half a second on the CPU.</li>
           <li>Installing Ollama from Preferences is one click with no administrator password, also
           inside the Flatpak: Voxa downloads the official release and checks it against the
           checksum that release publishes before using it.</li>
