@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import make_test_application
 
 from voxa.agent import ui
 from voxa.agent.intents import ROUTED_TOOLS, ToolCall, route
@@ -119,8 +120,7 @@ def test_switch_row_exists_in_preferences(tmp_path, monkeypatch):
         "_stop_ai_server_async",
     ):
         monkeypatch.setattr(MainWindow, name, lambda *args, **kwargs: None)
-    app = Adw.Application(application_id="io.github.crhy.voxa.anctest")
-    app.register(None)
+    app = make_test_application("io.github.crhy.voxa.anctest")
     hooks = (
         (windows, "ON_LOCK"),
         (textedit, "ask_model"),

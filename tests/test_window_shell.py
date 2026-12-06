@@ -14,6 +14,7 @@ import pytest
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+from conftest import make_test_application  # noqa: E402
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 if not Gtk.init_check():
@@ -39,8 +40,7 @@ def _pump(iterations: int = 150) -> None:
 @pytest.fixture(scope="module")
 def application():
     """One registered Adw.Application for the module (an application id can register once per process)."""
-    app = Adw.Application(application_id="io.github.crhy.voxa.windowtest")
-    app.register(None)
+    app = make_test_application("io.github.crhy.voxa.windowtest")
     return app
 
 

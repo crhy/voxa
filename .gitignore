@@ -19,3 +19,4 @@ repo/
 .ollama-runtime/
 
 .voxa-bench/
+.voxa-parallel-check/
