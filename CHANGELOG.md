@@ -4,6 +4,11 @@
 
 ### New
 
+- **Ollama installs with one click and no password, inside the Flatpak too** (vx23, vx23b; crhy/voxa#132).
+  The Install button downloads the official GitHub release, checks it against the SHA-256 that release
+  publishes, and installs it into a user-owned folder (the app's data dir in the Flatpak, `~/.local`
+  otherwise); no script is piped to a root shell any more. `voxa/server.py` uses the host's `ollama`
+  first, then the installed one by absolute path.
 - **The fact base answers as his own notes, read out first** (vx21). When `factsdb.context`
   has notes that answer a question, the little brain no longer just gets them as a system
   message (it mostly ignored them): Voxa herself speaks them before answering - "Your notes
