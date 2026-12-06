@@ -13,6 +13,7 @@ percentiles from the service's OWN probes:
   the sink) - the streaming pass should keep these under a breath.
 
     tools/maggie_latency_bench.py                 # 20 replies, CPU bundle
+    CUDA_VISIBLE_DEVICES=1 tools/maggie_latency_bench.py --device cuda --gate-ms 250
     tools/maggie_latency_bench.py --replies 5 --gate-ms 0
 
 Exit 1 when the first-audio p50 exceeds --gate-ms (default 700 ms, the CPU
@@ -68,18 +69,31 @@ def percentile(values: list[float], share: float) -> float:
     return ordered[index]
 
 
-def start_server(port: int, python: str, voices: Path, log_path: Path) -> subprocess.Popen:
-    """The repo's voice server on the bundle venv, CPU models and its own port."""
+def start_server(port: int, python: str, voices: Path, log_path: Path,
+                 device: str = "cpu") -> subprocess.Popen:
+    """The repo's voice server on the bundle venv and its own port (device cpu|cuda)."""
     env = dict(os.environ)
     # The client may run under another Python's site-packages (the gate does);
     # the bundle venv must not inherit it - a 3.14 numpy crashes the 3.12 server.
     env.pop("PYTHONPATH", None)
     env.setdefault("VOXA_KOKORO_MODEL", str(BUNDLE / "models" / "kokoro" / "model.onnx"))
     env.setdefault("VOXA_KOKORO_VOICES", str(BUNDLE / "models" / "kokoro" / "voices.bin"))
+    if device == "cuda":
+        # onnxruntime-gpu ships its CUDA/cuDNN libraries inside the bundle venv
+        # (pip extras); the dynamic loader must see them before the server starts.
+        # The venv's bin/python is a symlink to the base interpreter: keep the
+        # lexical venv path (the glob walks the symlinks) - resolving would land
+        # on the interpreter and lose the venv.
+        nvidia_libs = sorted(
+            p for p in Path(python).parent.parent.glob("lib/python3.*/site-packages/nvidia/*/lib")
+        )
+        if nvidia_libs:
+            env["LD_LIBRARY_PATH"] = ":".join(
+                [str(p) for p in nvidia_libs] + [env.get("LD_LIBRARY_PATH", "")]).rstrip(":")
     log = log_path.open("w")
     proc = subprocess.Popen(
         [python, str(Path(__file__).resolve().parent.parent / "voice-server" / "voice_server.py"),
-         "--port", str(port), "--device", "cpu", "--voices", str(voices)],
+         "--port", str(port), "--device", device, "--voices", str(voices)],
         stdout=log, stderr=subprocess.STDOUT, env=env)
     deadline = time.monotonic() + 120.0
     while time.monotonic() < deadline:
@@ -121,6 +135,8 @@ def main() -> int:
     ap.add_argument("--python", default=str(BUNDLE / "venv-runtime" / "bin" / "python"))
     ap.add_argument("--voices", default=str(BUNDLE / "voices"))
     ap.add_argument("--replies", type=int, default=20)
+    ap.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
+                    help="the server's synthesis device (cuda: onnxruntime-gpu in the bundle venv)")
     ap.add_argument("--gate-ms", type=float, default=700.0, help="p50 text->first audio budget (0 to skip)")
     ap.add_argument("--json", default="", help="write the raw numbers here")
     args = ap.parse_args()
@@ -129,7 +145,7 @@ def main() -> int:
     out_wav = Path(tempfile.mktemp(suffix=".bench.wav"))
     os.environ["VOXA_AUDIO_SINK"] = f"file:{out_wav}"
     log_path = Path(tempfile.mktemp(suffix=".voice-server.log"))
-    proc = start_server(args.port, args.python, Path(args.voices), log_path)
+    proc = start_server(args.port, args.python, Path(args.voices), log_path, args.device)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from voxa.speech import SpeechService
 
