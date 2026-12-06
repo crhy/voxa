@@ -773,6 +773,46 @@ class GpuUsage:
     memory_total_gb: float
 
 
+# How the status-bar card gauge keeps itself current (crhy/voxa#134).
+GPU_POLL_INTERVAL_SECONDS = 2.0
+GPU_POLL_IDLE_SECONDS = 10.0
+# Consecutive idle reads before the gauge backs off: one live reading snaps back fast.
+GPU_POLL_IDLE_AFTER = 3
+
+
+class GpuPollPolicy:
+    """How long to wait before the next ``sample_gpu_usage`` (crhy/voxa#134).
+
+    The gauge samples with ``nvidia-smi`` / ``rocm-smi``, which fork a process and
+    touch the card. A single-GPU machine that is *not* running a model reads idle
+    forever, so probing it every 2 s is a constant cost doing nothing. Stay at the
+    fast cadence while the card is busy or a probe fails (so the gauge recovers), and
+    back off to a slow cadence once it has read idle several times running; the next
+    busy reading returns to the fast cadence at once.
+    """
+
+    def __init__(
+        self,
+        *,
+        fast: float = GPU_POLL_INTERVAL_SECONDS,
+        slow: float = GPU_POLL_IDLE_SECONDS,
+        idle_after: int = GPU_POLL_IDLE_AFTER,
+    ) -> None:
+        self.fast = fast
+        self.slow = slow
+        self.idle_after = idle_after
+        self._idle = 0
+
+    def next_delay(self, usage: GpuUsage | None) -> float:
+        """Seconds until the next sample, given the reading just taken (None = no tool yet)."""
+        busy = usage is None or (usage.utilization_percent or 0.0) > 0.0
+        if busy:
+            self._idle = 0
+            return self.fast
+        self._idle += 1
+        return self.slow if self._idle >= self.idle_after else self.fast
+
+
 def sample_gpu_usage() -> GpuUsage | None:
     """One-shot GPU utilization + VRAM sample, or None if no GPU tool is available.
 
