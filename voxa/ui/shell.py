@@ -260,6 +260,7 @@ class AssistantShell(Gtk.Overlay):
         self.focus_window.set_face_mode(self.assistant_view.get_face_mode())
         photo = getattr(self.assistant_view, "_photo_renderer", None)
         self.focus_window.set_live_frames(getattr(photo, "_live_buffer", None))
+        self.focus_window.set_idle_clip(getattr(photo, "_idle_clip", None))
 
     def show_live_frames(self, buffer) -> None:
         """Neural-face frames for the utterance about to play: the main face and the floating head."""
@@ -268,6 +269,18 @@ class AssistantShell(Gtk.Overlay):
             photo.set_live_frames(buffer)
         if self.focus_window is not None:
             self.focus_window.set_live_frames(buffer)
+
+    def show_idle_clip(self, clip) -> None:
+        """Looped idle clip for the silent High face: the main face and the floating head.
+
+        ``None`` stops the loop and returns both to the still portrait.  The clip is
+        pre-rendered once by the face server, so replaying it costs no GPU.
+        """
+        photo = getattr(self.assistant_view, "_photo_renderer", None)
+        if photo is not None:
+            photo.set_idle_clip(clip)
+        if self.focus_window is not None:
+            self.focus_window.set_idle_clip(clip)
 
     def _install_level_css(self) -> Gtk.CssProvider | None:
         """Give the microphone level bar a visible fill on any theme."""

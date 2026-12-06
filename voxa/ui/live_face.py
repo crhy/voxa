@@ -14,6 +14,15 @@ import time
 from bisect import bisect_left, bisect_right, insort
 
 CHUNK = 65536
+# The idle-clip channel: the face server answers its frames and job outcome on this
+# reserved id, never colliding with the utterance ids that count up from 0.
+IDLE_CLIP_ID = -1
+# Protocol 6 added the idle clip.  Defaults match the High face's live frames
+# (voxa.window's LIVE_FACE_SIZE / LIVE_FACE_FPS) so a looped idle frame is drawn at
+# exactly the resolution and cadence of the frames around it.
+IDLE_CLIP_PROTOCOL = 6
+IDLE_CLIP_SIZE = 384
+IDLE_CLIP_FPS = 15
 
 
 def encode(message, payload=b""):
@@ -157,6 +166,31 @@ class FrameBuffer:
             return self._error
 
 
+class IdleClip:
+    """A loopable, pre-rendered silence clip: JPEG frames replayed against a wall clock.
+
+    The face server renders it once (gentle head sway plus scheduled blinks whose loop
+    seam is neutral at both ends); the renderer then replays the frames locally, so an
+    idle High face keeps moving at zero GPU cost.  Unlike :class:`FrameBuffer` no frame
+    is ever discarded: the clip loops forever and every frame comes back around.
+    """
+
+    def __init__(self, frames, fps=IDLE_CLIP_FPS, character=""):
+        self.frames = list(frames)
+        self.fps = max(1.0, float(fps))
+        self.character = character
+
+    def __len__(self) -> int:
+        return len(self.frames)
+
+    def frame_at(self, phase_seconds: float) -> bytes | None:
+        """The frame to draw at this point in the loop; ``None`` when the clip is empty."""
+        if not self.frames:
+            return None
+        index = int(phase_seconds * self.fps) % len(self.frames)
+        return self.frames[index]
+
+
 def decode_audio_to_pcm16k(path) -> bytes:
     """Decode a media file to mono 16 kHz s16le PCM bytes using GStreamer."""
 
@@ -218,6 +252,21 @@ class LiveFaceClient:
         self._buffers_lock = threading.Lock()
         self._send_lock = threading.Lock()
         self._next_id = 0
+        # Idle-clip state (protocol 6).  One request at a time per connection, tagged with a
+        # serial so a late frame of a cancelled job can never join the next clip.  Touched by
+        # the pump thread and the GTK thread, hence the lock.
+        self._idle_lock = threading.Lock()
+        self._idle_serial = 0
+        self._idle_frames: list[bytes] = []
+        self._idle_clip: IdleClip | None = None
+        self._idle_character = ""
+        self._idle_inflight = False
+
+    @property
+    def connected(self) -> bool:
+        """True while this client holds a live face-server connection.  Never reconnects:
+        that is :meth:`available`, whose retry can block the caller for the whole timeout."""
+        return self._ready and self._sock is not None
 
     def available(self) -> bool:
         if self._ready and self._sock is not None:
@@ -299,6 +348,56 @@ class LiveFaceClient:
             return None
         return buffer
 
+    def request_idle_clip(self, character) -> bool:
+        """Ask a protocol-6+ server to pre-render a loopable idle clip for *character*.
+
+        Returns False when the request could not be sent; the caller then simply keeps
+        the still portrait while silent.  The clip arrives through the pump and
+        :meth:`idle_clip` reports it once complete.  A request while one is in flight
+        replaces it: the new serial makes the old job's late frames unreferenceable.
+        """
+        sock = self._sock
+        if sock is None or self._protocol_version < IDLE_CLIP_PROTOCOL or not character:
+            return False
+        with self._idle_lock:
+            self._idle_serial += 1
+            serial = self._idle_serial
+            self._idle_frames = []
+            self._idle_clip = None
+            self._idle_character = character
+            self._idle_inflight = True
+        try:
+            with self._send_lock:
+                sock.sendall(
+                    encode(
+                        {
+                            "op": "idle_clip",
+                            "id": IDLE_CLIP_ID,
+                            "serial": serial,
+                            "character": character,
+                            "size": IDLE_CLIP_SIZE,
+                            "fps": IDLE_CLIP_FPS,
+                        }
+                    )
+                )
+        except OSError:
+            self._sock = None
+            self._ready = False
+            with self._idle_lock:
+                self._idle_inflight = False
+            return False
+        return True
+
+    def idle_clip(self) -> IdleClip | None:
+        """The completed idle clip for the requested character, or None until then."""
+        with self._idle_lock:
+            return self._idle_clip
+
+    def idle_inflight(self) -> bool:
+        """True while an idle-clip request is outstanding (neither done nor failed)."""
+        with self._idle_lock:
+            return self._idle_inflight
+
     def report_playback(self, buffer: FrameBuffer, seconds: float) -> None:
         """Tell the renderer how far this utterance's audio has actually played.
 
@@ -333,6 +432,9 @@ class LiveFaceClient:
                     break
                 for msg, payload in self._reader.feed(data):
                     uid = msg.get("id")
+                    if uid == IDLE_CLIP_ID:
+                        self._pump_idle(msg, payload)
+                        continue
                     with self._buffers_lock:
                         buffer = self._buffers.get(uid)
                     if buffer is None:
@@ -361,6 +463,11 @@ class LiveFaceClient:
             # connection may be opened, or the old pump could clear new work.
             with self._buffers_lock:
                 buffers, self._buffers = list(self._buffers.values()), {}
+            with self._idle_lock:
+                # A half-delivered clip is dropped; a completed one stays valid and is
+                # reused after a reconnect without paying for another render.
+                self._idle_frames = []
+                self._idle_inflight = False
             self._sock = None
             self._ready = False
             self._protocol_version = 0
@@ -368,6 +475,26 @@ class LiveFaceClient:
         for buffer in buffers:
             if not (buffer.done() if callable(buffer.done) else buffer.done):
                 buffer.fail("face server disconnected")
+
+    def _pump_idle(self, msg, payload) -> None:
+        """Route the idle-clip channel; a frame of a stale serial is dropped."""
+        op = msg.get("op")
+        with self._idle_lock:
+            if msg.get("serial", 0) != self._idle_serial:
+                return
+            if op == "frame":
+                if len(self._idle_frames) < 4 * 1024:  # a runaway server must not eat the RAM
+                    self._idle_frames.append(payload)
+            elif op == "done":
+                frames, self._idle_frames = self._idle_frames, []
+                self._idle_inflight = False
+                self._idle_clip = IdleClip(
+                    frames, fps=msg.get("fps", IDLE_CLIP_FPS), character=self._idle_character
+                )
+            elif op == "error":
+                self._idle_frames = []
+                self._idle_inflight = False
+                self._idle_clip = None
 
     def cancel(self) -> None:
         """Stop every utterance that is playing or being prepared."""
