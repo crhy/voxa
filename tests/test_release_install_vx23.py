@@ -213,13 +213,74 @@ def test_unsupported_arch_refuses_before_downloading(prefix: Path) -> None:
     assert server.paths_seen == ["/releases/latest", f"/releases/tag/{TAG}", f"/releases/download/{TAG}/sha256sum.txt"]
 
 
-def test_flatpak_says_what_to_do_instead(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+# vx23b: inside the Flatpak the button does NOT give up - it installs into the
+# app's own data dir, which the sandbox can write and the host sees at the same
+# absolute path. Same verify/staging/rename, plus a `current` symlink.
+
+
+def _flatpak_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Pretend to be the shipped Flatpak; return the data dir we would install into."""
     monkeypatch.setattr(installer, "is_flatpak", lambda: True)
+    data_home = tmp_path / "var-data"
+    monkeypatch.setenv("XDG_DATA_HOME", str(data_home))
+    return data_home / "ollama"
+
+
+def _install_flatpak(server: _ReleaseServer, *, cancel_event: threading.Event | None = None) -> int:
+    return installer.install_ollama_release(
+        on_output=lambda _line: None,
+        cancel_event=cancel_event if cancel_event is not None else threading.Event(),
+        base_url=server.base_url,
+        arch="amd64",
+    )
+
+
+def test_in_flatpak_install_lands_in_the_apps_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _flatpak_env(tmp_path, monkeypatch)
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install_flatpak(server) == 0
+
+    assert (root / TAG / "bin" / "ollama").read_bytes() == BINARY
+    assert (root / "current").is_symlink()
+    # The GPU runners from lib/ollama sit beside bin/ as in the archive.
+    assert (root / "current" / "lib" / "ollama" / "version").read_text() == "99.0.0"
+    assert not (tmp_path / "var-data" / "bin").exists()
+
+
+def test_in_flatpak_bad_checksum_leaves_no_partial_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _flatpak_env(tmp_path, monkeypatch)
+    files = _release_files(wrong_digest="0" * 64)
+    with _ReleaseServer(TAG, files) as server:
+        with pytest.raises(installer.InstallerError):
+            _install_flatpak(server)
+    assert not (root / TAG).exists()
+    assert not (root / "current").exists()
+    assert not list(root.glob(".ollama-install-*"))
+
+
+def test_in_flatpak_cancelled_run_installs_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _flatpak_env(tmp_path, monkeypatch)
+    cancelled = threading.Event()
+    cancelled.set()
     with _ReleaseServer(TAG, _release_files()) as server:
         with pytest.raises(installer.InstallerError) as excinfo:
-            _install(prefix, server)
-    assert "flatpak" in str(excinfo.value).lower()
-    assert server.paths_seen == []
+            _install_flatpak(server, cancel_event=cancelled)
+    assert "cancel" in str(excinfo.value).lower()
+    assert not (root / TAG).exists()
+    assert not (root / "current").exists()
+
+
+def test_in_flatpak_update_replaces_and_repoints_current(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _flatpak_env(tmp_path, monkeypatch)
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install_flatpak(server) == 0
+    files = _release_files(TAG2, binary=b"ollama-v2\n", version="99.0.1")
+    with _ReleaseServer(TAG2, files) as server:
+        assert _install_flatpak(server) == 0
+
+    assert (root / "current" / "bin" / "ollama").read_bytes() == b"ollama-v2\n"
+    assert (root / TAG2).is_dir()
+    assert not (root / TAG).exists()
 
 
 def test_tar_escape_is_refused_and_leaves_nothing(prefix: Path, tmp_path: Path) -> None:

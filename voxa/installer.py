@@ -21,7 +21,9 @@ INSTALL_SCRIPT_URL = "https://ollama.com/install.sh"
 
 # vx23 (crhy/voxa#132): the install the button runs. Official GitHub release
 # assets, each matched against the SHA-256 the release itself publishes, into a
-# user-owned prefix; no root and no remote script reaches a shell.
+# user-owned prefix; no root and no remote script reaches a shell. vx23b: inside
+# the Flatpak that prefix is the app's own data folder, which the sandbox can
+# write and the host sees at the same absolute path (see install_ollama_release).
 RELEASES_BASE_URL = "https://github.com/ollama/ollama"
 
 # Scripts Voxa is willing to hand to a root shell, keyed by SHA-256 of their exact
@@ -39,8 +41,24 @@ def is_flatpak() -> bool:
     return Path("/.flatpak-info").exists()
 
 
-def ollama_installed(runner=subprocess.run) -> bool:
-    """True when the `ollama` program exists on the host."""
+def ollama_data_dir() -> Path:
+    """Where vx23b installs Ollama inside the Flatpak: the app's own data folder
+    (``~/.var/app/io.github.crhy.voxa/data``), which the sandbox can write and
+    the host sees at the same absolute path — no extra Flatpak permission."""
+    return Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")).expanduser() / "ollama"
+
+
+def installed_ollama_binary() -> Path:
+    """The `ollama` program Voxa's install button placed, or one that never arrived.
+    Inside the Flatpak the release sits behind a ``current`` symlink; outside it,
+    vx23's ``~/.local/bin`` symlink names the binary itself."""
+    if is_flatpak():
+        return ollama_data_dir() / "current" / "bin" / "ollama"
+    return Path.home() / ".local" / "bin" / "ollama"
+
+
+def host_has_ollama(runner=subprocess.run) -> bool:
+    """True when the host's PATH already names an `ollama` program."""
     try:
         result = runner(
             host_command(["sh", "-c", "command -v ollama"]),
@@ -52,6 +70,22 @@ def ollama_installed(runner=subprocess.run) -> bool:
     except Exception:
         return False
     return result.returncode == 0
+
+
+def ollama_program(runner=subprocess.run) -> str:
+    """The program to run as ``ollama serve`` (voxa/server.py): the host's own when
+    PATH has one, else the one Voxa installed by ABSOLUTE path (the host sees the
+    app's data folder at the same path the sandbox wrote), else the bare name so a
+    start fails exactly as it did before."""
+    if host_has_ollama(runner):
+        return "ollama"
+    binary = installed_ollama_binary()
+    return str(binary) if binary.exists() else "ollama"
+
+
+def ollama_installed(runner=subprocess.run) -> bool:
+    """True when an `ollama` program exists: on the host's PATH, or installed by Voxa."""
+    return host_has_ollama(runner) or installed_ollama_binary().exists()
 
 
 def _fetch_install_script(timeout: float = 15.0) -> str:
@@ -304,21 +338,32 @@ def install_ollama_release(
     mismatched checksum, an unknown architecture, a cancelled download or a
     rejected archive leave the prefix untouched. Voxa manages the server itself,
     so no service (and on sysvinit-only Spaced, never a systemd unit) is needed.
+
+    vx23b (crhy/voxa#132): inside the Flatpak the prefix is the app's own data
+    folder, ``$XDG_DATA_HOME/ollama``: the sandbox can write it, the host sees
+    the same absolute path, and ``voxa/server.py`` runs the binary from
+    ``.../ollama/current/bin/ollama`` (bin/ and its lib/ollama GPU runners sit
+    beside each other as in the archive, so the GPU works). Outside the
+    Flatpak the prefix stays vx23's ``~/.local``.
     """
     release_arch = arch or host_arch()
-    if is_flatpak():
-        raise InstallerError(
-            "Voxa runs inside a Flatpak sandbox, so it cannot install Ollama onto your computer from here. "
-            "Download the official release from https://ollama.com/download on the outside, then restart Voxa."
-        )
     if cancel_event.is_set():
         raise InstallerError("Installation cancelled.")
 
-    home_prefix = Path.home()
-    root_prefix = (prefix if prefix is not None else home_prefix / ".local").expanduser()
-    user_owned = root_prefix == home_prefix / ".local"
-    if not user_owned and prefix is not None:
-        user_owned = prefix.exists() and os.access(prefix, os.W_OK)
+    in_flatpak = is_flatpak()
+    if in_flatpak:
+        root_prefix = (prefix if prefix is not None else ollama_data_dir()).expanduser()
+        try:
+            root_prefix.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise InstallerError(f"Voxa's own data folder {root_prefix} could not be created ({exc}).") from exc
+        user_owned = os.access(root_prefix, os.W_OK)
+    else:
+        home_prefix = Path.home()
+        root_prefix = (prefix if prefix is not None else home_prefix / ".local").expanduser()
+        user_owned = root_prefix == home_prefix / ".local"
+        if not user_owned and prefix is not None:
+            user_owned = prefix.exists() and os.access(prefix, os.W_OK)
     if not user_owned:
         raise InstallerError(
             f"{root_prefix} is not yours to write, so Voxa cannot install Ollama there without an administrator password. "
@@ -331,13 +376,21 @@ def install_ollama_release(
     checksums = _fetch_checksums(base_url, tag, timeout)
     asset, expected_digest = _select_asset(release_arch, checksums)
 
-    release_dir = root_prefix / "lib" / "voxa" / "ollama" / tag
-    bin_dir = root_prefix / "bin"
+    if in_flatpak:
+        # <data dir>/ollama/<tag>/ plus a `current` symlink the server follows.
+        release_parent = root_prefix
+        release_dir = root_prefix / tag
+        workdir = root_prefix / f".ollama-install-{tag}"
+        link = root_prefix / "current"
+    else:
+        release_parent = root_prefix / "lib" / "voxa" / "ollama"
+        release_dir = release_parent / tag
+        workdir = root_prefix / "lib" / "voxa" / f".ollama-install-{tag}"
+        link = root_prefix / "bin" / "ollama"
     if release_dir.exists():
         on_output(f"Ollama {tag} is already installed in {release_dir}; reinstalling it.")
         shutil.rmtree(release_dir)
 
-    workdir = root_prefix / "lib" / "voxa" / f".ollama-install-{tag}"
     shutil.rmtree(workdir, ignore_errors=True)
     workdir.mkdir(parents=True)
     try:
@@ -350,17 +403,21 @@ def install_ollama_release(
         if not staged_binary.is_file():
             raise InstallerError(f"The {asset} archive has no bin/ollama; nothing was installed.")
 
-        bin_dir.mkdir(parents=True, exist_ok=True)
+        link.parent.mkdir(parents=True, exist_ok=True)
         staged_binary.chmod(staged_binary.stat().st_mode | 0o755)
-        release_dir.parent.mkdir(parents=True, exist_ok=True)
+        release_parent.mkdir(parents=True, exist_ok=True)
         os.replace(workdir / "staging", release_dir)  # the only step that touches the prefix
-        link = bin_dir / "ollama"
-        temp_link = bin_dir / f".ollama-{tag}.tmp"
-        temp_link.symlink_to(os.path.relpath(release_dir / "bin" / "ollama", bin_dir))
+        temp_link = link.parent / f".{link.name}-{tag}.tmp"
+        target = tag if in_flatpak else os.path.relpath(release_dir / "bin" / "ollama", link.parent)
+        temp_link.symlink_to(target)
         os.replace(temp_link, link)  # atomic swap: the old link keeps working until the new one lands
         # The update landed: an older release folder is dead weight (gigabytes),
         # and a failed install never reached this point to delete anything.
+        # (The data-dir layout also holds the `current` link and the staging
+        # folder; neither is an old release.)
         for stale in release_dir.parent.iterdir():
+            if stale == link or stale.name.startswith("."):
+                continue
             if stale.is_dir() and stale.name != tag:
                 shutil.rmtree(stale, ignore_errors=True)
     finally:

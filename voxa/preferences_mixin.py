@@ -20,7 +20,7 @@ from .hardware import (  # noqa: E402
     reserved_gpu_gb,
     suggest_models,
 )
-from .installer import InstallerError, install_ollama_release  # noqa: E402
+from .installer import InstallerError, install_ollama_release, is_flatpak  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
@@ -813,7 +813,12 @@ class PreferencesMixin:
         ai_page.add(ollama_group)
         install_row = Adw.ActionRow(
             title="Install or update Ollama",
-            subtitle="Checks the official Ollama release against the SHA-256 it publishes and installs into ~/.local: no administrator password",
+            subtitle=(
+                # vx23b: the subtitle says where the install actually lands.
+                "Checks the official Ollama release against the SHA-256 it publishes and installs into Voxa's own data folder: no administrator password"
+                if is_flatpak()
+                else "Checks the official Ollama release against the SHA-256 it publishes and installs into ~/.local: no administrator password"
+            ),
         )
         install_button = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
         install_button.connect("clicked", lambda *_: self._start_ollama_install())
