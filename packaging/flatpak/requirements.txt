@@ -24,7 +24,7 @@ pywebrtc-audio>=0.2,<0.3
 # task 9); 8 MB ONNX classifier, MIT, prebuilt manylinux wheels. Pulled transitively
 # by faster-whisper too, but pinned directly so the wheel module ships it.
 onnxruntime>=1.30,<2
-edge-tts>=7.3.1,<8
+edge-tts>=7.4.2,<8
 PyOpenGL>=3.1,<4
 # anthropic: the Anthropic SDK voxa/agent/claudebrain.py uses for the "claude" big
 # brain (crhy/voxa#137, task vx01). Pinned exactly so the wheel module's resolved
