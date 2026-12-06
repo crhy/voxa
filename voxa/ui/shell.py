@@ -105,9 +105,10 @@ class AssistantShell(Gtk.Overlay):
         self.exchange_panel.set_margin_top(EDGE_MARGIN)
         self.add_overlay(self.exchange_panel)
 
-        # Notifications slide in at the top instead of crowding the controls.
+        # Notification pop-up (crhy/voxa#139): it joins the left column below, right
+        # above the FACIAL QUALITY / Local AI controls, so GTK itself lays it out clear
+        # of the menu at every window size.
         self.notice_bar = NoticeBar()
-        self.add_overlay(self.notice_bar)
 
         # Contextual choice card: in the left column (below), under the tips and above
         # the task rail, so it can never overlap the rail or the bottom-left controls.
@@ -173,10 +174,11 @@ class AssistantShell(Gtk.Overlay):
         self._bottom_controls.append(self.level_label)
         self._bottom_controls.set_halign(Gtk.Align.START)
         self._bottom_controls.set_valign(Gtk.Align.END)
-        # crhy/voxa#139: tips, task rail and these controls share ONE vertical column, so
-        # GTK lays them out one under another: a long task list shrinks and scrolls inside
-        # its rail instead of being drawn over FACIAL QUALITY / Local AI. (They used to be
-        # three independent overlays, and the rail was centred on top of the controls.)
+        # crhy/voxa#139: the notification pop-up, tips, task rail and these controls
+        # share ONE vertical column, so GTK lays them out one under another: a long
+        # task list shrinks and scrolls inside its rail instead of being drawn over
+        # FACIAL QUALITY / Local AI. (They used to be three independent overlays, and
+        # the rail was centred on top of the controls.)
         self._left_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self._left_column.set_halign(Gtk.Align.START)
         self._left_column.set_valign(Gtk.Align.FILL)
@@ -189,6 +191,7 @@ class AssistantShell(Gtk.Overlay):
         column_spacer = Gtk.Box()
         column_spacer.set_vexpand(True)
         self._left_column.append(column_spacer)
+        self._left_column.append(self.notice_bar)
         self._left_column.append(self._bottom_controls)
         self.add_overlay(self._left_column)
         self._level_css_provider = self._install_level_css()

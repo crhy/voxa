@@ -1,4 +1,4 @@
-"""Short-lived notification bar shown at the top of the window."""
+"""Short-lived notification bar shown above the left column's controls."""
 
 from __future__ import annotations
 
