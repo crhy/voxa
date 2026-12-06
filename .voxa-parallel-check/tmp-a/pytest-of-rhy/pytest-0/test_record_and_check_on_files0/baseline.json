@@ -1,0 +1,37 @@
+{
+  "default_echo_mode": "voxa",
+  "modes": {
+    "voxa": {
+      "smoke": {
+        "metrics": {
+          "user_recall_nst": {
+            "ci": [
+              0.5091,
+              0.6909
+            ],
+            "direction": ">=",
+            "reason": "",
+            "samples": 10,
+            "unit": "fraction",
+            "value": 0.6091
+          }
+        },
+        "run": {
+          "audio_seconds": 252.1,
+          "clips": 48,
+          "realtime_factor": 0.15,
+          "wall_seconds": 37.8
+        }
+      }
+    }
+  },
+  "ratchet": {
+    "echo_mode": "voxa",
+    "rule": "smoke baseline CI bound on the bad side",
+    "suite": "smoke",
+    "thresholds": {
+      "user_recall_nst": 0.5091
+    }
+  },
+  "seed": 0
+}

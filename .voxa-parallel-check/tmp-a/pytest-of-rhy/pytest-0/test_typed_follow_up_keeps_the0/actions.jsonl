@@ -1,0 +1,3 @@
+{"time":"2026-12-05T18:50:58","heard":"Who was the oldest Roman emperor","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0}
+{"time":"2026-12-05T18:50:58","heard":"Who was the oldest Roman emperor","route":"model","tool":"","args":{},"ok":true,"speech":"Paris.","detail":"","ms":0,"timings":{"act_ms":2}}
+{"time":"2026-12-05T18:50:58","heard":"How old was he when he died","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0}

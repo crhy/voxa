@@ -1,0 +1,8 @@
+{
+  "text": "open gmail",
+  "voice": "en-US-GuyNeural",
+  "rate": 250,
+  "engine": "stub-tts",
+  "sr": 16000,
+  "words": []
+}

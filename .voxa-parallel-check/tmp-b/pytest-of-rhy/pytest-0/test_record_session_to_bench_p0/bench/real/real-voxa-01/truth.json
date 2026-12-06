@@ -1,0 +1,53 @@
+{
+ "id": "real-voxa-01",
+ "scenario": "real",
+ "expect": "none",
+ "label": "echo",
+ "overlap_position": null,
+ "pair": null,
+ "playback": {
+  "text": "Hello! I am Voxa."
+ },
+ "recorded": {
+  "kind": "voxa",
+  "prompt": null,
+  "note": "",
+  "sample_rate": 48000,
+  "ref_source": "monitor: parec on the sink monitor source",
+  "delay": {
+   "samples": 1920,
+   "ms": 40.0,
+   "ratio": 487.0,
+   "method": "fft cross-correlation (anc_lab.correlation_peak generalized to 48 kHz)"
+  },
+  "system_volume": {
+   "pct": null,
+   "muted": null,
+   "tool": "pactl get-sink-volume / get-sink-mute (read only, never set)"
+  },
+  "devices": {
+   "default_sink": "",
+   "default_source": "",
+   "monitor_source": "",
+   "recorder": "parec (PulseAudio / PipeWire-Pulse)",
+   "player": "paplay",
+   "recorder_device": "fake-mic",
+   "ref_device": "fake-ref"
+  },
+  "counts": {
+   "mic_samples": 127939,
+   "ref_samples": 126019
+  },
+  "started": "2026-12-05T18:48:40",
+  "playback": [
+   {
+    "asset": "voxa:Hello! I am Voxa.",
+    "file": "/home/rhy/strata-fleet/repos/voxa/.voxa-parallel-check/tmp-b/pytest-of-rhy/pytest-0/test_record_session_to_bench_p0/voxa_Hello_I_am_Voxa..wav",
+    "sha256": "8762c7ac9e897b66b82c79523e774566a433371d9aca51b29271afc237590ce7",
+    "duration_samples": 96000,
+    "start_sample_ref": 24019,
+    "start_sample_mic": 25939
+   }
+  ]
+ }
+}

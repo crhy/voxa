@@ -1,0 +1,1 @@
+{"id": "tiny-0001-dt_onset-00", "scenario": "dt_onset", "expect": "keep", "playback": {"text": "Reminding you at three to call Bob.", "onset_s": 0.0, "offset_s": 3.0}, "user": {"onset_s": 1.5, "offset_s": 13.5, "words": [{"word": "open", "onset_s": 1.5, "offset_s": 1.9}]}}

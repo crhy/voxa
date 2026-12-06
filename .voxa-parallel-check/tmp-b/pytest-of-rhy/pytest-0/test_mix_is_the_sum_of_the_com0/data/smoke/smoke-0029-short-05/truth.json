@@ -1,0 +1,126 @@
+{
+  "echo": {
+    "clip_seconds": 1.650625,
+    "delay_ms": 153.625,
+    "delay_samples": 2458,
+    "delay_step_ms": null,
+    "drift_ppm": 0.0,
+    "nonlinearity": {
+      "kind": "hard_clip",
+      "param": 0.8774711060916751
+    },
+    "rt60_s": 0.3195790044076917,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 26410,
+  "id": "smoke-0029-short-05",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.03305489776325366,
+    "interference": null,
+    "mix_gain_db": -7.67680994743808,
+    "noise": true,
+    "ser_db_realised": 10.000010864674644,
+    "ser_db_target": 10.0,
+    "snr_db_realised": 29.999964359342236,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.10452889550492662
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2195790044076917,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "I opened the map for walking directions to the library.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.07363636363636364,
+        "onset_s": 0.008181818181818182,
+        "word": "I"
+      },
+      {
+        "offset_s": 0.15545454545454546,
+        "onset_s": 0.09000000000000001,
+        "word": "opened"
+      },
+      {
+        "offset_s": 0.23727272727272727,
+        "onset_s": 0.17181818181818181,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.3190909090909091,
+        "onset_s": 0.25363636363636366,
+        "word": "map"
+      },
+      {
+        "offset_s": 0.40090909090909094,
+        "onset_s": 0.33545454545454545,
+        "word": "for"
+      },
+      {
+        "offset_s": 0.4827272727272727,
+        "onset_s": 0.41727272727272724,
+        "word": "walking"
+      },
+      {
+        "offset_s": 0.5645454545454546,
+        "onset_s": 0.4990909090909091,
+        "word": "directions"
+      },
+      {
+        "offset_s": 0.6463636363636364,
+        "onset_s": 0.5809090909090909,
+        "word": "to"
+      },
+      {
+        "offset_s": 0.7281818181818182,
+        "onset_s": 0.6627272727272727,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.81,
+        "onset_s": 0.7445454545454545,
+        "word": "library."
+      }
+    ]
+  },
+  "scenario": "short",
+  "seconds": 1.650625,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.0310625,
+    "onset_s": 0.13105021081483903,
+    "pause_s": null,
+    "source": "tiny-853",
+    "text": "no, the other one",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.29305021081483906,
+        "onset_s": 0.14905021081483902,
+        "word": "no,"
+      },
+      {
+        "offset_s": 0.473050210814839,
+        "onset_s": 0.32905021081483904,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.653050210814839,
+        "onset_s": 0.509050210814839,
+        "word": "other"
+      },
+      {
+        "offset_s": 0.833050210814839,
+        "onset_s": 0.689050210814839,
+        "word": "one"
+      }
+    ]
+  }
+}

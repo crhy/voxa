@@ -1,0 +1,91 @@
+{
+  "echo": {
+    "clip_seconds": 2.0290625,
+    "delay_ms": 172.3125,
+    "delay_samples": 2757,
+    "delay_step_ms": 46.38196699793188,
+    "drift_ppm": 173.71441530314485,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 1.5500687293153828
+    },
+    "rt60_s": 0.377556108205648,
+    "step_at_s": 0.5753125
+  },
+  "expect": "keep",
+  "frames": 32465,
+  "id": "smoke-0046-path_change-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.02961636767837639,
+    "interference": null,
+    "mix_gain_db": -8.6309275993937,
+    "noise": true,
+    "ser_db_realised": 9.999969333724588,
+    "ser_db_target": 10.0,
+    "snr_db_realised": 29.99986381774045,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.09365484722763963
+  },
+  "overlap_position": "middle",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2775561082056481,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Reading the poem aloud now.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.135,
+        "onset_s": 0.015,
+        "word": "Reading"
+      },
+      {
+        "offset_s": 0.285,
+        "onset_s": 0.165,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.435,
+        "onset_s": 0.315,
+        "word": "poem"
+      },
+      {
+        "offset_s": 0.585,
+        "onset_s": 0.46499999999999997,
+        "word": "aloud"
+      },
+      {
+        "offset_s": 0.735,
+        "onset_s": 0.6149999999999999,
+        "word": "now."
+      }
+    ]
+  },
+  "scenario": "path_change",
+  "seconds": 2.0290625,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.3515,
+    "onset_s": 0.45151603669026424,
+    "pause_s": null,
+    "source": "tiny-6321",
+    "text": "stop dictation",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.7215160366902642,
+        "onset_s": 0.4815160366902642,
+        "word": "stop"
+      },
+      {
+        "offset_s": 1.0215160366902643,
+        "onset_s": 0.7815160366902643,
+        "word": "dictation"
+      }
+    ]
+  }
+}

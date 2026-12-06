@@ -1,0 +1,91 @@
+{
+  "echo": {
+    "clip_seconds": 2.684,
+    "delay_ms": 232.8125,
+    "delay_samples": 3725,
+    "delay_step_ms": 56.84943642457328,
+    "drift_ppm": 104.87886874368786,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 2.45354389932962
+    },
+    "rt60_s": 0.7997008113542161,
+    "step_at_s": 1.1273125
+  },
+  "expect": "keep",
+  "frames": 42944,
+  "id": "smoke-0047-path_change-02",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07476990601801058,
+    "interference": null,
+    "mix_gain_db": -0.5869928553843657,
+    "noise": true,
+    "ser_db_realised": 4.359165752353256e-06,
+    "ser_db_target": 0.0,
+    "snr_db_realised": 29.999929165530155,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.07476994354260609
+  },
+  "overlap_position": "middle",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.6997008113542162,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Opening LibreOffice.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.27,
+        "onset_s": 0.03,
+        "word": "Opening"
+      },
+      {
+        "offset_s": 0.57,
+        "onset_s": 0.33,
+        "word": "LibreOffice."
+      }
+    ]
+  },
+  "scenario": "path_change",
+  "seconds": 2.684,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.5843125,
+    "onset_s": 0.6843002084264281,
+    "pause_s": null,
+    "source": "tiny-4565",
+    "text": "Voxa what time is it",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.8193002084264281,
+        "onset_s": 0.6993002084264281,
+        "word": "Voxa"
+      },
+      {
+        "offset_s": 0.9693002084264282,
+        "onset_s": 0.8493002084264282,
+        "word": "what"
+      },
+      {
+        "offset_s": 1.119300208426428,
+        "onset_s": 0.9993002084264282,
+        "word": "time"
+      },
+      {
+        "offset_s": 1.269300208426428,
+        "onset_s": 1.149300208426428,
+        "word": "is"
+      },
+      {
+        "offset_s": 1.4193002084264281,
+        "onset_s": 1.299300208426428,
+        "word": "it"
+      }
+    ]
+  }
+}

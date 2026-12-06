@@ -1,0 +1,35 @@
+{
+  "voice": "tester",
+  "candidate": 1,
+  "method": "kokoro-blend",
+  "blend": {
+    "am_michael": 1.0
+  },
+  "instruct": "A warm, friendly, sexy adult American man of 21-26, General American accent.",
+  "prompt": "A warm, friendly, sexy adult American man of 21-26, General American accent.",
+  "seed": 7,
+  "gender": "male",
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "model_revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+  "licences": "Kokoro-82M model+code: Apache-2.0 (hexgrad/Kokoro-82M); ONNX export: Apache-2.0 (onnx-community)",
+  "settings": {
+    "speed": 1.0,
+    "lang": "en-us",
+    "sentence_pause": 0.25,
+    "clause_pause": 0.1
+  },
+  "sentences": [
+    "Good morning \u2014 I'm Maggie, and I'll be your voice from now on.",
+    "Tell me what you'd like to do next, and I'll take care of it right away.",
+    "That's a lovely idea; let's find somewhere quiet and have a look together, shall we?"
+  ],
+  "text": "Good morning \u2014 I'm Maggie, and I'll be your voice from now on. Tell me what you'd like to do next, and I'll take care of it right away. That's a lovely idea; let's find somewhere quiet and have a look together, shall we?",
+  "sampling_rate": 24000,
+  "channels": 1,
+  "created_utc": "2026-12-06T02:50:40+00:00",
+  "designed_not_cloned": true,
+  "note": "Kokoro-82M weighted voice blend; a designed voice from embeddings only, no real person's audio was ever model input.",
+  "screen": {
+    "pass": true
+  }
+}

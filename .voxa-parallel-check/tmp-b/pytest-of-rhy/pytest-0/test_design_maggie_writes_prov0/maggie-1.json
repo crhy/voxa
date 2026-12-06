@@ -1,0 +1,29 @@
+{
+  "voice": "maggie",
+  "model": "parler-tts/parler-tts-mini-v1",
+  "model_revision": "0392b9451a601e528fd863bbb0598431fee810d9",
+  "licences": "Parler-TTS code+weights: Apache-2.0; runtime Chatterbox: MIT (see docs/notes/vx16-maggie.md)",
+  "description": "A warm, friendly, sexy Irish adult woman in her early-to-mid twenties (21-26), with a clear Dublin accent, a medium-pitched voice that is natural and expressive, speaking at a moderate speed. The recording is of very high quality, with the speaker's voice sounding clear, close up and very close to the microphone in a quiet room, very clear audio.",
+  "prompt_text": "Hi, I'm Maggie. It's lovely to meet you, isn't it? Tell me what's on your mind \u2014 a plan, a question, a story. I've got all the time in the world, and I'd love to hear every word of it.",
+  "seed": 11,
+  "sampling_rate": 24000,
+  "channels": 1,
+  "seconds": 1.0,
+  "segments": [
+    {
+      "kind": "segment",
+      "text": "one",
+      "seed": 11,
+      "seconds": 0.5
+    },
+    {
+      "kind": "segment",
+      "text": "two",
+      "seed": 12,
+      "seconds": 0.5
+    }
+  ],
+  "created_utc": "2026-12-06T02:50:49+00:00",
+  "designed_not_cloned": true,
+  "note": "Designed from text with Parler-TTS Mini v1; no real person's audio was ever model input."
+}

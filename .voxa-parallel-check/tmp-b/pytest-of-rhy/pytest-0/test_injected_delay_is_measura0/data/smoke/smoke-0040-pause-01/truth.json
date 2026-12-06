@@ -1,0 +1,123 @@
+{
+  "echo": {
+    "clip_seconds": 3.427875,
+    "delay_ms": 110.625,
+    "delay_samples": 1770,
+    "delay_step_ms": 62.697234732855044,
+    "drift_ppm": 0.0,
+    "nonlinearity": null,
+    "rt60_s": 0.6066792668575754,
+    "step_at_s": 2.47575
+  },
+  "expect": "keep",
+  "frames": 54846,
+  "id": "smoke-0040-pause-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999751392069954,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -9.999992039650339,
+    "ser_db_target": -10.0,
+    "snr_db_realised": 10.000024228874956,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.025297458298372513
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.5066792668575755,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Dictation started, say stop dictation to finish.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.10125,
+        "onset_s": 0.011250000000000001,
+        "word": "Dictation"
+      },
+      {
+        "offset_s": 0.21375,
+        "onset_s": 0.12375000000000001,
+        "word": "started,"
+      },
+      {
+        "offset_s": 0.32625,
+        "onset_s": 0.23625000000000002,
+        "word": "say"
+      },
+      {
+        "offset_s": 0.43875,
+        "onset_s": 0.34875,
+        "word": "stop"
+      },
+      {
+        "offset_s": 0.55125,
+        "onset_s": 0.46125,
+        "word": "dictation"
+      },
+      {
+        "offset_s": 0.6637500000000001,
+        "onset_s": 0.57375,
+        "word": "to"
+      },
+      {
+        "offset_s": 0.7762500000000001,
+        "onset_s": 0.68625,
+        "word": "finish."
+      }
+    ]
+  },
+  "scenario": "pause",
+  "seconds": 3.427875,
+  "sr": 16000,
+  "user": {
+    "offset_s": 2.5211875,
+    "onset_s": 0.3368692355270285,
+    "pause_s": 0.9843377355308089,
+    "source": "tiny-335",
+    "text": "the long user request over her voice",
+    "voice": "librispeech",
+    "words": [
+      {
+        "offset_s": 0.47186923552702853,
+        "onset_s": 0.35186923552702853,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.6218692355270286,
+        "onset_s": 0.5018692355270286,
+        "word": "long"
+      },
+      {
+        "offset_s": 1.7562069710578374,
+        "onset_s": 1.6362069710578375,
+        "word": "user"
+      },
+      {
+        "offset_s": 1.9062069710578373,
+        "onset_s": 1.7862069710578374,
+        "word": "request"
+      },
+      {
+        "offset_s": 2.0562069710578372,
+        "onset_s": 1.9362069710578373,
+        "word": "over"
+      },
+      {
+        "offset_s": 2.2062069710578376,
+        "onset_s": 2.0862069710578375,
+        "word": "her"
+      },
+      {
+        "offset_s": 2.356206971057837,
+        "onset_s": 2.2362069710578374,
+        "word": "voice"
+      }
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+{"time":"2026-12-05T18:50:36","heard":"hello","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0,"timings":{"route_ms":0}}
+{"time":"2026-12-05T18:50:37","heard":"hello","route":"model","tool":"","args":{},"ok":true,"speech":"It is exactly noon right now, friend. The hour hand points at twelve and this one keeps playing while the user gives up and presses OFFLINE.","detail":"","ms":752,"timings":{"route_ms":0,"act_ms":754}}

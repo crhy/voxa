@@ -1,0 +1,40 @@
+Total: 1
+Passed: 0
+Failed: 1
+Errors: 0
+Average score: 50.0
+
+FAIL [general] 1: score 50 (0.0s) - no transcript
+  Voxa heard: open google
+  comprehension: layer=misheard hearing=0.5000 routed=no
+  offline: variant clean engine stub-tts rate 250 noise none wall 0.034 s (reply grading n/a)
+  notes: Offline audio (stub-tts, variant clean): heard "open google"; router did open_app (expected open_site, got open_app). Reply grading skipped (n/a): nothing is spoken offline.
+  action: {"args": {"name": "google"}, "heard": "open google", "ok": false, "route": "offline-audio", "tool": "open_app", "variant": "clean"}
+
+Comprehension
+  hearing_word_accuracy  0.5000  (1 cases)
+  routed_tool_accuracy   0.0000  (1 cases with an expected tool)
+  layers: not_heard 0, misheard 1, misrouted 0, misanswered 0, ok 0
+  per category:
+    general: cases 1 hearing 0.5000 routed 0.0000
+  CONFUSIONS (top 30):
+    1x  gmail -> google
+Hearing suite (timed interruptions, short answers, repetitions, pauses, quiet speech)
+  interrupt_recall           null
+  keep_accuracy              null
+  stop_latency_p50_ms        null
+  stop_latency_p95_ms        null
+  premature_rate             null
+  self_interrupt_count       null
+  request_word_retention     null
+  cases [{'case_id': '1', 'category': 'general', 'prompt': 'open gmail', 'heard': 'open google', 'hearing_word_accuracy': 0.5, 'hearing_word_accuracy_best_record': 0.5, 'layer': 'misheard', 'expected_tool': 'open_site', 'tools_ran': ['open_app'], 'routed': False, 'passed': False, 'error': '', 'confusions': [['gmail', 'google']]}]  yielded None/None  kept None/None  complete requests None/None  premature None/None
+  per cell:
+  per overlap:
+  per expect:
+
+Offline audio (no speakers, no microphone)
+  variants clean  seed 0  TTS engine(s) stub-tts
+  cases 1  audio 4.7 s  wall 0.035 s  (136.176x audio time)
+  wall time per case: median 0.034 s  p95 0.034 s  max 0.034 s
+  hearing_word_accuracy 0.5000  routed_tool_accuracy 0.0000
+  reply grading: n/a (nothing is spoken offline)

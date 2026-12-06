@@ -1,0 +1,70 @@
+{
+  "echo": null,
+  "expect": "keep",
+  "frames": 33340,
+  "id": "smoke-0006-nst-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.0,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": null,
+    "ser_db_target": null,
+    "snr_db_realised": 10.000017551286952,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.07999762635417428
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": null,
+  "scenario": "nst",
+  "seconds": 2.08375,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.3195,
+    "onset_s": 0.11947845312756905,
+    "pause_s": null,
+    "source": "tiny-8114",
+    "text": "the long user request over her voice",
+    "voice": "librispeech",
+    "words": [
+      {
+        "offset_s": 0.25447845312756906,
+        "onset_s": 0.13447845312756906,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.404478453127569,
+        "onset_s": 0.28447845312756903,
+        "word": "long"
+      },
+      {
+        "offset_s": 0.554478453127569,
+        "onset_s": 0.43447845312756905,
+        "word": "user"
+      },
+      {
+        "offset_s": 0.704478453127569,
+        "onset_s": 0.5844784531275691,
+        "word": "request"
+      },
+      {
+        "offset_s": 0.8544784531275691,
+        "onset_s": 0.734478453127569,
+        "word": "over"
+      },
+      {
+        "offset_s": 1.004478453127569,
+        "onset_s": 0.8844784531275689,
+        "word": "her"
+      },
+      {
+        "offset_s": 1.154478453127569,
+        "onset_s": 1.034478453127569,
+        "word": "voice"
+      }
+    ]
+  }
+}

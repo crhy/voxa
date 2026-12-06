@@ -1,0 +1,2 @@
+{"time":"2026-12-05T18:51:00","heard":"open brave","route":"tool","tool":"open_app","args":{"name":"brave"},"ok":true,"speech":"Done.","detail":"","ms":0,"timings":{"act_ms":0}}
+{"time":"2026-12-05T18:51:00","heard":"open gmail","route":"tool","tool":"open_site","args":{"name":"gmail"},"ok":true,"speech":"Done.","detail":"","ms":0,"timings":{"act_ms":0}}

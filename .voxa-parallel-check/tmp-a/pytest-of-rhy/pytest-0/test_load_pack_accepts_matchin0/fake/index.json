@@ -1,0 +1,1 @@
+{"id": "fake", "size": 512, "fps": 25, "eye_box": [10, 20, 30, 40], "eye_open": 0.05, "mouth": [{"file": "m000.jpg", "open": 0.0, "width": 0.5}, {"file": "m001.jpg", "open": 0.5, "width": 0.5}, {"file": "m002.jpg", "open": 1.0, "width": 0.6}], "blink": ["b0.jpg", "b1.jpg", "b2.jpg"], "portrait_sha256": "15890796a9c4c6de3ba55053e5756057c8ea7d0b3b201974a7556dd9e1537fcd"}

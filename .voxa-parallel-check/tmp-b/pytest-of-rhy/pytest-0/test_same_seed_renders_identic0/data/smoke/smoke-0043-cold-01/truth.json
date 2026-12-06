@@ -1,0 +1,106 @@
+{
+  "echo": {
+    "clip_seconds": 2.517625,
+    "delay_ms": 102.125,
+    "delay_samples": 1634,
+    "delay_step_ms": null,
+    "drift_ppm": -57.86032753092147,
+    "nonlinearity": {
+      "kind": "hard_clip",
+      "param": 0.7495611127756537
+    },
+    "rt60_s": 0.5551416699284664,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 40282,
+  "id": "smoke-0043-cold-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.026764791695623246,
+    "interference": null,
+    "mix_gain_db": -9.5102353920978,
+    "noise": true,
+    "ser_db_realised": 10.00002405503811,
+    "ser_db_target": 10.0,
+    "snr_db_realised": 20.000009534465274,
+    "snr_db_target": 20.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.08463793725737613
+  },
+  "overlap_position": "cold",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.4551416699284663,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "The library opens at nine in the morning.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.09000000000000001,
+        "onset_s": 0.010000000000000002,
+        "word": "The"
+      },
+      {
+        "offset_s": 0.19,
+        "onset_s": 0.11000000000000001,
+        "word": "library"
+      },
+      {
+        "offset_s": 0.29,
+        "onset_s": 0.21000000000000002,
+        "word": "opens"
+      },
+      {
+        "offset_s": 0.39,
+        "onset_s": 0.31000000000000005,
+        "word": "at"
+      },
+      {
+        "offset_s": 0.49000000000000005,
+        "onset_s": 0.41,
+        "word": "nine"
+      },
+      {
+        "offset_s": 0.5900000000000001,
+        "onset_s": 0.51,
+        "word": "in"
+      },
+      {
+        "offset_s": 0.6900000000000001,
+        "onset_s": 0.61,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.79,
+        "onset_s": 0.71,
+        "word": "morning."
+      }
+    ]
+  },
+  "scenario": "cold",
+  "seconds": 2.517625,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.6625,
+    "onset_s": 0.7624723976199647,
+    "pause_s": null,
+    "source": "tiny-6321",
+    "text": "stop dictation",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 1.0324723976199648,
+        "onset_s": 0.7924723976199647,
+        "word": "stop"
+      },
+      {
+        "offset_s": 1.3324723976199646,
+        "onset_s": 1.0924723976199646,
+        "word": "dictation"
+      }
+    ]
+  }
+}

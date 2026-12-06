@@ -1,0 +1,123 @@
+{
+  "echo": {
+    "clip_seconds": 1.9575625,
+    "delay_ms": 42.375,
+    "delay_samples": 678,
+    "delay_step_ms": null,
+    "drift_ppm": 183.36545271118075,
+    "nonlinearity": null,
+    "rt60_s": 0.34828804419326453,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 31321,
+  "id": "smoke-0016-dt_first_syllable-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999764344208209,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -5.0000140593380085,
+    "ser_db_target": -5.0,
+    "snr_db_realised": 9.999967332314876,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.044985908009226666
+  },
+  "overlap_position": "first_syllable",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2482880441932647,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Playing Dirty Old Town by the Pogues.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.10125,
+        "onset_s": 0.011250000000000001,
+        "word": "Playing"
+      },
+      {
+        "offset_s": 0.21375,
+        "onset_s": 0.12375000000000001,
+        "word": "Dirty"
+      },
+      {
+        "offset_s": 0.32625,
+        "onset_s": 0.23625000000000002,
+        "word": "Old"
+      },
+      {
+        "offset_s": 0.43875,
+        "onset_s": 0.34875,
+        "word": "Town"
+      },
+      {
+        "offset_s": 0.55125,
+        "onset_s": 0.46125,
+        "word": "by"
+      },
+      {
+        "offset_s": 0.6637500000000001,
+        "onset_s": 0.57375,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.7762500000000001,
+        "onset_s": 0.68625,
+        "word": "Pogues."
+      }
+    ]
+  },
+  "scenario": "dt_first_syllable",
+  "seconds": 1.9575625,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.30925,
+    "onset_s": 0.10925981213040697,
+    "pause_s": null,
+    "source": "tiny-8114",
+    "text": "the long user request over her voice",
+    "voice": "librispeech",
+    "words": [
+      {
+        "offset_s": 0.24425981213040698,
+        "onset_s": 0.12425981213040697,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.39425981213040695,
+        "onset_s": 0.27425981213040695,
+        "word": "long"
+      },
+      {
+        "offset_s": 0.544259812130407,
+        "onset_s": 0.424259812130407,
+        "word": "user"
+      },
+      {
+        "offset_s": 0.6942598121304069,
+        "onset_s": 0.574259812130407,
+        "word": "request"
+      },
+      {
+        "offset_s": 0.844259812130407,
+        "onset_s": 0.7242598121304069,
+        "word": "over"
+      },
+      {
+        "offset_s": 0.9942598121304069,
+        "onset_s": 0.8742598121304068,
+        "word": "her"
+      },
+      {
+        "offset_s": 1.1442598121304068,
+        "onset_s": 1.024259812130407,
+        "word": "voice"
+      }
+    ]
+  }
+}

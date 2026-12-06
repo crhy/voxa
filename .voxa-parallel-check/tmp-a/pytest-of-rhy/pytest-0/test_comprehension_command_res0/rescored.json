@@ -1,0 +1,98 @@
+{
+  "timestamp": "2026-12-05T18:50:27.317959",
+  "complete": true,
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "errors": 0,
+    "average_score": 100.0,
+    "by_category": {
+      "timers": {
+        "total": 1,
+        "passed": 1,
+        "failed": 0
+      }
+    }
+  },
+  "comprehension": {
+    "hearing_word_accuracy": 1.0,
+    "routed_tool_accuracy": 1.0,
+    "layer_counts": {
+      "not_heard": 0,
+      "misheard": 0,
+      "misrouted": 0,
+      "misanswered": 0,
+      "ok": 1
+    },
+    "confusions": [],
+    "cases_scored": 1,
+    "routed_cases": 1,
+    "wake_word": "voxa",
+    "by_category": {
+      "timers": {
+        "cases": 1,
+        "hearing_word_accuracy": 1.0,
+        "routed_tool_accuracy": 1.0,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 0,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 1
+        }
+      }
+    },
+    "cases": [
+      {
+        "case_id": "ok",
+        "category": "timers",
+        "prompt": "set a timer for five minutes",
+        "heard": "set a timer for five minutes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_timer",
+        "tools_ran": [
+          "set_timer"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      }
+    ]
+  },
+  "results": [
+    {
+      "case_id": "ok",
+      "category": "timers",
+      "prompt": "set a timer for five minutes",
+      "transcript": "Timer set.",
+      "score": 100,
+      "passed": true,
+      "notes": "graded",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 1.0,
+      "expected_tool": "set_timer",
+      "heard": "set a timer for five minutes",
+      "capability": 0,
+      "observed_tools": [
+        "set_timer"
+      ],
+      "heard_records": [
+        "set a timer for five minutes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "heard": "set a timer for five minutes",
+        "route": "tool",
+        "tool": "set_timer",
+        "ok": true,
+        "speech": "Timer set."
+      }
+    }
+  ]
+}

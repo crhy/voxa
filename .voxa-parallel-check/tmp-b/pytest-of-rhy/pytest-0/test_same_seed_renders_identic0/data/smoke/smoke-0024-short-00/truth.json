@@ -1,0 +1,83 @@
+{
+  "echo": {
+    "clip_seconds": 1.70275,
+    "delay_ms": 211.125,
+    "delay_samples": 3378,
+    "delay_step_ms": null,
+    "drift_ppm": 0.0,
+    "nonlinearity": null,
+    "rt60_s": 0.28335900747211856,
+    "step_at_s": null
+  },
+  "expect": "backchannel",
+  "frames": 27244,
+  "id": "smoke-0024-short-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999756380531434,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -1.2653395827827118e-06,
+    "ser_db_target": 0.0,
+    "snr_db_realised": 19.999940781092175,
+    "snr_db_target": 20.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.07999755215146184
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.1833590074721185,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Pressing Install in Spaced Bazaar.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.135,
+        "onset_s": 0.015,
+        "word": "Pressing"
+      },
+      {
+        "offset_s": 0.285,
+        "onset_s": 0.165,
+        "word": "Install"
+      },
+      {
+        "offset_s": 0.435,
+        "onset_s": 0.315,
+        "word": "in"
+      },
+      {
+        "offset_s": 0.585,
+        "onset_s": 0.46499999999999997,
+        "word": "Spaced"
+      },
+      {
+        "offset_s": 0.735,
+        "onset_s": 0.6149999999999999,
+        "word": "Bazaar."
+      }
+    ]
+  },
+  "scenario": "short",
+  "seconds": 1.70275,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.119375,
+    "onset_s": 0.21938435126742625,
+    "pause_s": null,
+    "source": "tiny-8893",
+    "text": "yes",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.6243843512674263,
+        "onset_s": 0.26438435126742627,
+        "word": "yes"
+      }
+    ]
+  }
+}

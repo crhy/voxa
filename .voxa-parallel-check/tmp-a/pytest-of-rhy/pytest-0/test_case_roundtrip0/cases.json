@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "one",
+      "category": "general",
+      "prompt": "Say hello",
+      "expected_contains": [
+        "hello"
+      ],
+      "expected_keywords": [
+        "there"
+      ],
+      "rubric": "Be friendly.",
+      "expected_tool": "open_app",
+      "expected_args": {
+        "name": "calculator"
+      },
+      "after": "",
+      "verify": {},
+      "capability": 0,
+      "reply_style": {},
+      "setup": [],
+      "vm_only": false,
+      "reply": "",
+      "barge_at": null,
+      "level_db": null,
+      "voice": "",
+      "pause_at": null,
+      "pause_s": null,
+      "expect": "",
+      "cell": "",
+      "paused": false,
+      "wake": false
+    }
+  ]
+}

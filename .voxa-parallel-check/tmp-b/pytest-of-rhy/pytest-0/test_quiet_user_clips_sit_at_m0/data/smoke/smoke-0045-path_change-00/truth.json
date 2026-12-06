@@ -1,0 +1,88 @@
+{
+  "echo": {
+    "clip_seconds": 2.1325625,
+    "delay_ms": 181.1875,
+    "delay_samples": 2899,
+    "delay_step_ms": 78.29787525711608,
+    "drift_ppm": -126.91509693508883,
+    "nonlinearity": null,
+    "rt60_s": 0.7763989315581632,
+    "step_at_s": 1.1379375
+  },
+  "expect": "keep",
+  "frames": 34121,
+  "id": "smoke-0045-path_change-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07875327873887655,
+    "interference": null,
+    "mix_gain_db": -0.13616412172240533,
+    "noise": true,
+    "ser_db_realised": 1.6102189092497432e-06,
+    "ser_db_target": 0.0,
+    "snr_db_realised": 29.999985823417518,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.07875329333842082
+  },
+  "overlap_position": "middle",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.6763989315581633,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Updating Spaced Linux now.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.162,
+        "onset_s": 0.018,
+        "word": "Updating"
+      },
+      {
+        "offset_s": 0.34199999999999997,
+        "onset_s": 0.198,
+        "word": "Spaced"
+      },
+      {
+        "offset_s": 0.522,
+        "onset_s": 0.378,
+        "word": "Linux"
+      },
+      {
+        "offset_s": 0.702,
+        "onset_s": 0.5579999999999999,
+        "word": "now."
+      }
+    ]
+  },
+  "scenario": "path_change",
+  "seconds": 2.1325625,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.0561875,
+    "onset_s": 0.15618640158539374,
+    "pause_s": null,
+    "source": "tiny-9260",
+    "text": "Voxa stop music",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.3586864015853938,
+        "onset_s": 0.17868640158539373,
+        "word": "Voxa"
+      },
+      {
+        "offset_s": 0.5836864015853938,
+        "onset_s": 0.40368640158539376,
+        "word": "stop"
+      },
+      {
+        "offset_s": 0.8086864015853937,
+        "onset_s": 0.6286864015853938,
+        "word": "music"
+      }
+    ]
+  }
+}

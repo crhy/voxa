@@ -1,0 +1,3 @@
+{"time":"2026-11-06T09:00:00","heard":"save my wifi password","route":"tool","tool":"set_secret","args":{"name":"wifi password"},"ok":true,"speech":"Saved wifi_password in your keyring.","detail":"","ms":0}
+{"time":"2026-11-06T09:00:00","heard":"save my wifi password","route":"tool","tool":"set_secret","args":{"name":"wifi password"},"ok":true,"speech":"You have wifi_password saved in your keyring.","detail":"","ms":0}
+{"time":"2026-11-06T09:00:00","heard":"save my wifi password","route":"tool","tool":"set_secret","args":{"name":"wifi password"},"ok":true,"speech":"Forgotten wifi_password.","detail":"","ms":0}

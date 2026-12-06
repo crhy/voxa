@@ -1,0 +1,101 @@
+{
+  "echo": {
+    "clip_seconds": 2.274375,
+    "delay_ms": 299.125,
+    "delay_samples": 4786,
+    "delay_step_ms": null,
+    "drift_ppm": 0.0,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 2.596481420423032
+    },
+    "rt60_s": 0.6879464572185156,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 36390,
+  "id": "smoke-0027-short-03",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999754563236056,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -4.999982409938788,
+    "ser_db_target": -5.0,
+    "snr_db_realised": 10.000059580969152,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.0449860169253459
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.5879464572185156,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Your to do list has three items.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.10125,
+        "onset_s": 0.011250000000000001,
+        "word": "Your"
+      },
+      {
+        "offset_s": 0.21375,
+        "onset_s": 0.12375000000000001,
+        "word": "to"
+      },
+      {
+        "offset_s": 0.32625,
+        "onset_s": 0.23625000000000002,
+        "word": "do"
+      },
+      {
+        "offset_s": 0.43875,
+        "onset_s": 0.34875,
+        "word": "list"
+      },
+      {
+        "offset_s": 0.55125,
+        "onset_s": 0.46125,
+        "word": "has"
+      },
+      {
+        "offset_s": 0.6637500000000001,
+        "onset_s": 0.57375,
+        "word": "three"
+      },
+      {
+        "offset_s": 0.7762500000000001,
+        "onset_s": 0.68625,
+        "word": "items."
+      }
+    ]
+  },
+  "scenario": "short",
+  "seconds": 2.274375,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.2864375,
+    "onset_s": 0.38641312762436797,
+    "pause_s": null,
+    "source": "tiny-7746",
+    "text": "that one",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.656413127624368,
+        "onset_s": 0.416413127624368,
+        "word": "that"
+      },
+      {
+        "offset_s": 0.9564131276243679,
+        "onset_s": 0.7164131276243679,
+        "word": "one"
+      }
+    ]
+  }
+}
