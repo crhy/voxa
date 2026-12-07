@@ -753,6 +753,9 @@ class PreferencesMixin:
         self._gpu_status_label.set_margin_end(12)
         gpu_status_row.set_child(self._gpu_status_label)
         ai_group.add(gpu_status_row)
+        # The row was applied before the label existed; fill the line now so
+        # opening Preferences says what runs where right away.
+        self._refresh_gpu_status_line()
 
         # The GGUF brain llama.cpp answers quick questions with: every downloaded
         # brain, the one matching settings.llamacpp_model selected. Rebuilt after
