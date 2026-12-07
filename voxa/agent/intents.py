@@ -13,6 +13,7 @@ from voxa.agent.filematch import folder_key
 from voxa.agent.hearing import normalize
 from voxa.agent.helptext import topic_for
 from voxa.agent.homeassistant import colour_payload
+from voxa.agent.localmusic import STREAMING_APPS
 from voxa.agent.mailflow import spoken_address
 from voxa.agent.meeting_notes import relative_span
 from voxa.agent.reservations import missing_details, parse_reservation
@@ -3005,7 +3006,10 @@ def _route_command(text: str) -> ToolCall | None:
         action, query, app = (part.strip() for part in on_app.groups())
         app_key = app.casefold()
         if (
-            app_key not in _NOT_AN_APP
+            # Streaming services are excluded from _NOT_AN_APP for the web player, but
+            # "play X on spotify" must still reach play_on_app, which drives the desktop
+            # player; every other _NOT_AN_APP member stays excluded.
+            (app_key in STREAMING_APPS or app_key not in _NOT_AN_APP)
             and len(app.split()) <= 3
             and (action.casefold() != "open" or app_key in _OPEN_MEDIA_APPS)
         ):
