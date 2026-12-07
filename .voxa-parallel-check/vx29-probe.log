@@ -1,0 +1,10 @@
+face server up in 34.0s, protocol 6
+idle clip: 150 frames at 15 fps for character 'grace'
+  mean per-frame pixel change in the face region: 2.478 (max 6.582)
+  loop seam, last frame back to the first:        11.290
+  frames standing out more than 3x the mean:      [] (the scheduled blinks)
+  one-off render: 19.8s wall, GPU peak 100%, mean 95% on card 1
+  replay, no GPU work: 1650 frames decoded per second, GPU peak 100%, mean 12%
+  verdict: CHECK THE NUMBERS ABOVE
+  note: no frame stood out, so this clip showed no blink
+  film strip written to /home/rhy/strata-fleet/repos/voxa/docs/notes/vx29-idle.png

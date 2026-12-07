@@ -1,0 +1,13 @@
+face server up in 19.0s, protocol 6
+idle clip: 150 frames at 15 fps for character 'grace'
+  mean per-frame pixel change in the face region: 1.180 (max 4.435)
+  loop seam, last frame back to the first:        4.645
+  frames standing out more than 3x the mean:      [89] (the scheduled blinks)
+  loudest neighbour pairs:                        [(89, 4.43), (87, 2.95), (88, 2.94), (0, 2.8), (85, 2.73), (84, 2.62)]
+  seam by tile (4x4 over the face):  [4.2, 7.1, 5.6, 4.0, 6.7, 9.0, 5.0, 5.9, 4.3, 4.8, 5.2, 2.6, 1.7, 2.9, 3.8, 1.7]
+  ordinary by tile:                  [2.3, 3.4, 2.2, 2.3, 3.0, 3.4, 2.7, 3.0, 1.8, 2.0, 2.3, 1.9, 1.0, 1.2, 1.2, 1.4]
+  the 150 frames are in .voxa-parallel-check/vx29-frames-fixed
+  one-off render: 19.6s wall, GPU peak 100%, mean 97% on card 1
+  replay, no GPU work: 1650 frames decoded per second, GPU peak 0%, mean 0%
+  verdict: CHECK THE NUMBERS ABOVE
+  film strip written to docs/notes/vx29-idle.png
