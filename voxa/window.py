@@ -1934,7 +1934,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
 
         The two fixed choices come first ("Automatic", "Processor only"), then
         one entry per detected card by its real name with the memory free on it
-        ("RTX 3050 OEM · 7.9 of 8 GB free", task vx32). The dicts matter because
+        ("RTX 3050 OEM — 7.9 of 8 GB free", task vx32). The dicts matter because
         a card's index is the number the backends address it by, which is not
         necessarily its position in the list, and the saved choice names the
         card by vendor and index.
@@ -1945,10 +1945,10 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         for device in detect_gpu_devices():
             name = device.name or f"GPU {device.index}"
             if device.total_vram_gb is None:
-                label = f"{name} · memory unknown"
+                label = f"{name} — memory unknown"
             else:
                 free = device.total_vram_gb - (device.used_vram_gb or 0.0)
-                label = f"{name} · {free:.1f} of {device.total_vram_gb:.0f} GB free"
+                label = f"{name} — {free:.1f} of {device.total_vram_gb:.0f} GB free"
             positions[device.index] = len(entries)
             vendors[device.index] = device.vendor
             entries.append(label)
