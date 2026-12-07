@@ -849,10 +849,9 @@ class AudioCapture:
             ref = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
             self._ref_ring.append(ref)
             self._ref_level = self._rms(pcm)
-            if self._ref_anchor is None:
-                # The monitor only starts producing when the sink wakes; anchor its
-                # position 0 to the microphone position of the same moment.
-                self._ref_anchor = self._mic_counter - self._ref_ring.total
+            # The anchor is NOT set here: this callback runs on the reference thread and does not
+            # know the microphone chunk length the anchor needs. ``_reference_window`` sets it on
+            # the capture thread, where both the chunk length and the ring total are known.
         return gst.FlowReturn.OK
 
     def reference_level(self) -> float:
@@ -915,6 +914,14 @@ class AudioCapture:
             return self.timeline.reference_window(mic_start=mic_start, length=samples)
         if self._ref_ring is None:
             return None
+        if self._ref_anchor is None and self._ref_ring.total > 0:
+            # The monitor's first sample landed. Anchor reference position 0 to the microphone
+            # position of the same moment, shifted by this chunk's length: the raw
+            # ``mic_counter - ring.total`` anchor lands the served window exactly on the ring's
+            # produced edge, so every frame of a live monitor reference came back zero-padded and
+            # the canceller never saw a reference to fit (crhy/voxa#72). With the shift the window
+            # is the ring's last ``samples`` - the pair the microphone chunk is hearing now.
+            self._ref_anchor = self._mic_counter + samples - self._ref_ring.total
         return self._ref_ring.window(self._mic_counter - (self._ref_anchor or 0), samples)
 
     def _mix_or_passthrough(self, pcm: bytes) -> bytes:
@@ -1020,13 +1027,20 @@ class AudioCapture:
         proved handed to it by :meth:`voxa.refmask.ReferenceMask.set_delay`, so the reference it
         reads and the canceller's residue are the SAME pair). The canceller is unchanged and
         stays the only AEC owner: the mask is a spectral gain on its output, not a second
-        canceller, and it suppresses nothing outside TTS plus its echo tail (the mask's own
-        ``tail_s`` rule) - a frame it cannot explain is kept, never deleted.
+        canceller, and it engages only while one of her TTS turns is live (plus its echo tail):
+        over continuous media there is no reply of hers to protect, so the stage stays out of
+        the way and the linear canceller owns the music alone (crhy/voxa#72). A frame the mask
+        can not explain is kept, never deleted.
 
         A mask failure degrades the stage alone, visibly: the cleaned stream still carries the
         canceller's verdict, exactly as it did before this task.
         """
         if self._residual_mask is None:
+            return cleaned
+        # crhy/voxa#72: the residual stage rides on a live TTS turn only. Over continuous media
+        # (music) the reference never rests, so the mask would suppress the near end too and
+        # distort the user's voice; there the linear canceller alone owns the music.
+        if self.timeline is not None and not self.timeline.turn_is_live():
             return cleaned
         try:
             mic = np.frombuffer(mic_bytes, dtype="<i2").astype(np.float64) / 32768.0
