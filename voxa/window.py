@@ -107,7 +107,7 @@ from .backend import chat_model as backend_chat_model  # noqa: E402
 from .bargectl import HOLD, YIELD, BargeInController, BargeOutcome  # noqa: E402
 from .bargein import TurnStateMachine  # noqa: E402
 from .catalog import CatalogUnavailable, load_catalog, refresh_and_cache, refresh_due  # noqa: E402
-from .config import ConfigStore, gpu_choice_index, normalize_gpu_choice  # noqa: E402
+from .config import ConfigStore, normalize_gpu_device  # noqa: E402
 from .controller import AssistantController, ControllerPorts  # noqa: E402
 from .conversation import (  # noqa: E402
     ConversationController,
@@ -127,7 +127,11 @@ from .hardware import (  # noqa: E402
     GpuPollPolicy,
     GpuUsage,
     detect_available_model_memory_gb,
+    detect_gpu_devices,
     detect_gpus,
+    gpu_plan_status,
+    parse_device_id,
+    plan_gpu_work,
     reserved_gpu_gb,
     sample_gpu_usage,
 )
@@ -152,7 +156,7 @@ from .query_controller import (  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, language_voice, note_reply_language, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable  # noqa: E402
+from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable, set_gpu_env_provider  # noqa: E402
 from .teardown_mixin import TeardownMixin  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
@@ -363,6 +367,10 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         self._apply_appearance()
         self.whisper = WhisperService()
         self.wake_whisper = WhisperService()
+        # Task vx32: Maggie's voice server is steered onto the chosen card the
+        # same way the brain and the face are. The provider is asked at every
+        # start, so a change reaches the next start without restarting Voxa.
+        set_gpu_env_provider(self._voice_gpu_env)
         self.audio = AudioCapture()
         # Roadmap task 1: one render timeline for the app. The playback paths submit the PCM they hand
         # the speakers (voxa/speech.py attaches a tee immediately before each sink); the capture path
@@ -533,14 +541,13 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         self._has_gpu = False
         self._gpu_poll_stop: threading.Event | None = None
         # The cards this machine has, as hardware.detect_gpus() listed them; the
-        # "Graphics card" row and the status line both read this.
+        # status dot reads this.
         self._detected_gpus: tuple[Gpu, ...] = ()
         # The "Graphics card" row of Preferences, set when that dialog is built.
         self._gpu_row = None
+        # The plain status line under that row (task vx32): what runs where now.
+        self._gpu_status_label = None
         self._gpu_row_updating = False
-        # Set when the row's choice changes: a server already running keeps the
-        # card it started with until Preferences restarts it.
-        self._gpu_choice_needs_restart = False
         # Watches real transcription speeds and offers a lighter model when dictation lags.
         self._rtf_guard = speechfit.RtfGuard()
         self._rtf_asked: set[str] = set()
@@ -706,6 +713,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             WAKE_WHISPER_MODEL,
             lambda _name, _backend: None,
             lambda error: idle(self._toast, f"Wake-word model failed to load: {error}"),
+            gpu_device=self.settings.gpu_device,
         )
 
     def _build_ui(self) -> None:
@@ -1144,6 +1152,20 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
                 if command is None:
                     idle(self._offer_face_install, generation)
                     return
+                # Task vx32: the face server rides the one chosen card, never a
+                # card without room for its share and never the card another
+                # workload holds: say why and let Medium stand in.
+                plan = self._gpu_plan()
+                if plan.face is None:
+                    problem = plan.notes[0] if plan.notes else plan.reason
+                    idle(self._on_live_ready, generation, None, False, problem[0].upper() + problem[1:])
+                    return
+                command = [
+                    "env",
+                    f"CUDA_VISIBLE_DEVICES={plan.face.index}",
+                    "CUDA_DEVICE_ORDER=PCI_BUS_ID",
+                    *command,
+                ]
                 if not host_spawn(command):
                     idle(
                         self._on_live_ready,
@@ -1881,31 +1903,70 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
                 self._gpu_row = None
         return False
 
-    def _gpu_choice_entries(self) -> tuple[list[str], dict[int, int]]:
+    def _gpu_plan(self):
+        """Where each piece of Voxa's GPU work runs, from the saved choice.
+
+        Task vx32: one card choice for the High face server, Whisper, the voice
+        server and the small brain - resolved at every launch, because the
+        cards' free memory is only known then.
+        """
+        return plan_gpu_work(
+            self.settings.gpu_device,
+            detect_gpu_devices(),
+            face_mode=self.settings.face_mode,
+        )
+
+    def _voice_gpu_env(self) -> dict[str, str]:
+        """The environment Maggie's voice server is started with (task vx32).
+
+        The server's own auto rule would take whichever card has room - and on
+        a machine where the big model fills one card, that can be the wrong
+        one (onnxruntime defaults to the first). The plan names the card, or
+        asks for the processor when no card can hold the voice's share.
+        """
+        plan = self._gpu_plan()
+        if plan.card is None or plan.voice is None:
+            return {"VOXA_VOICE_DEVICE": "cpu"}
+        return {"CUDA_VISIBLE_DEVICES": str(plan.voice.index), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+
+    def _gpu_choice_entries(self) -> tuple[list[str], dict[int, int], dict[int, str]]:
         """The "Graphics card" row's entries, and where each card's index sits.
 
-        The two fixed choices come first ("Automatic", "Processor only"), then one
-        entry per detected card labelled with its VRAM. The dict matters because
+        The two fixed choices come first ("Automatic", "Processor only"), then
+        one entry per detected card by its real name with the memory free on it
+        ("RTX 3050 OEM · 7.9 of 8 GB free", task vx32). The dicts matter because
         a card's index is the number the backends address it by, which is not
-        necessarily its position in the list.
+        necessarily its position in the list, and the saved choice names the
+        card by vendor and index.
         """
         entries = list(GPU_CHOICE_FIXED_LABELS)
         positions: dict[int, int] = {}
-        for gpu in self._detected_gpus:
-            label = gpu.label if gpu.vram_gb is None else f"{gpu.label} ({gpu.vram_gb:g} GB)"
-            positions[gpu.index] = len(entries)
+        vendors: dict[int, str] = {}
+        for device in detect_gpu_devices():
+            name = device.name or f"GPU {device.index}"
+            if device.total_vram_gb is None:
+                label = f"{name} · memory unknown"
+            else:
+                free = device.total_vram_gb - (device.used_vram_gb or 0.0)
+                label = f"{name} · {free:.1f} of {device.total_vram_gb:.0f} GB free"
+            positions[device.index] = len(entries)
+            vendors[device.index] = device.vendor
             entries.append(label)
-        return entries, positions
+        return entries, positions, vendors
 
     def _apply_gpu_choice_row(self, row) -> None:
         """Fill the "Graphics card" row from the cards detected so far.
 
-        A saved choice naming a card this machine does not have stays selected
-        (so a card added later still gets it) but says so in the subtitle.
+        The row reads and writes settings.gpu_device - the same key the voice
+        command (gpu_choose/gpu_status) writes, so there is one setting, not
+        two (task vx32). A saved choice naming a card this machine does not
+        have stays in the settings but shows "Automatic" selected, and the
+        subtitle says so.
         """
-        entries, positions = self._gpu_choice_entries()
-        choice = normalize_gpu_choice(self.settings.gpu_choice)
-        index = gpu_choice_index(choice)
+        entries, positions, _vendors = self._gpu_choice_entries()
+        choice = normalize_gpu_device(self.settings.gpu_device)
+        parsed = parse_device_id(choice)
+        index = parsed[1] if parsed is not None else None
         position = positions.get(index) if index is not None else (1 if choice == "cpu" else 0)
         missing = index is not None and position is None
         self._gpu_row_updating = True
@@ -1917,26 +1978,42 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             )
         finally:
             self._gpu_row_updating = False
+        self._refresh_gpu_status_line()
 
     def _remember_gpu_choice(self, row) -> None:
-        """Store the card the user just picked in the "Graphics card" row."""
+        """Store the card the user just picked — the key the voice command writes."""
         if self._gpu_row_updating:
             return
-        _entries, positions = self._gpu_choice_entries()
+        _entries, positions, vendors = self._gpu_choice_entries()
         selected = row.get_selected()
         if selected == 1:
             choice = "cpu"
         elif selected >= 2:
-            choice = next(
-                (f"gpu:{gpu.index}" for gpu in self._detected_gpus if positions.get(gpu.index) == selected),
-                "auto",
-            )
+            index = next((card_index for card_index, position in positions.items() if position == selected), None)
+            choice = f"{vendors[index]}:{index}" if index is not None else "auto"
         else:
             choice = "auto"
-        if choice == normalize_gpu_choice(self.settings.gpu_choice):
+        if choice == normalize_gpu_device(self.settings.gpu_device):
             return
-        self.settings.gpu_choice = choice
-        self._gpu_choice_needs_restart = True
+        self.settings.gpu_device = choice
+        self._refresh_gpu_status_line()
+
+    def _refresh_gpu_status_line(self) -> None:
+        """The plain line under the "Graphics card" row: what runs where now,
+        and why anything fell back to the processor (task vx32)."""
+        label = self._gpu_status_label
+        if label is None:
+            return
+        try:
+            text = gpu_plan_status(
+                self._gpu_plan(),
+                face_running=self.settings.face_mode == "live",
+                voice_running=self.settings.tts_voice.startswith("local:"),
+            )
+        except Exception:  # noqa: BLE001 - a broken probe must not break the dialog
+            text = ""
+        label.set_text(text)
+        label.set_visible(bool(text))
 
     def _start_gpu_monitor(self) -> None:
         # Runs for the window's lifetime once hardware detection finds a
@@ -2150,18 +2227,19 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         generation = self._whisper_generation.bump()
         self.whisper.load_async(
             model_name,
-            lambda name, backend: idle(self._on_whisper_ready, name, backend, generation),
+            lambda name, backend, note="": idle(self._on_whisper_ready, name, backend, generation, note),
             lambda error: idle(self._on_whisper_error, error, generation),
+            gpu_device=self.settings.gpu_device,
         )
 
-    def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None) -> bool:
+    def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None, note: str = "") -> bool:
         if generation is not None and not self._whisper_generation.is_current(generation):
             return False
         self.settings.whisper_model = name
         transcribe_file.transcriber = lambda pcm: self.whisper.transcribe(pcm, self.settings.language)
         self.config_store.save(self.settings)
         self._stop_progress()
-        self._set_status(f"Ready — Whisper {name} on {backend}")
+        self._set_status(f"Ready — Whisper {name} on {backend}" + (f" ({note})" if note else ""))
         if self._activate_when_ready:
             # ACTIVE was pressed while the model loaded: start listening by itself now.
             self._activate_when_ready = False

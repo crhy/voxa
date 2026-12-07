@@ -728,9 +728,11 @@ class PreferencesMixin:
         backend_row.set_selected({"llamacpp": 0, "ollama": 1, "strata": 2}.get(self.settings.ai_backend, 0))
         ai_group.add(backend_row)
 
-        # "Graphics card" (crhy/voxa#9): the cards this machine has, plus the two
-        # choices that name none. Picking one writes settings.gpu_choice, which is
-        # what the server Voxa starts is told to use.
+        # "Graphics card" (crhy/voxa#9, task vx32): the cards this machine has,
+        # plus the two choices that name none. Picking one writes settings.gpu_device -
+        # the same key the voice command (gpu_choose/gpu_status) writes - and every
+        # piece of Voxa's GPU work (High face, Whisper, the voice server, the small
+        # brain) follows that card from its next start.
         gpu_row = Adw.ComboRow(title="Graphics card", subtitle=GPU_CHOICE_SUBTITLE)
         gpu_row.set_factory(string_item_factory(wrap=True, width_chars=30))
         gpu_row.set_list_factory(string_item_factory(wrap=True, width_chars=56))
@@ -739,6 +741,18 @@ class PreferencesMixin:
         self._gpu_row = gpu_row
         self._apply_gpu_choice_row(gpu_row)
         gpu_row.connect("notify::selected", lambda *_: self._remember_gpu_choice(gpu_row))
+
+        # Task vx32: one plain line under the row says what runs where now and
+        # why anything fell back to the processor.
+        gpu_status_row = Adw.PreferencesRow()
+        self._gpu_status_label = Gtk.Label(label="", xalign=0.0, wrap=True)
+        self._gpu_status_label.add_css_class("dim-label")
+        self._gpu_status_label.set_margin_top(4)
+        self._gpu_status_label.set_margin_bottom(10)
+        self._gpu_status_label.set_margin_start(12)
+        self._gpu_status_label.set_margin_end(12)
+        gpu_status_row.set_child(self._gpu_status_label)
+        ai_group.add(gpu_status_row)
 
         # The GGUF brain llama.cpp answers quick questions with: every downloaded
         # brain, the one matching settings.llamacpp_model selected. Rebuilt after
@@ -1200,13 +1214,10 @@ class PreferencesMixin:
         # The row goes away with the dialog; hardware detection must not write to
         # a destroyed widget afterwards. Same for the brain combo rebuild hook.
         self._gpu_row = None
+        self._gpu_status_label = None
         self._brain_combo_on_close = None
-        # A card picked in this dialog only reaches a server that is already
-        # running by restarting it, the same way a backend change does.
-        if self._gpu_choice_needs_restart:
-            self._gpu_choice_needs_restart = False
-            if self.settings.ai_backend != "strata":  # Voxa does not manage Strata's server
-                self._restart_ai_server_async()
+        # Task vx32: a card picked here reaches the models at their next start;
+        # nothing already running is restarted, and Voxa itself never is.
     def show_shortcuts(self) -> None:
         builder = Gtk.Builder.new_from_string(
             """
