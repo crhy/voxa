@@ -16,6 +16,7 @@ import numpy as np
 
 from voxa.align import ExactAligner, ExactDelayLock
 from voxa.audio import AudioCapture, ReferenceRing
+from voxa.timeline import RenderTimeline
 
 SR = 16000
 CHUNK = SR * 20 // 1000  # the 20 ms frame the capture callback delivers
@@ -131,6 +132,32 @@ def test_the_mask_is_off_outside_tts_plus_the_echo_tail() -> None:
     frames = _feed(cap, np.zeros(SR), user)
     stream = b"".join(frames)
     assert abs(_rms(stream) - _rms(_pcm(user))) / _rms(_pcm(user)) < 0.35
+
+
+def test_the_residual_stage_is_gated_off_over_media_and_on_for_a_reply() -> None:
+    """crhy/voxa#72: over continuous media there is no reply of hers to protect, so the stage
+    leaves the canceller's output alone -- it engages the residual mask only on a live TTS turn
+    (plus its echo tail). The bench measured the voice distortion this removes."""
+    cap = AudioCapture()
+    cap.set_echo_mode("voxa")
+    timeline = RenderTimeline(sample_rate=SR, clock=lambda: 100.0)
+    cap.use_own_reference(timeline)
+    assert cap._residual_mask is not None
+    cleaned = _pcm(0.2 * np.random.default_rng(31).standard_normal(CHUNK))
+    ref = broadband(CHUNK)
+
+    # Media is playing but she is not speaking: the stage hands the canceller's bytes back and
+    # never touches the mask.
+    assert not timeline.turn_is_live(100.0)
+    assert cap._residual_stage(cleaned, cleaned, ref) == cleaned
+    assert len(cap._residual_mask.ref_buf) == 0
+
+    # Her reply is live: the stage engages the mask on the canceller's output.
+    timeline.open_turn(now=100.0)
+    assert timeline.turn_is_live(100.0)
+    result = cap._residual_stage(cleaned, cleaned, ref)
+    assert isinstance(result, bytes)
+    assert len(cap._residual_mask.ref_buf) == len(ref)
 
 
 def test_a_degraded_frame_never_hands_the_mask_an_unmeasured_delay() -> None:
