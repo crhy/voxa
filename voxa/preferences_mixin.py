@@ -12,11 +12,14 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from . import smallbrain, speechfit, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
-from .config import BIG_BRAIN_CLAUDE_EFFORTS  # noqa: E402
+from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
     MODEL_CATALOG,
     detect_available_model_memory_gb,
+    detect_gpu_devices,
+    gpu_plan_status,
     no_gpu_suggestions,
+    parse_device_id,
     reserved_gpu_gb,
     suggest_models,
 )
@@ -31,6 +34,7 @@ from .ui.list_factory import string_item_factory  # noqa: E402
 from .ui.preferences_constants import (  # noqa: E402
     APPEARANCE_LABELS,
     APPEARANCE_VALUES,
+    GPU_CHOICE_FIXED_LABELS,
     GPU_CHOICE_SUBTITLE,
     MODEL_WAIT_ATTEMPTS,
     MODEL_WAIT_DELAY,
@@ -535,6 +539,92 @@ class PreferencesMixin:
             parent_dialog.close()
             self._show_model_manager()
         return False
+    def _gpu_choice_entries(self) -> tuple[list[str], dict[int, int], dict[int, str]]:
+        """The "Graphics card" row's entries, and where each card's index sits.
+
+        The two fixed choices come first ("Automatic", "Processor only"), then
+        one entry per detected card by its real name with the memory free on it
+        ("RTX 3050 OEM — 7.9 of 8 GB free", task vx32). The dicts matter because
+        a card's index is the number the backends address it by, which is not
+        necessarily its position in the list, and the saved choice names the
+        card by vendor and index.
+        """
+        entries = list(GPU_CHOICE_FIXED_LABELS)
+        positions: dict[int, int] = {}
+        vendors: dict[int, str] = {}
+        for device in detect_gpu_devices():
+            name = device.name or f"GPU {device.index}"
+            if device.total_vram_gb is None:
+                label = f"{name} — memory unknown"
+            else:
+                free = device.total_vram_gb - (device.used_vram_gb or 0.0)
+                label = f"{name} — {free:.1f} of {device.total_vram_gb:.0f} GB free"
+            positions[device.index] = len(entries)
+            vendors[device.index] = device.vendor
+            entries.append(label)
+        return entries, positions, vendors
+
+    def _apply_gpu_choice_row(self, row) -> None:
+        """Fill the "Graphics card" row from the cards detected so far.
+
+        The row reads and writes settings.gpu_device - the same key the voice
+        command (gpu_choose/gpu_status) writes, so there is one setting, not
+        two (task vx32). A saved choice naming a card this machine does not
+        have stays in the settings but shows "Automatic" selected, and the
+        subtitle says so.
+        """
+        entries, positions, _vendors = self._gpu_choice_entries()
+        choice = normalize_gpu_device(self.settings.gpu_device)
+        parsed = parse_device_id(choice)
+        index = parsed[1] if parsed is not None else None
+        position = positions.get(index) if index is not None else (1 if choice == "cpu" else 0)
+        missing = index is not None and position is None
+        self._gpu_row_updating = True
+        try:
+            row.set_model(Gtk.StringList.new(entries))
+            row.set_selected(position if position is not None else 0)
+            row.set_subtitle(
+                GPU_CHOICE_SUBTITLE + (" — the saved card is not in this machine" if missing else "")
+            )
+        finally:
+            self._gpu_row_updating = False
+        self._refresh_gpu_status_line()
+
+    def _remember_gpu_choice(self, row) -> None:
+        """Store the card the user just picked — the key the voice command writes."""
+        if self._gpu_row_updating:
+            return
+        _entries, positions, vendors = self._gpu_choice_entries()
+        selected = row.get_selected()
+        if selected == 1:
+            choice = "cpu"
+        elif selected >= 2:
+            index = next((card_index for card_index, position in positions.items() if position == selected), None)
+            choice = f"{vendors[index]}:{index}" if index is not None else "auto"
+        else:
+            choice = "auto"
+        if choice == normalize_gpu_device(self.settings.gpu_device):
+            return
+        self.settings.gpu_device = choice
+        self._refresh_gpu_status_line()
+
+    def _refresh_gpu_status_line(self) -> None:
+        """The plain line under the "Graphics card" row: what runs where now,
+        and why anything fell back to the processor (task vx32)."""
+        label = self._gpu_status_label
+        if label is None:
+            return
+        try:
+            text = gpu_plan_status(
+                self._gpu_plan(),
+                face_running=self.settings.face_mode == "live",
+                voice_running=self.settings.tts_voice.startswith("local:"),
+            )
+        except Exception:  # noqa: BLE001 - a broken probe must not break the dialog
+            text = ""
+        label.set_text(text)
+        label.set_visible(bool(text))
+
     def show_preferences(self) -> None:
         dialog = Adw.PreferencesDialog()
         dialog.set_title("Preferences")
