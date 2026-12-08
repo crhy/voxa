@@ -224,6 +224,7 @@ class WhisperService:
             model = None
             backend = ""
             for device, index, compute_type in attempts:
+                candidate = None
                 try:
                     candidate = WhisperModel(
                         model_name,
@@ -235,10 +236,14 @@ class WhisperService:
                     if device.startswith("cuda"):
                         self._probe_inference(candidate)
                     model = candidate
-                    backend = f"{device}/{compute_type}" + (f":{index}" if index is not None else "")
+                    backend = f"{device}/{compute_type}" + (f":{index}" if index is not None else {})
                     break
                 except Exception as exc:  # noqa: BLE001 - backend fallback is intentional
                     last_error = exc
+                    if device.startswith("cuda") and candidate is not None:
+                        # Clean up failed CUDA model immediately: leaving it for GC
+                        # can trigger a destructor throw (vx34: std::terminate on OOM).
+                        del candidate
             if model is None:
                 raise TranscriptionError(str(last_error or "Unable to load Whisper model"))
 
