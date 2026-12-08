@@ -94,10 +94,12 @@ def test_parse_bad_sha():
 def test_gpu_problem(monkeypatch):
     import voxa.hardware as hw
 
+    # Task vx33: the gate is the face's measured 3844 MiB peak plus headroom
+    # (hardware.py's MEASURED_VRAM_MIB table), not a hand-rounded 6 GB.
     monkeypatch.setattr(hw, "_nvidia_vram_gb", lambda: None)
-    assert gpu_problem() == "The High face needs an NVIDIA graphics card with at least 6 GB of video memory."
+    assert gpu_problem() == "The High face needs an NVIDIA graphics card with at least 4.1 GB of video memory."
     monkeypatch.setattr(hw, "_nvidia_vram_gb", lambda: 4.0)
-    assert gpu_problem() == "The High face needs an NVIDIA graphics card with at least 6 GB of video memory."
+    assert gpu_problem() == "The High face needs an NVIDIA graphics card with at least 4.1 GB of video memory."
     monkeypatch.setattr(hw, "_nvidia_vram_gb", lambda: 16.0)
     assert gpu_problem() == ""
 

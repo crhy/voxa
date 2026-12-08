@@ -7,7 +7,7 @@ voices/), its own Python venv and the Chatterbox weights, so the Flatpak never g
 gigabytes and the voice still runs entirely offline (see docs/notes/vx16-maggie.md).
 
 Unlike the face, the voice has NO hard GPU floor: the server picks cuda when a card has
->= 4 GB free and runs on the CPU otherwise (slowly).
+room for the voice's measured need and runs on the CPU otherwise (slowly).
 """
 
 from __future__ import annotations
@@ -21,9 +21,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from voxa.agent.host import host_command
+from voxa.hardware import MEASURED_HEADROOM, measured_need_gb
 
 MANIFEST_URL = "https://github.com/crhy/voxa/releases/download/voice-server-1/voice-server-1.json"
-CUDA_MIN_FREE_GB = 4.0
+# Task vx33: Maggie's measured peak is 628 MiB (docs/notes/voxa-3050-budget.md);
+# the install-time gate asks for that plus headroom, read from hardware.py's
+# measured table - not the stale 4 GB figure. The voice server's own runtime
+# floor (voice_server.py MIN_CUDA_FREE_GB) stays where vx19 pinned it.
+CUDA_MIN_FREE_GB = round(measured_need_gb("voice", MEASURED_HEADROOM), 2)
 
 _SHA_RE = re.compile(r"\A[0-9a-fA-F]{64}\Z")
 
@@ -239,7 +244,7 @@ def offer_text(manifest: Manifest) -> tuple[str, str]:
         "Maggie is Voxa's designed voice: nothing is cloned from a real person and nothing "
         "is spoken by Microsoft. It is a one-time download of about "
         f"{gb(manifest.download_bytes)} GB and uses about {gb(manifest.install_bytes)} GB of "
-        "disk space. It speaks on this machine: quickly with about 4 GB of free graphics-card "
-        "memory, slowly (seconds per sentence) on the processor alone."
+        "disk space. It speaks on this machine: quickly with about "
+        f"{CUDA_MIN_FREE_GB:.1f} GB of free graphics-card memory, slowly (seconds per sentence) on the processor alone."
     )
     return heading, body

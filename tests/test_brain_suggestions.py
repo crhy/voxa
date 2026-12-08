@@ -173,5 +173,6 @@ def test_fit_note_marks_each_rung_for_the_brains_page() -> None:
     biggest = by_size(5680522464)
     assert fit_note(LIGHTEST_BRAIN, 8.0) == "Fits this machine"
     assert fit_note(biggest, 7.0) == "Too big for this machine (~7 GB)"
-    # The High face and Whisper on the card make the same rung too big.
-    assert fit_note(biggest, 12.0, reserved_gpu_gb("live", True)) == "Too big for this machine (~5 GB)"
+    # The High face and Whisper on the card reserve the measured 5.9 GB, so the
+    # same rung is too big with 12 GB available too (task vx33).
+    assert fit_note(biggest, 12.0, reserved_gpu_gb("live", True)) == "Too big for this machine (~6 GB)"

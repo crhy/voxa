@@ -20,10 +20,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from voxa.agent.host import host_command
+from voxa.hardware import MEASURED_HEADROOM, measured_need_gb
 from voxa.torrentsource import TorrentMeta, read_torrent, total_length, web_seed_urls_for
 
 MANIFEST_URL = "https://github.com/crhy/voxa/releases/download/face-server-1/face-server-1.json"
-MIN_VRAM_GB = 6.0
+# Task vx33: the face server's measured peak is 3844 MiB (docs/notes/voxa-3050-budget.md);
+# the install gate asks for that peak plus headroom, read from hardware.py's measured table.
+MIN_VRAM_GB = round(measured_need_gb("face", MEASURED_HEADROOM), 2)
 
 _SHA_RE = re.compile(r"\A[0-9a-fA-F]{64}\Z")
 
@@ -212,7 +215,7 @@ def gpu_problem() -> str:
     vram = _nvidia_vram_gb()
     if vram is not None and vram >= MIN_VRAM_GB:
         return ""
-    return "The High face needs an NVIDIA graphics card with at least 6 GB of video memory."
+    return f"The High face needs an NVIDIA graphics card with at least {MIN_VRAM_GB:.1f} GB of video memory."
 
 
 def install_command(manifest: Manifest, torrent: TorrentMeta | None = None) -> list[str]:
