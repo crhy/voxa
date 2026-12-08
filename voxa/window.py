@@ -32,6 +32,7 @@ from . import (  # noqa: E402
 from .agent import (  # noqa: E402
     hearing,
     host,
+    intent_fallback,
     intents,
     interpreter,
     issueflow,
@@ -4269,6 +4270,8 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             self._plan_and_run(prompt)
             return
 
+        if intent_fallback.handle_miss(self, prompt):
+            return
         self._tool_ran_for_request = False
         heard_prompt = prompt
         generation, cancel_event = self._begin_query()
