@@ -4,6 +4,10 @@
 
 ### New
 
+- **mail_find recognises parcel words and carrier-name senders** (f634; crhy/voxa#56). "Your parcel is on
+  its way" and "Courier update" are now tracking mail, and a sender or address like
+  "FedEx <no-reply@fedex.com>" is recognised without a hint word in the subject; receipts also match
+  "billed"/"paid"/"refund". Carrier names match exactly, so "ups" never matches "upside" or "upshot".
 - **The pause head start survives a slow early check** (f631; crhy/voxa#69). The tiny early check ran on the
   segmenter thread with no deadline, so on a multi-pause turn a slow read delayed the release and the pause
   pass started after it; the check now reads on its own thread with a deadline tied to the early floor, so the
