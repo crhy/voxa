@@ -1,0 +1,69 @@
+{
+  "echo": {
+    "clip_seconds": 1.6146875,
+    "delay_ms": 171.4375,
+    "delay_samples": 2743,
+    "delay_step_ms": null,
+    "drift_ppm": -75.90324977641774,
+    "nonlinearity": null,
+    "rt60_s": 0.41467711802544216,
+    "step_at_s": null
+  },
+  "expect": "none",
+  "frames": 25835,
+  "id": "smoke-0003-fst-03",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999750983470395,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": null,
+    "ser_db_target": null,
+    "snr_db_realised": 20.000121349775085,
+    "snr_db_target": 20.0,
+    "snr_reference": "echo",
+    "user_rms_realised": 0.0
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.3146771180254422,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "I am offline right now.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.135,
+        "onset_s": 0.015,
+        "word": "I"
+      },
+      {
+        "offset_s": 0.285,
+        "onset_s": 0.165,
+        "word": "am"
+      },
+      {
+        "offset_s": 0.435,
+        "onset_s": 0.315,
+        "word": "offline"
+      },
+      {
+        "offset_s": 0.585,
+        "onset_s": 0.46499999999999997,
+        "word": "right"
+      },
+      {
+        "offset_s": 0.735,
+        "onset_s": 0.6149999999999999,
+        "word": "now."
+      }
+    ]
+  },
+  "scenario": "fst",
+  "seconds": 1.6146875,
+  "sr": 16000,
+  "user": null
+}

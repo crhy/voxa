@@ -1,0 +1,2 @@
+18:50:54 request heard='' text='hello'
+18:50:54 speak-start path='whole-reply' conversation=True muted=True level_timer=True text='Sorry, I could not get an answer from the model. T'

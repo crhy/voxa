@@ -1,0 +1,96 @@
+{
+  "echo": {
+    "clip_seconds": 2.2916875,
+    "delay_ms": 83.125,
+    "delay_samples": 1330,
+    "delay_step_ms": 24.045423229056176,
+    "drift_ppm": -169.94692205088654,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 2.195006653294706
+    },
+    "rt60_s": 0.3764458161009707,
+    "step_at_s": 1.1445
+  },
+  "expect": "keep",
+  "frames": 36667,
+  "id": "smoke-0042-cold-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999749700350238,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": false,
+    "ser_db_realised": -9.999995901473666,
+    "ser_db_target": -10.0,
+    "snr_db_realised": null,
+    "snr_db_target": null,
+    "snr_reference": "user",
+    "user_rms_realised": 0.025297441701211405
+  },
+  "overlap_position": "cold",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2764458161009706,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "I am offline right now.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.135,
+        "onset_s": 0.015,
+        "word": "I"
+      },
+      {
+        "offset_s": 0.285,
+        "onset_s": 0.165,
+        "word": "am"
+      },
+      {
+        "offset_s": 0.435,
+        "onset_s": 0.315,
+        "word": "offline"
+      },
+      {
+        "offset_s": 0.585,
+        "onset_s": 0.46499999999999997,
+        "word": "right"
+      },
+      {
+        "offset_s": 0.735,
+        "onset_s": 0.6149999999999999,
+        "word": "now."
+      }
+    ]
+  },
+  "scenario": "cold",
+  "seconds": 2.2916875,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.61525,
+    "onset_s": 0.7152781137671165,
+    "pause_s": null,
+    "source": "tiny-4897",
+    "text": "Voxa stop music",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.9177781137671165,
+        "onset_s": 0.7377781137671164,
+        "word": "Voxa"
+      },
+      {
+        "offset_s": 1.1427781137671165,
+        "onset_s": 0.9627781137671165,
+        "word": "stop"
+      },
+      {
+        "offset_s": 1.3677781137671166,
+        "onset_s": 1.1877781137671164,
+        "word": "music"
+      }
+    ]
+  }
+}

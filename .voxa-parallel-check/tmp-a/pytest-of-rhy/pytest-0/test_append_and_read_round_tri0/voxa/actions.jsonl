@@ -1,0 +1,2 @@
+{"time":"2026-10-03T12:00:00","heard":"open gmail","route":"tool","tool":"open_site","args":{"name":"gmail"},"ok":true,"speech":"Opening gmail.","detail":"","ms":42}
+{"time":"2026-10-03T12:00:00","heard":"what is two plus two","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0}

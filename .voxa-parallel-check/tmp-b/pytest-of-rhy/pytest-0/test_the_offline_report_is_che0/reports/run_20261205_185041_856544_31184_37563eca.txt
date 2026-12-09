@@ -1,0 +1,40 @@
+Total: 1
+Passed: 1
+Failed: 0
+Errors: 0
+Average score: 100.0
+
+PASS [web] a: score 100 (0.0s) - no transcript
+  Voxa heard: open gmail
+  comprehension: layer=ok hearing=1.0000 routed=yes
+  offline: variant clean engine stub-tts rate 250 noise none wall 0.032 s (reply grading n/a)
+  notes: Offline audio (stub-tts, variant clean): heard "open gmail"; router did open_site. Reply grading skipped (n/a): nothing is spoken offline.
+  action: {"args": {"name": "gmail"}, "heard": "open gmail", "ok": true, "route": "offline-audio", "tool": "open_site", "variant": "clean"}
+
+Comprehension
+  hearing_word_accuracy  1.0000  (1 cases)
+  routed_tool_accuracy   1.0000  (1 cases with an expected tool)
+  layers: not_heard 0, misheard 0, misrouted 0, misanswered 0, ok 1
+  per category:
+    web: cases 1 hearing 1.0000 routed 1.0000
+  CONFUSIONS (top 30):
+    none: every word heard as it was said
+Hearing suite (timed interruptions, short answers, repetitions, pauses, quiet speech)
+  interrupt_recall           null
+  keep_accuracy              null
+  stop_latency_p50_ms        null
+  stop_latency_p95_ms        null
+  premature_rate             null
+  self_interrupt_count       null
+  request_word_retention     null
+  cases [{'case_id': 'a', 'category': 'web', 'prompt': 'open gmail', 'heard': 'open gmail', 'hearing_word_accuracy': 1.0, 'hearing_word_accuracy_best_record': 1.0, 'layer': 'ok', 'expected_tool': 'open_site', 'tools_ran': ['open_site'], 'routed': True, 'passed': True, 'error': '', 'confusions': []}]  yielded None/None  kept None/None  complete requests None/None  premature None/None
+  per cell:
+  per overlap:
+  per expect:
+
+Offline audio (no speakers, no microphone)
+  variants clean  seed 0  TTS engine(s) stub-tts
+  cases 1  audio 4.7 s  wall 0.032 s  (145.354x audio time)
+  wall time per case: median 0.032 s  p95 0.032 s  max 0.032 s
+  hearing_word_accuracy 1.0000  routed_tool_accuracy 1.0000
+  reply grading: n/a (nothing is spoken offline)

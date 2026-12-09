@@ -1,0 +1,7 @@
+{
+  "api_key": "REDACTED-IN-BACKUP",
+  "authorization": "REDACTED-IN-BACKUP",
+  "language": "en",
+  "ollama_model": "qwen2.5",
+  "whisper_model": "base"
+}

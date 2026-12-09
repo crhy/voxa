@@ -1,0 +1,117 @@
+{
+  "echo": {
+    "clip_seconds": 1.543625,
+    "delay_ms": 262.9375,
+    "delay_samples": 4207,
+    "delay_step_ms": 57.391228681162545,
+    "drift_ppm": -43.35239978873551,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 3.36129492246605
+    },
+    "rt60_s": 0.34362166579577136,
+    "step_at_s": 1.0195
+  },
+  "expect": "none",
+  "frames": 24698,
+  "id": "smoke-0004-fst-04",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999759422042049,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": null,
+    "ser_db_target": null,
+    "snr_db_realised": 19.99989846478976,
+    "snr_db_target": 20.0,
+    "snr_reference": "echo",
+    "user_rms_realised": 0.0
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2436216657957715,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "The weather in San Diego is sunny with a high of seventy two degrees.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.054000000000000006,
+        "onset_s": 0.006000000000000001,
+        "word": "The"
+      },
+      {
+        "offset_s": 0.114,
+        "onset_s": 0.06600000000000002,
+        "word": "weather"
+      },
+      {
+        "offset_s": 0.17400000000000002,
+        "onset_s": 0.12600000000000003,
+        "word": "in"
+      },
+      {
+        "offset_s": 0.234,
+        "onset_s": 0.18600000000000003,
+        "word": "San"
+      },
+      {
+        "offset_s": 0.29400000000000004,
+        "onset_s": 0.246,
+        "word": "Diego"
+      },
+      {
+        "offset_s": 0.35400000000000004,
+        "onset_s": 0.306,
+        "word": "is"
+      },
+      {
+        "offset_s": 0.41400000000000003,
+        "onset_s": 0.366,
+        "word": "sunny"
+      },
+      {
+        "offset_s": 0.47400000000000003,
+        "onset_s": 0.426,
+        "word": "with"
+      },
+      {
+        "offset_s": 0.534,
+        "onset_s": 0.48600000000000004,
+        "word": "a"
+      },
+      {
+        "offset_s": 0.5940000000000001,
+        "onset_s": 0.546,
+        "word": "high"
+      },
+      {
+        "offset_s": 0.654,
+        "onset_s": 0.606,
+        "word": "of"
+      },
+      {
+        "offset_s": 0.7140000000000001,
+        "onset_s": 0.666,
+        "word": "seventy"
+      },
+      {
+        "offset_s": 0.7740000000000001,
+        "onset_s": 0.7260000000000001,
+        "word": "two"
+      },
+      {
+        "offset_s": 0.8340000000000001,
+        "onset_s": 0.786,
+        "word": "degrees."
+      }
+    ]
+  },
+  "scenario": "fst",
+  "seconds": 1.543625,
+  "sr": 16000,
+  "user": null
+}

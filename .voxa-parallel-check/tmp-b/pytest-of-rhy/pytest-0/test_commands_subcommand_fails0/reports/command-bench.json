@@ -1,0 +1,172 @@
+{
+  "summary": {
+    "total": 10,
+    "unique_cases": 1,
+    "repeats": 10,
+    "passed": 0,
+    "failed": 10,
+    "pass_rate": 0.0,
+    "by_category": {
+      "web": {
+        "total": 10,
+        "passed": 0
+      }
+    },
+    "slowest_micros": 254,
+    "failures": [
+      {
+        "id": "bad-1",
+        "say": "open gmail",
+        "problem": "expected open_app, got open_site"
+      }
+    ],
+    "elapsed_seconds": 0.001935,
+    "checks_per_second": 5168.2,
+    "checks_per_hour": 18605431,
+    "minimum_checks_per_hour": 1000.0,
+    "throughput_passed": true
+  },
+  "results": [
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 228
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 254
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 212
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 180
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 179
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 173
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 175
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 172
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 170
+    },
+    {
+      "id": "bad-1",
+      "category": "web",
+      "say": "open gmail",
+      "expected_tool": "open_app",
+      "expected_args": null,
+      "got_tool": "open_site",
+      "got_args": {
+        "name": "gmail"
+      },
+      "passed": false,
+      "problem": "expected open_app, got open_site",
+      "micros": 172
+    }
+  ],
+  "wishlist": []
+}

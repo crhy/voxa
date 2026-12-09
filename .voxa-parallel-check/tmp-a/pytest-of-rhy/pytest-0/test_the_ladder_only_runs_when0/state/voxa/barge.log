@@ -1,0 +1,2 @@
+18:50:41 voice-server cannot start the server; in-process Kokoro, Emily last
+18:50:41 voice-switch reason='local voice server could not start' from='local:maggie' to='en-IE-EmilyNeural'

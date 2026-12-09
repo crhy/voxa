@@ -1,0 +1,1 @@
+[{"name": "late one", "phrases": ["late one"], "steps": ["open browser"], "weekday": 4, "at": [17, 0]}, {"name": "early one", "phrases": ["early one"], "steps": ["open browser"], "weekday": 4, "at": [16, 59]}, {"name": "any time", "phrases": ["any time"], "steps": ["open browser"], "weekday": 4, "at": null}]

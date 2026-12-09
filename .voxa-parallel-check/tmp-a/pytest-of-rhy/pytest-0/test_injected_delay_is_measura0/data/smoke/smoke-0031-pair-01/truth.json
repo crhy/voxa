@@ -1,0 +1,69 @@
+{
+  "echo": {
+    "clip_seconds": 1.5768125,
+    "delay_ms": 93.75,
+    "delay_samples": 1500,
+    "delay_step_ms": null,
+    "drift_ppm": -42.32529358844096,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 3.0886453183103697
+    },
+    "rt60_s": 0.2819260485805317,
+    "step_at_s": null
+  },
+  "expect": "yield",
+  "frames": 25229,
+  "id": "smoke-0031-pair-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.060140904916760836,
+    "interference": null,
+    "mix_gain_db": -2.4781253337604503,
+    "noise": true,
+    "ser_db_realised": 5.00001235187931,
+    "ser_db_target": 5.0,
+    "snr_db_realised": 30.000072528434583,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.1069474850005011
+  },
+  "overlap_position": null,
+  "pair": {
+    "id": "stop",
+    "side": "user"
+  },
+  "playback": {
+    "echo_tail_end_s": 1.1819260485805319,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Stop.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.405,
+        "onset_s": 0.045000000000000005,
+        "word": "Stop."
+      }
+    ]
+  },
+  "scenario": "pair",
+  "seconds": 1.5768125,
+  "sr": 16000,
+  "user": {
+    "offset_s": 0.994875,
+    "onset_s": 0.09485675928934859,
+    "pause_s": null,
+    "source": "tiny-217",
+    "text": "stop",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.4998567592893486,
+        "onset_s": 0.1398567592893486,
+        "word": "stop"
+      }
+    ]
+  }
+}

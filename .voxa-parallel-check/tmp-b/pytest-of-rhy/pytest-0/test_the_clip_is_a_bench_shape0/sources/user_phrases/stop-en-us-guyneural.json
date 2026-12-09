@@ -1,0 +1,14 @@
+{
+  "text": "stop",
+  "voice": "en-US-GuyNeural",
+  "rate": 230,
+  "engine": "edge_tts",
+  "sr": 16000,
+  "words": [
+    {
+      "word": "stop",
+      "onset_s": 0.0,
+      "offset_s": 0.25
+    }
+  ]
+}

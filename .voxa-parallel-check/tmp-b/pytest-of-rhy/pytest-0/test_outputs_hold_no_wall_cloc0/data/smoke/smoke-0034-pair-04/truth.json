@@ -1,0 +1,52 @@
+{
+  "echo": {
+    "clip_seconds": 1.63475,
+    "delay_ms": 140.0625,
+    "delay_samples": 2241,
+    "delay_step_ms": 71.1231399477665,
+    "drift_ppm": -122.38901803968272,
+    "nonlinearity": null,
+    "rt60_s": 0.43477625424686484,
+    "step_at_s": 0.9654375
+  },
+  "expect": "none",
+  "frames": 26156,
+  "id": "smoke-0034-pair-04",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999759372781173,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": false,
+    "ser_db_realised": null,
+    "ser_db_target": 10.0,
+    "snr_db_realised": null,
+    "snr_db_target": null,
+    "snr_reference": "echo",
+    "user_rms_realised": 0.0
+  },
+  "overlap_position": null,
+  "pair": {
+    "id": "colour",
+    "side": "voxa"
+  },
+  "playback": {
+    "echo_tail_end_s": 1.3347762542468649,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Blue.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.405,
+        "onset_s": 0.045000000000000005,
+        "word": "Blue."
+      }
+    ]
+  },
+  "scenario": "pair",
+  "seconds": 1.63475,
+  "sr": 16000,
+  "user": null
+}

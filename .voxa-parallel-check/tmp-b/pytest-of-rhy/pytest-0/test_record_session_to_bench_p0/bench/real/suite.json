@@ -1,0 +1,11 @@
+{
+ "suite": "real",
+ "sr": 16000,
+ "clips": [
+  "real-barge-01",
+  "real-noise-01",
+  "real-room-01",
+  "real-voxa-01"
+ ],
+ "source_session": "/home/rhy/strata-fleet/repos/voxa/.voxa-parallel-check/tmp-b/pytest-of-rhy/pytest-0/test_record_session_to_bench_p0/session"
+}

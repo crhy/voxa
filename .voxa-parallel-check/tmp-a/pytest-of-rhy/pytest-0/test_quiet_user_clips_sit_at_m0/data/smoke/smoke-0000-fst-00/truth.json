@@ -1,0 +1,77 @@
+{
+  "echo": {
+    "clip_seconds": 1.9610625,
+    "delay_ms": 244.75,
+    "delay_samples": 3916,
+    "delay_step_ms": null,
+    "drift_ppm": -193.38894578858836,
+    "nonlinearity": {
+      "kind": "tanh",
+      "param": 2.6308749743962685
+    },
+    "rt60_s": 0.761043454272661,
+    "step_at_s": null
+  },
+  "expect": "none",
+  "frames": 31377,
+  "id": "smoke-0000-fst-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999747787304254,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": null,
+    "ser_db_target": null,
+    "snr_db_realised": 29.99972670616318,
+    "snr_db_target": 30.0,
+    "snr_reference": "echo",
+    "user_rms_realised": 0.0
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.661043454272661,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Say stop to end this reply.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.11571428571428573,
+        "onset_s": 0.012857142857142859,
+        "word": "Say"
+      },
+      {
+        "offset_s": 0.2442857142857143,
+        "onset_s": 0.14142857142857146,
+        "word": "stop"
+      },
+      {
+        "offset_s": 0.3728571428571429,
+        "onset_s": 0.27,
+        "word": "to"
+      },
+      {
+        "offset_s": 0.5014285714285714,
+        "onset_s": 0.39857142857142863,
+        "word": "end"
+      },
+      {
+        "offset_s": 0.6300000000000001,
+        "onset_s": 0.5271428571428571,
+        "word": "this"
+      },
+      {
+        "offset_s": 0.7585714285714287,
+        "onset_s": 0.6557142857142857,
+        "word": "reply."
+      }
+    ]
+  },
+  "scenario": "fst",
+  "seconds": 1.9610625,
+  "sr": 16000,
+  "user": null
+}

@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.crhy.voxa</id>
+  <name>Voxa</name>
+  <summary>Your personal voice assistant: dictation and local AI</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.crhy">
+    <name>crhy</name>
+  </developer>
+  <description>
+    <p>Voxa records from your microphone, transcribes speech locally with Faster Whisper, sends prompts to a local Ollama model, and reads responses aloud with a natural neural voice and an offline eSpeak NG fallback. Wake it by name, talk freely, and it answers in its own voice.</p>
+    <p>The interface follows the system GTK and libadwaita theme, supports Wayland and X11, and uses PipeWire or PulseAudio through GStreamer.</p>
+  </description>
+  <launchable type="desktop-id">io.github.crhy.voxa.desktop</launchable>
+  <replaces>
+    <id>io.github.crhy.voice2textai</id>
+  </replaces>
+  <url type="homepage">https://voxaai.me</url>
+  <url type="bugtracker">https://github.com/crhy/voxa/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">https://raw.githubusercontent.com/crhy/voxa/main/docs/screenshots/main-window.png</image>
+      <caption>Voxa ready to listen, with facial quality, local AI and ACTIVE, PAUSE and OFFLINE controls</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/crhy/voxa/main/docs/screenshots/characters.png</image>
+      <caption>Choose from 22 photoreal characters</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source">https://raw.githubusercontent.com/crhy/voxa/main/docs/screenshots/voxa-hiroshi.png</image>
+      <caption>Every character speaks with an animated face</caption>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.10" date="2026-11-26">
+      <description>
+        <p>Voxa always answers: restarts its model backend when it is down and says so out loud instead of staying silent.</p>
+        <ul>
+          <li>A heard question restarts a stopped Ollama or llama.cpp backend, waits briefly, and answers instead of producing empty speech.</li>
+          <li>When the model backend cannot be reached, Voxa says so out loud instead of going silent.</li>
+          <li>The Local AI picker always shows the model actually in use, refreshes when the backend becomes reachable, and names an unreachable backend instead of showing nothing.</li>
+          <li>Spoken replies drop emoji and Markdown so text-to-speech never reads markup aloud.</li>
+          <li>Every reply logs the audio device it played to, its mute state and volume, so a silent Voxa can be diagnosed from the log.</li>
+          <li>The default small brain is now Spaced 0.8b, downloaded from the crhy/spaced-0.8b GitHub release; first run fetches it, falls back to the Qwen small brain if that download fails, and free replies use its Modelfile system prompt. Existing users on the old default switch to it once it is downloaded.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.9" date="2026-11-23">
+      <description>
+        <p>Voxa 0.1.9 folds the hearing chain into the release candidate: the exact-delay lock,
+        the joint double-talk gate, the residual mask and the device epochs all ship together, and
+        she keeps her canceller across a speaker, headphone or Bluetooth change.</p>
+        <ul>
+          <li>She learns her hearing per speaker and microphone; the saved filter for the pair you talk
+          through is her starting point, and what she learns during use is saved back under it.</li>
+          <li>The clip renderer, pipeline runner, metrics report and baseline ratchet for the hearing
+          roadmap are in the tree; the GPU/percent widgets report the exact echo delay.</li>
+          <li>Test references are rendered from the exact TTS audio, and the echo delay keeps tracking
+          through drift between the microphone and speaker clocks.</li>
+          <li>VoxaTest scores what Voxa heard against what was said, runs offline, and keeps its soak
+          runs from tripping over each other.</li>
+          <li>With her microphone paused she no longer hears things that are not there: no false
+          triggers and no wake-word misses in the paused suite.</li>
+          <li>Hearing: device, headphone and Bluetooth changes are explicit epochs; the canceller, the
+          reference history and the latency measurement all restart together.</li>
+          <li>Hearing: the endpoint arbitrator gates Smart Turn completeness on the shipped joint
+          suspect, not the probability alone; the residual mask predicts per band from the locked delay.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.8" date="2026-10-26">
+      <description>
+        <p>Voxa 0.1.8 fixes conversation follow-ups, local music playback, model choices, and desktop integration.</p>
+        <ul>
+          <li>Typed and spoken questions now share a reliable conversation history, so follow-up questions keep their subject.</li>
+          <li>Music in the Music folder is preferred over online streams, loaded Audacious playlists can resume, and Voxa can name the track reported by an active player.</li>
+          <li>Bundled llama.cpp brains are available from Preferences, and Ollama suggestions exclude models that are already installed.</li>
+          <li>The desktop launcher now uses the Voxa icon name expected by Spaced Linux.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.7" date="2026-10-25">
+      <description>
+        <p>Voxa 0.1.7 works out of the box: she brings her own small AI brain, her faces work for everyone, and she can do much more.</p>
+        <ul>
+          <li>Voxa downloads her own small brain (about 530 MB) and runs it herself, with or without a graphics card; installing Ollama is no longer needed.</li>
+          <li>The Medium face moves again, and the High neural face installs from inside Voxa on computers with an NVIDIA graphics card.</li>
+          <li>Models load on a new install, and the character's voice keeps its accent when the online voice is unavailable.</li>
+          <li>New: plan trips, events and projects, family schedules, travel documents, financial documents, presentations, conversation summaries and more.</li>
+          <li>Play music in the app you name, change the Spaced theme by voice, and spoken sums are worked out exactly.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.6" date="2026-10-14">
+      <description>
+        <p>Voxa 0.1.6 makes everyday voice use more reliable and expands the local assistant with practical desktop capabilities.</p>
+        <ul>
+          <li>The High neural face stays in sync with her voice through long replies, animates at 15 frames per second, and uses less GPU.</li>
+          <li>Dictation starts typing within seconds, and she no longer interrupts herself when her own words are misheard.</li>
+          <li>WebRTC echo cancellation is now the default, voice activity detection finds pauses more accurately, and wake-word and interruption handling are more dependable.</li>
+          <li>Voice-driven documents now support safe save prompts, long-text cleanup, selection and clipboard read-back, and better focus handling.</li>
+          <li>New local tools cover calendars, lists, expenses, meals, world time, backups, file conversion, system health, radio and live TV.</li>
+          <li>Application and window actions are safer: closing an app preserves unrelated windows and unsaved work, while minimize, restore and show-desktop commands are more predictable.</li>
+          <li>VoxaTest now includes a deterministic 384-capability audit and broader regression coverage for assistant actions.</li>
+          <li>Flatpak dependencies and packaging are refreshed for reliable installation on the GNOME 50 runtime.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.5" date="2026-10-06">
+      <description>
+        <p>Voxa gets a face and learns to act. This release adds photoreal characters, hands-free actions and a much faster, more natural conversation.</p>
+        <ul>
+          <li>22 photoreal characters from 11 cultures, each with its own voice, chosen from a portrait button on the main screen.</li>
+          <li>Facial Quality switch: Low (still portrait), Medium (pre-rendered lip movement) and High (neural face; needs a graphics card and a separately installed face server).</li>
+          <li>Voxa starts speaking while the answer is still being written, with lip movement timed to the words.</li>
+          <li>Voice actions: open and close apps, play music and video directly (no ads), media controls, timers and reminders, routines, web browsing in Voxa's own browser.</li>
+          <li>"Get me the cheapest ticket to Hawaii": flights, hotels, rental cars, cars for sale and products open as a real search, cheapest first, from your current location.</li>
+          <li>Directions and "where is the nearest…" open in Google Maps.</li>
+          <li>Web search for questions about named things and anything current, with the source shown under the answer.</li>
+          <li>PAUSE button and "Voxa, pause": Voxa ignores everything until you say "Voxa" again.</li>
+          <li>Echo cancellation so Voxa does not hear its own voice; mis-heard wake words and background noise are no longer turned into actions.</li>
+          <li>Ask for an answer "in German" (or 11 other languages) and Voxa replies in that language with a matching voice.</li>
+          <li>Strata joins Ollama and llama.cpp as a model backend; models are listed automatically when the server is ready; suggestions leave room for the High face.</li>
+          <li>Fixes: the window no longer freezes its own status updates, the ACTIVE button always responds, "Ready" and "Listening" always reflect what Voxa is really doing.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.4" date="2026-09-23">
+      <description>
+        <p>Voxa is the successor of Voice2Text AI: this release declares the rename from io.github.crhy.voice2textai so the Spaced Linux Flatpak update repository can end-of-life the older app and rebase its installed users onto Voxa. Existing Voice2Text AI settings, transcriptions and backups are carried over to Voxa during the migration; nothing else changes.</p>
+      </description>
+    </release>
+    <release version="0.1.3" date="2026-09-23">
+      <description>
+        <p>Voxa now manages a local AI server only when it needs one: it reuses a server that is already running, starts one on a loopback address when needed, reports its health (starting, ready, unavailable, failed), keeps a server log for troubleshooting, and only ever stops a server it started itself. Server changes never block the interface.</p>
+        <p>VoxaTest is now a separate desktop application that can run beside Voxa, streams progress live, can be stopped at any time without losing results, and writes JSON, text and a Git-friendly failure report. Long runs of hundreds of spoken tests work unattended: whole replies are captured before the next prompt, failures of a single case never stop the run, and reports are updated after every case.</p>
+        <p>Setting VOXA_SIMULATE_ACTIONS=1 makes Voxa describe app, email and document actions without actually opening them, for automated testing.</p>
+      </description>
+    </release>
+    <release version="0.1.2" date="2026-09-22">
+      <description>
+        <p>Voxa now has an assistant-focused interface with reliable ACTIVE and OFFLINE state handling, selectable local Ollama or llama.cpp backends, and selectable animated characters.</p>
+        <p>Voice and text requests can open applications, draft email and LibreOffice documents, and use optional web search for current information. Follow-up listening and clearer model, microphone, and server status make conversations more dependable.</p>
+        <p>The new VoxaTest command provides an end-to-end voice harness with installed test cases, backend-aware configuration, grading, and reports. Packaging and release validation now cover both Voxa and VoxaTest.</p>
+      </description>
+    </release>
+    <release version="0.1.1" date="2026-09-17">
+      <description>
+        <p>Microphone selection now excludes monitor (loopback) sources, so a picked or previously saved microphone can no longer resolve to a PipeWire or PulseAudio monitor that would record the machine's own playback instead of your voice. If a saved profile still references a monitor, capturing starts with a clear error instead of silent audio.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-09-16">
+      <description>
+        <p>Voxa, the personal voice assistant, is now published from its own repository. Say "voxa" to start a conversation, ask away, and get spoken answers from your local Ollama model with a natural neural voice and an offline eSpeak NG fallback.</p>
+        <p>Dictation stays on-device: Faster Whisper transcribes locally with adaptive segmentation, model suggestions are sized to your detected GPU, and Ollama installs and model management run from inside the app.</p>
+        <p>Settings live in ~/.config/voxa, and voxa-backup archives them — encrypted, integrity-checked, with selective restore. The default wake word for conversation mode is "voxa" (change it in Preferences → Conversation if you prefer something else).</p>
+      </description>
+    </release>
+  </releases>
+</component>

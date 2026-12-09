@@ -1,0 +1,23 @@
+{
+  "voice": "tester",
+  "engine": "kokoro",
+  "blend": {
+    "am_michael": 1.0
+  },
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "model_revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+  "licences": "Kokoro-82M model+code: Apache-2.0 (hexgrad/Kokoro-82M); ONNX export: Apache-2.0 (onnx-community)",
+  "description": "A warm, friendly, sexy adult American man of 21-26, General American accent.",
+  "lang": "en-us",
+  "speed": 1.0,
+  "sampling_rate": 24000,
+  "channels": 1,
+  "seconds": 5.2,
+  "sample_text": "Good morning \u2014 I'm Maggie, and I'll be your voice from now on. Tell me what you'd like to do next, and I'll take care of it right away. That's a lovely idea; let's find somewhere quiet and have a look together, shall we?",
+  "created_utc": "2026-12-06T02:50:40+00:00",
+  "designed_not_cloned": true,
+  "note": "Kokoro-82M voice blend (am_michael 1.0) designed by tools/design_voices.py for the Tester character; tester.wav is a sample render, not a model input.",
+  "screen": {
+    "pass": true
+  }
+}

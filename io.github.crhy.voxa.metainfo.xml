@@ -71,6 +71,9 @@
           the machine.</li>
           <li>A ride quote is read back from the Lyft, Uber or taxi page with the pick-up and
           destination pre-filled; nothing is ordered, scheduled or cancelled.</li>
+          <li>Installing Ollama from Preferences is one click with no administrator password, also
+          inside the Flatpak: Voxa downloads the official release and checks it against the
+          checksum that release publishes before using it.</li>
           <li>The small brain loads when Voxa starts, not at your first question; when no graphics
           card can hold it, it runs on the CPU, and Whisper and the brain pick the card with room.</li>
           <li>The brain model comes down over the BitTorrent swarm published with its release, is

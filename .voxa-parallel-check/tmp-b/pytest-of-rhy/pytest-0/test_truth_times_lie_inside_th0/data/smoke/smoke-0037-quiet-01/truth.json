@@ -1,0 +1,138 @@
+{
+  "echo": {
+    "clip_seconds": 2.4268125,
+    "delay_ms": 266.5625,
+    "delay_samples": 4265,
+    "delay_step_ms": null,
+    "drift_ppm": 192.20319007139454,
+    "nonlinearity": null,
+    "rt60_s": 0.6669489356611571,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 38829,
+  "id": "smoke-0037-quiet-01",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.0799974780794666,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -9.99999621034679,
+    "ser_db_target": -10.0,
+    "snr_db_realised": 9.999968980153685,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.025297434817317808
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.566948935661157,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "I opened the map for walking directions to the library.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.07363636363636364,
+        "onset_s": 0.008181818181818182,
+        "word": "I"
+      },
+      {
+        "offset_s": 0.15545454545454546,
+        "onset_s": 0.09000000000000001,
+        "word": "opened"
+      },
+      {
+        "offset_s": 0.23727272727272727,
+        "onset_s": 0.17181818181818181,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.3190909090909091,
+        "onset_s": 0.25363636363636366,
+        "word": "map"
+      },
+      {
+        "offset_s": 0.40090909090909094,
+        "onset_s": 0.33545454545454545,
+        "word": "for"
+      },
+      {
+        "offset_s": 0.4827272727272727,
+        "onset_s": 0.41727272727272724,
+        "word": "walking"
+      },
+      {
+        "offset_s": 0.5645454545454546,
+        "onset_s": 0.4990909090909091,
+        "word": "directions"
+      },
+      {
+        "offset_s": 0.6463636363636364,
+        "onset_s": 0.5809090909090909,
+        "word": "to"
+      },
+      {
+        "offset_s": 0.7281818181818182,
+        "onset_s": 0.6627272727272727,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.81,
+        "onset_s": 0.7445454545454545,
+        "word": "library."
+      }
+    ]
+  },
+  "scenario": "quiet",
+  "seconds": 2.4268125,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.459875,
+    "onset_s": 0.25986489774982074,
+    "pause_s": null,
+    "source": "tiny-335",
+    "text": "the long user request over her voice",
+    "voice": "librispeech",
+    "words": [
+      {
+        "offset_s": 0.39486489774982075,
+        "onset_s": 0.27486489774982076,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.5448648977498207,
+        "onset_s": 0.4248648977498207,
+        "word": "long"
+      },
+      {
+        "offset_s": 0.6948648977498207,
+        "onset_s": 0.5748648977498207,
+        "word": "user"
+      },
+      {
+        "offset_s": 0.8448648977498208,
+        "onset_s": 0.7248648977498207,
+        "word": "request"
+      },
+      {
+        "offset_s": 0.9948648977498207,
+        "onset_s": 0.8748648977498206,
+        "word": "over"
+      },
+      {
+        "offset_s": 1.1448648977498208,
+        "onset_s": 1.0248648977498207,
+        "word": "her"
+      },
+      {
+        "offset_s": 1.2948648977498207,
+        "onset_s": 1.1748648977498206,
+        "word": "voice"
+      }
+    ]
+  }
+}

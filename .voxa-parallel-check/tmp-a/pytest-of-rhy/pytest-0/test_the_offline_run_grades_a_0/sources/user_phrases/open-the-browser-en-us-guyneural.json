@@ -1,0 +1,24 @@
+{
+  "text": "open the browser",
+  "voice": "en-US-GuyNeural",
+  "rate": 230,
+  "engine": "edge_tts",
+  "sr": 16000,
+  "words": [
+    {
+      "word": "open",
+      "onset_s": 0.0,
+      "offset_s": 0.25
+    },
+    {
+      "word": "the",
+      "onset_s": 0.25,
+      "offset_s": 0.5
+    },
+    {
+      "word": "browser",
+      "onset_s": 0.5,
+      "offset_s": 0.75
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "echo": {
+    "clip_seconds": 1.519125,
+    "delay_ms": 27.25,
+    "delay_samples": 436,
+    "delay_step_ms": null,
+    "drift_ppm": -139.88821324206438,
+    "nonlinearity": {
+      "kind": "hard_clip",
+      "param": 0.6618207359286112
+    },
+    "rt60_s": 0.3191078267055532,
+    "step_at_s": null
+  },
+  "expect": "none",
+  "frames": 24306,
+  "id": "smoke-0005-fst-05",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999751763236781,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": null,
+    "ser_db_target": null,
+    "snr_db_realised": 19.99992419237667,
+    "snr_db_target": 20.0,
+    "snr_reference": "echo",
+    "user_rms_realised": 0.0
+  },
+  "overlap_position": null,
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.2191078267055533,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Opening LibreOffice.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.27,
+        "onset_s": 0.03,
+        "word": "Opening"
+      },
+      {
+        "offset_s": 0.57,
+        "onset_s": 0.33,
+        "word": "LibreOffice."
+      }
+    ]
+  },
+  "scenario": "fst",
+  "seconds": 1.519125,
+  "sr": 16000,
+  "user": null
+}

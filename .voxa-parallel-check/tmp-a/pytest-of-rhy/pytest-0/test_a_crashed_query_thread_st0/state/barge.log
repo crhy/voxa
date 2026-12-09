@@ -1,0 +1,2 @@
+18:50:55 request heard='' text='what is the capital of france'
+18:50:55 speak-start path='whole-reply' conversation=True muted=True level_timer=True text='Sorry, I could not get an answer from the model.'

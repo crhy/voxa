@@ -1,0 +1,1 @@
+[{"name": "weekly spending", "phrases": ["weekly spending"], "steps": ["open browser", "play the news", "type hello"], "weekday": 4, "at": [17, 0]}, {"name": "coffee time", "phrases": ["coffee time"], "steps": ["open browser", "type hello"], "weekday": null, "at": null}]

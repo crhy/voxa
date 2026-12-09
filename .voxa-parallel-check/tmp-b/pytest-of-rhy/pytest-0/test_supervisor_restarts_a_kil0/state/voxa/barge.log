@@ -1,0 +1,5 @@
+18:50:50 voice-server watching
+18:50:50 voice-server started pid=3768 attempt=1
+18:50:50 voice-server exited code=-9, restarting
+18:50:50 voice-server restart-in 0s attempt=2
+18:50:50 voice-server started pid=3771 attempt=2

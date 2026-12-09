@@ -1,0 +1,66 @@
+{
+  "echo": {
+    "clip_seconds": 1.67825,
+    "delay_ms": 224.4375,
+    "delay_samples": 3591,
+    "delay_step_ms": null,
+    "drift_ppm": 103.03863433284948,
+    "nonlinearity": null,
+    "rt60_s": 0.30743761254979596,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 26852,
+  "id": "smoke-0035-pair-05",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.07999751217635818,
+    "interference": null,
+    "mix_gain_db": 0.0,
+    "noise": true,
+    "ser_db_realised": -9.999997028076168,
+    "ser_db_target": -10.0,
+    "snr_db_realised": 10.000127895891938,
+    "snr_db_target": 10.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.02529744321808925
+  },
+  "overlap_position": null,
+  "pair": {
+    "id": "colour",
+    "side": "user"
+  },
+  "playback": {
+    "echo_tail_end_s": 1.2074376125497959,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "Blue.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.405,
+        "onset_s": 0.045000000000000005,
+        "word": "Blue."
+      }
+    ]
+  },
+  "scenario": "pair",
+  "seconds": 1.67825,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.0708125,
+    "onset_s": 0.17082933566472494,
+    "pause_s": null,
+    "source": "tiny-9416",
+    "text": "blue",
+    "voice": "en-US-GuyNeural",
+    "words": [
+      {
+        "offset_s": 0.5758293356647249,
+        "onset_s": 0.21582933566472495,
+        "word": "blue"
+      }
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+{"id": "f169-0000-dt-00", "scenario": "dt_middle", "expect": "keep", "playback": {"text": "The weather is clear today.", "onset_s": 0.0, "offset_s": 3.0}}

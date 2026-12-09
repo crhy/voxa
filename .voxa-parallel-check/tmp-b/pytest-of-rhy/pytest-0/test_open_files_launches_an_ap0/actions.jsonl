@@ -1,0 +1,1 @@
+{"time":"2026-12-05T18:51:08","heard":"open files","route":"tool","tool":"open_app","args":{"name":"files"},"ok":true,"speech":"Opening Files.","detail":"/usr/bin/nautilus","ms":0,"timings":{"act_ms":0}}

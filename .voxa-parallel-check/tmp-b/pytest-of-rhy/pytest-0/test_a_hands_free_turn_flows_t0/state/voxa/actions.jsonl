@@ -1,0 +1,1 @@
+{"time":"2026-12-05T18:51:04","heard":"what time is it","route":"tool","tool":"tell_time","args":{},"ok":true,"speech":"It's 6:51 in the evening.","detail":"","ms":0,"timings":{"route_ms":1,"act_ms":1}}

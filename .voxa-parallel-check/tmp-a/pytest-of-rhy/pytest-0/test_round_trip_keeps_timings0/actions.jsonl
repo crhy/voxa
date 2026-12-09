@@ -1,0 +1,1 @@
+{"time":"2026-10-03T12:00:00","heard":"open gmail","route":"tool","tool":"open_site","args":{"name":"gmail"},"ok":true,"speech":"","detail":"","ms":42,"timings":{"hear_ms":120,"route_ms":5,"act_ms":37}}

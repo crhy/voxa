@@ -1,0 +1,126 @@
+{
+  "echo": {
+    "clip_seconds": 1.9596875,
+    "delay_ms": 54.8125,
+    "delay_samples": 877,
+    "delay_step_ms": null,
+    "drift_ppm": -92.06528579967994,
+    "nonlinearity": {
+      "kind": "hard_clip",
+      "param": 0.8979669392643672
+    },
+    "rt60_s": 0.3895661272206201,
+    "step_at_s": null
+  },
+  "expect": "keep",
+  "frames": 31355,
+  "id": "smoke-0015-dt_first_syllable-00",
+  "levels": {
+    "echo_rms": 0.08,
+    "echo_rms_realised": 0.02985806597696639,
+    "interference": null,
+    "mix_gain_db": -8.560289858911748,
+    "noise": true,
+    "ser_db_realised": 10.000002347419429,
+    "ser_db_target": 10.0,
+    "snr_db_realised": 29.999900089882065,
+    "snr_db_target": 30.0,
+    "snr_reference": "user",
+    "user_rms_realised": 0.09441952053229415
+  },
+  "overlap_position": "first_syllable",
+  "pair": null,
+  "playback": {
+    "echo_tail_end_s": 1.28956612722062,
+    "engine": "tiny",
+    "offset_s": 0.9,
+    "onset_s": 0.0,
+    "text": "The nearest pharmacy is on Fifth Avenue.",
+    "voice": "en-US-AriaNeural",
+    "words": [
+      {
+        "offset_s": 0.10125,
+        "onset_s": 0.011250000000000001,
+        "word": "The"
+      },
+      {
+        "offset_s": 0.21375,
+        "onset_s": 0.12375000000000001,
+        "word": "nearest"
+      },
+      {
+        "offset_s": 0.32625,
+        "onset_s": 0.23625000000000002,
+        "word": "pharmacy"
+      },
+      {
+        "offset_s": 0.43875,
+        "onset_s": 0.34875,
+        "word": "is"
+      },
+      {
+        "offset_s": 0.55125,
+        "onset_s": 0.46125,
+        "word": "on"
+      },
+      {
+        "offset_s": 0.6637500000000001,
+        "onset_s": 0.57375,
+        "word": "Fifth"
+      },
+      {
+        "offset_s": 0.7762500000000001,
+        "onset_s": 0.68625,
+        "word": "Avenue."
+      }
+    ]
+  },
+  "scenario": "dt_first_syllable",
+  "seconds": 1.9596875,
+  "sr": 16000,
+  "user": {
+    "offset_s": 1.270125,
+    "onset_s": 0.07013495468334642,
+    "pause_s": null,
+    "source": "tiny-8114",
+    "text": "the long user request over her voice",
+    "voice": "librispeech",
+    "words": [
+      {
+        "offset_s": 0.20513495468334642,
+        "onset_s": 0.08513495468334642,
+        "word": "the"
+      },
+      {
+        "offset_s": 0.3551349546833464,
+        "onset_s": 0.23513495468334644,
+        "word": "long"
+      },
+      {
+        "offset_s": 0.5051349546833465,
+        "onset_s": 0.3851349546833464,
+        "word": "user"
+      },
+      {
+        "offset_s": 0.6551349546833464,
+        "onset_s": 0.5351349546833464,
+        "word": "request"
+      },
+      {
+        "offset_s": 0.8051349546833464,
+        "onset_s": 0.6851349546833463,
+        "word": "over"
+      },
+      {
+        "offset_s": 0.9551349546833464,
+        "onset_s": 0.8351349546833463,
+        "word": "her"
+      },
+      {
+        "offset_s": 1.1051349546833464,
+        "onset_s": 0.9851349546833463,
+        "word": "voice"
+      }
+    ]
+  }
+}

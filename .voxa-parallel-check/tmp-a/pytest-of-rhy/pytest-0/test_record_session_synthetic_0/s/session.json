@@ -1,0 +1,23 @@
+{
+ "takes": [
+  "room-01",
+  "voxa-01",
+  "barge-01",
+  "noise-01"
+ ],
+ "sample_rate": 48000,
+ "devices": {
+  "default_sink": "",
+  "default_source": "",
+  "monitor_source": "",
+  "recorder": "parec (PulseAudio / PipeWire-Pulse)",
+  "player": "paplay"
+ },
+ "system_volume_as_read": {
+  "pct": null,
+  "muted": null,
+  "tool": "pactl get-sink-volume / get-sink-mute (read only, never set)"
+ },
+ "volume_was_never_set": true,
+ "finished": "2026-12-05T18:48:33"
+}

@@ -1,0 +1,34 @@
+{
+  "text": "The weather is sunny today.",
+  "voice": "en-US-AriaNeural",
+  "rate": 230,
+  "engine": "edge_tts",
+  "sr": 16000,
+  "words": [
+    {
+      "word": "The",
+      "onset_s": 0.0,
+      "offset_s": 0.25
+    },
+    {
+      "word": "weather",
+      "onset_s": 0.25,
+      "offset_s": 0.5
+    },
+    {
+      "word": "is",
+      "onset_s": 0.5,
+      "offset_s": 0.75
+    },
+    {
+      "word": "sunny",
+      "onset_s": 0.75,
+      "offset_s": 1.0
+    },
+    {
+      "word": "today",
+      "onset_s": 1.0,
+      "offset_s": 1.25
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+{"time":"2026-12-05T18:51:10","heard":"what is the capital of France","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0}
+{"time":"2026-12-05T18:51:10","heard":"what is the capital of France","route":"model","tool":"","args":{},"ok":true,"speech":"Paris.","detail":"","ms":1,"timings":{"act_ms":3}}
