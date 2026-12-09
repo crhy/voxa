@@ -4227,7 +4227,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             self._log_action(prompt, "legacy")
             self._open_app(app_name, prompt)
             return
-        if not self.settings.ollama_model:
+        if self.interpreter_session.active and not self.settings.ollama_model:
             self._refresh_ollama_models()
             self._toast("No model is selected yet.")
             return
@@ -4271,6 +4271,10 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             return
 
         if intent_fallback.handle_miss(self, prompt):
+            return
+        if not self.settings.ollama_model:
+            self._refresh_ollama_models()
+            self._toast("No model is selected yet.")
             return
         self._tool_ran_for_request = False
         heard_prompt = prompt
