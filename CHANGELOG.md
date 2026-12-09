@@ -4,6 +4,12 @@
 
 ### New
 
+- **Meeting notes get an AI-written summary, with the sentence rules as the fallback** (f637; crhy/voxa#65).
+  `record()` takes an optional summary caller: when the brain answers with a usable paragraph the note gains a
+  `Summary:` section written by the model, while the decisions and the action items still come from the sentence
+  rules; no caller, a failing one, an empty or an over-long answer fall back to today's block byte for byte. The
+  `meeting_note_from_recording` tool takes the same `ask_model` hook the other brain tools use, which the window
+  wires with its own slice; with no model installed the tool behaves exactly as before.
 - **mail_find recognises parcel words and carrier-name senders** (f634; crhy/voxa#56). "Your parcel is on
   its way" and "Courier update" are now tracking mail, and a sender or address like
   "FedEx <no-reply@fedex.com>" is recognised without a hint word in the subject; receipts also match
