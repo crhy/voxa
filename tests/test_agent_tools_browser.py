@@ -344,6 +344,7 @@ def test_registry_lists_all_tools():
             "local_weather",
             "lock_screen",
             "look_up",
+            "mail_find",
             "mail_read",
             "mail_summary",
             "make_folder",
