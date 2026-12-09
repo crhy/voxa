@@ -10,6 +10,7 @@ the block locally.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -18,11 +19,13 @@ from voxa.agent.dates import MONTH_NAMES, NUMBER_WORDS, WEEKDAY_NAMES, WEEKDAYS,
 FILE_NAME = "Voxa Meeting Notes.md"
 
 _TITLE_LINE = re.compile(r"^## (\d{4}-\d{2}-\d{2}) \| (.+)$")
+_SUMMARY_HEAD = "Summary:"
 _DECISIONS_HEAD = "Decisions:"
 _ACTIONS_HEAD = "Action items:"
 _SPEAKERS_HEAD = "Speakers:"
 _TRANSCRIPT_HEAD = "Transcript:"
-_HEADS = (_DECISIONS_HEAD, _ACTIONS_HEAD, _SPEAKERS_HEAD, _TRANSCRIPT_HEAD)
+_HEADS = (_SUMMARY_HEAD, _DECISIONS_HEAD, _ACTIONS_HEAD, _SPEAKERS_HEAD, _TRANSCRIPT_HEAD)
+_SUMMARY_MAX = 1000
 
 _DECISION = re.compile(r"\b(decid\w*|agree\w*|consensus|we'll|let's)\b", re.IGNORECASE)
 _ACTION = re.compile(
@@ -66,6 +69,7 @@ class Record:
     actions: tuple[str, ...]
     speakers: tuple[str, ...]
     transcript: str
+    summary: str = ""
 
 
 def _plain(text: str) -> str:
@@ -137,12 +141,41 @@ def speakers(text: str) -> list[str]:
     return out
 
 
-def record(title: str, day: date, transcript: str) -> str:
-    """One dated block: transcript, decisions, action items and speakers."""
+def _summary_paragraph(transcript: str, summary: Callable[[str], str] | None) -> str | None:
+    """The paragraph the caller writes for the note, or None when there is none to use.
+
+    No caller, a caller that raises, an empty answer or an over-long one all mean the
+    note keeps today's shape and the sentence rules stay its summary.
+    """
+    if summary is None:
+        return None
+    try:
+        text = summary(transcript)
+    except Exception:
+        return None
+    clean = " ".join((text or "").split())
+    if not clean or len(clean) > _SUMMARY_MAX:
+        return None
+    return clean
+
+
+def record(title: str, day: date, transcript: str, summary: Callable[[str], str] | None = None) -> str:
+    """One dated block: transcript, decisions, action items and speakers.
+
+    ``summary`` is an optional caller that writes the summary paragraph from the
+    transcript; when it is absent, raises or answers with nothing usable, the note
+    falls back to the sentence rules alone, byte for byte as before. The decisions
+    and the action items always come from the sentence rules.
+    """
     clean = " ".join(title.strip().split())
     clean = (clean[0].upper() + clean[1:]) if clean else "Call"
     found, actions = _classify(transcript)
-    lines = [f"## {day:%Y-%m-%d} | {clean}", _DECISIONS_HEAD]
+    lines = [f"## {day:%Y-%m-%d} | {clean}"]
+    paragraph = _summary_paragraph(transcript, summary)
+    if paragraph is not None:
+        lines.append(_SUMMARY_HEAD)
+        lines.append(paragraph)
+    lines.append(_DECISIONS_HEAD)
     lines += [f"- {item}" for item in found]
     lines.append(_ACTIONS_HEAD)
     lines += [f"- {item}" for item in actions]
@@ -171,6 +204,7 @@ def parse(content: str) -> list[Record]:
     actions: list[str] = []
     names: list[str] = []
     transcript: list[str] = []
+    summary: list[str] = []
 
     def flush() -> None:
         if day is None:
@@ -183,6 +217,7 @@ def parse(content: str) -> list[Record]:
                 actions=tuple(actions),
                 speakers=tuple(names),
                 transcript="\n".join(transcript).strip(),
+                summary=" ".join(summary),
             )
         )
 
@@ -191,7 +226,7 @@ def parse(content: str) -> list[Record]:
         if match:
             flush()
             day, title = date.fromisoformat(match.group(1)), match.group(2)
-            section, found, actions, names, transcript = "", [], [], [], []
+            section, found, actions, names, transcript, summary = "", [], [], [], [], []
             continue
         if day is None:
             continue
@@ -201,6 +236,10 @@ def parse(content: str) -> list[Record]:
             continue
         if section == _TRANSCRIPT_HEAD:
             transcript.append(line)
+            continue
+        if section == _SUMMARY_HEAD:
+            if stripped:
+                summary.append(stripped)
             continue
         if not stripped.startswith("- "):
             continue
@@ -224,7 +263,7 @@ def search(content: str, keyword: str | None = None, day: date | None = None) ->
             continue
         if want:
             haystack = " ".join(
-                [item.title, *item.decisions, *item.actions, *item.speakers, item.transcript]
+                [item.title, *item.decisions, *item.actions, *item.speakers, item.summary, item.transcript]
             )
             if want not in " ".join(_plain(haystack).lower().split()):
                 continue

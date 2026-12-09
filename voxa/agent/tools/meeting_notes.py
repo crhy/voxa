@@ -33,6 +33,21 @@ REACH_ERROR = "I could not reach your meeting notes."
 NO_RECORDINGS = "I have no meeting notes yet."
 
 transcriber: Callable[[bytes], str] | None = None  # a test's fake; None means "use the loaded model"
+ask_model: Callable[[list[dict]], str] | None = None  # set by the window: messages -> text; None means no summary
+
+SUMMARY_PROMPT = (
+    "Summarise this meeting transcript in one short paragraph, under 60 words. "
+    "Plain prose only: no headings, no bullet points, no questions back."
+)
+
+
+def _summary_caller() -> Callable[[str], str] | None:
+    """The brain's summary writer when one is installed, None when there is none."""
+    if ask_model is None:
+        return None
+    return lambda transcript: ask_model(
+        [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": transcript}]
+    )
 
 
 def _transcript(texts: list[str]) -> str:
@@ -169,7 +184,7 @@ def _meeting_note_from_recording_handler(args: dict[str, str]) -> ToolResult:
         existing = _archive()
         if existing is None:
             return ToolResult.failure(REACH_ERROR)
-        block = meeting_notes.record(title, date.today(), transcript)
+        block = meeting_notes.record(title, date.today(), transcript, summary=_summary_caller())
         _write(meeting_notes.append_record(existing, block))
     except (OSError, subprocess.SubprocessError) as error:
         return ToolResult.failure(f"That did not work: {filemanage._error_text(error)}")
