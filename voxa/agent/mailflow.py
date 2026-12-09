@@ -78,17 +78,31 @@ def interrupts_address_prompt(text: str) -> bool:
 
 
 class MailFlow:
-    def __init__(self, to_spoken: str, contacts: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        to_spoken: str,
+        contacts: dict[str, str] | None = None,
+        *,
+        known_address: str = "",
+        known_subject: str = "",
+    ) -> None:
         self.to_spoken = to_spoken
-        self.to = resolve(to_spoken, contacts or {})
-        self.subject = ""
+        self.to = known_address or resolve(to_spoken, contacts or {})
+        self.subject = known_subject
         self.parts: list[str] = []
         self.learned: tuple[str, str] | None = None
-        self.step = "address" if to_spoken and self.to == "" else "subject"
+        if to_spoken and self.to == "":
+            self.step = "address"
+        elif self.subject == "":
+            self.step = "subject"
+        else:
+            self.step = "body"
 
     def first_question(self) -> str:
         if self.step == "address":
             return f"What is the email address for {self.to_spoken}? Say it, or say skip."
+        if self.step == "body":
+            return ASK_BODY
         return ASK_SUBJECT
 
     def feed(self, text: str, control: str | None = None) -> tuple[str, bool]:

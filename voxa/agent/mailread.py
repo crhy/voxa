@@ -8,9 +8,8 @@ connection this module can make is the user's own IMAP account over TLS
 (``imaplib.IMAP4_SSL`` on ``Settings.mail_host``); it imports no HTTP client, no
 socket helper and no browser, and it never connects anywhere but that host.
 
-Replying by dictation, unsubscribing, archiving in bulk, receipts and tracking
-numbers, provider APIs and the Gmail-through-browser fallback are the next slices
-of #56 and are not built here.
+Unsubscribing, archiving in bulk, receipts and tracking numbers, provider APIs and the
+Gmail-through-browser fallback are the next slices of #56 and are not built here.
 """
 
 from __future__ import annotations
@@ -25,25 +24,32 @@ from email import message_from_bytes, policy
 from email.utils import parseaddr, parsedate_to_datetime
 
 from voxa.agent.mailflow import _MAIL_DOMAINS, contact_key
+from voxa.mail import reply_subject
+from voxa.simulation import actions_simulated
 
 log = logging.getLogger(__name__)
 
 __all__ = [
     "CONNECT_TIMEOUT_SECONDS",
     "MAX_MESSAGES",
+    "SIMULATED_REPLY",
     "SPOKEN_SENDERS",
     "Inbox",
     "Message",
     "NOT_CONFIGURED",
+    "ReplyTarget",
     "UNREADABLE",
     "client_factory",
     "connect",
+    "find_latest",
     "unread",
     "close",
     "importance",
     "important",
+    "reply_target",
     "score",
     "read_one",
+    "spoken_no_mail",
     "spoken_summary",
     "spoken_important",
     "spoken_none",
@@ -65,6 +71,7 @@ NOT_CONFIGURED = (
     "Preferences, and I can read your inbox from there."
 )
 UNREADABLE = "I couldn't read your inbox. Your mail server may be busy or the password wrong."
+SIMULATED_REPLY = "Mail reading is simulated: nothing was fetched from your mailbox."
 
 # Headers only: BODY.PEEK reads a body without marking it seen.
 _HEADER_FETCH = "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])"
@@ -104,6 +111,16 @@ class Inbox:
     subjects: tuple[str, ...] = ()
     days: float = 0.0
     messages: tuple[Message, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ReplyTarget:
+    """Where a dictated reply goes and what it is about; ``spoken`` is the line to
+    say instead when there is nothing in the inbox to reply to."""
+
+    address: str = ""
+    subject: str = ""
+    spoken: str = ""
 
 
 def _clean(value: object) -> str:
@@ -326,6 +343,20 @@ def _matches(message: Message, wanted: str) -> bool:
     )
 
 
+def find_latest(messages: Iterable[Message], wanted: str) -> Message | None:
+    """The newest message whose sender, address or subject matches ``wanted``; a
+    message with no date sorts oldest, and None means nothing matched."""
+    best: Message | None = None
+    best_stamp = 0.0
+    for message in messages:
+        if not _matches(message, wanted):
+            continue
+        stamp = _stamp(message)
+        if best is None or stamp > best_stamp:
+            best, best_stamp = message, stamp
+    return best
+
+
 def read_one(client: object, who_or_subject: str) -> str:
     """The decoded body of the message from or about that person or subject, or "".
 
@@ -350,6 +381,31 @@ def read_one(client: object, who_or_subject: str) -> str:
         log.info("mail: reading one message failed: %s", exc)
         return ""
     return ""
+
+
+def spoken_no_mail(who: str) -> str:
+    """One spoken line when there is nothing in the inbox to reply to."""
+    return f"I found no mail from {who}."
+
+
+def reply_target(settings, who: str) -> ReplyTarget:
+    """The newest unread mail from ``who``: its address and reply subject, or the
+    line to speak when there is nothing to reply to. Read-only, like every read
+    here: INBOX is selected ``readonly=True`` and the mailbox is hung up again."""
+    wanted = _clean(who)
+    if actions_simulated() and client_factory is None:
+        return ReplyTarget(spoken=SIMULATED_REPLY)
+    client = connect(settings)
+    if client is None:
+        return ReplyTarget(spoken=UNREADABLE)
+    try:
+        inbox = unread(client)
+        message = find_latest(inbox.messages, wanted) if inbox is not None else None
+        if message is None:
+            return ReplyTarget(spoken=spoken_no_mail(wanted))
+        return ReplyTarget(address=message.address, subject=reply_subject(message.subject))
+    finally:
+        close(client)
 
 
 def _spoken_list(items: Iterable[str]) -> str:
