@@ -9,6 +9,10 @@
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
   that opens in your mail program for you to press Send; "I found no mail from Sam" when there is
   nothing to reply to, and nothing connects under simulation. `tests/test_f627_mail_reply.py`.
+- **The tiny brain's intent shot runs before the "No model is selected yet." toast** (f633; crhy/voxa#69).
+  The toast block sat above the resident-brain fallback, so with no Ollama model selected the turn returned
+  at the toast and the always-loaded little brain never got its shot; the toast now fires after the failed
+  shot, the legacy parsers stay in front, and an interpreter turn still toasts and returns without a shot.
 - **The pause head start survives a slow early check** (f631; crhy/voxa#69). The tiny early check ran on the
   segmenter thread with no deadline, so on a multi-pause turn a slow read delayed the release and the pause
   pass started after it; the check now reads on its own thread with a deadline tied to the early floor, so the
