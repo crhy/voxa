@@ -1,0 +1,35 @@
+{
+  "voice": "jack",
+  "engine": "kokoro",
+  "blend": {
+    "am_echo": 1.0
+  },
+  "model": "onnx-community/Kokoro-82M-v1.0-ONNX",
+  "model_revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+  "licences": "Kokoro-82M model+code: Apache-2.0 (hexgrad/Kokoro-82M); ONNX export: Apache-2.0 (onnx-community)",
+  "description": "A warm, friendly, sexy adult American man of 21-26, General American accent, medium-low pitch, relaxed and easy-going, close microphone, quiet room.",
+  "lang": "en-us",
+  "speed": 1.0,
+  "sampling_rate": 24000,
+  "channels": 1,
+  "seconds": 11.8,
+  "sample_text": "Good morning \u2014 I'm Maggie, and I'll be your voice from now on. Tell me what you'd like to do next, and I'll take care of it right away. That's a lovely idea; let's find somewhere quiet and have a look together, shall we?",
+  "created_utc": "2026-12-05T13:01:52+00:00",
+  "designed_not_cloned": true,
+  "note": "Kokoro-82M voice blend (am_echo 1.0) designed by tools/design_voices.py for the Jack character; jack.wav is a sample render, not a model input.",
+  "screen": {
+    "wav": "/media/rhy/data/voxa-voice/samples/jack-1.wav",
+    "seconds": 11.8,
+    "f0_median_hz": 104.47516465403972,
+    "f0_std_hz": 26.702923378998324,
+    "wer": 0.0,
+    "heard": "Good morning, I'm Maggie, and I'll be your voice from now on. Tell me what you'd like to do next, and I'll take care of it right away. That's a lovely idea, let's find somewhere quiet and have a look together, shall we?",
+    "language": "en",
+    "language_probability": 0.9999,
+    "clipped": false,
+    "internal_silence_s": 0.35,
+    "lufs": -19.452604538803318,
+    "fails": [],
+    "pass": true
+  }
+}

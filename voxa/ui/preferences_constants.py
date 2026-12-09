@@ -17,10 +17,33 @@ WEB_SEARCH_VALUES = ["auto", "always", "never"]
 WEB_SEARCH_LABELS = ["Automatically when needed", "Always search", "Never search"]
 
 TTS_VOICES = [
-    # vx16: Maggie is DESIGNED and fully local (voice-server/ + voxa/voiceinstall.py); her id
-    # starts with "local:", which routes speech.py to the local voice server and its fallbacks.
-    # The DEFAULT voice is untouched — rhY decides after listening (docs/notes/vx16-maggie.md).
+    # vx16: Maggie is DESIGNED and fully local (voice-server/ + voxa/voiceinstall.py); ids start
+    # with "local:", which routes speech.py to the local voice server and its fallbacks.
+    # vx17: every roster character has a designed local voice (tools/design_voices.py,
+    # docs/notes/vx17-character-voices.md); Aoife speaks as Maggie ("local:maggie"). The DEFAULT
+    # voice is untouched — rhY decides after listening.
     ("Maggie — Ireland female (local)", "local:maggie"),
+    ("Aiyana — Native America female (local)", "local:aiyana"),
+    ("Amara — Nigeria female (local)", "local:amara"),
+    ("Arjun — India male (local)", "local:arjun"),
+    ("Camille — France female (local)", "local:camille"),
+    ("Charlotte — Britain female (local)", "local:charlotte"),
+    ("Chidi — Nigeria male (local)", "local:chidi"),
+    ("Etienne — France male (local)", "local:etienne"),
+    ("Grace — US female (local)", "local:grace"),
+    ("Greta — Germany female (local)", "local:greta"),
+    ("Hiroshi — Japan male (local)", "local:hiroshi"),
+    ("Jack — US male (local)", "local:jack"),
+    ("Juan — Mexico male (local)", "local:juan"),
+    ("Klaus — Germany male (local)", "local:klaus"),
+    ("Koda — Native America male (local)", "local:koda"),
+    ("Layla — Arabia female (local)", "local:layla"),
+    ("Oliver — Britain male (local)", "local:oliver"),
+    ("Omar — Arabia male (local)", "local:omar"),
+    ("Priya — India female (local)", "local:priya"),
+    ("Sakura — Japan female (local)", "local:sakura"),
+    ("Seamus — Ireland male (local)", "local:seamus"),
+    ("Valentina — Mexico female (local)", "local:valentina"),
     ("Aria — US female", "en-US-AriaNeural"),
     ("Jenny — US female", "en-US-JennyNeural"),
     ("Guy — US male", "en-US-GuyNeural"),
