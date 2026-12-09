@@ -1,6 +1,6 @@
 # Voxa changelog
 
-## Unreleased
+## 0.1.11 — 2026-12-05
 
 ### New
 
@@ -71,6 +71,45 @@
 - **The big brain now reviews the little brain for real (#116 §6).** After each spoken small-brain answer, and only when the big brain is on and answering, Voxa quietly asks it one fixed question — is that answer right? — and the big brain answers with JSON `{"agree": …, "better": …}`. Real disagreements: at the next quiet moment (never over the user, never mid-reply) Voxa says the "Correction: …" line, and every disagreement is appended to `~/.local/state/voxa/review_cases.jsonl` (or `$XDG_STATE_HOME`) as training data for the little model. Bad or missing JSON counts as agreement; the review runs on its own thread and never delays the reply it reviews.
 - **Claude and ChatGPT can be the big brain now (crhy/voxa#137).** Preferences → Big brain picks the provider: local (today's OpenAI-compatible server, default and byte-identical), **Claude** (Anthropic, model `claude-opus-5-5` at effort `medium`, low|medium|high|xhigh|max) or **ChatGPT** (`https://api.openai.com/v1`, model `gpt-5`). The api key is pasted into Preferences once and lives only in the system keyring — it is never shown, logged or written to disk — and Voxa checks it under the keyring's own names (`"anthropic api key"`, `"openai api key"`). Cloud brains get their own liveness budget (20 s to the first delta, `big_brain_cloud_first_token_s`) instead of the local 2.5 s, their `/models` probe waits 3 s instead of 0.3 s and re-checks after a minute, and because every escalated token costs money, the §6 review against a cloud big brain only runs when "Review answers with the paid big brain" is switched on. Nothing about picking Claude or ChatGPT is required: local stays the default.
 
+- **Maggie, and a designed local voice for every character** (vx16, vx16b, vx17, vx19). Maggie is a
+  designed voice - built from text, never cloned from a real speaker - that runs offline on Voxa's own
+  voice server: the server is supervised (a killed one restarts and warms up), synthesis streams the
+  first clause to the audio sink before the sentence ends (text-to-first-audio p50 ~0.8 s on CPU), and
+  the render tap and echo reference keep following her local voice, so she still hears herself
+  correctly. Every Voxa character ships its own screened local voice (Kokoro blends, Charlotte on
+  Qwen3-TTS VoiceDesign), each far enough from every other, each falling back to its own character's
+  Edge voice - and then eSpeak - when the server is not installed. `tools/voice_screen.py` screens any
+  candidate WAV against its intended text (pitch band, WER, silence, clipping) before it ships.
+- **Live dictation types while you talk** (rhY 2026-12-04). Dictation used to show nothing until each
+  sentence ended, then typed it all at once. Now the growing utterance goes to Whisper as you speak
+  (one pass at a time) and the words two passes agree on are typed immediately; at the pause the final
+  pass replaces the typed text from the first differing character. Command words (stop dictating, undo,
+  send, the wake word) are never typed early, and a command takes back what its utterance typed.
+  `tests/test_livedictation.py`.
+- **Websites said out loud open in the browser** (vx20, vx20b, crhy/voxa#139-era routing). Glued
+  ("openspacedlinux.com"), spaced ("open, spaced, linux.com"), dot-spoken ("open wikipedia dot org")
+  and fuzzy ("rhye music.com" -> rhymusic.com, resolved from history and DNS) site names go to the
+  browser instead of the chat; "summarize this website" / "tell me about <site>" fetches the page once
+  and speaks a short summary, saying once when the fetch fails.
+- **"What is the price of Bitcoin" answers with no exchange account** (vx14). Public tickers - your
+  configured exchange first if you have one, then Kraken, Coinbase and Bitstamp, each with a 3 s
+  timeout - answer "Bitcoin is 98,450 US dollars right now, according to Kraken." Any named currency
+  and the inverse ("one pound in bitcoin") work; when every source is down she says so plainly.
+  Trading, balance and orders still need the trade-only key exactly as before.
+- **Both brains picked in Preferences** (vx02). The Local AI group is the "Small brain" with its GGUF
+  picker; the "Big brain" group sits behind a "Use a big brain" switch and shows Server address,
+  Model and Effort per provider - all saved when Preferences closes.
+- **Model sizes and the big brain's model list** (vx03). Model rows show their size ("NN GB" or "Size
+  unknown") instead of stuck "Calculating size...", and the Local big brain's model entry gained a
+  picker fed by the server's own model list ("Server not answering" when it is down).
+- **The small brain loads when Voxa starts, not at the first question** (rhY 2026-12-04): the first
+  live model list warms the selected model once. barge.log times her replies
+  (reply-text / speak-start / speak-end), so the gap between text and voice is measured, not guessed.
+- **OFFLINE takes effect at once** (vx13): saying it stops the microphone immediately; a slow stop runs
+  off the GTK thread so the window never freezes in the meantime.
+- **Voxa's fact base is readable in the Flatpak** (e7b31e82): the sandbox now allows reading
+  ~/factbase, so the notes above can be quoted on an installed Voxa.
+
 ### New
 
 - **Voxa downloads the smallest model for you at first run.** When Ollama is installed but has no model yet, the welcome now pulls the smallest model itself, so you reach "You're all set" without opening the model screen and clicking Download. (#76)
@@ -96,6 +135,41 @@
   so the reference is treated as active by definition and the microphone is never credited to the
   user on that reading — attribution abstains (degraded) and the words/joint gate decide.
   (`voxa/attribution.py`, `voxa/window.py`, #72)
+
+- **Hearing her own voice in the Flatpak: the echo reference was silent** (vx09). The render tap
+  attached and followed the timeline inside the sandbox, but `reference_level()` was fed only by the
+  monitor path - so the barge-in gate always read ref_level 0.000 and heard her own reply as the user.
+  The level is now fed from the render timeline in `_mix_or_passthrough`, proven before/after through
+  the open microphone with `tools/echo_reference_probe.py` against the installed Flatpak.
+- **No long silences inside a spoken reply** (vx10). The ~20 s dead air came from one huge
+  markup-laden edge-tts blob: the reply is now cleaned (source tags and stray quotes stripped, blank
+  lines collapsed) and split into abbreviation/URL/ellipsis-safe sentences, sent one speakable piece at
+  a time - a 173-character ~11.5 s blob became three utterances of at most ~4.2 s. (edge-tts is held
+  at 7.4.2 or newer, 80afb323.)
+- **One voice per conversation** (vx12). The real sudden switches are fixed: an "answer in French"
+  language leaked into every later reply, adjectural "in German cinemas" switched her voice, a failing
+  edge-tts start skipped the retry and fell straight to a robot voice, and streamed pieces re-read the
+  voice and rate so a mid-answer change switched her voice or pace. Every path that can leave the
+  chosen voice logs a `voice-switch` line to barge.log.
+- **Lockups on a busy machine** (vx24, crhy/voxa#134). The card gauge polled an idle GPU every 2 s;
+  `GpuPollPolicy` now backs off to 10 s when idle (~30 -> ~6 nvidia-smi probes/min) and stays fast
+  when busy, and a GTK main-loop watchdog (`voxa/watchdog.py`) logs any main-thread block over 200 ms
+  with its stack - it caught a real 0.7 s block in a live run.
+- **A small brain the GPU cannot hold** (vx04, vx06). Ollama asks for `keep_alive 30m`, and when no
+  card can hold the brain (weights x 1.3 + 768 MiB free) it runs CPU-only (`num_gpu 0`,
+  `-ngl 0`), with the Local AI dot reading "CPU (GPUs full)"; Whisper and the small brain now pick the
+  card with the most free VRAM instead of the busiest one.
+- **The barge-in buffer spent its audio** (vx07). A request never marked the frames it consumed, so
+  the next span kept everything until the 120 s cap and the candidate check re-transcribed 120 s each
+  time. `consume_request` now spends the frames each request queued; the next span starts at the first
+  speech after the request, and her own reply and an undecided span are never spent.
+- **Ollama's dot follows its own answer** (4930ebc2): a live model list means the server is online.
+- **The task rail sat over the controls** (crhy/voxa#139, 10d25a73, vx05b). Tips, the task rail and
+  the bottom-left controls are one vertical box now: GTK lays them out one under another, a capped
+  rail scrolls inside its own space, and nothing spills at 850x620 or larger
+  (`tests/test_task_panel_vx05.py`, `tests/test_task_panel_139.py`).
+- **CI lint is green** (98f80ebe, vx18): the real bugs ruff found are fixed and the tools/ scripts the
+  gate lints are clean.
 
 ## 0.1.10 — 2026-11-26
 
