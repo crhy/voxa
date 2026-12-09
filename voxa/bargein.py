@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # annotation only: this module stays import-free at run time
+    from .attribution import SourceDecision
 
 OWN_VOICE_OVERLAP = 0.6
 BASELINE_ALPHA = 0.05
@@ -231,7 +235,7 @@ def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw:
 
 
 def source_decision(heard: str, speaking_now: str, recently_spoken: str = "", raw: str = "",
-                    evidence=None, level_ratio: float | None = None) -> "SourceDecision":
+                    evidence=None, level_ratio: float | None = None) -> SourceDecision:
     """The three-way answer for one candidate: user, echo, or undecided.
 
     ``bargectl`` uses this directly, because "uncertain" is an outcome of its own: the audio and

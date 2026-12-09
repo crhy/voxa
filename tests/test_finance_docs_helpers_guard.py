@@ -36,7 +36,6 @@ import pytest
 
 from voxa.agent import finance_docs
 
-
 # --- folder_name ------------------------------------------------------------
 
 

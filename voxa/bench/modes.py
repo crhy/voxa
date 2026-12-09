@@ -20,7 +20,8 @@ from pathlib import Path
 import numpy as np
 
 from ..anc import aec3_available
-from ..dtln import DtlnCanceller, dtln_available as _dtln_stage_available
+from ..dtln import DtlnCanceller
+from ..dtln import dtln_available as _dtln_stage_available
 
 SR = 16000
 
@@ -435,7 +436,9 @@ def _nkf_classes():
     class KGNet(nn.Module):
         def __init__(self, L, fc_dim, rnn_layers, rnn_dim):
             super().__init__()
-            self.L = L; self.rnn_layers = rnn_layers; self.rnn_dim = rnn_dim
+            self.L = L
+            self.rnn_layers = rnn_layers
+            self.rnn_dim = rnn_dim
             self.fc_in = nn.Sequential(ComplexDense(2 * L + 1, fc_dim, bias=True), ComplexPReLU())
             self.complex_gru = ComplexGRU(fc_dim, rnn_dim, rnn_layers, bidirectional=False)
             self.fc_out = nn.Sequential(ComplexDense(rnn_dim, fc_dim, bias=True), ComplexPReLU(),
@@ -513,7 +516,8 @@ class NkfCanceller:
         return (y - echo).cpu().numpy().reshape(-1)
 
     def process(self, mic, ref) -> np.ndarray:
-        mic = np.asarray(mic, "float32"); ref = np.asarray(ref, "float32")
+        mic = np.asarray(mic, "float32")
+        ref = np.asarray(ref, "float32")
         n = min(mic.size, ref.size)
         if n == 0:
             return np.zeros(0, "float32")

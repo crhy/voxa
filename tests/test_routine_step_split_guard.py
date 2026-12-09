@@ -36,7 +36,6 @@ import pytest
 from voxa.agent import routines
 from voxa.agent.planner import COMMAND_VERBS
 
-
 # --- _starts_with_verb --------------------------------------------------------
 
 _VERB_ROWS = [

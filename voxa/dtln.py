@@ -103,7 +103,7 @@ class DtlnCanceller:
         self._double_talk_notes = 0
 
     def _feed(self, session, names, out_names, *vals):
-        return session.run(out_names, dict(zip(names, vals)))
+        return session.run(out_names, dict(zip(names, vals, strict=False)))
 
     def process(self, mic, ref) -> np.ndarray:
         """Clean ``mic`` against ``ref`` (the exact far-end samples Voxa played over the same span).
@@ -123,7 +123,7 @@ class DtlnCanceller:
             hi = lo + BLOCK_SHIFT
             left = max(0, -lo)
 
-            def _win(buf):
+            def _win(buf, lo=lo, hi=hi, left=left):
                 seg = buf[max(lo, 0):hi] if hi > 0 else np.zeros(0, "float32")
                 return np.concatenate([np.zeros(left, "float32"), seg])[:BLOCK_SHIFT]
 

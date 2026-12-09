@@ -9,11 +9,11 @@ is now_utc = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc) as measured.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from voxa.agent import worldtime as w
 
-NOW_UTC = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
+NOW_UTC = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
 
 # --- _title_case --------------------------------------------------------------

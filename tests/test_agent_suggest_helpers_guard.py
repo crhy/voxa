@@ -21,15 +21,14 @@ expectations.
 from __future__ import annotations
 
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime
 
 from voxa.agent import suggest as S
 
 
 def _iso(seconds: float) -> str:
-    from datetime import timezone
 
-    return datetime.fromtimestamp(seconds, tz=timezone.utc).isoformat(timespec="seconds")
+    return datetime.fromtimestamp(seconds, tz=UTC).isoformat(timespec="seconds")
 
 
 # --- _direct_browser / _direct_gmail / _direct_youtube ----------------------

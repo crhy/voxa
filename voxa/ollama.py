@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import hardware
 from .backend import (
     CONTEXT_LIMIT,
     DOWN,
@@ -182,6 +183,29 @@ def ollama_display_name(manifest_relative: Path) -> str:
     return "/".join(parts[:-1]) + ":" + parts[-1]
 
 
+# Task vx04: a small brain that cannot live on the GPU runs on the CPU, and
+# Ollama must keep it resident between turns instead of reloading it for every
+# heard question ("Loading spaced:0.8b-facts… 9s" all day, rhY 2026-12-03).
+SMALL_BRAIN_KEEP_ALIVE = "30m"
+# The first request after a model change may sit through Ollama's cold load;
+# keep_alive keeps the model resident afterwards, so the normal timeout does.
+SMALL_BRAIN_COLD_LOAD_SECONDS = 60.0
+SMALL_BRAIN_STREAM_SECONDS = 180.0
+
+# Model name -> installed size as Ollama itself reports it, and the models that
+# have already streamed in this process. Module-level because Voxa builds a
+# fresh client per request (backend.client_for): the choice is per model, not
+# per client, and a model change must decide again.
+_SMALL_BRAIN_SIZES: dict[str, int] = {}
+_SMALL_BRAIN_STREAMED: set[str] = set()
+
+
+def _small_brain_model_key(name: str) -> str:
+    """Tag-normalise a model name: an untagged name is Ollama's ``:latest``."""
+    stripped = str(name).strip()
+    return stripped if ":" in stripped else f"{stripped}:latest"
+
+
 def installed_choice(saved: str, models: list[str]) -> str:
     """The installed model the saved picker choice names, or "" when nothing does.
 
@@ -238,10 +262,72 @@ class ModelInfo:
 
 
 class OllamaClient:
-    def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:11434",
+        timeout: float = 5.0,
+        small_brain_on_gpu: bool | None = None,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        # None: ask the machine (task vx04). False/True: told, e.g. by a test.
+        self._small_brain_on_gpu = small_brain_on_gpu
         self._active_cancel: threading.Event | None = None
+
+    def small_brain_on_gpu(self, model: str) -> bool:
+        """True when ``model``'s requests may put layers on a graphics card.
+
+        The size is what Ollama's own model list reports for this model, set
+        against the VRAM free on each card right now: with the big coding model
+        loaded, the cards hold a few hundred MiB each and 777 MiB of weights do
+        not fit (task vx04, measured). A size or card we cannot read keeps
+        today's behaviour: Ollama picks the GPU itself.
+        """
+        if self._small_brain_on_gpu is not None:
+            return self._small_brain_on_gpu
+        size = self._small_brain_size_bytes(model)
+        if size is None:
+            return True
+        return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+
+    def _small_brain_request_on_gpu(self, model: str) -> bool:
+        """The decision ``generate_stream`` sends, without asking Ollama again.
+
+        The picker (``small_brain_on_gpu``) measures the size once per model and
+        fills ``_SMALL_BRAIN_SIZES``; a request re-reads the free VRAM, which
+        follows Strata loading and unloading between turns. A model the picker
+        has never seen keeps today's behaviour: no num_gpu in the request.
+        """
+        if self._small_brain_on_gpu is not None:
+            return self._small_brain_on_gpu
+        size = _SMALL_BRAIN_SIZES.get(_small_brain_model_key(model))
+        if size is None:
+            return True
+        return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+
+    def _small_brain_size_bytes(self, model: str) -> int | None:
+        """The installed size Ollama reports for ``model``, read once per model."""
+        key = _small_brain_model_key(model)
+        size = _SMALL_BRAIN_SIZES.get(key)
+        if size is not None:
+            return size
+        try:
+            infos = self.list_models_detailed()
+        except OllamaError:
+            return None
+        for info in infos:
+            if info.size_bytes > 0:
+                _SMALL_BRAIN_SIZES[_small_brain_model_key(info.name)] = info.size_bytes
+        return _SMALL_BRAIN_SIZES.get(key)
+
+    def _small_brain_timeout(self, model: str) -> float:
+        """The first request after a model change covers Ollama's cold load
+        (task vx04: aborting it is how the "loading… 9s" loop started); after
+        that keep_alive holds the model resident, so the normal timeout applies."""
+        if model in _SMALL_BRAIN_STREAMED:
+            return SMALL_BRAIN_STREAM_SECONDS
+        _SMALL_BRAIN_STREAMED.add(model)
+        return max(SMALL_BRAIN_STREAM_SECONDS, SMALL_BRAIN_COLD_LOAD_SECONDS)
 
     def health(self) -> BackendStatus:
         """Ollama answers on its base URL while it runs, even before models load."""
@@ -361,12 +447,21 @@ class OllamaClient:
             # response, not a hidden scratchpad, so disable thinking for both
             # chat and single-shot voice requests.
             "think": False,
+            # Task vx04: the small brain answers every heard question, so it
+            # must stay resident between turns instead of being reloaded by
+            # Ollama each time.
+            "keep_alive": SMALL_BRAIN_KEEP_ALIVE,
             # Spoken answers are read aloud, so they want the same stability as a
             # dictation: Ollama's default 0.8 temperature made small models drift into
             # confident nonsense on plain facts ("100 minutes in an hour"). A cool 0.2
             # keeps short spoken answers factual and repeatable.
             "options": {"num_predict": num_predict, "temperature": 0.2},
         }
+        if not self._small_brain_request_on_gpu(model):
+            # The GPUs cannot hold this brain: every request says so, before
+            # Ollama starts fitting layers, spills and aborts the load (vx04).
+            body["options"]["num_gpu"] = 0
+        stream_timeout = self._small_brain_timeout(model)
         if chat:
             body["messages"] = [dict(message) for message in messages]
         else:
@@ -386,7 +481,7 @@ class OllamaClient:
                 method="POST",
             )
             try:
-                with open_url(request, timeout=180) as response:
+                with open_url(request, timeout=stream_timeout) as response:
                     for raw_line in response:
                         if cancel_event.is_set():
                             break

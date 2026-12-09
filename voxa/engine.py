@@ -59,6 +59,7 @@ def server_command(
     server: str,
     gpu_choice: str = "auto",
     device: str = "auto",
+    offload: bool = True,
 ) -> list[str]:
     """Command for Voxa's own engine: all layers on the GPU when there is one, else CPU.
 
@@ -72,10 +73,14 @@ def server_command(
     the card is named rather than hidden behind ``CUDA_VISIBLE_DEVICES``
     because that variable renumbers the visible cards, which would make
     ``cuda:<index>`` point at the wrong one.
+
+    ``offload`` is the measured decision of task vx04: False says the cards
+    cannot hold this brain right now, so llama-server starts with ``-ngl 0``
+    and never tries to fit layers it would only spill and abort.
     """
     device = device.strip().casefold()
     gpu_choice = gpu_choice.strip().casefold()
-    layers = "0" if device == "cpu" or gpu_choice == "cpu" else "99"
+    layers = "0" if not offload or device == "cpu" or gpu_choice == "cpu" else "99"
     command = [
         server,
         "--model",

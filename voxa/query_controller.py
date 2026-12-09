@@ -753,6 +753,14 @@ class QueryController:
 
     # ---- warming a picked model up --------------------------------------------------
 
+    def warm_up_once(self, model: str) -> None:
+        """Load the small brain the first time its server answers, so the first question
+        never waits for the model (rhY 2026-12-04: "it should load immediately when she boots")."""
+        warmed = self.__dict__.setdefault("_warmed_models", set())
+        if model and model not in warmed:
+            warmed.add(model)
+            self.warm_up(model)
+
     def warm_up(self, model: str) -> None:
         # Loading a model into memory does not need the microphone, so this runs
         # whether the assistant is ACTIVE or OFFLINE. A 1-token request makes the

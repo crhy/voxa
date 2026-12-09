@@ -27,7 +27,6 @@ from voxa.agent.tools.trips import (
     _section_header,
 )
 
-
 # --- _day_count ----------------------------------------------------------------
 
 

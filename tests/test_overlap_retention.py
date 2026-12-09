@@ -14,7 +14,6 @@ handed, a stub voice detector. No model, no network, no sound device, no sleepin
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -217,7 +216,6 @@ def test_onset_pins_from_onset_minus_the_half_second_pre_roll() -> None:
     assert ring.pin(seq=80) is True
     # Frame 80 ends at 1.62 s; the span must start half a second before that onset.
     onset_t = ring.pinned()[0].t_s  # not the onset frame: the pre-roll start
-    last = ring.pinned()[-1]
     pinned = ring.pinned()
     onset_frame = next(frame for frame in pinned if frame.seq == 80)
     assert 0.48 <= onset_frame.t_s - onset_t <= 0.52, (onset_frame.t_s, onset_t)
@@ -239,7 +237,7 @@ def test_the_pin_walks_back_over_the_run_of_speech_the_onset_belongs_to() -> Non
 def a_pinned_ring():
     clock = [0.0]
     ring = CaptureRing(clock=lambda: clock[0], window_seconds=0.4, pre_roll_seconds=0.0)
-    for index in range(20):  # 0.4 s
+    for _index in range(20):  # 0.4 s
         clock[0] += 0.02
         ring.add(pcm(0.02, USER_LEVEL), float(USER_LEVEL))
     ring.pin(seq=10)
@@ -254,7 +252,7 @@ def test_the_raw_ring_keeps_at_least_one_second_of_the_pre_onset_region() -> Non
     clock = [0.0]
     ring = CaptureRing(clock=lambda: clock[0])
     # 1.2 s of frames while muted (her playback), raw capture carried on every frame.
-    for index in range(60):
+    for _index in range(60):
         clock[0] += 0.02
         ring.add(pcm(0.02, ECHO_LEVEL), float(ECHO_LEVEL), raw=pcm(0.02, USER_LEVEL))
     # The onset lands on the last frame; the pinned span must reach back at least 300 ms and
@@ -273,7 +271,7 @@ def test_the_pin_never_walks_back_past_the_onset_minus_pre_roll_floor() -> None:
     reach arbitrarily far back into her own echo and hand the turn a prefix that is only her voice."""
     clock = [0.0]
     ring = CaptureRing(clock=lambda: clock[0], pre_roll_seconds=0.3)
-    for index in range(80):  # 1.6 s, every frame "loud" (echo during playback)
+    for _index in range(80):  # 1.6 s, every frame "loud" (echo during playback)
         clock[0] += 0.02
         ring.add(b"\x00" * FRAME_BYTES, float(ECHO_LEVEL))
     ring.pin(seq=60)
@@ -392,7 +390,7 @@ def test_a_raw_ring_cold_start_is_not_used_for_the_first_word() -> None:
 
 def test_a_rolling_trim_can_never_overwrite_a_pinned_span() -> None:
     ring, clock = a_pinned_ring()
-    for index in range(20, 120):  # two more seconds: the window is only 0.4 s
+    for _index in range(20, 120):  # two more seconds: the window is only 0.4 s
         clock[0] += 0.02
         ring.add(pcm(0.02, USER_LEVEL), float(USER_LEVEL))
     assert ring.pinned()[0].seq == 10, "the pinned span was trimmed away"
@@ -473,7 +471,7 @@ def test_mute_and_unmute_never_drop_a_pinned_span() -> None:
 
 
 def test_the_gate_reports_the_onset_the_controller_pins_from() -> None:
-    from voxa.bargectl import BARGE_IN_LISTEN_SECONDS, BargeInController
+    from voxa.bargectl import BargeInController
 
     clock = [10.0]
     control = BargeInController(clock=lambda: clock[0])

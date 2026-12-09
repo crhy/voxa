@@ -268,6 +268,24 @@ class AiServerManager:
                 gpu_env = self._gpu_env()
                 if gpu_env is not None:
                     env_overrides.update(gpu_env)
+                elif normalize_gpu_choice(self.settings.gpu_choice) == "auto":
+                    # Task vx06: "auto" sent nothing, so the host Ollama tried to
+                    # fit the small brain across every card at once. Hand it the
+                    # card with the most free VRAM when a small brain fits there;
+                    # when the cards are read but cannot hold it, keep task vx04's
+                    # CPU path (no GPU layers). No readable card at all changes
+                    # nothing, exactly as before.
+                    cards = hardware.detect_gpu_devices()
+                    if cards:
+                        index = hardware.card_with_most_free_vram(cards)
+                        if index is not None and hardware.small_brain_on_gpu(
+                            hardware.SMALL_BRAIN_DEFAULT_BYTES, hardware.free_gpu_vram_bytes(cards)
+                        ):
+                            env_overrides["CUDA_VISIBLE_DEVICES"] = str(index)
+                            # nvidia-smi numbers cards by PCI bus; CUDA, unless told, fastest first.
+                            env_overrides["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+                        else:
+                            env_overrides["OLLAMA_NUM_GPU"] = "0"
             command = ["ollama", "serve"]
             if self._flatpak:
                 command = self._host_command(command, env_overrides)
@@ -277,16 +295,36 @@ class AiServerManager:
         if not model:
             return None, None
 
+        # Task vx04: decide before llama.cpp starts fitting layers. With the
+        # cards full of another workload, the GGUF brain runs on the CPU. A
+        # brain that is not on disk yet has no measured size and keeps today's
+        # default (task vx06: with no size there is nothing to steer either).
+        size = self._small_brain_size(model)
+        offload = size is None or hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+
         choice = normalize_gpu_choice(self.settings.gpu_choice)
         env_overrides = self._gpu_env(card_named_in_command=True)
+        if choice == "auto" and offload and size is not None:
+            # Task vx06: same as Ollama - "auto" left llama.cpp to its own pick,
+            # which fit layers across the wrong card. With the size measured and
+            # room on one card, point llama.cpp at it with CUDA_VISIBLE_DEVICES
+            # (the card is not named with --device in "auto", so renumbering the
+            # view is safe). When no card has room, offload is False and the
+            # layers come off below (-ngl 0): vx04's CPU path, no card variable.
+            index = hardware.card_with_most_free_vram()
+            if index is not None:
+                env_overrides = {"CUDA_VISIBLE_DEVICES": str(index), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+
         bundled = engine.bundled_server()
         if bundled is not None:
             command = engine.server_command(
-                model, host, port, server=bundled, gpu_choice=choice, device=device
+                model, host, port, server=bundled, gpu_choice=choice, device=device, offload=offload
             )
             return command, env_overrides
 
         command = ["llama-server", "--model", model, "--host", host, "--port", str(port)]
+        if not offload:
+            command += ["-ngl", "0"]
         flags = engine.device_flags(device)
         if flags:
             command += flags
@@ -345,6 +383,20 @@ class AiServerManager:
             hardware.detect_gpu_devices(),
             reserved_gb=hardware.reserved_gpu_gb(self.settings.face_mode, True),
         )
+
+    @staticmethod
+    def _small_brain_size(model: str) -> int | None:
+        """The GGUF brain's size on disk, or None when it is not there yet.
+
+        Task vx04 measured the offload decision against this size; task vx06
+        reuses it as the gate for steering llama.cpp onto a card, so a brain
+        that is still being downloaded (no size) keeps today's shape instead of
+        being steered by a guess.
+        """
+        try:
+            return Path(model).stat().st_size
+        except OSError:
+            return None
 
     @staticmethod
     def _ollama_gpu_env(device: str) -> dict[str, str]:

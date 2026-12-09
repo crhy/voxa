@@ -19,8 +19,7 @@ import threading
 import time
 from dataclasses import replace
 
-from voxa.bargectl import (HOLD, IGNORED, INTERRUPT, OFFLINE, OWN_VOICE, YIELD,
-                          BargeInController, BargeOutcome)
+from voxa.bargectl import HOLD, IGNORED, INTERRUPT, OFFLINE, OWN_VOICE, YIELD, BargeInController, BargeOutcome
 from voxa.hearing import HearingDirector, HearingSample
 from voxa.onset import ONSET_EVIDENCE_MS
 

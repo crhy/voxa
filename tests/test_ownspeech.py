@@ -237,23 +237,24 @@ def _own_with_playback():
 
 def test_same_word_at_that_instant_drops_elsewhere_in_the_clip_it_is_the_users():
     own = _own_with_playback()
-    closed = lambda at: True  # the joint gate measured echo at that moment
+    def closed(at):  # the joint gate measured echo at that moment
+        return True
     # "cancel" heard at 1.15 lands inside her audible "cancel" (1.0-1.4): echo, dropped.
     # "recipe" heard at 5.0 is nowhere near her "recipe" (2.4-2.9): the user's, kept.
-    text, share = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",
+    text, share = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",  # noqa: B005
                             heard_with_times=[("cancel", 1.15, 1.4), ("the", 1.5, 1.6),
                                               ("recipe", 5.0, 5.4)],
                             joint_closed_at=closed)
     # ("the", 1.5) time-matches her audible "the" too - it goes; "recipe" at 5.0 stays.
     assert text == "recipe" and share > 0.0
     # Same word, gate OPEN the whole time: never deleted (an unexplained word is the user's).
-    kept, _ = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",
+    kept, _ = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",  # noqa: B005
                         heard_with_times=[("cancel", 1.15, 1.4), ("the", 1.5, 1.6),
                                           ("recipe", 5.0, 5.4)],
                         joint_closed_at=lambda at: False)
     assert kept == "cancel the recipe"
     # Gate state MISSING (joint None - the degraded path): unchanged, never deleted.
-    kept, _ = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",
+    kept, _ = own.strip("cancel the recipe", protect=["voxa"], evidence="echo",  # noqa: B005
                         heard_with_times=[("cancel", 1.15, 1.4), ("the", 1.5, 1.6),
                                           ("recipe", 5.0, 5.4)])
     assert kept == "cancel the recipe"
@@ -263,7 +264,7 @@ def test_exact_user_repetition_is_never_deleted_by_the_word_timed_rule():
     # handoff 5.2/5.3: she read "cancel", the user says "cancel" at exactly that moment, and
     # the utterance is CONFIRMED near-end (attributed to a second source): kept, period.
     own = _own_with_playback()
-    text, _share = own.strip("cancel", protect=["voxa"], evidence="echo",
+    text, _share = own.strip("cancel", protect=["voxa"], evidence="echo",  # noqa: B005
                              confirmed_user=True,
                              heard_with_times=[("cancel", 1.15, 1.4)],
                              joint_closed_at=lambda at: True)
@@ -274,13 +275,13 @@ def test_protected_command_words_survive_the_barge_in_clip():
     # A "stop"/"cancel" barge-in while she reads DIFFERENT words: no time-match, no drop -
     # and even time-matched words stay when the joint gate never closed on echo.
     own = _own_with_playback()
-    text, _ = own.strip("stop cancel", protect=["voxa"], evidence="echo",
+    text, _ = own.strip("stop cancel", protect=["voxa"], evidence="echo",  # noqa: B005
                         heard_with_times=[("stop", 1.15, 1.4), ("cancel", 1.7, 2.0)],
                         joint_closed_at=lambda at: False)
     assert text == "stop cancel"
     # The rule FIRES around "cancel" (time-match + measured echo): protected or not, it is her
     # echo at that instant - the task's exact wording: kept UNLESS that exact rule fires.
-    text, _ = own.strip("stop cancel", protect=["voxa"], evidence="echo",
+    text, _ = own.strip("stop cancel", protect=["voxa"], evidence="echo",  # noqa: B005
                         heard_with_times=[("stop", 3.5, 3.8), ("cancel", 1.15, 1.4)],
                         joint_closed_at=lambda at: True)
     assert text == "stop"
@@ -293,7 +294,7 @@ def test_joint_closed_at_is_consulted_per_word_not_per_utterance():
     def closed_near(at, near=(1.15, 1.4)):
         return near[0] - 0.2 <= at <= near[1] + 0.2
 
-    text, _ = own.strip("cancel the download", protect=["voxa"], evidence="echo",
+    text, _ = own.strip("cancel the download", protect=["voxa"], evidence="echo",  # noqa: B005
                         heard_with_times=[("cancel", 1.15, 1.4), ("the", 1.45, 1.6),
                                           ("download", 1.8, 2.2)],
                         joint_closed_at=closed_near)
@@ -304,7 +305,7 @@ def test_joint_closed_at_is_consulted_per_word_not_per_utterance():
 
 def test_word_times_that_do_not_align_with_the_transcript_delete_nothing():
     own = _own_with_playback()
-    text, share = own.strip("cancel the download", protect=["voxa"], evidence="echo",
+    text, share = own.strip("cancel the download", protect=["voxa"], evidence="echo",  # noqa: B005
                             heard_with_times=[("cancel", 1.15, 1.4)],  # fewer words than text
                             joint_closed_at=lambda at: True)
     assert text == "cancel the download" and share == 0.0
@@ -314,7 +315,7 @@ def test_degraded_text_only_path_is_unchanged():
     # No word times at all: the f-era lexical filter keeps working exactly as before (the
     # degraded path, handoff 6.5), including protected words.
     own = _own_with_playback()
-    text, _ = own.strip("cancel the download of the recipe", protect=["voxa"], evidence="echo")
+    text, _ = own.strip("cancel the download of the recipe", protect=["voxa"], evidence="echo")  # noqa: B005
     assert text != "cancel the download of the recipe"
 
 
@@ -327,3 +328,15 @@ def test_followup_after_wake_word_keeps_boilerplate_shared_with_last_reply():
     heard = "voxa what is the capital of italy"
     assert own.is_echo(heard, protect=["voxa"]) is False
     assert own.strip(heard, protect=["voxa"])[0] == heard
+
+
+def test_a_short_echo_at_the_start_is_her_own_voice():
+    # Under SHORT_HEARD_WORDS heard words, a 2-word run of her own recent speech at the start
+    # is echo (SHORT_HEARD_RUN). e3e1a13 left that rule unused, so "still working" leaking
+    # from her "Still working on it." reached the turn as if the user had said it.
+    os = OwnSpeech()
+    os.started("Still working on it.")
+    assert os.is_echo("still working")
+    assert os.strip("still working stop", protect=["stop"])[0] == "stop"  # noqa: B005
+    # Two chance words that are NOT a run of her speech stay the user's.
+    assert not os.is_echo("working late")

@@ -258,7 +258,7 @@ def test_an_aligned_path_keeps_its_commands_during_recovery() -> None:
 
 # ------------------------------------------------ f184: self-command held at her OWN playback ----
 
-def _echo_evidence() -> "object":
+def _echo_evidence() -> object:
     """A span the attribution calls her OWN echo: a live reference, the delayed reference explains
     the microphone, the joint gate's mirror verdict held, and nothing supports a second source."""
     from voxa.attribution import SourceEvidence
@@ -271,7 +271,7 @@ def _echo_evidence() -> "object":
     )
 
 
-def _user_evidence() -> "object":
+def _user_evidence() -> object:
     """A span the attribution cleanly supports as a SECOND source (the user over her)."""
     from voxa.attribution import SourceEvidence
     return SourceEvidence(

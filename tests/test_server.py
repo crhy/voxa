@@ -149,7 +149,12 @@ def test_ollama_start_prefixes_with_flatpak_spawn_in_flatpak() -> None:
         flatpak=True,
     )
 
-    assert manager.start() is True
+    # Task vx06: an "auto" choice now also names the card with room, so the
+    # "no extra card variable" shape is asserted on a machine with no readable
+    # card (the probes are canned, exactly as this suite's contract requires).
+    # Assertions are unchanged.
+    with patch("voxa.hardware.detect_gpu_devices", lambda *args, **kwargs: []):
+        assert manager.start() is True
     command, env, _stdout, _stderr = fake.calls[0]
 
     assert command == [

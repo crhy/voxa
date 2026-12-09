@@ -27,21 +27,21 @@ from . import (  # noqa: E402
     speechfit,
     spellings,
     wakelabel,
-    websearch,
     welcome,
 )
 from .agent import (  # noqa: E402
     hearing,
     host,
     intents,
-    interpreter,    issueflow,
+    interpreter,
+    issueflow,
     livetv,
     mailflow,
     planner,
     radio,
     repeat,
     saveflow,
-    screencontext,    ui,
+    ui,
 )
 from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
 from .agent.bigbrain import BigBrain  # noqa: E402
@@ -50,8 +50,8 @@ from .agent.host import host_command  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
 from .agent.player import attach_render_timeline as attach_media_render_timeline  # noqa: E402
-from .agent.progress import working_caption  # noqa: E402
 from .agent.profile import profile_forget, profile_get, profile_set  # noqa: E402
+from .agent.progress import working_caption  # noqa: E402
 from .agent.registry import ToolError  # noqa: E402
 from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer_phrase  # noqa: E402
 from .agent.result import ToolResult  # noqa: E402
@@ -82,8 +82,8 @@ from .agent.tools import (  # noqa: E402
     extract,
     github,
     media,
-    projectsteps,
     profile,
+    projectsteps,
     rebook,
     slides,
     textedit,
@@ -95,24 +95,16 @@ from .agent.tools import (  # noqa: E402
 )
 from .agent.tools import briefing as briefing_tool  # noqa: E402
 from .agent.tools import interpreter as interpreter_tools  # noqa: E402
-from .agent.tools.web import get_session  # noqa: E402
 from .agent.turnlog import TurnLog  # noqa: E402
-from .anc import Aec3Canceller, EchoCanceller as AncCanceller, aec3_available  # noqa: E402
-from .dtln import DtlnCanceller, dtln_available  # noqa: E402
-from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
-from .bargectl import BargeInController, HOLD, YIELD  # noqa: E402
-from .bargein import (BargeInGate, TurnStateMachine, decide_bargein,  # noqa: E402
-                      is_own_voice)
-from .turngate import LiveTurnDirector  # noqa: E402
-from .hearing import HearingDirector, HearingSample  # noqa: E402
-from .onset import level_dbfs, power_dbfs  # noqa: E402
+from .anc import Aec3Canceller, aec3_available  # noqa: E402
+from .anc import EchoCanceller as AncCanceller  # noqa: E402
 from .attribution import ECHO, MIN_REFERENCE_POWER, SourceEvidence, attribute  # noqa: E402
 from .attribution import EchoPathBaseline as _EchoPathBaseline  # noqa: E402
-from .voicedetect import (SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate,  # noqa: E402
-                          VoiceDetector)
-from .jointgate import feed_joint_frames  # noqa: E402
+from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
 from .backend import AIBackend, backend_label, client_for  # noqa: E402
 from .backend import chat_model as backend_chat_model  # noqa: E402
+from .bargectl import HOLD, YIELD, BargeInController, BargeOutcome  # noqa: E402
+from .bargein import TurnStateMachine  # noqa: E402
 from .catalog import CatalogUnavailable, load_catalog, refresh_and_cache, refresh_due  # noqa: E402
 from .config import ConfigStore, gpu_choice_index, normalize_gpu_choice  # noqa: E402
 from .controller import AssistantController, ControllerPorts  # noqa: E402
@@ -122,40 +114,37 @@ from .conversation import (  # noqa: E402
     strip_wake_word,
 )
 from .dictation import DictationController  # noqa: E402
-from .endpoint import EndpointPolicy  # noqa: E402
+from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .echo import (  # noqa: E402
     default_monitor_source,
     remove_leftover_devices,
 )
+from .endpoint import EndpointPolicy  # noqa: E402
 from .generation import Generation  # noqa: E402
 from .hardware import (  # noqa: E402
-    MODEL_CATALOG,
     Gpu,
     GpuUsage,
     detect_available_model_memory_gb,
     detect_gpus,
-    no_gpu_suggestions,
     reserved_gpu_gb,
     sample_gpu_usage,
-    suggest_models,
 )
-from .installer import InstallerError, install_ollama, ollama_installed  # noqa: E402
-from .llamacpp import LlamaCppClient, StrataClient  # noqa: E402
-from .modelwait import models_to_show, wait_for_models  # noqa: E402
-from .model_choices import NOT_INSTALLED_SUFFIX, backend_offline_message, model_choices  # noqa: E402
+from .hearing import HearingDirector, HearingSample  # noqa: E402
+from .installer import ollama_installed  # noqa: E402
+from .jointgate import feed_joint_frames  # noqa: E402
+from .livedictation import LiveDictationSession  # noqa: E402
+from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
+from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
+from .onset import level_dbfs, power_dbfs  # noqa: E402
 from .ownspeech import OwnSpeech  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
 from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
-from .pausewords import is_pause_request, resume_request  # noqa: E402
+from .pausewords import is_pause_request  # noqa: E402
+from .preferences_mixin import PreferencesMixin  # noqa: E402
 from .query_controller import (  # noqa: E402
-    AI_APOLOGY,
-    WEBSITE_MEMORY_SECONDS,
     QueryController,
     QueryHooks,
-    short_model_name,
-    site_of_url,
-    website_fresh,
 )
 from .replylang import LANGUAGES, is_only_a_language_request, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
@@ -164,32 +153,26 @@ from .speech import SpeechService  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
+from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
-from .ui.avatars import character_choices, describe_characters, find_character, get_avatar  # noqa: E402
+from .ui.avatars import describe_characters, find_character, get_avatar  # noqa: E402
 from .ui.focus_window import overlay_supported  # noqa: E402
+from .ui.glib_idle import idle  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
 from .ui.live_face import LiveFaceClient, decode_audio_to_pcm16k  # noqa: E402
-from .ui.model_selector import NOT_INSTALLED_SUFFIX, ai_status_for_backend, gpu_status_detail  # noqa: E402
+from .ui.model_selector import ai_status_for_backend, gpu_status_detail  # noqa: E402
+from .ui.preferences_constants import (  # noqa: E402
+    GPU_CHOICE_FIXED_LABELS,
+    GPU_CHOICE_SUBTITLE,
+    MODEL_WAIT_ATTEMPTS,
+    MODEL_WAIT_DELAY,
+)
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
 from .ui.state import AssistantModel, AssistantState  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
-from .preferences_mixin import PreferencesMixin
-from .ui.glib_idle import idle
-from .ui.list_factory import string_item_factory
-from .ui.preferences_constants import (
-    APPEARANCE_LABELS,
-    APPEARANCE_VALUES,
-    GPU_CHOICE_FIXED_LABELS,
-    GPU_CHOICE_SUBTITLE,
-    MODEL_WAIT_ATTEMPTS,
-    MODEL_WAIT_DELAY,
-    TTS_VOICES,
-    WEB_SEARCH_LABELS,
-    WEB_SEARCH_VALUES,
-    WHISPER_MODELS,
-)
+from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
 log = logging.getLogger("voxa.window")
 
@@ -1999,11 +1982,26 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             # the engine's health (paths never contain spaces, so ai_status_for
             # would read "online" even with the server down).
             models = smallbrain.available_labels(self.settings.llamacpp_model)
-        status = ai_status_for_backend(backend, models, self.ai_server.health().status)
+        server_status = self.ai_server.health().status
+        if backend == "ollama" and generation is not None:
+            # Ollama answered (a live list): online even if the 5 s start-up wait gave up; load the brain now.
+            server_status = SERVER_READY
+            self._query.warm_up_once(self.settings.ollama_model)
+        status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
+        # Task vx04: with no card able to hold the brain, Ollama runs it on the
+        # CPU; the dot says so once. Only the Ollama client has a decision, and
+        # a client that predates the contract (same guard as is_model_loaded)
+        # has none to report.
+        gpus_full = False
+        if backend == "ollama":
+            small_brain_probe = getattr(self._ai_client(), "small_brain_on_gpu", None)
+            gpus_full = small_brain_probe is not None and not small_brain_probe(
+                self.settings.ollama_model
+            )
         detail = "" if backend == "strata" else gpu_status_detail(
-            self.settings.gpu_choice, tuple(gpu.index for gpu in self._detected_gpus)
+            self.settings.gpu_choice, tuple(gpu.index for gpu in self._detected_gpus), gpus_full
         )
         self.shell.model_selector.set_status(status, detail)
         self.ollama_models = models
@@ -2726,6 +2724,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         heard = self.conversation.last_heard if self.conversation is not None else text
         # Test builds: every accepted request, as heard and as passed on (see _trace_ignored).
         self._barge_trace("request", heard=heard[:160], text=text[:160])
+        if self.conversation is not None:
+            # vx07: this request spends its audio, so barge-in never re-reads answered turns.
+            self.conversation.consume_request()
         if self.assistant.is_paused:
             allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share())
             if not allowed:
@@ -3847,12 +3848,13 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._external_dictation = True
         self._last_dictated = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
+        self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
+                                                    lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
         if self.conversation is not None:
             self.conversation.hold_prompt()
+            self.conversation.on_partial_text = self._live_dictation.partial
         if target:
-            # Window discovery/application launch can take seconds. Dictation
-            # mode must become active immediately, so focus the destination in
-            # parallel and let the acknowledgement play without waiting on it.
+            # Focusing the destination can take seconds: do it in parallel, dictation starts now.
             def focus_destination() -> None:
                 try:
                     result = windows.switch_to({"name": target})
@@ -3884,7 +3886,10 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._external_dictation = False
         if self.assistant_model.state is AssistantState.DICTATING:
             self.assistant_model.set_state(AssistantState.READY, "")
+        if getattr(self, "_live_dictation", None) is not None:
+            self._live_dictation.close()
         if self.conversation is not None:
+            self.conversation.on_partial_text = None
             self.conversation.release_prompt()
 
     def _start_issue_flow(self, project: str, heard: str) -> None:
@@ -4024,6 +4029,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         """Handle one utterance while dictating: type it, undo it, send it, or stop."""
         generation = self._dictation_generation.value
         action = parse_dictation_control(text)
+        live = getattr(self, "_live_dictation", None)
+        if action and live is not None:
+            live.discard()  # a command's own words, typed live, are taken back
         if action == "stop":
             self._stop_external_dictation()
             self._on_tool_finished(ToolResult.success("Stopping dictation."))
@@ -4045,17 +4053,9 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
             self._run_tool(intents.ToolCall("send_gmail", {}), text)
             return
 
-        typed = format_dictation(text)
-        self._last_dictated = typed
+        self._last_dictated = format_dictation(text)
         self._log_action(text, "dictation", ok=True)
-
-        def worker() -> None:
-            try:
-                typing.type_text(typed)
-            except Exception:  # noqa: BLE001 - worker boundary
-                idle(self._dictation_note, "I can't type here.", generation)
-
-        threading.Thread(target=worker, name="external-dictation", daemon=True).start()
+        live.final(text)  # what was typed live becomes exactly this sentence
 
     def _speak_next_reply_in(self, language: str) -> None:
         """One reply in another language's voice ("how do I say … in Japanese"), then back to normal."""
@@ -4536,6 +4536,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         buffer.insert(buffer.get_end_iter(), batch)
         self._scroll_to_end(self.response_view)
         self.shell.exchange_panel.show_answer(strip_reasoning(self._get_text(self.response_view)))
+        if not (getattr(self, "_early", None) or {}).get("started"):  # timing: text shown, not yet spoken
+            self._barge_trace("reply-text", t=time.monotonic(), chars=len(batch))
         self._early_speech_feed(batch, generation)
         return False
 
@@ -4627,7 +4629,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         else:
             # The evidence restarts per piece: speaker onset is the loudest moment.
             self._hearing.piece_started()
-        self._barge_trace("speak-start", path="piece", conversation=self.conversation_active,
+        self._barge_trace("speak-start", path="piece", t=time.monotonic(), conversation=self.conversation_active,
                           muted=bool(self.conversation is not None and self.conversation.muted),
                           level_timer=bool(self._level_source), live=bool(live), text=(piece or "")[:50])
         if not state["started"]:
@@ -4661,6 +4663,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         if state is None or state["generation"] != generation:
             return False
         state["playing"] = False
+        self._barge_trace("speak-end", t=time.monotonic(), queued=len(state["queue"]), next_ready=state.get("next") is not None)
         if state["queue"] or state.get("next") is not None:
             self._early_speech_pump()
         elif state["finished"]:

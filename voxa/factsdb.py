@@ -102,8 +102,13 @@ def inject(
     question: str,
     directory: Path | None = None,
 ) -> list[dict[str, str]] | None:
-    """The messages to send for `question`, with the fact-base context as a system
-    message right before the user turn (vd03b, docs/factbase-voxa.md step 3).
+    """The messages to send for `question`, with the fact-base context added to the
+    leading system message (vd03b, docs/factbase-voxa.md step 3).
+
+    Chat templates such as Qwen3.5's raise "System message must be at the
+    beginning" for a second system message mid-conversation (Ollama HTTP 500/400,
+    rhY 2026-12-03), so the context joins the first system message, or becomes
+    one at the very start when there is none.
 
     Nothing is added, and the very same list comes back, when the fact base has
     nothing for the question: the free-reply path must be untouched in that case."""
@@ -111,7 +116,10 @@ def inject(
     if not known or not messages:
         return messages
     out = list(messages)
-    out.insert(len(out) - 1, {"role": "system", "content": known})
+    if out[0].get("role") == "system":
+        out[0] = {**out[0], "content": f"{out[0]['content']}\n\n{known}"}
+    else:
+        out.insert(0, {"role": "system", "content": known})
     return out
 
 

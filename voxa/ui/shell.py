@@ -91,12 +91,11 @@ class AssistantShell(Gtk.Overlay):
         stage.append(bottom_spacer)
         self.set_child(stage)
 
-        # Floating task rail.
+        # Task rail: part of the left column built below, between the tips and the
+        # bottom-left controls, so it can never be drawn over them (crhy/voxa#139).
         self.task_panel = TaskPanel(on_cancel=self.model.cancel_task)
         self.task_panel.set_halign(Gtk.Align.START)
-        self.task_panel.set_valign(Gtk.Align.CENTER)
-        self.task_panel.set_margin_start(EDGE_MARGIN)
-        self.add_overlay(self.task_panel)
+        self.task_panel.set_valign(Gtk.Align.START)
 
         # Latest question and answer, kept on screen until the next question.
         self.exchange_panel = ExchangePanel()
@@ -110,23 +109,16 @@ class AssistantShell(Gtk.Overlay):
         self.notice_bar = NoticeBar()
         self.add_overlay(self.notice_bar)
 
-        # Contextual choice card, above the bottom controls.
+        # Contextual choice card: in the left column (below), under the tips and above
+        # the task rail, so it can never overlap the rail or the bottom-left controls.
         self.choice_overlay = ChoiceOverlay(on_choice=self._answer_choice)
-        # Top-left, level with the task rail: it can never overlap the centered
-        # tasks list, the assistant, or the bottom controls at any window size.
         self.choice_overlay.set_halign(Gtk.Align.START)
         self.choice_overlay.set_valign(Gtk.Align.START)
-        self.choice_overlay.set_margin_start(EDGE_MARGIN)
-        self.choice_overlay.set_margin_top(EDGE_MARGIN)
-        self.add_overlay(self.choice_overlay)
 
-        # Contextual tips for whatever the user is doing, top-left corner.
+        # Contextual tips for whatever the user is doing: the top of the left column.
         self.tips_panel = TipsPanel()
         self.tips_panel.set_halign(Gtk.Align.START)
         self.tips_panel.set_valign(Gtk.Align.START)
-        self.tips_panel.set_margin_start(EDGE_MARGIN)
-        self.tips_panel.set_margin_top(EDGE_MARGIN)
-        self.add_overlay(self.tips_panel)
 
         # Focus pop-up: the talking head plus a status caption, top-right, shown only
         # while the window is not focused (the user is working elsewhere).
@@ -181,9 +173,24 @@ class AssistantShell(Gtk.Overlay):
         self._bottom_controls.append(self.level_label)
         self._bottom_controls.set_halign(Gtk.Align.START)
         self._bottom_controls.set_valign(Gtk.Align.END)
-        self._bottom_controls.set_margin_start(EDGE_MARGIN)
-        self._bottom_controls.set_margin_bottom(EDGE_MARGIN + 44)
-        self.add_overlay(self._bottom_controls)
+        # crhy/voxa#139: tips, task rail and these controls share ONE vertical column, so
+        # GTK lays them out one under another: a long task list shrinks and scrolls inside
+        # its rail instead of being drawn over FACIAL QUALITY / Local AI. (They used to be
+        # three independent overlays, and the rail was centred on top of the controls.)
+        self._left_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self._left_column.set_halign(Gtk.Align.START)
+        self._left_column.set_valign(Gtk.Align.FILL)
+        self._left_column.set_margin_start(EDGE_MARGIN)
+        self._left_column.set_margin_top(EDGE_MARGIN)
+        self._left_column.set_margin_bottom(EDGE_MARGIN + 44)
+        self._left_column.append(self.tips_panel)
+        self._left_column.append(self.choice_overlay)
+        self._left_column.append(self.task_panel)
+        column_spacer = Gtk.Box()
+        column_spacer.set_vexpand(True)
+        self._left_column.append(column_spacer)
+        self._left_column.append(self._bottom_controls)
+        self.add_overlay(self._left_column)
         self._level_css_provider = self._install_level_css()
 
         self.status_controls = StatusControls(

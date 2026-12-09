@@ -13,12 +13,19 @@ import numpy as np
 
 from . import anccal
 from .align import ExactDelayLock
-from .anc import (Aec3Canceller, EchoCanceller, MIN_REFERENCE_POWER, aec3_available,
-                  claim_aec_owner, erle_db, estimate_delay, release_aec_owner)
+from .anc import (
+    MIN_REFERENCE_POWER,
+    Aec3Canceller,
+    EchoCanceller,
+    aec3_available,
+    claim_aec_owner,
+    erle_db,
+    release_aec_owner,
+)
+from .dtln import DtlnCanceller, dtln_available
 from .echo import OUTPUT_SPEAKERS, DeviceWatcher, OutputSnapshot, output_tuning
 from .refmask import LockedResidualMask
 from .timeline import CaptureClock, RenderTimeline
-from .dtln import DtlnCanceller, dtln_available
 
 Gst: Any = None  # Initialized lazily so importing this module needs no GStreamer or PyGObject.
 
@@ -850,7 +857,13 @@ class AudioCapture:
 
     def reference_level(self) -> float:
         """RMS of the last chunk of the echo reference (the computer's own playback), on the
-        microphone level's scale; 0.0 when no reference stream runs (e.g. "webrtc" mode)."""
+        microphone level's scale; 0.0 when no reference stream runs (e.g. "webrtc" mode).
+
+        Both reference kinds feed it: the monitor pipeline in ``_on_ref_sample``, and the
+        own-render timeline in ``_mix_or_passthrough`` with the window it just served the
+        canceller (vx09 — without that second feed the barge-in energy floor and the reply
+        stats read ``ref=0.000`` on every reply that used her own render).
+        """
         return self._ref_level
 
     def _on_sample(self, sink, on_level):
@@ -916,6 +929,7 @@ class AudioCapture:
         try:
             self._note_mic_level(pcm)
             if self.reference_via() == "timeline":
+                self._ref_level = self._reference_rms(window)
                 cleaned = clean_chunk(pcm, window, self.canceller)
             else:
                 cleaned = mix_chunk(pcm, self._ref_ring, self._mic_counter, self.canceller,
@@ -1094,6 +1108,19 @@ class AudioCapture:
         stride = max(1, samples.size // 2048)
         chosen = samples[::stride].astype(np.float64)
         return float(np.sqrt(np.mean(chosen * chosen)))
+
+    @staticmethod
+    def _reference_rms(window: Any) -> float:
+        """The RMS of a served float reference window on the microphone's int16 scale.
+
+        ``_rms`` weighs the microphone bytes; the reference arrived as float samples, so the two
+        numbers have to agree on one scale (vx09: the barge-in gate's ``ref_level01`` and the
+        reply stats read ``reference_level()``, and on the own-render path it stayed 0.0).
+        """
+        arr = np.asarray(window, dtype=np.float64)
+        if arr.size == 0:
+            return 0.0
+        return float(np.sqrt(np.mean(arr * arr)) * 32768.0)
 
     def _on_bus_error(self, _bus, message) -> None:
         error, debug = message.parse_error()

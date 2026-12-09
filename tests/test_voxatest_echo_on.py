@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import wave
 
+import anc_signals
 import numpy as np
 import pytest
 
-import anc_signals
 from voxa import dtln
 from voxatest.config import HarnessSettings, refuses_echo_mode
 

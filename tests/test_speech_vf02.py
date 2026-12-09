@@ -9,7 +9,6 @@ import pytest
 
 from voxa.speech import _audio_sink_spec, _audio_sink_tail, _speakable_text
 
-
 # --- step 2d: strip emoji + Markdown at the speech boundary -------------------
 
 def test_speakable_strips_emoji() -> None:
@@ -78,7 +77,7 @@ def test_audio_sink_env_switch_writes_nonsilent_wav(tmp_path) -> None:
         import math
         import struct
 
-        rate, seconds = 16000, 1500 // 10
+        rate = 16000
         frames = bytearray()
         for i in range(int(1.5 * rate)):
             sample = int(12000 * math.sin(2 * math.pi * 440 * i / rate))

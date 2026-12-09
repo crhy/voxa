@@ -27,7 +27,8 @@ from voxa.apps import DesktopApp  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
 from voxa.hardware import MODEL_CATALOG  # noqa: E402
 from voxa.ollama import OllamaError  # noqa: E402
-from voxa.window import MainWindow, short_model_name  # noqa: E402
+from voxa.query_controller import short_model_name  # noqa: E402
+from voxa.window import MainWindow  # noqa: E402
 
 
 def _pump(iterations: int = 150) -> None:

@@ -4,8 +4,7 @@ from datetime import date
 
 from voxa.agent import host
 from voxa.agent.cdp import CdpError
-from voxa.agent.deal_results import parse_products, product_line, spoken_products
-from voxa.agent.deal_results import compact, parse_results, spoken
+from voxa.agent.deal_results import compact, parse_products, parse_results, product_line, spoken, spoken_products
 from voxa.agent.deals import build_url, describe, detect_location, parse_request
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool

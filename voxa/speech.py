@@ -402,7 +402,7 @@ class SpeechService:
         except Exception as exc:  # noqa: BLE001 - multimedia boundary
             self.tap = {"attached": False, "error": str(exc)}
         if not self.tap.get("attached"):
-            log.info("render tap unavailable for %s: %s", path, self.tap.get("error"))
+            LOGGER.info("render tap unavailable for %s: %s", path, self.tap.get("error"))
 
     def speak(
         self,
@@ -1149,7 +1149,7 @@ class SpeechService:
             else:
                 timeline.cancel(generation, reason=reason)
         except Exception as exc:  # noqa: BLE001 - the bookkeeping must never break the stop path
-            log.info("render timeline could not close %s: %s", generation, exc)
+            LOGGER.info("render timeline could not close %s: %s", generation, exc)
 
     def _finish_media(self) -> None:
         if Gst is None:

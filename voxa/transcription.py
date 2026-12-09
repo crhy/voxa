@@ -3,12 +3,15 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.util
+import logging
 import os
 import threading
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 
 class TranscriptionError(RuntimeError):
@@ -50,6 +53,33 @@ def _gpu_has_room(sample=None) -> bool:
         return (sample.memory_total_gb - sample.memory_used_gb) >= MIN_FREE_VRAM_GB
     except Exception:  # noqa: BLE001 - a broken probe must never block loading
         return True
+
+
+def _auto_cuda_card():
+    """The card Whisper should try first in "auto", and how busy it is.
+
+    Task vx06: the busiest card is the wrong thing to ask. With the big coding
+    model filling one card and room on another, the old single sample saw the
+    full card, said "no room", and pushed Whisper onto the processor where it
+    fell behind the microphone. This returns the card with the most free VRAM
+    (and its usage, so the room check is the same MIN_FREE_VRAM_GB rule), or
+    None when no card can be read.
+    """
+    from .hardware import GpuUsage, card_with_most_free_vram, detect_gpu_devices
+
+    devices = detect_gpu_devices()
+    index = card_with_most_free_vram(devices)
+    if index is None:
+        return None
+    card = next((device for device in devices if device.index == index), None)
+    if card is None or card.total_vram_gb is None:
+        return None
+    usage = GpuUsage(
+        utilization_percent=card.utilization_percent or 0.0,
+        memory_used_gb=card.used_vram_gb or 0.0,
+        memory_total_gb=card.total_vram_gb,
+    )
+    return index, usage
 
 
 class WhisperService:
@@ -106,26 +136,29 @@ class WhisperService:
             requested = os.environ.get("VOXA_DEVICE") or os.environ.get("VOICE2TEXT_DEVICE", "auto")
             attempts = []
             if requested == "auto":
-                if _cuda_compute_usable() and _gpu_has_room():
-                    attempts.append(("cuda", "default"))
-                attempts.append(("cpu", "int8"))
+                card = _auto_cuda_card()
+                if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
+                    attempts.append(("cuda", card[0], "default"))
+                    log.info("whisper: cuda:%d (most free VRAM)", card[0])
+                attempts.append(("cpu", None, "int8"))
             else:
-                attempts = [(requested, "default"), ("cpu", "int8")]
+                attempts = [(requested, None, "default"), ("cpu", None, "int8")]
             last_error: Exception | None = None
             model = None
             backend = ""
-            for device, compute_type in attempts:
+            for device, index, compute_type in attempts:
                 try:
                     candidate = WhisperModel(
                         model_name,
                         device=device,
                         compute_type=compute_type,
                         cpu_threads=cpu_threads,
+                        **({"device_index": index} if index is not None else {}),
                     )
                     if device.startswith("cuda"):
                         self._probe_inference(candidate)
                     model = candidate
-                    backend = f"{device}/{compute_type}"
+                    backend = f"{device}/{compute_type}" + (f":{index}" if index is not None else "")
                     break
                 except Exception as exc:  # noqa: BLE001 - backend fallback is intentional
                     last_error = exc

@@ -99,7 +99,7 @@ def test_double_talk_gate_echo_only_clip_is_echo_consistent() -> None:
     mic_full = np.concatenate((np.zeros(delay), ref_full[:n]))  # mic[t] = ref[t - delay]
     gate = DoubleTalkGate()
     out = False
-    for ref_f, mic_f in zip(_frames(ref_full), _frames(mic_full)):
+    for ref_f, mic_f in zip(_frames(ref_full), _frames(mic_full), strict=True):
         out = gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                            residual_over_prediction_db=0.0, erle_db=12.0,
                            reference_active=True, alignment_healthy=True)
@@ -205,7 +205,7 @@ def test_double_talk_gate_locked_delay_with_room_tail_is_echo_consistent() -> No
     gate = DoubleTalkGate()
     ref_frames, mic_frames = _locked_delay_fixture(20, delay, rng)
     out = False
-    for ref_f, mic_f in zip(ref_frames, mic_frames):
+    for ref_f, mic_f in zip(ref_frames, mic_frames, strict=True):
         out = gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                            residual_over_prediction_db=0.0, erle_db=15.0,
                            reference_active=True, alignment_healthy=True)
@@ -226,7 +226,7 @@ def test_double_talk_gate_locked_delay_user_raises_suspect_never_echo() -> None:
     ref_frames, mic_frames = _locked_delay_fixture(32, delay, rng, user=True, user_from=16,
                                                    user_to=32)
     suspect_at = echo_at = None
-    for f, (ref_f, mic_f) in enumerate(zip(ref_frames, mic_frames)):
+    for f, (ref_f, mic_f) in enumerate(zip(ref_frames, mic_frames, strict=True)):
         prob = 0.9 if 16 <= f < 32 else 0.1
         margin = 10.0 if 16 <= f < 32 else 0.0
         gate.observe(dt_ms=20.0, prob=prob, mic=mic_f, ref=ref_f, delay_samples=delay,
@@ -249,7 +249,7 @@ def test_double_talk_gate_mirror_holds_through_a_syllable_dip() -> None:
     delay = 2000
     gate = DoubleTalkGate()
     ref_frames, mic_frames = _locked_delay_fixture(20, delay, rng)
-    for ref_f, mic_f in zip(ref_frames, mic_frames):
+    for ref_f, mic_f in zip(ref_frames, mic_frames, strict=True):
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=0.0, erle_db=15.0,
                      reference_active=True, alignment_healthy=True)
@@ -345,16 +345,16 @@ def test_f188_half_evidence_before_echo_blocks_the_mirror_from_latching() -> Non
     delay = 100
     gate = DoubleTalkGate()
     # warm the delay line with echo-only frames nobody claims: the coherence starts measurable
-    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 4)):
+    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 4), strict=True):
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=0.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
-    for ref_f, mic_f in zip(*_half_frames(9, rng, delay)):  # 180 ms >= joint_ms
+    for ref_f, mic_f in zip(*_half_frames(9, rng, delay), strict=True):  # 180 ms >= joint_ms
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=10.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
     assert gate.suspect is False, "the half is two streams, never the triple"
-    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 9)):  # coherence again, inside hold_ms
+    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 9), strict=True):  # coherence again, inside hold_ms
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=0.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
@@ -370,12 +370,12 @@ def test_f188_mirror_that_latched_first_stands_against_a_later_residue_burst() -
     rng = np.random.default_rng(24)
     delay = 100
     gate = DoubleTalkGate()
-    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 12)):  # the mirror latches first
+    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 12), strict=True):  # the mirror latches first
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=0.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
     assert gate.echo_consistent is True
-    for ref_f, mic_f in zip(*_half_frames(9, rng, delay)):  # 180 ms residue burst
+    for ref_f, mic_f in zip(*_half_frames(9, rng, delay), strict=True):  # 180 ms residue burst
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=10.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
@@ -390,12 +390,12 @@ def test_f188_live_suspect_withholds_the_mirror_even_if_it_latched() -> None:
     rng = np.random.default_rng(25)
     delay = 100
     gate = DoubleTalkGate()
-    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 12)):
+    for ref_f, mic_f in zip(*_echo_frames(rng, delay, 12), strict=True):
         gate.observe(dt_ms=20.0, prob=0.1, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=0.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)
     assert gate.echo_consistent is True
-    for ref_f, mic_f in zip(*_half_frames(12, rng, delay)):  # now WITH the speech stream
+    for ref_f, mic_f in zip(*_half_frames(12, rng, delay), strict=True):  # now WITH the speech stream
         gate.observe(dt_ms=20.0, prob=0.9, mic=mic_f, ref=ref_f, delay_samples=delay,
                      residual_over_prediction_db=10.0, erle_db=None,
                      reference_active=True, alignment_healthy=True)

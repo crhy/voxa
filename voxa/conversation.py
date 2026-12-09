@@ -14,8 +14,15 @@ from . import spellings
 from .agent.intents import is_start_dictation
 from .capture import CaptureRing, Frame
 from .dictation import DICTATION_CHUNK_SECONDS, TRAILING_PAD_SECONDS, segment_stream
-from .endpoint import (EndpointPolicy, SmartTurn, arbitrate_endpoint, ends_dangling, is_complete,
-                       is_followup, smart_turn_model_path)
+from .endpoint import (
+    EndpointPolicy,
+    SmartTurn,
+    arbitrate_endpoint,
+    ends_dangling,
+    is_complete,
+    is_followup,
+    smart_turn_model_path,
+)
 from .transcription import WhisperService
 from .vocabulary import build_hint, refresh_app_names
 
@@ -324,6 +331,10 @@ class ConversationController:
         # Dictation mode: every utterance is a prompt, no wake word needed, until
         # the user says "stop dictating".
         self.keep_prompt = False
+        # Live dictation (voxa/livedictation.py): the text of the utterance so far, about
+        # every 0.7 s while dictating, so words are typed before the pause. One pass at a time.
+        self.on_partial_text: Callable[[str], None] | None = None
+        self._partial_running = threading.Event()
         # Quick transcript captured at the early pause, reused by _run when the
         # utterance ended early and early_final_pass is False.
         self._early_text: str | None = None
@@ -355,6 +366,9 @@ class ConversationController:
         # The transcript of the pinned span last inspected, with the span it came from, so the
         # same audio is never transcribed twice while nothing new has arrived.
         self._candidate_cache: tuple[int, int, str] | None = None
+        # vx07: the newest frame the capture path put on the worker queue. When the utterance
+        # it ends becomes a request, everything queued for it is spent (consume_request).
+        self._last_enqueued_seq = -1
         # Transcript of the captured span before her own words were stripped, so the caller
         # can see what the echo filter removed (the barge-in trace and the bench keep it).
         self.last_candidate_raw = ""
@@ -432,6 +446,7 @@ class ConversationController:
             # would make the user's words reach the request twice.
             return frame
         self._enqueue(frame.pcm, frame.level)
+        self._last_enqueued_seq = frame.seq
         return frame
 
     def _enqueue(self, pcm: bytes, level: float) -> None:
@@ -478,19 +493,6 @@ class ConversationController:
         Rejection releases the PIN after that window; it never deletes the frames.
         """
         self.capture.note_rejected()
-
-    def promote_pinned(self) -> int:
-        """Make the pinned span the beginning of the user turn, exactly once.
-
-        The frames keep their sequence ids and are marked consumed, so the frames that arrive
-        after the interruption are appended as the continuation of the SAME utterance instead
-        of the span being transcribed again or the same audio queued twice. Returns the number
-        of frames promoted (0 when nothing is pinned).
-        """
-        frames = self.capture.promote_pinned()
-        for frame in frames:
-            self._enqueue(frame.pcm, frame.level)
-        return len(frames)
 
     def arm_prompt(self) -> None:
         """Skip the wake word: the next utterance becomes a prompt directly.
@@ -567,9 +569,34 @@ class ConversationController:
             endpoint_probe=self._endpoint_probe if self._smart_turn is not None else None,
             endpoint_policy=self._endpoint_policy,
             pause_transcribe=self._pause_transcribe if early else None,
+            on_partial=self._dictation_partial,
         ):
             return segment
         return None
+
+    def _dictation_partial(self, segment: bytes) -> None:
+        """Read the utterance so far while dictating and hand its text on (live dictation)."""
+        callback = self.on_partial_text
+        if not self.keep_prompt or callback is None or self.stop_event.is_set():
+            return
+        if self._partial_running.is_set():
+            return  # the previous pass is still reading; never pile passes on the model
+        self._partial_running.set()
+        language = self.prompt_language or self.language
+        hint = self._prompt_hint
+
+        def run() -> None:
+            try:
+                text = (self.prompt_whisper.transcribe(segment, language, hint)
+                        if hint else self.prompt_whisper.transcribe(segment, language))
+                if text and self.keep_prompt:
+                    callback(text)
+            except Exception:  # noqa: BLE001 - a lost partial only delays typing
+                logging.debug("live dictation pass failed", exc_info=True)
+            finally:
+                self._partial_running.clear()
+
+        threading.Thread(target=run, name="dictation-partial", daemon=True).start()
 
     def _pause_transcribe(self, segment: bytes) -> None:
         """Start the prompt-model pass over the pending turn while the pause waits
@@ -634,8 +661,7 @@ class ConversationController:
         chosen[1]["event"].wait()
         return chosen[1]["text"] or None
 
-
-    def note_endpoint_evidence(self, *, joint_suspect: "bool | None" = None,
+    def note_endpoint_evidence(self, *, joint_suspect: bool | None = None,
                                turn_suspect: bool = False,
                                more_speech_arriving: bool = False) -> None:
         """Push the shipped joint double-talk suspect (f173) and turn state (f174)
@@ -649,7 +675,7 @@ class ConversationController:
         self._turn_suspect = turn_suspect
         self._more_speech_arriving = more_speech_arriving
 
-    def _endpoint_probe(self, segment: bytes) -> "bool | None":
+    def _endpoint_probe(self, segment: bytes) -> bool | None:
         """Roadmap task 9: is the WHOLE turn heard so far acoustically finished?
 
         Smart Turn v3.1's own verdict decides; a transcript ending on a
@@ -934,6 +960,20 @@ class ConversationController:
             self._turn_prefix_text = f"{self._turn_prefix_text} {self._candidate_text}".strip()
             self._turn_prefix_words = [*self._turn_prefix_words, *self.last_candidate_words]
         return frames
+
+    def consume_request(self) -> None:
+        """The utterance just handed to ``on_prompt`` WAS the request, so every frame the
+        capture path queued for it is spent (vx07).
+
+        Without this the pin keeps every earlier utterance until the 120 s cap, so the next
+        barge-in ``INTERRUPT`` promotes - and the candidate check re-transcribes - turns the
+        user already asked and already got answers for, and she "interrupts herself" on
+        answered speech. Marking them consumed starts the next pinned span at the first
+        speech AFTER the request; frames captured while the microphone was closed (her own
+        reply, a barge-in still being judged) are not part of the request and stay unconsumed,
+        and a pinned span still owed to the record keeps its pin.
+        """
+        self.capture.consume_through(self._last_enqueued_seq)
 
     def promote_waiting(self) -> bool:
         """A pinned span still owed to the user turn or the record (f181): the promote_wait

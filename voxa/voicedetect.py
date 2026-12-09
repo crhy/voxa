@@ -15,6 +15,7 @@ three evidence streams the joint double-talk test ANDs with the reference.
 from __future__ import annotations
 
 import math
+
 import numpy as np
 
 WINDOW = 512  # samples the model scores at a time (32 ms at 16 kHz)

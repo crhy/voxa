@@ -278,7 +278,7 @@ def test_barge_in_decision_judges_the_first_frame_of_the_reply() -> None:
     detector's run of unexplained sound - not a fold over the microphone. The first frame is
     therefore judged, and what it reports is the gate still learning her level.
     """
-    from voxa.bargectl import BargeInController, IGNORED
+    from voxa.bargectl import IGNORED, BargeInController
 
     clock = {"now": 0.0}
     control = BargeInController(clock=lambda: clock["now"])
@@ -290,7 +290,7 @@ def test_barge_in_decision_judges_the_first_frame_of_the_reply() -> None:
     assert first.action == IGNORED and first.reason == "gate-closed", first.reason
     assert control.onset.audio_ms > 0.0, "the onset evidence did not start at the first frame"
 
-    opened_at = open_the_gate(control, clock, "stop")
+    open_the_gate(control, clock, "stop")
     listening = control.observe(0.65, speaking=True, muted=True, wake_word="voxa",
                                 candidate=lambda: ("stop", "stop"), dt_ms=50.0)
     assert listening.reason == "listening"

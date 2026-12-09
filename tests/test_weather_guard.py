@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from voxa.agent import weather
 
-
 # --- typed coordinates -----------------------------------------------------------
 
 

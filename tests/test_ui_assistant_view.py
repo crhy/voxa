@@ -123,6 +123,7 @@ def test_photo_renderer_failure_shows_colour_portrait(monkeypatch) -> None:
     assert view.renderer is view._static_renderer
     paintable = view._static_renderer._avatar.get_paintable()
     from gi.repository import Gdk
+
     from voxa.ui.avatars import get_avatar
 
     portrait = Gdk.Texture.new_from_filename(str(get_avatar("grace").portrait_path))

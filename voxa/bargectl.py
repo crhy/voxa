@@ -21,9 +21,9 @@ from dataclasses import dataclass
 
 from .attribution import ECHO, SourceEvidence
 from .attribution import UNCERTAIN as SOURCE_UNCERTAIN
-from .bargein import FRAME_MS, BargeInGate, STOP_WORDS, _words, overlap, sounds_like, source_decision
-from .onset import OnsetDetector
+from .bargein import FRAME_MS, STOP_WORDS, BargeInGate, _words, overlap, sounds_like, source_decision
 from .conversation import detect_addressed_exit_phrase, strip_wake_word
+from .onset import OnsetDetector
 
 # Barge-in: loud sustained speech while a reply is being read interrupts it.
 # There is NO grace period any more (handoff 5.4, task A3): ``BARGE_IN_GRACE_SECONDS`` was a

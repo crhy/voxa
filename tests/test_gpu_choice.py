@@ -145,7 +145,13 @@ def _manager(settings: Settings, *, flatpak: bool = False) -> AiServerManager:
     )
 
 
-def test_ollama_automatic_sends_no_card_variable() -> None:
+def test_ollama_automatic_sends_no_card_variable(monkeypatch) -> None:
+    # Task vx06 made "auto" steer the backend onto the card with room when a
+    # small brain fits, so "sends no card variable" is now the no-card case:
+    # the probe is pinned to a machine with no readable card, exactly as this
+    # file's own contract says ("the probes are fed canned output"). The
+    # assertion is unchanged.
+    monkeypatch.setattr(hardware, "detect_gpu_devices", lambda *args, **kwargs: [])
     _command, env = _manager(Settings(ai_backend="ollama"))._command("127.0.0.1", 11434)
     assert env == {"OLLAMA_HOST": "127.0.0.1:11434"}
     assert "CUDA_VISIBLE_DEVICES" not in env

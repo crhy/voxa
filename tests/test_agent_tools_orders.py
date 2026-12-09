@@ -9,11 +9,11 @@ _MONTHS = (
     "July", "August", "September", "October", "November", "December",
 )
 
-from voxa.agent import orders as ledger_module
-from voxa.agent.intents import ToolCall, route
-from voxa.agent.policy import RiskLevel
-from voxa.agent.tools import default_registry
-from voxa.agent.tools import orders as orders_tools
+from voxa.agent import orders as ledger_module  # noqa: E402
+from voxa.agent.intents import ToolCall, route  # noqa: E402
+from voxa.agent.policy import RiskLevel  # noqa: E402
+from voxa.agent.tools import default_registry  # noqa: E402
+from voxa.agent.tools import orders as orders_tools  # noqa: E402
 
 EMAIL = """Thanks for your purchase.
 Your order for filament has been shipped.

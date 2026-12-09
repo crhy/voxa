@@ -27,6 +27,7 @@ from .config import (
     DEFAULT_DATA_PATH,
     DEFAULT_FAILURE_REPORT_PATH,
     DEFAULT_REPORTS_DIR,
+    DEFAULT_TTS_VOICE,
     load_settings,
     refuses_echo_mode,
 )

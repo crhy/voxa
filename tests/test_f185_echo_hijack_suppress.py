@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import types
 
-import numpy as np
-
 from voxa.bench.runner import ClipRunner
 
 

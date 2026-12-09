@@ -246,19 +246,26 @@ def test_ollama_on_the_cpu_gets_no_gpu_flags_at_all() -> None:
     assert "CUDA_VISIBLE_DEVICES" not in env
 
 
-def test_ollama_on_the_automatic_setting_sends_no_card() -> None:
+def test_ollama_on_the_automatic_setting_steers_the_card_with_room() -> None:
+    # Task vx06: "auto" used to send no card at all, so the host Ollama tried to
+    # fit the small brain across both cards at once. With the probes fed two
+    # cards (card 1 free, card 0 held by another workload), the automatic
+    # setting now hands Ollama the card with room.
     command, env = _command(Settings(ai_backend="ollama", gpu_device="auto"))
     assert command == ["ollama", "serve"]
     assert env is not None
     assert env["OLLAMA_HOST"] == "127.0.0.1:11434"
-    assert "CUDA_VISIBLE_DEVICES" not in env
+    assert env["CUDA_VISIBLE_DEVICES"] == "1"
     assert "OLLAMA_NUM_GPU" not in env
 
 
-def test_a_stale_saved_card_launches_without_card_flags() -> None:
+def test_a_stale_saved_card_launches_on_the_card_with_room() -> None:
+    # Task vx06: the saved card nvidia:7 is not in this machine, so the launch
+    # falls back to "auto" - which now steers onto the card with room rather
+    # than leaving the backend to fit layers across every card at once.
     command, env = _command(Settings(ai_backend="ollama", gpu_device="nvidia:7"))
     assert env is not None
-    assert "CUDA_VISIBLE_DEVICES" not in env
+    assert env["CUDA_VISIBLE_DEVICES"] == "1"
 
 
 def test_flatpak_bakes_the_card_into_the_host_command_line() -> None:
