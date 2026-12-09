@@ -42,7 +42,8 @@
         <p>Test build (2026-12-07): this build carries the merged fixes vx27 (notification
         placement), vx28-vx31 (Maggie's latency on a GPU, idle head motion, faster startup with
         less memory, hearing you over your own music), f617 (Spotify desktop playlist), f618
-        (home device kinds doc) and vx32 (one card choice for all of Voxa's GPU work).</p>
+        (home device kinds doc), vx32 (one card choice for all of Voxa's GPU work) and vx33
+        (the GPU budget reads the measured peaks on the card).</p>
         <ul>
           <li>Dictation types the words as you speak them, and corrects the sentence at the pause
           instead of typing each sentence only after it ends.</li>
