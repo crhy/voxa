@@ -131,6 +131,14 @@
 
 ### Fixed
 
+- **An addressed "Voxa, stop" / "Voxa, cancel" over her reply stops her at once** (f630). The strict
+  addressed-exit detection already recognised these phrases, but only "goodbye" was a kill switch in
+  `voxa/bargectl.py`: a stop or cancel fell through to the audio attribution, and when that was degraded
+  (uncertain, or her own echo misheard) she kept talking over an explicit, wake-worded command. The wake
+  word is the only guard against her echo, so an addressed stop/cancel now interrupts before the
+  attribution is consulted; a bare "stop" without the wake word still goes through attribution.
+  `tests/test_f630_addressed_stop.py`.
+
 - **Paused: nothing but the user's addressed wake word wakes her, acts, or exits (vx22,
   crhy/voxa#136).** One decision in `voxa/pausepolicy.py` now gates every paused path: the
   wake-word resume, the request gate, and the exit phrases. Exit phrases must carry the SAME
