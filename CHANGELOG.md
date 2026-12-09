@@ -4,6 +4,11 @@
 
 ### New
 
+- **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
+  and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
+  (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
+  that opens in your mail program for you to press Send; "I found no mail from Sam" when there is
+  nothing to reply to, and nothing connects under simulation. `tests/test_f627_mail_reply.py`.
 - **Maggie's first audio is fast** (vx28; crhy/voxa#69). The voice server synthesised a whole reply as one
   batch, so the first streamed chunk waited for all of it; batches are now capped at a clause and the ONNX
   provider follows the device the server picked. Measured text-to-first-audio p50: GPU 215 -> 141 ms,

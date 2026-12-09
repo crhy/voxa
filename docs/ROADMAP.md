@@ -37,7 +37,7 @@ release chain and are not yet on `main`.
 - [ ] #66 Live translation and interpreter mode — partly built: `say_in_language` on main ("How do I say … in Japanese?", 12 languages); the two-sided interpreter session (start/stop/switch, turn-by-turn) built on the 0.1.9 chain.
 
 ## Phase 2: on top of browser control and the profile
-- [ ] #56 Email: read, summarise, reply, clean up — partly built: read-only IMAP (unread counts, senders, subjects) on the 0.1.9 chain, and the draft flow on main ("Email Bob about the meeting", CAPABILITIES.md); summarise, reply and triage still open ("Not built yet: email triage").
+- [ ] #56 Email: read, summarise, reply, clean up — partly built: read-only IMAP (unread counts, senders, subjects) on the 0.1.9 chain, the draft flow on main ("Email Bob about the meeting", CAPABILITIES.md), and replying by dictation too (f627: "Reply to Sam" prefills the Re: subject and dictates the body); summarise and triage still open ("Not built yet: email triage").
 - [ ] #57 Daily briefing — built: "Good morning"/"brief me" speaks date, weather and today's reminders (CAPABILITIES.md); the bills and budget line added on the 0.1.9 chain; important email and deliveries are spoken too (f625) — the mail part is skipped when no mail account is configured or Voxa is OFFLINE.
 - [ ] #47 Book a restaurant table (online) — built (0.1.9 chain): the reservation tools open OpenTable/Resy/Tock with party, date and time pre-filled and say which fields they could not fill; nothing submits — the #43 guard owns that step.
 - [ ] #52 Track existing orders and deliveries — built (0.1.9 chain): tracking numbers out of pasted text into a spoken-back orders ledger ("where is my filament order?", "what's arriving this week?").
