@@ -53,13 +53,34 @@ SPOKEN_ROWS = 3
 
 # The words that mark a message as being about each kind. They overlap on
 # purpose (a "booking confirmation" is both a ticket and a receipt); that is
-# fine - every kind a message plausibly belongs to is offered.
+# fine - every kind a message plausibly belongs to is offered. Stemmed words
+# may safely grow a \w* suffix ("parcel" also matches "parcels").
 _HINT_WORDS = {
-    "receipt": r"receipt|invoice|order|shipping|payment|confirmation",
+    "receipt": r"receipt|invoice|order|shipping|payment|confirmation|paid|billed|refund",
     "ticket": r"ticket|confirmation|booking|reservation|pass",
-    "tracking": r"shipment|delivery|tracking|carrier",
+    "tracking": r"shipment|delivery|tracking|carrier|parcel|courier",
 }
-_HINTS = {kind: re.compile(rf"\b(?:{words})\w*\b", re.IGNORECASE) for kind, words in _HINT_WORDS.items()}
+# Carrier names must match exactly: with the \w* suffix "ups" would match
+# "upside" and "upshot". Exact words never get the suffix.
+_HINT_EXACT = {
+    "tracking": r"fedex|dhl|usps|ups|royal mail",
+}
+
+
+def _hint_regex(kind: str) -> re.Pattern[str]:
+    """One case-insensitive hint regex per kind: stemmed words may grow a
+    suffix, exact carrier names never do."""
+    branches = []
+    words = _HINT_WORDS.get(kind)
+    if words:
+        branches.append(rf"\b(?:{words})\w*\b")
+    exact = _HINT_EXACT.get(kind)
+    if exact:
+        branches.append(rf"\b(?:{exact})\b")
+    return re.compile("|".join(branches), re.IGNORECASE)
+
+
+_HINTS = {kind: _hint_regex(kind) for kind in _HINT_WORDS.keys() | _HINT_EXACT.keys()}
 
 # The detail looked for next to a hint word, per kind: a money amount for
 # receipts, a confirmation-style code for tickets, a tracking-style token for

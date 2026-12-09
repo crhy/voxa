@@ -319,3 +319,71 @@ def test_the_find_path_never_writes(monkeypatch) -> None:
     assert default_registry().call("mail_find", {}).ok
     assert set(name for name, _ in mailbox.select_calls) == {"INBOX"}
     assert mailbox.queries and all("(BODY.PEEK" in query for query in mailbox.queries)
+
+
+# --- f634: parcel words, carrier senders and billed receipts ---
+
+
+def test_subject_hint_knows_parcel_and_courier_words() -> None:
+    assert mailfind.subject_hint("tracking", "Your parcel is on its way")
+    assert mailfind.subject_hint("tracking", "Courier update")
+
+
+def test_subject_hint_knows_carrier_names() -> None:
+    assert mailfind.subject_hint("tracking", "FedEx delivery update")
+    assert mailfind.subject_hint("tracking", "DHL shipment update")
+    assert mailfind.subject_hint("tracking", "Royal Mail dispatch")
+
+
+def test_carrier_acronyms_match_exactly_not_loosely() -> None:
+    # the \w* suffix would let "ups" match "upside"/"upshot": carriers are exact words.
+    assert not mailfind.subject_hint("tracking", "upside down")
+    assert not mailfind.subject_hint("tracking", "upshot")
+
+
+def test_subject_hint_knows_billed_and_refund_receipt_words() -> None:
+    assert mailfind.subject_hint("receipt", "You have been billed")
+    assert mailfind.subject_hint("receipt", "Refund of $12.50 issued")
+
+
+def test_extract_still_needs_a_hint_word_line_and_digits() -> None:
+    # a bare token on a line without a hint word is not a tracking detail
+    assert mailfind.extract("1Z999AA10123456784", "tracking") == []
+    # a hint word alone is not a token, even on a new hint line
+    assert mailfind.extract("Your parcel is on its way.", "tracking") == []
+    # a courier line lets its token through; the digit rules are unchanged
+    text = "Courier update.\nTracking 1Z999AA10123456784 is on its way."
+    assert mailfind.extract(text, "tracking") == ["1Z999AA10123456784"]
+
+
+def test_find_recognises_carrier_senders_and_addresses() -> None:
+    # neither subject carries a hint word: the carrier name in the sender or
+    # the address is what recognises these as tracking mail.
+    mailbox = FakeMailbox(
+        {
+            1: _raw(
+                "FedEx <no-reply@fedex.com>",
+                "Update",
+                "Wed, 09 Dec 2026 09:00:00 +0000",
+                "Tracking number 1Z999AA10123456784 is on its way.",
+            ),
+            2: _raw(
+                "Shipping team <alerts@ups.com>",
+                "Update",
+                "Thu, 10 Dec 2026 09:00:00 +0000",
+                "Your parcel is on its way.",
+            ),
+        }
+    )
+    rows, total = mailfind.find(mailbox, "tracking")
+    assert total == 2
+    assert [row.sender for row in rows] == ["Shipping team", "FedEx"]
+    assert rows[0].detail == ""
+    assert rows[1].detail == "1Z999AA10123456784"
+
+
+def test_spoken_rows_and_forms_are_unchanged() -> None:
+    assert mailfind.SPOKEN_ROWS == 3
+    assert mailfind.spoken_none("tracking") == "No tracking numbers in your inbox."
+    match = Match(when=datetime(2026, 12, 11, 9, 0, tzinfo=UTC), sender="FedEx", subject="x", detail="")
+    assert mailfind.spoken_row("tracking", match) == "A tracking number from FedEx on Friday."
