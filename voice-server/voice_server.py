@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Voxa Maggie voice server: a fully local, designed voice over HTTP.
 
-Runs Chatterbox (MIT code and weights) zero-shot from a DESIGNED reference clip
-(voices/<name>.wav, made by tools/design_maggie.py — never a real person's
-recording), so Voxa can speak as Maggie without Microsoft, the network or Strata.
+Two runtimes, chosen by the voice's provenance JSON (voices/<name>.json):
+  * Chatterbox (MIT code and weights) zero-shot from a DESIGNED reference clip
+    (voices/<name>.wav, made by tools/design_maggie.py or tools/maggie_parler_large.py
+    — never a real person's recording);
+  * Kokoro-82M (vx16b): "engine": "kokoro" + "blend" weights speak as a new female
+    voice made of weighted female style embeddings — no reference clip, no
+    Chatterbox, real-time on CPU (VOXA_KOKORO_MODEL / VOXA_KOKORO_VOICES point at
+    the model graph and the merged voices npz).
+Either way Voxa can speak as Maggie without Microsoft, the network or Strata.
 
 HTTP on 127.0.0.1 only:
   GET  /health      -> {"ok": true, "device": "cpu|cuda", "voices": ["maggie", ...]}
@@ -66,8 +72,8 @@ def pick_device(requested: str) -> str:
     return "cuda" if free is not None and free >= MIN_CUDA_FREE_GB else "cpu"
 
 
-class Engine:
-    """Chatterbox plus one cached reference clip per voice name."""
+class ChatterboxEngine:
+    """vx16 runtime: Chatterbox zero-shot clones a DESIGNED reference clip."""
 
     def __init__(self, device: str, voices_dir: Path, watermark: bool) -> None:
         import torch
@@ -80,11 +86,6 @@ class Engine:
         self.model = ChatterboxTTS.from_pretrained(device=device)
         self.lock = threading.Lock()
         self.sr = int(self.model.sr)
-
-    def voices(self) -> list[str]:
-        if not self.voices_dir.is_dir():
-            return []
-        return sorted(p.stem for p in self.voices_dir.glob("*.wav"))
 
     def synthesize(self, text: str, voice: str) -> bytes:
         ref = self.voices_dir / f"{voice}.wav"
@@ -113,8 +114,116 @@ class Engine:
         return out.getvalue()
 
 
+class KokoroEngine:
+    """vx16b runtime: Kokoro-82M (Apache-2.0) speaks as a VOICE BLEND — a weighted
+    mean of female style embeddings (no reference clip, no Chatterbox). The blend
+    lives in the voice's provenance JSON; the embedding file is the merged
+    voices npz (VOXA_KOKORO_VOICES), the model graph VOXA_KOKORO_MODEL. Stays
+    real-time on CPU (vx16b measured RTF ~0.2), which is why the server serves a
+    Kokoro-blend Maggie without Chatterbox at all."""
+
+    def __init__(self, voices_dir: Path, voice: str, meta: dict) -> None:
+        import os
+
+        import numpy as np
+
+        weights = dict(meta.get("blend") or {})
+        if not weights:
+            raise VoiceError(f"kokoro voice {voice!r} names no blend")
+        self.model_path = os.environ.get("VOXA_KOKORO_MODEL") or str(
+            voices_dir.parent / "models" / "kokoro" / "model.onnx"
+        )
+        voices_bin = os.environ.get("VOXA_KOKORO_VOICES") or str(
+            voices_dir.parent / "models" / "kokoro" / "voices.bin"
+        )
+        embeddings = np.load(voices_bin)
+        try:
+            parts = [np.asarray(embeddings[name], dtype=np.float32) for name in weights]
+        except KeyError as exc:
+            raise VoiceError(f"no Kokoro embedding for {exc}") from None
+        total = float(sum(weights.values())) or 1.0
+        style = parts[0] * (next(iter(weights.values())) / total)
+        for (name, part) in zip(list(weights)[1:], parts[1:], strict=True):
+            style = style + part * (weights[name] / total)
+        self.style = style
+        self.kokoro = self._kokoro_class()(self.model_path, voices_bin)
+        self.speed = float(meta.get("speed", 1.0))
+        self.lang = str(meta.get("lang", "en-us"))
+        self.device = "cpu"
+        self.sr = 24_000
+
+    @staticmethod
+    def _kokoro_class():
+        import kokoro_onnx
+
+        return kokoro_onnx.Kokoro
+
+    def synthesize(self, text: str, voice: str) -> bytes:
+        audio, sr = self.kokoro.create(text, voice=self.style, speed=self.speed, lang=self.lang)
+        import wave
+        from io import BytesIO
+
+        out = BytesIO()
+        with wave.open(out, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(sr)
+            handle.writeframes((audio * 32767).astype("int16").tobytes())
+        return out.getvalue()
+
+
+class Engines:
+    """The server's voice registry (the face the Handler talks to): each voice's
+    provenance JSON picks the runtime — "engine": "kokoro" for a blend, otherwise
+    Chatterbox zero-shot from voices/<voice>.wav. Engines load on first use."""
+
+    def __init__(self, device: str, voices_dir: Path, watermark: bool) -> None:
+        self.device = device
+        self.voices_dir = voices_dir
+        self.watermark = watermark
+        self._cache: dict[str, object] = {}
+        self._lock = threading.Lock()
+
+    def voices(self) -> list[str]:
+        if not self.voices_dir.is_dir():
+            return []
+        return sorted(p.stem for p in self.voices_dir.glob("*.wav"))
+
+    def meta(self, voice: str) -> dict:
+        meta_path = self.voices_dir / f"{voice}.json"
+        if meta_path.is_file():
+            try:
+                loaded = json.loads(meta_path.read_text())
+                return loaded if isinstance(loaded, dict) else {}
+            except (ValueError, OSError):
+                return {}
+        return {}
+
+    def synthesize(self, text: str, voice: str) -> bytes:
+        meta = self.meta(voice)
+        if meta.get("engine") == "kokoro":
+            key = f"kokoro:{voice}"
+            with self._lock:
+                engine = self._cache.get(key)
+                if engine is None:
+                    engine = self._kokoro_engine(voice, meta)
+                    self._cache[key] = engine
+        elif (self.voices_dir / f"{voice}.wav").is_file():
+            with self._lock:
+                engine = self._cache.get("chatterbox")
+                if engine is None:
+                    engine = ChatterboxEngine(self.device, self.voices_dir, self.watermark)
+                    self._cache["chatterbox"] = engine
+        else:
+            raise VoiceError(f"no designed clip for voice {voice!r}")
+        return engine.synthesize(text, voice)
+
+    def _kokoro_engine(self, voice: str, meta: dict):
+        return KokoroEngine(self.voices_dir, voice, meta)
+
+
 class Handler(BaseHTTPRequestHandler):
-    engine: Engine = None  # set on the class before serve_forever
+    engine: Engines = None  # set on the class before serve_forever
 
     def log_message(self, fmt: str, *args) -> None:
         LOGGER.info("%s %s", self.address_string(), fmt % args)
@@ -179,10 +288,13 @@ def main(argv: list[str] | None = None) -> int:
 
     device = pick_device(args.device)
     os.environ.setdefault("HF_HOME", str(HERE / "models"))
-    LOGGER.info("loading Chatterbox on %s (free VRAM: %s GB)", device, cuda_free_gb())
     started = time.monotonic()
-    Handler.engine = Engine(device, Path(args.voices), watermark=not args.no_watermark)
-    LOGGER.info("Chatterbox ready in %.1f s on %s", time.monotonic() - started, device)
+    Handler.engine = Engines(device, Path(args.voices), watermark=not args.no_watermark)
+    LOGGER.info(
+        "engines ready in %.1f s (Chatterbox on %s or Kokoro blends on cpu; both load on first use)",
+        time.monotonic() - started,
+        device,
+    )
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     LOGGER.info("voice server on http://%s:%d", args.host, args.port)
