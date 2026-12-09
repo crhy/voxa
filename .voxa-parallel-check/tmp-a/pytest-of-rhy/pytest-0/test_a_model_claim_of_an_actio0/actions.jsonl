@@ -1,3 +1,0 @@
-{"time":"2026-12-05T18:51:00","heard":"what is the capital of France","route":"model","tool":"","args":{},"ok":null,"speech":"","detail":"","ms":0}
-{"time":"2026-12-05T18:51:00","heard":"what is the capital of France","route":"false_claim","tool":"","args":{},"ok":null,"speech":"","detail":"Done.","ms":0}
-{"time":"2026-12-05T18:51:00","heard":"what is the capital of France","route":"model","tool":"","args":{},"ok":true,"speech":"I couldn't do that. Try saying it as a direct command, like “close Brutal Chess”.","detail":"","ms":0,"timings":{"act_ms":2}}

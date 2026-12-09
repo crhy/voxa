@@ -1,2 +1,0 @@
-18:50:05 request heard='' text='what is the capital of france'
-18:50:05 speak-start path='whole-reply' conversation=True muted=True level_timer=True text='The capital of France is Paris.'

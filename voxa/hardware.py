@@ -513,6 +513,16 @@ def small_brain_on_gpu(
     return any(free is not None and free >= needed for free in free_vram_bytes_per_card)
 
 
+def small_brain_need_gb(model_bytes: int | None = None) -> float:
+    """The video memory the small brain wants, in GB: weights * headroom + margin.
+
+    The same rule ``small_brain_on_gpu`` applies per card, in the unit the
+    card figures are read in (task vx32's chosen-card check).
+    """
+    size = SMALL_BRAIN_DEFAULT_BYTES if model_bytes is None else model_bytes
+    return (size * SMALL_BRAIN_GPU_HEADROOM + SMALL_BRAIN_GPU_MARGIN_BYTES) / (1024.0**3)
+
+
 def free_gpu_vram_bytes(devices: list[GpuDevice] | None = None) -> tuple[int | None, ...]:
     """The VRAM free on each card right now, in bytes; None for a card that
     reports no memory figures at all. Cheap enough to re-read per request:
@@ -592,6 +602,16 @@ def resolve_brain_device(
         wanted = f"{parsed[0]}:{parsed[1]}"
         found = next((device for device in devices if device.device_id == wanted), None)
         if found is not None:
+            # Task vx32: a chosen card that cannot hold the small brain with
+            # room to spare is not a card to move her onto - the brain stays on
+            # the processor and the reason says so. A card whose memory cannot
+            # be read is still taken: the user named it.
+            free_gb = None if found.total_vram_gb is None else found.total_vram_gb - (found.used_vram_gb or 0.0)
+            if free_gb is not None and free_gb < small_brain_need_gb():
+                return "cpu", (
+                    f"GPU {found.index} has only {free_gb:.1f} GB free, so the small brain "
+                    "cannot fit with room to spare and stays on the processor"
+                )
             return found.device_id, f"you chose GPU {found.index}, a {_vendor_words(found.vendor)} card"
         return "auto", f"the saved card {wanted} is not in this machine today, so the backend picks the card"
 
@@ -611,6 +631,195 @@ def describe_device(device: GpuDevice | None) -> str:
         used = device.used_vram_gb
         parts.append(f"{used:.1f} GB in use" if used else "nothing on it")
     return ", ".join(parts)
+
+
+# Task vx32: Maggie's voice server asks for this much free video memory before
+# it will take the GPU (voice_server.py's own MIN_CUDA_FREE_GB). The plan uses
+# the same figure, so the voice server is only pointed at a card that will say
+# yes; the budget probe measures what it really holds.
+VOICE_SERVER_VRAM_GB = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class VoxaGpuPlan:
+    """Where each piece of Voxa's GPU work runs, from one card choice.
+
+    ``card`` is the one card everything follows - None when nothing can: the
+    processor was asked for, no card exists, or no card's memory can be read.
+    Each component is that card when its share still fits in what is left, and
+    None when it falls back to the processor. ``reason`` says why the card was
+    chosen; ``notes`` say, in plain words, why each piece fell back.
+    """
+
+    card: GpuDevice | None
+    face: GpuDevice | None
+    whisper: GpuDevice | None
+    voice: GpuDevice | None
+    brain: GpuDevice | None
+    reason: str
+    notes: tuple[str, ...] = ()
+
+
+def resolve_voxa_card(saved: str, devices: list[GpuDevice]) -> tuple[GpuDevice | None, str]:
+    """The one card all of Voxa's GPU work follows, and the reason said aloud.
+
+    "cpu" names the processor; anything that parses as a card id names one card.
+    "auto" takes the card with the most VRAM free right now, so with the big
+    coding model filling one card, Voxa lands on the other (task vx32: the
+    3050 while Strata holds the 4070). A saved card that is not in this machine
+    today falls back to auto and says so: hardware changes between launches.
+    """
+    devices = list(devices)
+    if not devices:
+        return None, "this machine has no graphics card, so Voxa's GPU work runs on the processor"
+    choice = str(saved or "").strip().casefold()
+    if choice == "cpu":
+        return None, "you asked Voxa to keep her graphics work on the processor"
+    prefix = ""
+    parsed = parse_device_id(choice)
+    if parsed is not None:
+        wanted = f"{parsed[0]}:{parsed[1]}"
+        found = next((device for device in devices if device.device_id == wanted), None)
+        if found is not None:
+            return found, f"you chose GPU {found.index}, a {_vendor_words(found.vendor)} card"
+        prefix = f"the saved card {wanted} is not in this machine today, so "
+    measured = [device for device in devices if _free_vram_gb(device, 0.0) is not None]
+    if not measured:
+        return None, "this machine's graphics memory could not be read, so Voxa keeps her GPU work on the processor"
+    chosen = max(measured, key=lambda device: (_free_vram_gb(device, 0.0) or 0.0, -device.index))
+    free = _free_vram_gb(chosen, 0.0) or 0.0
+    return chosen, f"{prefix}GPU {chosen.index} has the most room free ({free:.1f} of {chosen.total_vram_gb:.0f} GB)"
+
+
+def plan_gpu_work(
+    saved: str,
+    devices: list[GpuDevice],
+    *,
+    face_mode: str = "prerendered",
+    brain_bytes: int | None = None,
+) -> VoxaGpuPlan:
+    """One card choice, split into what each piece of Voxa's GPU work gets.
+
+    The shares are handed out in the order that keeps the conversation alive -
+    the High face and speech recognition first (rhY 2026-12-07: "with the local
+    speech model AND High faces"), then the voice, then the small brain. A piece
+    whose share does not fit in what is left of the card runs on the processor,
+    and the note says why (task vx32: never move a model to a card that lacks
+    the room).
+    """
+    card, reason = resolve_voxa_card(saved, devices)
+    if card is None:
+        return VoxaGpuPlan(None, None, None, None, None, reason)
+    if card.total_vram_gb is None:
+        return VoxaGpuPlan(
+            None,
+            None,
+            None,
+            None,
+            None,
+            f"GPU {card.index}'s memory could not be read, so Voxa keeps her GPU work on the processor",
+        )
+    free = card.total_vram_gb - (card.used_vram_gb or 0.0)
+    notes: list[str] = []
+
+    def take(needed_gb: float) -> bool:
+        nonlocal free
+        if free >= needed_gb:
+            free -= needed_gb
+            return True
+        return False
+
+    face = card if face_mode == "live" and take(FACE_SERVER_VRAM_GB) else None
+    if face_mode == "live" and face is None:
+        notes.append(
+            f"the High face needs about {FACE_SERVER_VRAM_GB:.1f} GB of video memory and "
+            f"GPU {card.index} has {free:.1f} GB free, so the face stays off the card"
+        )
+    whisper = card if take(WHISPER_VRAM_GB) else None
+    if whisper is None:
+        notes.append(
+            f"speech recognition needs about {WHISPER_VRAM_GB:.1f} GB of video memory and "
+            f"GPU {card.index} has {free:.1f} GB free, so it runs on the processor"
+        )
+    voice = card if take(VOICE_SERVER_VRAM_GB) else None
+    if voice is None:
+        notes.append(
+            f"the local voice needs about {VOICE_SERVER_VRAM_GB:.1f} GB of video memory and "
+            f"GPU {card.index} has {free:.1f} GB free, so it runs on the processor"
+        )
+    need_gb = small_brain_need_gb(brain_bytes)
+    brain = card if take(need_gb) else None
+    if brain is None:
+        notes.append(
+            f"the small brain needs about {need_gb:.1f} GB of video memory and "
+            f"GPU {card.index} has {free:.1f} GB free, so it runs on the processor"
+        )
+    return VoxaGpuPlan(card, face, whisper, voice, brain, reason, tuple(notes))
+
+
+# The words the status line uses for each piece, in the order they are listed.
+_PLAN_COMPONENTS = (
+    ("face", "High face"),
+    ("whisper", "speech recognition"),
+    ("voice", "voice"),
+    ("brain", "the small brain"),
+)
+
+
+def _short_card_name(device: GpuDevice | None) -> str:
+    """A card's name without the vendor marketing prefix, for the status line."""
+    if device is None:
+        return "the processor"
+    name = (device.name or _vendor_words(device.vendor)).strip()
+    for prefix in ("NVIDIA GeForce ", "AMD Radeon ", "Intel "):
+        if name.casefold().startswith(prefix.casefold()):
+            name = name[len(prefix):].strip()
+            break
+    return name or f"GPU {device.index}"
+
+
+def _join_words(items: list[str]) -> str:
+    """List items the way a sentence does: "a and b", "a, b and c"."""
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + f" and {items[-1]}"
+
+
+def gpu_plan_status(plan: VoxaGpuPlan, *, face_running: bool, voice_running: bool) -> str:
+    """One plain line: what runs where now, and why anything fell back.
+
+    ``face_running`` is whether the High face server is being started at all
+    (the "live" face mode); ``voice_running`` is whether a local voice is
+    chosen. A piece that is not running is not listed. The face server has no
+    processor path: when its share does not fit, the note says it stays off the
+    card (Medium stands in) instead of listing it under the processor.
+    """
+    on_card: list[str] = []
+    on_cpu: list[str] = []
+    if face_running and plan.face is not None:
+        on_card.append("High face")
+    if plan.whisper is not None:
+        on_card.append("speech recognition")
+    else:
+        on_cpu.append("speech recognition")
+    if voice_running:
+        if plan.voice is not None:
+            on_card.append("voice")
+        else:
+            on_cpu.append("voice")
+    if plan.brain is not None:
+        on_card.append("the small brain")
+    else:
+        on_cpu.append("the small brain")
+    line = ""
+    if on_card:
+        line = f"{_join_words(on_card)} on {_short_card_name(plan.card)}"
+    if on_cpu:
+        part = f"{_join_words(on_cpu)} on the processor"
+        line = f"{line}; {part}" if line else part
+    if plan.notes:
+        line = f"{line} — {'; '.join(plan.notes)}"
+    return line
 
 
 def detect_system_ram_gb(meminfo_path: Path = Path("/proc/meminfo")) -> float | None:

@@ -82,6 +82,41 @@ def _auto_cuda_card():
     return index, usage
 
 
+def _chosen_cuda_card(saved: str) -> tuple[tuple[int, Any] | None, str]:
+    """What a saved card choice ("nvidia:1") means for Whisper, and why.
+
+    Task vx32: the Preferences row and the voice command share one setting, so
+    the named card is tried only when it has room. Returns ``(card, note)``:
+    ``card`` is ``(index, usage)`` when the card exists and has room, ``None``
+    when it does not - with ``note`` the plain reason. ``None`` with an empty
+    note means the saved card is not in this machine today, and the caller
+    falls back to the automatic pick.
+    """
+    from .hardware import GpuUsage, detect_gpu_devices, parse_device_id
+
+    parsed = parse_device_id(saved)
+    found = None
+    if parsed is not None:
+        wanted = f"{parsed[0]}:{parsed[1]}"
+        found = next((device for device in detect_gpu_devices() if device.device_id == wanted), None)
+    if found is None:
+        return None, ""
+    free = None if found.total_vram_gb is None else found.total_vram_gb - (found.used_vram_gb or 0.0)
+    usage = GpuUsage(
+        utilization_percent=found.utilization_percent or 0.0,
+        memory_used_gb=found.used_vram_gb or 0.0,
+        memory_total_gb=found.total_vram_gb,
+    )
+    if free is None:
+        return None, f"GPU {found.index}'s memory could not be read, so speech recognition runs on the processor"
+    if free < MIN_FREE_VRAM_GB:
+        return None, (
+            f"GPU {found.index} has only {free:.1f} GB free, "
+            f"under the {MIN_FREE_VRAM_GB} GB speech recognition needs"
+        )
+    return (found.index, usage), ""
+
+
 class WhisperService:
     """Thread-safe, lazily loaded Faster Whisper service."""
 
@@ -104,16 +139,24 @@ class WhisperService:
     def load_async(
         self,
         model_name: str,
-        on_ready: Callable[[str, str], None],
+        on_ready: Callable[..., None],
         on_error: Callable[[str], None],
+        gpu_device: str = "auto",
     ) -> None:
+        """Load the model, steering onto the saved card when one is chosen.
+
+        ``gpu_device`` is the config key the Preferences row and the voice
+        command share ("auto", "cpu", "nvidia:1"; task vx32). "auto" keeps the
+        card-with-most-room pick; a named card is tried only when it has room,
+        and the fallback reason reaches ``on_ready`` as a third argument.
+        """
         with self._lock:
             self._load_generation += 1
             generation = self._load_generation
 
         thread = threading.Thread(
             target=self._load,
-            args=(model_name, generation, on_ready, on_error),
+            args=(model_name, generation, on_ready, on_error, gpu_device),
             name=f"whisper-load-{model_name}",
             daemon=True,
         )
@@ -123,8 +166,9 @@ class WhisperService:
         self,
         model_name: str,
         generation: int,
-        on_ready: Callable[[str, str], None],
+        on_ready: Callable[..., None],
         on_error: Callable[[str], None],
+        gpu_device: str = "auto",
     ) -> None:
         try:
             from faster_whisper import WhisperModel
@@ -134,13 +178,42 @@ class WhisperService:
                 available = len(os.sched_getaffinity(0))
             cpu_threads = max(1, min(8, available or os.cpu_count() or 4))
             requested = os.environ.get("VOXA_DEVICE") or os.environ.get("VOICE2TEXT_DEVICE", "auto")
-            attempts = []
+            note = ""
             if requested == "auto":
-                card = _auto_cuda_card()
-                if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
-                    attempts.append(("cuda", card[0], "default"))
-                    log.info("whisper: cuda:%d (most free VRAM)", card[0])
-                attempts.append(("cpu", None, "int8"))
+                saved = str(gpu_device or "auto").strip().casefold()
+                if saved in ("", "auto"):
+                    card = _auto_cuda_card()
+                    if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
+                        attempts = [("cuda", card[0], "default")]
+                        log.info("whisper: cuda:%d (most free VRAM)", card[0])
+                    else:
+                        attempts = []
+                    attempts.append(("cpu", None, "int8"))
+                elif saved == "cpu":
+                    attempts = [("cpu", None, "int8")]
+                else:
+                    card, note = _chosen_cuda_card(saved)
+                    if card is None and not note:
+                        # The saved card is not in this machine today: the
+                        # automatic pick decides, and the note says why.
+                        note = (
+                            f"the saved card {saved} is not in this machine today, "
+                            "so the card with the most room is tried"
+                        )
+                        card = _auto_cuda_card()
+                        if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
+                            attempts = [("cuda", card[0], "default")]
+                            log.info("whisper: cuda:%d (saved card missing)", card[0])
+                        else:
+                            attempts = []
+                            note = f"{note}; no card has room, so speech recognition runs on the processor"
+                        attempts.append(("cpu", None, "int8"))
+                    elif card is not None and _cuda_compute_usable() and _gpu_has_room(card[1]):
+                        attempts = [("cuda", card[0], "default"), ("cpu", None, "int8")]
+                        log.info("whisper: cuda:%d (chosen card)", card[0])
+                    else:
+                        attempts = [("cpu", None, "int8")]
+                        log.info("whisper: cpu (chosen card has no room)")
             else:
                 attempts = [(requested, None, "default"), ("cpu", None, "int8")]
             last_error: Exception | None = None
@@ -170,7 +243,10 @@ class WhisperService:
                     return
                 self._model = model
                 self._model_name = model_name
-            on_ready(model_name, backend)
+            if note:
+                on_ready(model_name, backend, note)
+            else:
+                on_ready(model_name, backend)
         except Exception as exc:  # noqa: BLE001 - worker boundary
             with self._lock:
                 if generation != self._load_generation:

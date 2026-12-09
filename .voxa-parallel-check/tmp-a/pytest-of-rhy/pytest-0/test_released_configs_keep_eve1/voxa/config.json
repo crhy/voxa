@@ -1,1 +1,0 @@
-{"microphone_id": "alsa_input.usb-Blue_Yeti", "microphone_name": "Blue Yeti", "whisper_model": "small", "ollama_model": "llama3.1:8b", "ollama_url": "http://127.0.0.1:11434", "language": "en", "tts_rate": 170, "tts_voice": "en-GB-SoniaNeural", "appearance": "dark", "auto_speak": false, "silence_ms": 800, "voice_threshold": 500, "max_segment_seconds": 8.0}

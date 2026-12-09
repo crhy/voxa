@@ -48,6 +48,14 @@ LOGGER = logging.getLogger("voxa-voice-server")
 
 MIN_CUDA_FREE_GB = 2.0
 MAX_BODY_BYTES = 64 * 1024
+# vx28: phonemes per synthesis batch on the streamed path. kokoro_onnx packs a
+# reply into batches of up to 510 phonemes, so a chat-length reply is ONE batch
+# and the first chunk waits for the whole reply's inference (measured: text ->
+# first audio p50 765 ms on CPU). Capping the batch at a clause keeps the first
+# chunk's inference inside the latency budget on both devices; the library's
+# balanced splitting still cuts at punctuation and re-adds the pauses, so the
+# voice blend and the sound are unchanged.
+STREAM_BATCH_PHONEMES = int(os.environ.get("VOXA_STREAM_BATCH_PHONEMES", "48"))
 
 
 class VoiceError(RuntimeError):
@@ -147,7 +155,7 @@ class KokoroEngine:
     real-time on CPU (vx16b measured RTF ~0.2), which is why the server serves a
     Kokoro-blend Maggie without Chatterbox at all."""
 
-    def __init__(self, voices_dir: Path, voice: str, meta: dict) -> None:
+    def __init__(self, voices_dir: Path, voice: str, meta: dict, device: str = "cpu") -> None:
         import os
 
         import numpy as np
@@ -171,17 +179,46 @@ class KokoroEngine:
         for (name, part) in zip(list(weights)[1:], parts[1:], strict=True):
             style = style + part * (weights[name] / total)
         self.style = style
-        self.kokoro = self._kokoro_class()(self.model_path, voices_bin)
+        # kokoro_onnx picks its execution provider from ONNX_PROVIDER (or, when
+        # that is unset, from whatever accelerated runtime happens to be
+        # installed). Tie it to the device THIS server picked: --device cpu must
+        # never ride a busy GPU, and --device cuda must not fall into the
+        # TensorRT plugin search when only the CUDA runtime is installed. The
+        # variable is only read while the session is built, so it is restored.
+        old_provider = os.environ.get("ONNX_PROVIDER")
+        if device == "cuda" and "CUDAExecutionProvider" in cuda_providers():
+            os.environ["ONNX_PROVIDER"] = "CUDAExecutionProvider"
+        else:
+            os.environ["ONNX_PROVIDER"] = "CPUExecutionProvider"
+        try:
+            self.kokoro = self._kokoro_class()(self.model_path, voices_bin)
+        finally:
+            if old_provider is None:
+                os.environ.pop("ONNX_PROVIDER", None)
+            else:
+                os.environ["ONNX_PROVIDER"] = old_provider
         self.speed = float(meta.get("speed", 1.0))
         self.lang = str(meta.get("lang", "en-us"))
-        self.device = "cpu"
+        self.device = device
         self.sr = 24_000
 
     @staticmethod
     def _kokoro_class():
         import kokoro_onnx
+        from kokoro_onnx import split_phonemes
 
-        return kokoro_onnx.Kokoro
+        class _ClauseBatchKokoro(kokoro_onnx.Kokoro):
+            """vx28: the library packs a whole reply into one batch of up to 510
+            phonemes, so the first streamed chunk waits for the entire reply's
+            inference. Cap the batch at a clause (STREAM_BATCH_PHONEMES): the
+            first chunk is a few words, the rest streams behind it while it
+            plays. Balanced splitting still cuts at punctuation and the pauses
+            are re-added, so the voice blend and the sound are unchanged."""
+
+            def _split_phonemes(self, phonemes: str) -> list[str]:
+                return split_phonemes(phonemes, STREAM_BATCH_PHONEMES)
+
+        return _ClauseBatchKokoro
 
     def synthesize(self, text: str, voice: str) -> bytes:
         audio, sr = self.kokoro.create(text, voice=self.style, speed=self.speed, lang=self.lang)
@@ -266,7 +303,7 @@ class Engines:
         return engine
 
     def _kokoro_engine(self, voice: str, meta: dict):
-        return KokoroEngine(self.voices_dir, voice, meta)
+        return KokoroEngine(self.voices_dir, voice, meta, self.device)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -327,10 +364,17 @@ class Handler(BaseHTTPRequestHandler):
         """vx19: one JSON meta line ({"rate","channels","bits":16}) then raw s16le PCM,
         flushed per clause; the connection closing frames the end (HTTP/1.0)."""
         started = threading.Event()
+        # vx28: where the words-to-sound time goes is only arguable with numbers;
+        # the first chunk's delay (phonemising + the first model pass) is logged.
+        requested_at = time.monotonic()
 
         def emit(pcm: bytes, rate: int) -> None:
             if not started.is_set():
                 started.set()
+                LOGGER.info(
+                    "stream-tts first chunk %.0f ms after the request (%d chars, device %s)",
+                    (time.monotonic() - requested_at) * 1000, len(text), self.engine.device,
+                )
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.end_headers()

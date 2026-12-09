@@ -1,1 +1,0 @@
-{"id": "tiny-0000-short-00", "scenario": "short", "expect": "keep", "playback": {"text": "The weather is clear today.", "onset_s": 0.0, "offset_s": 2.4}, "user": {"onset_s": 0.8, "offset_s": 1.4, "words": [{"word": "yes", "onset_s": 0.8, "offset_s": 1.4}]}}

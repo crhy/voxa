@@ -21,6 +21,11 @@ except ImportError:
 
 PACK_ROOT = Path.home() / ".local" / "share" / "voxa" / "faces"
 
+# The protocol this stand-in speaks, and the reserved message id its idle channel uses.
+PROTOCOL_VERSION = 6
+IDLE_CLIP_ID = -1
+IDLE_CLIP_FRAMES = 4
+
 
 def encode(message, payload=b""):
     line = dict(message)
@@ -109,10 +114,12 @@ def _handle_connection(conn, delay_ms):
                 if op == "hello":
                     conn.sendall(encode({
                         "op": "hello",
-                        "version": 1,
+                        "version": PROTOCOL_VERSION,
                         "ready": True,
                         "characters": _characters(),
                     }))
+                elif op == "idle_clip":
+                    _send_idle_clip(conn, msg, delay_ms)
                 elif op == "utterance":
                     utterances[msg.get("id")] = {
                         "character": msg.get("character", ""),
@@ -132,6 +139,8 @@ def _handle_connection(conn, delay_ms):
                         entry["cancelled"] = True
                 elif op == "end":
                     _send_frames(conn, msg.get("id"), utterances, delay_ms)
+    except OSError:
+        pass  # the client hung up mid-reply or mid-clip: there is nothing left to serve
     finally:
         conn.close()
 
@@ -164,6 +173,26 @@ def _send_frames(conn, uid, utterances, delay_ms):
         if delay_ms > 0:
             time.sleep(delay_ms / 1000.0)
     conn.sendall(encode({"op": "done", "id": uid, "frames": frame_count}))
+
+
+def _send_idle_clip(conn, msg, delay_ms):
+    """A short loopable idle clip: a few frames that differ slightly, like the real server's sway."""
+    serial = msg.get("serial", 0)
+    size = int(msg.get("size", 384))
+    fps = float(msg.get("fps", 15) or 15)
+    for index in range(IDLE_CLIP_FRAMES):
+        jpeg = _synthetic_jpeg(index, size)
+        if not jpeg:  # no Pillow here: the bundled portrait is a perfectly good frame for a stand-in
+            portrait = PORTRAITS / f"{msg.get('character', '')}.jpg"
+            jpeg = portrait.read_bytes() if portrait.exists() else b""
+        conn.sendall(encode(
+            {"op": "frame", "id": IDLE_CLIP_ID, "index": index, "serial": serial},
+            jpeg,
+        ))
+        if delay_ms > 0:
+            time.sleep(delay_ms / 1000.0)
+    conn.sendall(encode({"op": "done", "id": IDLE_CLIP_ID, "serial": serial,
+                         "fps": fps, "frames": IDLE_CLIP_FRAMES}))
 
 
 def serve(port=8765, delay_ms=15, stop_event=None):

@@ -43,16 +43,23 @@ continuous background tasks; a single "the GPU" number cannot express that.
 
 **How to apply / what stays open**
 
-- Nothing here has been measured on two real cards: the live split, VRAM pressure, and whether
-  Ollama and llama.cpp honour these flags as assumed are rhY's to verify.
+- Nothing here has been measured on two real cards until task vx32: the live split and VRAM
+  pressure are now measured in [[voxa-3050-budget]] (face, Whisper, voice and the small brain, one
+  at a time, on the 3050 while the 4070 stayed full); whether Ollama and llama.cpp honour these
+  flags as assumed is still rhY's to verify.
 - `"auto"` sends no card at all, so the backend keeps its own pick; the split only happens once
   a card is chosen. `pick_brain_device` still reports the card Voxa would take, and says so.
 - `busy_devices()` infers another workload from `used_vram_gb >= BUSY_VRAM_GB`; that reading also
   covers Voxa's own model once it is running, which is why moving her off a card treats her
   current card as free.
-- Whisper's own device choice (`transcription.py`) and the window's gauge still use the single
-  busiest-card sample; they are not steered by this setting yet.
-- There is no Preferences row for the choice yet: it is set by voice or by the config file.
-  The sibling branch `strata/f024-voxa-gpu-choice-plumbing` (crhy/voxa#9) adds the UI and a
-  `gpu:<index>` choice; the two overlap in `hardware.py`, `config.py`, `engine.py` and `server.py`
-  and must be reconciled when both merge. Related: [[voxa-two-brains-plan]], [[voxa-gpu-choice]].
+- Whisper's device choice (`transcription.py`) is steered by the same setting: "auto" keeps the
+  card-with-most-room pick, a named card is tried only when it has room, and the fallback reason
+  reaches the status line as a note (task vx32).
+- There is a Preferences row for the choice: "Graphics card" lists Automatic, Processor only and
+  every card by its real name with the memory free on it, and writes `settings.gpu_device` - the
+  same key `gpu_choose` writes, so there is one setting, not two. A plain line under the row says
+  what runs where now and why anything fell back to the processor; a change applies at the next
+  start of each model, with no restart of Voxa itself (task vx32, crhy/voxa#9). Every piece of
+  Voxa's GPU work - High face, Whisper, the voice server, the small brain - follows the one card,
+  in that order, each falling back to the processor with a reason when the card lacks the room.
+  Related: [[voxa-two-brains-plan]], [[voxa-gpu-choice]], [[voxa-3050-budget]].

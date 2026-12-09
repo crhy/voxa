@@ -1,1 +1,0 @@
-{"suite": "smoke", "seed": 0, "echo_mode": "voxa", "pass": true, "metrics": {"user_recall_nst": {"value": 0.7, "ci": [0.62, 0.78], "samples": 10, "unit": "fraction", "direction": ">=", "reason": ""}}, "run": {"clips": 48, "audio_seconds": 252.1, "wall_seconds": 37.8, "realtime_factor": 0.15}}

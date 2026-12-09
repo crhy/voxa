@@ -1,8 +1,0 @@
-{
-  "text": "close the window",
-  "voice": "en-US-GuyNeural",
-  "rate": 300,
-  "engine": "stub-tts",
-  "sr": 16000,
-  "words": []
-}

@@ -1,8 +1,0 @@
-{
-  "text": "open the file",
-  "voice": "en-US-GuyNeural",
-  "rate": 250,
-  "engine": "espeak-ng",
-  "sr": 16000,
-  "words": []
-}

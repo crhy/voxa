@@ -159,3 +159,26 @@ def _window_hooks_are_restored():
     yield
     for module, attr, value in reversed(saved):
         setattr(module, attr, value)
+
+
+def make_test_application(application_id: str):
+    """A registered Adw.Application for a test window, owning no bus name (vx26).
+
+    The window tests build a real MainWindow, which needs a registered Adw.Application.
+    With the default flags register() claims the application id as a well-known name on
+    the session bus: when two pytest runs overlapped (a task's own run plus the fleet
+    gate) the second register() blocked for 25 s on the name the first run owned
+    ("Timeout was reached (24)"), the app stayed unregistered and every window built on
+    it segfaulted in Gtk.__init__. NON_UNIQUE keeps register() local - no bus name is
+    claimed and no activation is attempted - so overlapping runs never wait on each
+    other. The product's own application (voxa/application.py) keeps its real id and
+    flags; only the tests build theirs through this helper.
+    """
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gio
+
+    app = Adw.Application(application_id=application_id, flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.register(None)
+    return app

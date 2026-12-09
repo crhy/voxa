@@ -4,6 +4,10 @@
 
 ### New
 
+- **Maggie's first audio is fast** (vx28; crhy/voxa#69). The voice server synthesised a whole reply as one
+  batch, so the first streamed chunk waited for all of it; batches are now capped at a clause and the ONNX
+  provider follows the device the server picked. Measured text-to-first-audio p50: GPU 215 -> 141 ms,
+  CPU 765 -> 450 ms.
 - **Ollama installs with one click and no password, inside the Flatpak too** (vx23, vx23b; crhy/voxa#132).
   The Install button downloads the official GitHub release, checks it against the SHA-256 that release
   publishes, and installs it into a user-owned folder (the app's data dir in the Flatpak, `~/.local`

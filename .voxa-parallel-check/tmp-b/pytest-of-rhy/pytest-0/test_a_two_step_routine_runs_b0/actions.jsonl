@@ -1,4 +1,0 @@
-{"time":"2026-12-05T18:51:11","heard":"when I say coffee time, open gmail and play music","route":"routine","tool":"","args":{},"ok":null,"speech":"","detail":"created coffee time","ms":0}
-{"time":"2026-12-05T18:51:11","heard":"coffee time","route":"routine","tool":"","args":{},"ok":null,"speech":"","detail":"run coffee time","ms":0}
-{"time":"2026-12-05T18:51:11","heard":"open gmail","route":"tool","tool":"open_site","args":{"name":"gmail"},"ok":true,"speech":"Done.","detail":"","ms":0,"timings":{"act_ms":0}}
-{"time":"2026-12-05T18:51:11","heard":"play music","route":"tool","tool":"play_music","args":{"query":"music"},"ok":true,"speech":"Done.","detail":"","ms":0,"timings":{"act_ms":0}}

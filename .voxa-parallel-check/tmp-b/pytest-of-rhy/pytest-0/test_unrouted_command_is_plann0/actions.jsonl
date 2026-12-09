@@ -1,2 +1,0 @@
-{"time":"2026-12-05T18:51:09","heard":"open gmail and start a new message","route":"plan","tool":"open_site","args":{"name":"gmail"},"ok":true,"speech":"","detail":"","ms":0}
-{"time":"2026-12-05T18:51:10","heard":"open gmail and start a new message","route":"plan","tool":"compose_gmail","args":{},"ok":true,"speech":"","detail":"","ms":0}

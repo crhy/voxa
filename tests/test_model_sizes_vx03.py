@@ -17,6 +17,7 @@ import pytest
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+from conftest import make_test_application  # noqa: E402
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 if not Gtk.init_check():
@@ -84,8 +85,7 @@ class FakeSpeech:
 
 @pytest.fixture(scope="module")
 def application():
-    app = Adw.Application(application_id="io.github.crhy.voxa.modelsizestest")
-    app.register(None)
+    app = make_test_application("io.github.crhy.voxa.modelsizestest")
     return app
 
 

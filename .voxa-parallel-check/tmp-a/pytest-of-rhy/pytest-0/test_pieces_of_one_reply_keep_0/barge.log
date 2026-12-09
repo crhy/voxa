@@ -1,3 +1,0 @@
-18:50:34 speak-start path='piece' t=797983.854 conversation=True muted=False level_timer=False live=False text='The first complete sentence.'
-18:50:34 speak-end t=797983.854 queued=0 next_ready=True
-18:50:34 speak-start path='piece' t=797983.854 conversation=True muted=False level_timer=False live=False text='And the second complete sentence. And a third piec'

@@ -1,2 +1,0 @@
-18:50:54 request heard='' text='what time is it'
-18:50:54 speak-start path='whole-reply' conversation=True muted=True level_timer=True text="It's 6:50 in the evening."

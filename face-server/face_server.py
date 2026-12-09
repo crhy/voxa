@@ -81,6 +81,63 @@ def natural_head_motion(frames: int, pcm: bytes) -> dict[int, dict[str, float]]:
     return controls
 
 
+# The idle clip is rendered once (when High is selected and the silence lasts) and then
+# looped by the client against its wall clock: an idle High face costs no GPU at all. Its
+# pose curves use harmonics of the clip length, so the frame after the last equals the
+# first in value and slope -- the loop seam is invisible -- and the blink schedule keeps
+# every blink clear of that seam.
+IDLE_CLIP_SECONDS = 10.0
+# Ditto's own blink schedule (delta_eye_open_n): neutral frames between blinks.  A 30-frame open
+# run puts a blink every 40 native frames; the rendered clip is 150 frames (10 s at the client's
+# 15 fps), so three of them land inside it and both ends of the loop stay neutral.
+IDLE_BLINK_OPEN_N = [30, 30, 30, 30]
+IDLE_BLINK_FRAMES = 10  # timeline frames per blink (0.4 s at 25 fps): a natural blink speed
+# How far the eyelid keypoints travel at full closure, in expression-keypoint units.
+IDLE_BLINK_TRAVEL = 0.016
+IDLE_CLIP_ID = -1  # reserved message id: utterance ids count up from 0
+
+
+def idle_head_motion(frames: int) -> dict[int, dict[str, float]]:
+    """Loop-safe pose controls for the idle clip.
+
+    Every term is a harmonic of the clip length (period = total / k), so the pose at the
+    loop seam matches in value and derivative and the client can repeat the clip forever
+    without a visible jump. The amplitudes stay within what natural_head_motion uses while
+    speaking: the idle head should read as alive, not restless.
+    """
+    if frames <= 0:
+        return {}
+    total = frames / FPS
+    controls = {}
+    for index in range(frames):
+        phase = math.tau * (index / FPS) / total
+        controls[index] = {
+            "delta_yaw": 2.8 * math.sin(phase) + 0.8 * math.sin(3.0 * phase + 0.7),
+            "delta_pitch": 1.1 * math.sin(2.0 * phase + 1.9) + 0.45 * math.sin(4.0 * phase + 0.4),
+            "delta_roll": 0.65 * math.sin(2.0 * phase + 3.1) + 0.25 * math.sin(3.0 * phase + 1.3),
+        }
+    return controls
+
+
+def idle_blink_deltas() -> list:
+    """Ditto's ``delta_eye_arr``: one expression delta per blink phase.
+
+    The deltas are added to the portrait's own (open) eyes, which stay the baseline
+    between blinks; phase 0 is that neutral state and is also what plays between blinks.
+    The remaining phases close and reopen the lids: kp11 (flat 33..35) travels one way
+    and kp15 (flat 45..47) the other so the lids meet mid-eye, as ``_eye_delta`` moves
+    the same pair for gaze. The travel constant is tuned against tools/idle_motion_probe.py.
+    """
+    amount = [0.0, 0.35, 0.8, 1.0, 1.0, 0.85, 0.55, 0.3, 0.12, 0.0][:IDLE_BLINK_FRAMES]
+    deltas = []
+    for step in amount:
+        delta = np.zeros(63, dtype=np.float32)
+        delta[34] += step * IDLE_BLINK_TRAVEL
+        delta[46] -= step * IDLE_BLINK_TRAVEL
+        deltas.append(delta)
+    return deltas
+
+
 def encode(message: dict, payload: bytes = b"") -> bytes:
     if payload:
         message = dict(message, bytes=len(payload))
@@ -147,6 +204,30 @@ class PlaybackGate:
             self.condition.notify_all()
 
 
+class IdleGate:
+    """Playback gate for a one-shot idle-clip render: there is no audio clock to keep up with.
+
+    Admits every frame until the job is cancelled -- a spoken reply preempts the clip --
+    then stops the pipeline at the next frame boundary.  ``played()`` stays None so
+    :meth:`FrameSender.wait_to_render` never skips a frame of the clip.
+    """
+
+    def __init__(self, cancelled):
+        self.cancelled = cancelled
+
+    def wait_for(self, frame_seconds: float, cancelled: threading.Event) -> bool:
+        return not (self.cancelled.is_set() or cancelled.is_set())
+
+    def played(self) -> float | None:
+        return None
+
+    def update(self, seconds: float) -> None:
+        pass  # no playback progress to track
+
+    def wake(self) -> None:
+        pass  # nobody waits on a condition here
+
+
 class Turns:
     """Lets numbered jobs through one at a time, strictly in number order."""
 
@@ -168,9 +249,13 @@ class Turns:
 class FrameSender:
     """Stands in for Ditto's video writer: each finished frame goes straight to the client as a JPEG."""
 
-    def __init__(self, conn, lock, utterance_id, size, cancelled, gate, fps=FPS, max_fps=0, on_first_frame=None):
+    def __init__(self, conn, lock, utterance_id, size, cancelled, gate, fps=FPS, max_fps=0, on_first_frame=None,
+                 tag=None):
         self.conn, self.lock, self.id, self.size, self.cancelled = conn, lock, utterance_id, size, cancelled
         self.on_first_frame = on_first_frame
+        # Extra fields merged into every "frame" message: the idle clip carries its request
+        # serial so a late frame of a cancelled job can never join the next one's clip.
+        self.tag = dict(tag or {})
         self.gate = gate
         self.index = 0  # frames sent
         self.skipped = 0
@@ -231,7 +316,8 @@ class FrameSender:
         ok, jpeg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 82])
         if ok:
             with self.lock:
-                self.conn.sendall(encode({"op": "frame", "id": self.id, "index": index}, jpeg.tobytes()))
+                self.conn.sendall(encode({"op": "frame", "id": self.id, "index": index, **self.tag},
+                                         jpeg.tobytes()))
             self.index += 1
             if self.index == 1 and self.on_first_frame is not None:
                 self.on_first_frame()
@@ -405,11 +491,90 @@ class Engine:
             finished.set()
         return sender.index
 
+    def run_idle(self, character: str, sender: FrameSender) -> int:
+        """Pre-render one loopable idle clip: silence, gentle head sway and scheduled blinks.
+
+        The client loops the frames against its own wall clock, so this runs once per
+        character and only while the face is silent.  A reply arriving mid-render sets
+        ``sender.cancelled``; the render gate then stops the pipeline at the next frame
+        boundary and the GPU goes back to whatever the voice needs.
+        """
+        # The native timeline, not the rendered one: Ditto indexes ctrl_info by its own
+        # 25 fps frame counter and only decimates to the render rate afterwards, so the pose
+        # curves have to be periodic over FPS * IDLE_CLIP_SECONDS to close the loop.
+        frames = int(round(IDLE_CLIP_SECONDS * FPS))
+        source = f"{PORTRAITS}/{character}.jpg"
+        if self.fake:
+            still = cv2.imread(source)
+            for _ in range(frames):
+                sender(still, fmt="bgr")
+                time.sleep(0.01)
+            return sender.index
+        sdk = self.sdk
+        # Silence sets the clip's length; the frozen keys below discard what the model makes
+        # of it, so the idle face moves with its head and its eyes only.
+        pcm = b"\x00\x00" * int(16000 * IDLE_CLIP_SECONDS)
+        sdk.setup(
+            source,
+            f"{N}/out/live-{os.getpid()}.mp4",
+            sampling_timesteps=self.steps,
+            pipeline_queue_size=1,
+            render_fps=sender.fps,
+            render_gate=getattr(sender, "wait_to_render", None),
+            # Ditto's own blink machinery: the lids are driven by delta_eye_arr on top of
+            # the portrait's open eyes, and IDLE_BLINK_OPEN_N schedules three of them
+            # inside the clip with a neutral loop seam at both ends.
+            drive_eye=True,
+            delta_eye_arr=idle_blink_deltas(),
+            delta_eye_open_n=IDLE_BLINK_OPEN_N,
+            # Freeze everything the audio model drives: a silent room still makes the LMDM
+            # diffusion wander, and that wander is what the loop seam used to jump on. With
+            # every key held at the portrait's own value the only motion left is the
+            # harmonic pose above plus the scheduled blinks, which close by construction.
+            use_d_keys={k: 0.0 for k in ("scale", "pitch", "yaw", "roll", "t", "exp", "kp")},
+        )
+        try:
+            sdk.writer.close()
+        except Exception:
+            pass
+        sdk.writer = sender
+        # No edge envelope: idle_head_motion's harmonics already meet at the loop seam.
+        sdk.setup_Nd(N_d=frames, ctrl_info=idle_head_motion(frames))
+        feat = self.features(pcm)
+        if feat is not None:
+            sdk.audio2motion_queue.put(feat)
+        finished = threading.Event()
+
+        def stop_cancelled_render():
+            while not finished.is_set():
+                if sender.cancelled.wait(0.05):
+                    sdk.stop_event.set()
+                    return
+
+        threading.Thread(target=stop_cancelled_render, daemon=True).start()
+        try:
+            sdk.close()
+        finally:
+            finished.set()
+        return sender.index
+
+
+def _send_idle_error(conn, lock, job, message):
+    """Report an idle-clip job's failure (or preemption) to the client, never raising."""
+    try:
+        with lock:
+            conn.sendall(encode({"op": "error", "id": job["id"], "serial": job["serial"], "message": message}))
+    except OSError:
+        pass
+
 
 def serve(conn, engine: Engine, busy: threading.Lock):
     reader, lock = Reader(conn), threading.Lock()
     current = {"id": None, "pcm": bytearray(), "character": "", "size": 512,
                "cancelled": threading.Event(), "gate": PlaybackGate()}
+    # The idle-clip job (protocol 6), if one is in flight: a spoken utterance or a newer
+    # request cancels it so the GPU never delays a reply for idle motion.
+    idle_job = None
     jobs_lock = threading.Lock()
     jobs = {}
     # A reply's sentences arrive in order and must be prepared and drawn in
@@ -429,9 +594,50 @@ def serve(conn, engine: Engine, busy: threading.Lock):
                 print("shutdown requested by the client", flush=True)
                 os._exit(0)
             if op == "hello":
-                conn.sendall(encode({"op": "hello", "version": 5, "ready": True, "characters": characters(),
+                conn.sendall(encode({"op": "hello", "version": 6, "ready": True, "characters": characters(),
                                      "fake": engine.fake}))
+            elif op == "idle_clip":
+                # Pre-render the loopable idle clip this connection's client loops while
+                # silent.  A newer request or a spoken utterance cancels the old job.
+                if idle_job is not None:
+                    idle_job["cancelled"].set()
+                idle_job = {
+                    "id": message.get("id", IDLE_CLIP_ID),
+                    "serial": message.get("serial", 0),
+                    "character": message.get("character", ""),
+                    "size": int(message.get("size", 512)),
+                    "fps": float(message.get("fps", FPS)),
+                    "cancelled": threading.Event(),
+                }
+                job = idle_job
+
+                def work_idle(job=job):
+                    with busy:  # one render at a time on the GPU; a reply that arrived first wins
+                        if job["cancelled"].is_set():
+                            _send_idle_error(conn, lock, job, "idle clip preempted")
+                            return
+                        sender = FrameSender(conn, lock, job["id"], job["size"], job["cancelled"],
+                                             IdleGate(job["cancelled"]), job["fps"], engine.max_fps,
+                                             tag={"serial": job["serial"]})
+                        try:
+                            if job["character"] not in characters():
+                                raise ValueError(f"unknown character {job['character']!r}")
+                            count = engine.run_idle(job["character"], sender)
+                            if job["cancelled"].is_set():
+                                _send_idle_error(conn, lock, job, "idle clip preempted")
+                            else:
+                                with lock:
+                                    conn.sendall(encode({"op": "done", "id": job["id"],
+                                                         "serial": job["serial"], "frames": count,
+                                                         "fps": sender.fps}))
+                        except Exception as exc:  # noqa: BLE001 - report to the client, keep serving
+                            print("idle clip failed:", repr(exc), flush=True)
+                            _send_idle_error(conn, lock, job, str(exc)[:300])
+
+                threading.Thread(target=work_idle, daemon=True).start()
             elif op == "utterance":
+                if idle_job is not None:
+                    idle_job["cancelled"].set()
                 current = {"id": message["id"], "pcm": bytearray(), "character": message.get("character", ""),
                            "size": int(message.get("size", 512)), "fps": float(message.get("fps", FPS)),
                            "cancelled": threading.Event(), "gate": PlaybackGate()}
@@ -439,6 +645,8 @@ def serve(conn, engine: Engine, busy: threading.Lock):
                 current["pcm"] += payload
             elif op == "cancel":
                 uid = message.get("id")
+                if uid == IDLE_CLIP_ID and idle_job is not None:
+                    idle_job["cancelled"].set()
                 if uid == current["id"]:
                     current["cancelled"].set()
                     current["gate"].wake()

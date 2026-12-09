@@ -1,1 +1,0 @@
-{"cases": [{"id": "1", "category": "web", "prompt": "open gmail", "expected_tool": "open_site", "expected_args": {"name": "gmail"}}]}

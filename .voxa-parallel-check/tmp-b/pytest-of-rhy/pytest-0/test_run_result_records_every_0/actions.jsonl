@@ -1,2 +1,0 @@
-{"time":"2026-11-19T00:00:00","heard":"set a timer for five minutes","route":"tool","tool":"set_timer","args":{},"ok":true,"speech":"","detail":"","ms":0}
-{"time":"2026-11-19T00:00:01","heard":"open the door","route":"tool","tool":"open_app","args":{},"ok":true,"speech":"","detail":"","ms":0}

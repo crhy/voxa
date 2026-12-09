@@ -1,4 +1,0 @@
-[[metric]]
-name = "user_recall_nst"
-direction = ">="
-threshold = 0.95

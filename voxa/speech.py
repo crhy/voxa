@@ -511,6 +511,13 @@ class VoiceServerSupervisor:
             return False
         from voxa.agent.host import host_command
 
+        gpu_env = _GPU_ENV_PROVIDER() if _GPU_ENV_PROVIDER is not None else None
+        if gpu_env:
+            # flatpak-spawn --host starts the host program with the host's own
+            # environment, so the card variables are named on the command line
+            # with env as well (server.py's _host_command does the same).
+            command = ["env", *[f"{name}={value}" for name, value in gpu_env.items()], *command]
+
         try:
             self._proc = subprocess.Popen(  # noqa: S603 - validated launcher path
                 host_command(command),
@@ -555,6 +562,17 @@ class VoiceServerSupervisor:
 
 
 _SUPERVISOR: VoiceServerSupervisor | None = None
+
+# Task vx32: the window steers Maggie's voice server onto the chosen card. The
+# provider is asked at every start, so a choice made in Preferences or by voice
+# reaches the next start without restarting Voxa; None means "no steering".
+_GPU_ENV_PROVIDER: Any = None
+
+
+def set_gpu_env_provider(provider) -> None:
+    """Register the callable that names the card the voice server starts on."""
+    global _GPU_ENV_PROVIDER
+    _GPU_ENV_PROVIDER = provider
 
 
 def default_supervisor() -> VoiceServerSupervisor:

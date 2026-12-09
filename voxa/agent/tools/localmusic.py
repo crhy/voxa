@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import urllib.parse
+
 from voxa import apps
-from voxa.agent.localmusic import pick_tracks
+from voxa.agent.host import spawn
+from voxa.agent.localmusic import STREAMING_APPS, pick_tracks
 from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_player
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
@@ -19,8 +22,39 @@ def _music_files() -> tuple[str, list[str]]:
     return (root, lines)
 
 
+def _spotify_search_uri(query: str) -> str:
+    return "spotify:search:" + urllib.parse.quote(query.strip(), safe="")
+
+
+def _spotify_installed() -> bool:
+    from voxa.agent.tools.windows import _run
+
+    probe = _run(["sh", "-c", 'command -v "$1"', "sh", "spotify"], check=False)
+    return probe.returncode == 0
+
+
+def _play_spotify(query: str) -> ToolResult:
+    """Open the Spotify desktop player with a search URI; never the web player."""
+    uri = _spotify_search_uri(query)
+    app = apps.match_app("spotify", apps.list_apps())
+    if app is not None:
+        if apps.launch(app, (uri,)) is False:
+            return ToolResult.failure("I couldn't open Spotify.")
+        return ToolResult.success(f"Playing {query} on Spotify.", detail=uri)
+    if not _spotify_installed():
+        return ToolResult.failure(
+            "I couldn't open Spotify. I couldn't find Spotify on this computer."
+        )
+    if not spawn(["spotify", uri]):
+        return ToolResult.failure("I couldn't open Spotify.")
+    return ToolResult.success(f"Playing {query} on Spotify.", detail=uri)
+
+
 def play_on_app(args: dict[str, str]) -> ToolResult:
-    app = apps.match_app(apps.clean_spoken_app_name(args["app"]), apps.list_apps())
+    spoken = apps.clean_spoken_app_name(args["app"])
+    if spoken.casefold() in STREAMING_APPS:
+        return _play_spotify(args["query"])
+    app = apps.match_app(spoken, apps.list_apps())
     if app is None:
         return ToolResult.failure(f"I couldn't find an app called {args['app']}.")
     root, files = _music_files()

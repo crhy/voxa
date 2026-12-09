@@ -7,7 +7,7 @@ WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3", "turbo"]
 MODEL_WAIT_ATTEMPTS = 30
 MODEL_WAIT_DELAY = 1.0
 
-GPU_CHOICE_SUBTITLE = "Which card the local AI runs on; combining cards is left to the backend"
+GPU_CHOICE_SUBTITLE = "Voxa's High face, speech recognition, voice and small brain follow this card; a change applies at the next start of each model"
 GPU_CHOICE_FIXED_LABELS = ["Automatic", "Processor only"]
 
 APPEARANCE_VALUES = ["system", "light", "dark"]

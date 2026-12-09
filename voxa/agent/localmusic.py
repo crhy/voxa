@@ -6,6 +6,9 @@ from voxa.agent.filematch import normalise
 
 AUDIO_EXTENSIONS = (".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".wav", ".wma", ".aac")
 ALL_MUSIC = frozenset({"music", "some music", "my music", "songs", "my songs", "everything", "all my music"})
+# Streaming services have no local files: "play X on spotify" still routes to play_on_app,
+# which opens the service's desktop player with a search URI instead of the Music folder.
+STREAMING_APPS = frozenset({"spotify"})
 
 
 def pick_tracks(query: str, music_root: str, files: list[str], limit: int = 500) -> list[str]:

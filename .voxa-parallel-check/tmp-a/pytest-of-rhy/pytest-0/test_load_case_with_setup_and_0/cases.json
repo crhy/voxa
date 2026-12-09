@@ -1,1 +1,0 @@
-{"cases": [{"id": "edit-selection", "category": "editing", "prompt": "make the selection bold", "setup": [{"copy": "samples/x.txt", "to": "~/Documents/x.txt"}, {"open": "~/Documents/x.txt", "with": "pluma"}, {"wait": 3}, {"keys": "ctrl+a"}], "vm_only": true}]}

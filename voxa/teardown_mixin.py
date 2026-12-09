@@ -63,6 +63,7 @@ class TeardownMixin:
         shell = getattr(self, "shell", None)
         if shell is not None:
             shell.show_live_frames(None)
+            shell.show_idle_clip(None)
         return False
 
     def _stop_dictation_capture(self) -> None:

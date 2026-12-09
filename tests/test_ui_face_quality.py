@@ -7,6 +7,7 @@ import pytest
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+from conftest import make_test_application  # noqa: E402
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 if not Gtk.init_check():
@@ -100,8 +101,7 @@ def test_popover_has_no_face_dropdown() -> None:
 
 @pytest.fixture(scope="module")
 def application():
-    app = Adw.Application(application_id="io.github.crhy.voxa.facetest")
-    app.register(None)
+    app = make_test_application("io.github.crhy.voxa.facetest")
     return app
 
 

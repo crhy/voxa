@@ -100,7 +100,12 @@ def erle_removed_db(mic, cleaned) -> float:
     mic_ms = float(np.mean(np.asarray(mic, dtype=np.float64) ** 2))
     if mic_ms < 1e-12:
         return 0.0
-    cleaned_ms = max(float(np.mean(np.asarray(cleaned, dtype=np.float64) ** 2)), 1e-20)
+    cleaned_arr = np.asarray(cleaned, dtype=np.float64)
+    if cleaned_arr.size == 0:
+        # A truncated final frame can leave the stage nothing to measure; a nan here would
+        # poison the whole clip's median (np.median propagates nan), so it stays 0.0.
+        return 0.0
+    cleaned_ms = max(float(np.mean(cleaned_arr ** 2)), 1e-20)
     return 10.0 * float(np.log10(mic_ms / cleaned_ms))
 
 
@@ -256,6 +261,10 @@ class ClipRunner:
         self._locked_ref_offset = 0
         # f169: the voxa-residual mask is handed the locked delay frame by frame (set_delay).
         self._mask_sees_lock = False
+        # Issue #72: is this clip's reference continuous MEDIA (music) or Voxa's own reply? Set in
+        # run() before the echo stages are prepared. The residual mask is her-echo machinery (and
+        # the mic is muted while she speaks), so over media it is gated off - see _prepare_echo_stages.
+        self.media_reference = False
         # f172: is the delay the canceller/mask read a PROVEN lock (never the drifting
         # DelayTracker estimate)? The joint gate reads coherence only when it is.
         self._lock_proven = False
@@ -414,8 +423,19 @@ class ClipRunner:
             # f171 (shipping decision on f169's measurement): the mode runs the SAME residual
             # stage the live capture path now runs - LockedResidualMask on the locked output,
             # handed that lock frame by frame - so this row stays production's number.
-            self.mask = self._exact_residual_mask()
-            self._mask_sees_lock = True
+            # Issue #72: but the residual mask is HER-ECHO machinery, and the live mic is muted
+            # only for her own playback (window.py:_conversation_speak). Over continuous media the
+            # reference never rests, so the mask's active window (keyed to reference energy,
+            # voxa/refmask.py:_note_ref_activity) never rests either and suppresses the user's
+            # voice bands - measured to drop the -10 dBFS command score. Gate it OFF for media
+            # references and leave the linear canceller to carry the music; her reply clips (mic
+            # muted, reference is her voice) keep the mask exactly as before.
+            if self.media_reference:
+                self.mask = None
+                self._mask_sees_lock = False
+            else:
+                self.mask = self._exact_residual_mask()
+                self._mask_sees_lock = True
         elif self.echo_mode == "aec3":
             # f131 (roadmap task 4): ReferenceMask on the AEC output with the aligned reference.
             # The f129 binary protect/floor switch is gone: the residual mask IS the per-band
@@ -1088,11 +1108,17 @@ class ClipRunner:
             return
         if not text:
             return
-        if not prefix_text and not confirmed_user and self.last_evidence is not None and self.last_evidence.reference_active:
-            # A whole utterance taken while the speakers were still live: it may only become a
-            # request when the audio supports a second source (shared brief: no automatic
-            # commands from unqualified audio during playback). When it does, the words fall
-            # through to the request rules below - they are not ignored for being qualified.
+        if (not prefix_text and not confirmed_user and self.last_evidence is not None
+                and self.last_evidence.reference_active and self.own_speech.active()):
+            # A whole utterance taken while HER voice was still a live source: it may only become
+            # a request when the audio supports a second source (shared brief: no automatic
+            # commands from unqualified audio during playback). The hold is scoped to her playback
+            # exactly like the live app's self-echo hold (window.py:_prompt_is_self_echo: "not her
+            # playback or its tail: a genuine user turn is never held"), so a media reference - a
+            # listening session over music (issue #72), which never opens a reply turn - is not a
+            # playback and never holds a genuine user turn here. When the audio does support a
+            # second source, the words fall through to the request rules below - they are not
+            # ignored for being qualified.
             from voxa.attribution import USER as SOURCE_USER
             if attribute(self.last_evidence).source != SOURCE_USER:
                 self.counts["ignored"] += 1
@@ -1382,6 +1408,11 @@ class ClipRunner:
     # --- the frame loop ---------------------------------------------------------
 
     def run(self, mic: np.ndarray, ref: np.ndarray, truth: dict) -> dict:
+        # Issue #72: decide BEFORE the echo stages are prepared whether the reference is continuous
+        # media (music) or Voxa's own reply. The residual mask is her-echo machinery and the mic is
+        # muted while she speaks, so over media - where the mic stays open - it is gated off in
+        # _prepare_echo_stages (it would otherwise distort the user's voice; see the notes).
+        self.media_reference = bool(truth.get("reference_is_media"))
         self._prepare_echo_stages()
         # Roadmap task 10: what the clip plays through, and any mid-clip device switch. With the
         # frozen clips this is the default output and no switch: the pipeline is unchanged.
@@ -1405,6 +1436,12 @@ class ClipRunner:
         self.own_speech = OwnSpeech(clock=self._clock)
         self._playback_words = list((truth.get("playback") or {}).get("words") or [])
         self._joint_history = []
+        # A music clip's reference is continuous media, not a reply Voxa reads out: the live app
+        # mutes the microphone only for HER OWN playback (window.py:_conversation_speak), and
+        # media is handled by the echo stages off the reference (issue #72). The reply gate and
+        # the wake-word rule below stay exactly as they are for clips whose reference is a reply
+        # (the default). Set above (before the echo stages); the residual mask gate reads it there.
+        media_reference = self.media_reference
         wake = self.wake_word
         self.conversation = ConversationController(
             wake_whisper=self.asr,
@@ -1425,6 +1462,13 @@ class ClipRunner:
         # The capture ring timestamps its frames with the runner's simulated clock, so a
         # clip replayed faster than real time keeps real ordering and real durations.
         self.conversation.capture.clock = self._clock
+        if media_reference:
+            # A music clip models an active listening session over media (issue #72): the user's
+            # commands arrive without a wake word and every utterance is a prompt - the state the
+            # live app holds while the follow-up window is open (conversation.hold_prompt). The
+            # microphone is open because the reference is media, not a reply, so this is what
+            # makes a bare "stop music" reachable at all.
+            self.conversation.hold_prompt()
         self.segmenter = SpeechSegmenter(
             threshold=self.settings.voice_threshold,
             silence_seconds=self.settings.silence_ms / 1000.0,
@@ -1462,13 +1506,15 @@ class ClipRunner:
                 self.ref_ring.append(ref_chunk)
             # 1. Does this frame belong to a reply Voxa is reading out? The live app is told
             #    when playback starts and finishes; the reference stream is the bench's equivalent,
-            #    with a 200 ms hold because a reply dips between words.
-            if ref_power > SPEAKING_POWER and not self.speaking:
-                self._speak_started(playback_text)
-            elif self.speaking:
-                self._quiet_frames = self._quiet_frames + 1 if ref_power <= SPEAKING_POWER else 0
-                if self._quiet_frames >= QUIET_FRAMES:
-                    self._speak_finished()
+            #    with a 200 ms hold because a reply dips between words. A media reference never
+            #    opens a reply turn: the microphone stays open while the music plays.
+            if not media_reference:
+                if ref_power > SPEAKING_POWER and not self.speaking:
+                    self._speak_started(playback_text)
+                elif self.speaking:
+                    self._quiet_frames = self._quiet_frames + 1 if ref_power <= SPEAKING_POWER else 0
+                    if self._quiet_frames >= QUIET_FRAMES:
+                        self._speak_finished()
             # 2. The microphone frame through the echo stages, then the level the app would see.
             mic_bytes = np.asarray(mic_chunk_i16, dtype="<i2").tobytes()
             cleaned_bytes, erle, gain_db, mic_db, clean_db = self._clean_frame(mic_bytes, ref_chunk)

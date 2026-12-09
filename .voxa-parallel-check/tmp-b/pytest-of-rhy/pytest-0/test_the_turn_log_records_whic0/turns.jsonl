@@ -1,2 +1,0 @@
-{"time":"2026-12-05T18:50:08","kind":"model","brain":"little","first_spoken_ms":0,"escalated":false,"escalate_reason":"","review_verdict":"","correction":"","barge_in":false}
-{"time":"2026-12-05T18:50:08","kind":"model","brain":"big","first_spoken_ms":0,"escalated":true,"escalate_reason":"rules","review_verdict":"","correction":"","barge_in":false}

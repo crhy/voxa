@@ -18,6 +18,14 @@ export VOXA_KOKORO_MODEL=${VOXA_KOKORO_MODEL:-$FH/models/kokoro/model.onnx}
 export VOXA_KOKORO_VOICES=${VOXA_KOKORO_VOICES:-$FH/models/kokoro/voices.bin}
 mkdir -p "$HF_HOME"
 
+# vx28: onnxruntime-gpu ships its CUDA/cuDNN libraries inside the bundle venv
+# (pip extras); the dynamic loader must see them before the server starts, or
+# the CUDA execution provider falls back to CPU.
+for d in "$FH"/venv-runtime/lib/python3.*/site-packages/nvidia/*/lib; do
+  [ -d "$d" ] && LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$d"
+done
+export LD_LIBRARY_PATH
+
 exec "$PY" "$FH/voice_server.py" \
   --voices "${VOXA_VOICE_CLIPS:-$FH/voices}" \
   --port "${VOXA_VOICE_PORT:-8767}" \
