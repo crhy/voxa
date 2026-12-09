@@ -116,6 +116,24 @@ _ESPEAK_LANGUAGE = {"en-US": "en-us", "en-GB": "en-gb", "en-IE": "en-gb", "en-IN
                     "es-MX": "es-419", "fr-FR": "fr-fr", "de-DE": "de", "ja-JP": "ja", "ar-SA": "ar"}
 
 
+def log_voice_switch(reason: str, frm: str, to: str) -> None:
+    """One ``voice-switch`` line in barge.log whenever she is about to speak with a voice
+    other than the one the user chose (vx12, rhY 2026-12-04 "she also switched voices
+    suddenly"). Fallbacks stay allowed - they just stop being invisible: the next switch
+    is read off the log (reason, from, to) instead of lived through again. Never raises:
+    tracing is no reason for speech to fail.
+    """
+    try:
+        from .agent.actionlog import default_path
+
+        path = default_path().with_name("barge.log")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%H:%M:%S')} voice-switch reason={reason!r} from={frm!r} to={to!r}\n")
+    except Exception:  # noqa: BLE001 - tracing must never disturb the conversation
+        LOGGER.info("voice-switch: %s -> %s (%s)", frm, to, reason)
+
+
 def google_voice_params(voice: str) -> tuple[str, str]:
     """(language, Google domain) for an Edge voice id like "en-IE-EmilyNeural"; ("en", "com") when unknown."""
     locale = "-".join(voice.split("-")[:2])
@@ -599,7 +617,26 @@ class SpeechService:
             self._start_local_voice(text, rate, voice, cancel_event)
             return
 
-        if edge_tts is not None:
+        if edge_tts is None:
+            self._start_fallback_worker(text, rate, cancel_event, "Edge TTS is unavailable")
+            return
+        self._start_natural_once(text, rate, voice, cancel_event)
+
+    def _start_natural_once(
+        self,
+        text: str,
+        rate: int,
+        voice: str,
+        cancel_event: threading.Event,
+    ) -> None:
+        """Start the natural (edge-tts) voice, retrying ONCE before the fallback ladder.
+
+        vx12: one network or start failure must not change her voice mid-conversation: the
+        natural path gets its second try (the same one its workers give a failed download),
+        and only after that do Google and eSpeak NG speak - announced as a voice-switch.
+        """
+        natural_error = ""
+        for attempt in range(NATURAL_VOICE_ATTEMPTS):
             try:
                 if self._before_play is not None:
                     # Something (the neural face) needs the whole sentence before it is heard: fetch the
@@ -610,9 +647,11 @@ class SpeechService:
                 return
             except Exception as exc:  # noqa: BLE001 - multimedia boundary
                 natural_error = str(exc)
-        else:
-            natural_error = "Edge TTS is unavailable"
-
+                if cancel_event.is_set() or cancel_event is not self.cancel_event:
+                    return
+                if attempt + 1 < NATURAL_VOICE_ATTEMPTS:
+                    LOGGER.info("Natural voice could not start; retrying: %s", exc)
+                    time.sleep(NATURAL_VOICE_RETRY_SECONDS)
         self._start_fallback_worker(text, rate, cancel_event, natural_error)
 
     def _start_local_voice(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
@@ -630,17 +669,14 @@ class SpeechService:
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return
             LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
+            # vx12: Maggie down mid-conversation is a voice switch, and now a visible one.
+            log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
             self._voice = LOCAL_VOICE_EDGE_FALLBACK
             if edge_tts is not None:
-                try:
-                    if self._before_play is not None:
-                        self._start_natural_file(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
-                    else:
-                        self._start_natural_stream(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
-                    return
-                except Exception as exc2:  # noqa: BLE001 - multimedia boundary
-                    self._start_fallback_worker(text, rate, cancel_event, str(exc2))
-                    return
+                # vx12: the Edge fallback gets the same one-retry natural start as every
+                # other voice before the ladder drops to Google and eSpeak NG.
+                self._start_natural_once(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
+                return
             self._start_fallback_worker(text, rate, cancel_event, "the local voice server is down")
             return
         if cancel_event.is_set() or cancel_event is not self.cancel_event:
@@ -686,6 +722,8 @@ class SpeechService:
                         data = synthesize_local_voice(text, voice)
                     except Exception as exc:  # noqa: BLE001 - the server may simply be down
                         LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
+                        # vx12: a prepared piece switching voice is as visible as any switch.
+                        log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
                         edge_voice = LOCAL_VOICE_EDGE_FALLBACK
                         item.voice = edge_voice
                     else:
@@ -1105,6 +1143,10 @@ class SpeechService:
         fallback_error = f"Edge TTS failed ({natural_error})"
         if self.allow_online_fallback:
             path = ""
+            # vx12: Google TTS is a different voice from the chosen Edge one - say so in
+            # barge.log before it speaks, so "she switched voices" names the ladder, not guesswork.
+            lang, tld = google_voice_params(self._voice)
+            log_voice_switch(f"edge-tts failed: {natural_error}", self._voice, f"Google TTS ({lang}/{tld})")
             try:
                 with tempfile.NamedTemporaryFile(
                     prefix="voxa-google-", suffix=".mp3", delete=False
@@ -1146,6 +1188,12 @@ class SpeechService:
         natural_error: str,
     ) -> None:
         _ensure_gstreamer()
+        # vx12: the robotic offline voice is the loudest voice switch there is - announce it.
+        log_voice_switch(
+            f"natural voices failed: {natural_error}",
+            self._voice,
+            f"eSpeak NG ({espeak_voice(self._voice)})",
+        )
         try:
             result = subprocess.run(
                 ["espeak-ng", "--stdout", "-v", espeak_voice(self._voice), "-s", str(rate), text],
