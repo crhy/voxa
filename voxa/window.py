@@ -38,7 +38,6 @@ from .agent import (  # noqa: E402
     issueflow,
     livetv,
     mailflow,
-    mailread,
     planner,
     radio,
     repeat,
@@ -4151,7 +4150,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
             return
         reply_request = mail.parse_reply_command(prompt)
         if reply_request is not None and mailread_tools._configured(self.settings):
-            target = mailread.reply_target(self.settings, reply_request.who)
+            target = mailread_tools.reply_target(self.settings, reply_request.who)
             if target.spoken:
                 self._on_tool_finished(ToolResult.failure(target.spoken))
                 return

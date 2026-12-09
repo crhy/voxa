@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 
+from voxa import mail
 from voxa.agent import mailread
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
@@ -20,6 +21,7 @@ log = logging.getLogger("voxa.agent.tools.mailread")
 
 SIMULATED_SUMMARY = "Mail reading is simulated: your unread mail is not being opened."
 SIMULATED_READ = "Reading one email is simulated: nothing was fetched from your mailbox."
+SIMULATED_REPLY = "Mail reading is simulated: nothing was fetched from your mailbox."
 
 
 def _settings():
@@ -86,6 +88,26 @@ def mail_read(args: dict[str, str]) -> ToolResult:
             return ToolResult.failure(f"I couldn't find an unread email from or about {args['who']}.")
         first = " ".join(body.split())
         return ToolResult.success(first[:600], detail=first)
+    finally:
+        _close(client)
+
+
+def reply_target(settings, who: str) -> mailread.ReplyTarget:
+    """The newest unread mail from ``who``: its address and reply subject, or the
+    line to speak when there is nothing to reply to (#56 part 2). Read-only like
+    every read here: INBOX is selected readonly=True and the mailbox is hung up."""
+    wanted = who.strip()
+    if actions_simulated() and mailread.client_factory is None:
+        return mailread.ReplyTarget(spoken=SIMULATED_REPLY)
+    client = _mailbox(settings)
+    if client is None:
+        return mailread.ReplyTarget(spoken=mailread.UNREADABLE)
+    try:
+        inbox = mailread.unread(client)
+        message = mailread.find_latest(inbox.messages, wanted) if inbox is not None else None
+        if message is None:
+            return mailread.ReplyTarget(spoken=mailread.spoken_no_mail(wanted))
+        return mailread.ReplyTarget(address=message.address, subject=mail.reply_subject(message.subject))
     finally:
         _close(client)
 

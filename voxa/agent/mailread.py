@@ -24,15 +24,12 @@ from email import message_from_bytes, policy
 from email.utils import parseaddr, parsedate_to_datetime
 
 from voxa.agent.mailflow import _MAIL_DOMAINS, contact_key
-from voxa.mail import reply_subject
-from voxa.simulation import actions_simulated
 
 log = logging.getLogger(__name__)
 
 __all__ = [
     "CONNECT_TIMEOUT_SECONDS",
     "MAX_MESSAGES",
-    "SIMULATED_REPLY",
     "SPOKEN_SENDERS",
     "Inbox",
     "Message",
@@ -46,7 +43,6 @@ __all__ = [
     "close",
     "importance",
     "important",
-    "reply_target",
     "score",
     "read_one",
     "spoken_no_mail",
@@ -71,7 +67,6 @@ NOT_CONFIGURED = (
     "Preferences, and I can read your inbox from there."
 )
 UNREADABLE = "I couldn't read your inbox. Your mail server may be busy or the password wrong."
-SIMULATED_REPLY = "Mail reading is simulated: nothing was fetched from your mailbox."
 
 # Headers only: BODY.PEEK reads a body without marking it seen.
 _HEADER_FETCH = "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])"
@@ -386,26 +381,6 @@ def read_one(client: object, who_or_subject: str) -> str:
 def spoken_no_mail(who: str) -> str:
     """One spoken line when there is nothing in the inbox to reply to."""
     return f"I found no mail from {who}."
-
-
-def reply_target(settings, who: str) -> ReplyTarget:
-    """The newest unread mail from ``who``: its address and reply subject, or the
-    line to speak when there is nothing to reply to. Read-only, like every read
-    here: INBOX is selected ``readonly=True`` and the mailbox is hung up again."""
-    wanted = _clean(who)
-    if actions_simulated() and client_factory is None:
-        return ReplyTarget(spoken=SIMULATED_REPLY)
-    client = connect(settings)
-    if client is None:
-        return ReplyTarget(spoken=UNREADABLE)
-    try:
-        inbox = unread(client)
-        message = find_latest(inbox.messages, wanted) if inbox is not None else None
-        if message is None:
-            return ReplyTarget(spoken=spoken_no_mail(wanted))
-        return ReplyTarget(address=message.address, subject=reply_subject(message.subject))
-    finally:
-        close(client)
 
 
 def _spoken_list(items: Iterable[str]) -> str:

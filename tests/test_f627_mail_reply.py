@@ -10,6 +10,7 @@ from voxa import mail
 from voxa.agent import mailread
 from voxa.agent.mailflow import ASK_BODY, ASK_SUBJECT, MailFlow
 from voxa.agent.mailread import Message
+from voxa.agent.tools import mailread as mailread_tools
 from voxa.config import Settings
 
 
@@ -153,7 +154,7 @@ def test_reply_to_a_fake_inbox_message_reaches_compose(monkeypatch) -> None:
     )
     request = mail.parse_reply_command("get back to Sam about Thursday")
     assert request is not None
-    target = mailread.reply_target(_configured_settings(), request.who)
+    target = mailread_tools.reply_target(_configured_settings(), request.who)
     assert target.spoken == ""
     assert target.address == "sam@example.com"
     assert target.subject == "Re: Thursday works"
@@ -173,7 +174,7 @@ def test_reply_target_says_when_there_is_nothing_to_reply_to(monkeypatch) -> Non
         "client_factory",
         lambda: FakeMailbox({1: _raw("Alex <alex@example.com>", "Party plans", "Mon, 05 Oct 2026 09:00:00 +0000")}),
     )
-    target = mailread.reply_target(_configured_settings(), "Sam")
+    target = mailread_tools.reply_target(_configured_settings(), "Sam")
     assert target.address == ""
     assert target.subject == ""
     assert target.spoken == mailread.spoken_no_mail("Sam")
@@ -188,5 +189,5 @@ def test_reply_target_never_fetches_under_simulation_without_a_fake(monkeypatch)
         raise AssertionError("must not connect under simulation")
 
     monkeypatch.setattr(mailread, "connect", refusing)
-    target = mailread.reply_target(_configured_settings(), "Sam")
-    assert target.spoken == mailread.SIMULATED_REPLY
+    target = mailread_tools.reply_target(_configured_settings(), "Sam")
+    assert target.spoken == mailread_tools.SIMULATED_REPLY
