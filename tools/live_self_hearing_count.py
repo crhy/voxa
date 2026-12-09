@@ -196,7 +196,6 @@ def main() -> int:
                         break
 
     # B: INTERRUPTs caused by an echo line.
-    by_line = {event["line"]: event for event in events}
     for index, event in enumerate(events):
         if event["event"] != "INTERRUPT":
             continue

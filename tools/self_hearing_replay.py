@@ -111,7 +111,7 @@ def replay() -> tuple[int, int, int, int]:
         quiet_until(t)
         reference_live = control.speaking_now()  # the step-2 signal, from the log's own lines
 
-        def evidence() -> SourceEvidence:
+        def evidence(reference_live=reference_live) -> SourceEvidence:
             """What the FIXED capture path holds while these words are judged: the reference
             is live across the turn (never the old silent tap), alignment healthy, and the
             microphone towers over her level by the ratio the gate itself measured (the
@@ -126,7 +126,7 @@ def replay() -> tuple[int, int, int, int]:
         interrupt_seen = own_seen = False
         for _ in range(12):  # the loud run the words arrived in (the gate needs its samples)
             outcome = control.observe(0.9, speaking=True, muted=True, dt_ms=100.0,
-                                      candidate=lambda: (heard, raw), evidence=evidence())
+                                      candidate=lambda heard=heard, raw=raw: (heard, raw), evidence=evidence())
             if outcome.action == "interrupt":
                 interrupt_seen = True
             elif outcome.action == "own-voice":
