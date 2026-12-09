@@ -24,6 +24,7 @@ from .installer import InstallerError, install_ollama  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
+from .speech import ensure_local_voice_server  # noqa: E402
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.list_factory import string_item_factory  # noqa: E402
@@ -584,6 +585,13 @@ class PreferencesMixin:
         )
         auto_speak_row.set_active(self.settings.auto_speak)
         conversation_group.add(auto_speak_row)
+        # vx21: his own fact-base notes, read aloud as his before she answers.
+        notes_row = Adw.SwitchRow(
+            title="Read my notes aloud when they match",
+            subtitle="When your fact base has notes that answer a question, she reads them first, as your notes",
+        )
+        notes_row.set_active(bool(self.settings.read_notes_aloud))
+        conversation_group.add(notes_row)
         # Where the local weather, the local news and "near me" look (issue #101).
         location_group = Adw.PreferencesGroup(
             title="Location",
@@ -1032,6 +1040,7 @@ class PreferencesMixin:
             endpoint_row,
             strata_row,
             auto_speak_row,
+            notes_row,
             web_search_row,
             wake_word_row,
             character_row,
@@ -1064,6 +1073,7 @@ class PreferencesMixin:
         endpoint_row,
         strata_row,
         auto_speak_row,
+        notes_row,
         web_search_row,
         wake_word_row,
         character_row,
@@ -1140,6 +1150,7 @@ class PreferencesMixin:
             key_row.set_text("")
             key_note.set_text("key saved" if kept.ok else "could not be kept in your keyring")
         self.settings.auto_speak = auto_speak_row.get_active()
+        self.settings.read_notes_aloud = notes_row.get_active()
         echo_modes = self._echo_mode_choices()
         self.settings.echo_mode = echo_modes[min(echo_row.get_selected(), len(echo_modes) - 1)]
         self.settings.echo_mode_user_picked = True
@@ -1153,6 +1164,7 @@ class PreferencesMixin:
             min(character_row.get_selected(), len(self._character_ids) - 1)
         ]
         self.settings.tts_voice = TTS_VOICES[voice_row.get_selected()][1]
+        ensure_local_voice_server(self.settings.tts_voice)  # vx19: picking Maggie supervises her server
         self.settings.tts_rate = int(rate_row.get_value())
         self.config_store.save(self.settings)
         # A provider or key that just changed takes effect at once: forget the

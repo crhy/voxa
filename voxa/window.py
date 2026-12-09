@@ -150,6 +150,7 @@ from .replylang import LANGUAGES, is_only_a_language_request, language_voice, no
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
 from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable  # noqa: E402
+from .teardown_mixin import TeardownMixin  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
@@ -325,7 +326,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 
-class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
+class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -369,6 +370,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self.speech = SpeechService()
         self.speech.attach_render_timeline(self.render_timeline)
         attach_media_render_timeline(self.render_timeline)
+        ensure_local_voice_server(self.settings.tts_voice)  # vx19: Maggie is supervised from startup
         self.dictation: DictationController | None = None
         self.listening = False
         self.conversation: ConversationController | None = None
@@ -430,6 +432,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         # pipeline always see the same pair.
         self.interpreter_session = interpreter_tools.SESSION
         self.query_cancel = threading.Event()
+        # True while the OFFLINE button's slow stops run on their own thread (vx13).
+        self._offline_teardown_running = False
         self.devices: list[AudioDevice] = []
         self.ollama_models: list[str] = []
         self._models_unreachable = False  # the picker shows "<backend> not running", not a real model
@@ -482,6 +486,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
                 reset_early_speech=lambda: setattr(self, "_early", None),
                 auto_speak_enabled=lambda: bool(self.settings.auto_speak),
                 auto_speak=self.speak_response,
+                read_notes_aloud=lambda: bool(self.settings.read_notes_aloud),
                 log_action=self._log_action,
                 cmd_timings=self._cmd_timings,
                 tool_ran=lambda: self._tool_ran_for_request,
@@ -815,7 +820,16 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
 
     def _on_shell_offline(self) -> None:
         self._activate_when_ready = False
-        self.stop_current_work()
+        # Pressing Offline must take effect at once (vx13): the model flips to
+        # OFFLINE right here, while the slow stops - thread joins, GStreamer and
+        # audio teardown, the server stop - run on their own thread so the GTK
+        # main thread never sits inside the button press.
+        self.assistant.go_offline_now()
+        self.query_cancel.set()  # a reply still being streamed stops producing now
+        if self._offline_teardown_running:
+            return  # one teardown is already stopping everything
+        self._offline_teardown_running = True
+        threading.Thread(target=self._finish_offline_teardown, name="voxa-offline-stop", daemon=True).start()
 
     def _on_shell_pause(self) -> None:
         if self.assistant.is_paused:
@@ -938,16 +952,22 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         if not self.start_conversation_mode():
             raise RuntimeError(self._start_failure or "Could not start listening")
 
+    # The ports stop SERVICES only: go_offline may run them on the teardown
+    # thread, off the GTK main thread, so no widget is touched here - the
+    # controls are put back on idle.
+
     def _port_stop_listening(self) -> None:
         if self.listening:
-            self.stop_recording()
+            self._stop_dictation_capture()
         if self.conversation_active or self.conversation is not None:
-            self.stop_conversation_mode()
+            self._stop_conversation_capture()
         self.audio.stop()
+        idle(self._listening_stop_widgets)
 
     def _port_stop_speech(self) -> None:
         self.speech.stop()
-        self._live_reset()
+        self._live_reset_services()
+        idle(self._live_face_clear)
         self._note_reply_end()
         if self.conversation is not None:
             self.conversation.unmute()
@@ -959,7 +979,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self.query_cancel.set()
         self._query_generation += 1
         self._query_task_id = None  # the controller cancels the task itself
-        self.ask_button.set_sensitive(True)
+        idle(self.ask_button.set_sensitive, True)
 
     def _for_session(self, token: int, callback: Callable) -> Callable:
         """Wrap a queued callback so it is dropped if Voxa went OFFLINE (or was re-activated) since.
@@ -1493,12 +1513,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
 
     def _live_reset(self) -> None:
         """Cancel any in-flight live utterance and clear the renderer's buffer."""
-        self._live_playback_buffer = None
-        if self._live_client is not None:
-            self._live_client.cancel()
-        shell = getattr(self, "shell", None)
-        if shell is not None:
-            shell.show_live_frames(None)
+        self._live_reset_services()
+        self._live_face_clear()
 
     def show_transcript_window(self) -> None:
         """The original dictation and transcript view, in a secondary window."""
@@ -2481,19 +2497,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         self._set_status("Listening…", busy=True)
 
     def stop_recording(self) -> None:
-        self.audio.stop()
-        if self.dictation is not None:
-            self.dictation.stop()
-            self.dictation = None
-        self.listening = False
-        self._stop_level_updates()
-        self.record_button.set_label("Dictate")
-        self.record_button.remove_css_class("destructive-action")
-        if self.record_button.get_active():
-            self.record_button.set_active(False)
-        self.conversation_button.set_sensitive(True)
-        self.level.set_value(0)
-        self._set_status("Ready")
+        self._stop_dictation_capture()
+        self._reset_dictation_controls()
 
     def _auto_stop_recording(self, generation: int | None = None) -> bool:
         if generation is not None and not self._dictation_generation.is_current(generation):
@@ -2608,30 +2613,8 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         return True
 
     def stop_conversation_mode(self) -> None:
-        self.audio.stop()
-        if self.conversation is not None:
-            self.conversation.stop()
-            self.conversation.unmute()
-            self.conversation = None
-        self.conversation_active = False
-        # A reply may still be playing: speech.stop() fires no callbacks, so
-        # the mute/barge-in state is reset explicitly here.
-        self.speech.stop()
-        self._live_reset()
-        self._note_reply_end()
-        if self._query.pending_user_generation is not None:
-            self._conversation_history.drop_last()
-        self._query.pending_user_generation = None
-        self.query_cancel.set()
-        self._query_generation += 1
-        self._stop_level_updates()
-        self.conversation_button.set_label("Conversation")
-        self.conversation_button.remove_css_class("destructive-action")
-        if self.conversation_button.get_active():
-            self.conversation_button.set_active(False)
-        self.record_button.set_sensitive(True)
-        self.level.set_value(0)
-        self._set_status("Ready")
+        self._stop_conversation_capture()
+        self._reset_conversation_controls()
 
     def _conversation_capture_error(self, error: str) -> bool:
         self.assistant.go_offline()
@@ -3758,10 +3741,7 @@ class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
         return heard, getattr(self.conversation, "last_candidate_raw", "")
 
     def _stop_level_updates(self) -> None:
-        if self._level_source:
-            GLib.source_remove(self._level_source)
-            self._level_source = 0
-        self._latest_level = 0.0
+        self._remove_level_source()
         self.level.set_value(0)
         self.status_box.queue_draw()
 

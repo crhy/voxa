@@ -14,9 +14,14 @@ Either way Voxa can speak as Maggie without Microsoft, the network or Strata.
 HTTP on 127.0.0.1 only:
   GET  /health      -> {"ok": true, "device": "cpu|cuda", "voices": ["maggie", ...]}
   POST /synthesize  -> request JSON {"text": str, "voice": "maggie"}; replies WAV bytes.
+  POST /synthesize_stream -> same request; replies one JSON meta line ({"rate":
+    24000, "channels": 1, "bits": 16}) then raw s16le PCM, FLUSHED AS EACH CLAUSE
+    IS SYNTHESIZED - the client hears the first words before the sentence ends.
 
-Device: --device auto|cuda|cpu; auto picks cuda when any card has at least
-4 GB free (rhY's floor for the target setup), otherwise cpu.
+Device: --device auto|cuda|cpu; auto picks cuda only when onnxruntime really has
+a CUDAExecutionProvider AND any card has at least 2 GB free (vx19: a CUDA build
+that cannot start is worse than CPU; the old 4 GB floor only existed because
+"cuda" was assumed to be there), otherwise cpu.
 Watermark: Chatterbox stamps its inaudible Perth watermark by default; pass
 --no-watermark so Voxa's speech chain hears exactly what it plays.
 
@@ -41,7 +46,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LOGGER = logging.getLogger("voxa-voice-server")
 
-MIN_CUDA_FREE_GB = 4.0
+MIN_CUDA_FREE_GB = 2.0
 MAX_BODY_BYTES = 64 * 1024
 
 
@@ -65,9 +70,20 @@ def cuda_free_gb() -> float | None:
     return max(frees) if frees else None
 
 
+def cuda_providers() -> list[str]:
+    """What onnxruntime can actually run (vx19: the installed build may be CPU-only)."""
+    try:
+        import onnxruntime
+    except ImportError:
+        return []
+    return list(onnxruntime.get_available_providers())
+
+
 def pick_device(requested: str) -> str:
     if requested in ("cuda", "cpu"):
         return requested
+    if "CUDAExecutionProvider" not in cuda_providers():
+        return "cpu"
     free = cuda_free_gb()
     return "cuda" if free is not None and free >= MIN_CUDA_FREE_GB else "cpu"
 
@@ -112,6 +128,15 @@ class ChatterboxEngine:
             handle.setframerate(self.sr)
             handle.writeframes((data.clamp(-1, 1) * 32767).to(self.torch.int16).numpy().tobytes())
         return out.getvalue()
+
+    def synthesize_stream(self, text: str, voice: str, emit) -> None:
+        # vx19: Chatterbox renders the whole sentence at once; still hand it over
+        # the stream channel as one raw PCM chunk so the client path is uniform.
+        import wave
+        from io import BytesIO
+
+        with wave.open(BytesIO(self.synthesize(text, voice))) as handle:
+            emit(handle.readframes(handle.getnframes()), handle.getframerate())
 
 
 class KokoroEngine:
@@ -171,6 +196,19 @@ class KokoroEngine:
             handle.writeframes((audio * 32767).astype("int16").tobytes())
         return out.getvalue()
 
+    def synthesize_stream(self, text: str, voice: str, emit) -> None:
+        """vx19: kokoro_onnx renders clause by clause; hand each one over the moment
+        it exists (the async generator runs here, in the request's own thread)."""
+        import asyncio
+
+        async def _drive() -> None:
+            async for audio, sr in self.kokoro.create_stream(
+                text, voice=self.style, speed=self.speed, lang=self.lang
+            ):
+                emit((audio * 32767).astype("int16").tobytes(), sr)
+
+        asyncio.run(_drive())
+
 
 class Engines:
     """The server's voice registry (the face the Handler talks to): each voice's
@@ -200,6 +238,15 @@ class Engines:
         return {}
 
     def synthesize(self, text: str, voice: str) -> bytes:
+        return self._engine_for(voice).synthesize(text, voice)
+
+    def synthesize_stream(self, text: str, voice: str, emit) -> None:
+        """vx19: speak into ``emit(pcm_bytes, rate)`` as the sentence renders, so the
+        first clause is audible while the rest is still being synthesized. Chatterbox
+        has no clause stream: its whole WAV is decoded and emitted as one chunk."""
+        self._engine_for(voice).synthesize_stream(text, voice, emit)
+
+    def _engine_for(self, voice: str):
         meta = self.meta(voice)
         if meta.get("engine") == "kokoro":
             key = f"kokoro:{voice}"
@@ -216,7 +263,7 @@ class Engines:
                     self._cache["chatterbox"] = engine
         else:
             raise VoiceError(f"no designed clip for voice {voice!r}")
-        return engine.synthesize(text, voice)
+        return engine
 
     def _kokoro_engine(self, voice: str, meta: dict):
         return KokoroEngine(self.voices_dir, voice, meta)
@@ -245,7 +292,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body, "application/json")
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
-        if self.path.split("?")[0] != "/synthesize":
+        path = self.path.split("?")[0]
+        if path not in ("/synthesize", "/synthesize_stream"):
             self._send(404, b'{"error": "not found"}', "application/json")
             return
         try:
@@ -261,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
         if not text.strip() or "/" in voice or voice != Path(voice).stem:
             self._send(400, b'{"error": "bad text or voice"}', "application/json")
             return
+        if path == "/synthesize_stream":  # vx19: streamed, clause by clause
+            self._stream_speech(text, voice)
+            return
         try:
             wav = self.engine.synthesize(text, voice)
         except VoiceError as exc:
@@ -271,6 +322,35 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, json.dumps({"error": f"synthesis failed: {exc}"}).encode(), "application/json")
             return
         self._send(200, wav, "audio/wav")
+
+    def _stream_speech(self, text: str, voice: str) -> None:
+        """vx19: one JSON meta line ({"rate","channels","bits":16}) then raw s16le PCM,
+        flushed per clause; the connection closing frames the end (HTTP/1.0)."""
+        started = threading.Event()
+
+        def emit(pcm: bytes, rate: int) -> None:
+            if not started.is_set():
+                started.set()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.end_headers()
+                self.wfile.write(json.dumps({"rate": rate, "channels": 1, "bits": 16}).encode() + b"\n")
+            self.wfile.write(pcm)
+            self.wfile.flush()
+
+        self.close_connection = True
+        try:
+            self.engine.synthesize_stream(text, voice, emit)
+        except (VoiceError, OSError) as exc:
+            if not started.is_set():
+                code = 404 if isinstance(exc, VoiceError) else 500
+                self._send(code, json.dumps({"error": str(exc)}).encode(), "application/json")
+                return
+            LOGGER.info("streamed speech ended early: %s", exc)
+        except Exception as exc:  # noqa: BLE001 - synthesis boundary
+            LOGGER.exception("streaming synthesis failed")
+            if not started.is_set():
+                self._send(500, json.dumps({"error": f"synthesis failed: {exc}"}).encode(), "application/json")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -287,6 +367,12 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s voice-server %(levelname)s: %(message)s")
 
     device = pick_device(args.device)
+    LOGGER.info(
+        "device=%s (onnxruntime providers: %s; free VRAM %s GB)",
+        device,
+        ", ".join(cuda_providers()) or "none",
+        cuda_free_gb(),
+    )
     os.environ.setdefault("HF_HOME", str(HERE / "models"))
     started = time.monotonic()
     Handler.engine = Engines(device, Path(args.voices), watermark=not args.no_watermark)

@@ -184,6 +184,9 @@ class Settings:
     tts_voice: str = "en-US-AriaNeural"
     appearance: str = "system"
     auto_speak: bool = True
+    # vx21: when his fact base has notes that answer a question, Voxa reads them
+    # out as his own notes ("Your notes say: ...") before the model answers.
+    read_notes_aloud: bool = True
     web_search: str = "auto"
     silence_ms: int = 700
     voice_threshold: int = 450

@@ -5,6 +5,7 @@ import contextlib
 import json
 import logging
 import os
+import queue
 import re
 import subprocess
 import tempfile
@@ -14,8 +15,11 @@ import time
 import unicodedata
 from pathlib import Path
 from typing import Any
+from urllib import error as urllib_error
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+from .speechtext import normalize_for_speech
 
 try:
     import edge_tts
@@ -134,6 +138,25 @@ def log_voice_switch(reason: str, frm: str, to: str) -> None:
         LOGGER.info("voice-switch: %s -> %s (%s)", frm, to, reason)
 
 
+def _barge_write(line: str) -> None:
+    """One line in barge.log; never raises (tracing is no reason for speech to fail)."""
+    try:
+        from .agent.actionlog import default_path
+
+        path = default_path().with_name("barge.log")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    except Exception:  # noqa: BLE001
+        LOGGER.info("%s", line)
+
+
+def log_voice_server(message: str) -> None:
+    """One ``voice-server`` line in barge.log about Maggie's server: starting, healthy, warm,
+    exited, restarted (vx19 - the server is supervised now, and the log says so)."""
+    _barge_write(f"{time.strftime('%H:%M:%S')} voice-server {message}")
+
+
 def google_voice_params(voice: str) -> tuple[str, str]:
     """(language, Google domain) for an Edge voice id like "en-IE-EmilyNeural"; ("en", "com") when unknown."""
     locale = "-".join(voice.split("-")[:2])
@@ -179,16 +202,29 @@ def local_voice_name(voice: str) -> str:
 
 def voice_server_url() -> str:
     """The local voice server's base URL; the installer's default, overridable for tests."""
-    return (os.environ.get("VOXA_VOICE_SERVER") or "http://127.0.0.1:8767").rstrip("/")
+    return (os.environ.get("VOXA_VOICE_SERVER") or f"{default_voice_server_url()}").rstrip("/")
+
+
+def default_voice_server_url() -> str:
+    """The URL the installed launcher answers on (VOXA_VOICE_PORT or 8767)."""
+    port = (os.environ.get("VOXA_VOICE_PORT") or "").strip() or "8767"
+    return f"http://127.0.0.1:{port}"
+
+
+def voice_server_health(timeout: float = 0.5) -> dict | None:
+    """The GET /health JSON when the local voice server answers, else None."""
+    try:
+        with urlopen(f"{voice_server_url()}/health", timeout=timeout) as response:  # noqa: S310
+            data = json.loads(response.read() or b"{}")
+            return data if isinstance(data, dict) else None
+    except Exception:  # noqa: BLE001 - down means down
+        return None
 
 
 def voice_server_healthy(timeout: float = 0.5) -> bool:
     """True when the local voice server answers GET /health; window uses it to (re)start it."""
-    try:
-        with urlopen(f"{voice_server_url()}/health", timeout=timeout) as response:  # noqa: S310
-            return json.loads(response.read() or b"{}").get("ok") is True
-    except Exception:  # noqa: BLE001 - down means down
-        return False
+    health = voice_server_health(timeout)
+    return bool(health and health.get("ok") is True)
 
 
 def synthesize_local_voice(text: str, voice: str, timeout: float = VOICE_SERVER_TIMEOUT) -> bytes:
@@ -207,6 +243,103 @@ def synthesize_local_voice(text: str, voice: str, timeout: float = VOICE_SERVER_
     if not audio:
         raise RuntimeError("the local voice server returned no audio")
     return audio
+
+
+def synthesize_local_voice_stream(
+    text: str, voice: str, on_chunk, timeout: float = 30.0, should_stop=None
+) -> bool:
+    """POST /synthesize_stream; call ``on_chunk(pcm_bytes)`` as the server speaks (vx19).
+
+    The reply is one JSON meta line ({"rate","channels","bits":16}) then raw little-endian
+    PCM, flushed as Kokoro produces each clause - so the first words are audible seconds
+    before the sentence ends. Returns False when the server has no streaming endpoint
+    (an older install: the caller keeps the whole-WAV path); raises OSError/urllib errors
+    when the server is down.
+    """
+    body = json.dumps({"text": text, "voice": local_voice_name(voice)}).encode("utf-8")
+    request = Request(
+        f"{voice_server_url()}/synthesize_stream", data=body, headers={"Content-Type": "application/json"}
+    )
+    try:
+        response = urlopen(request, timeout=timeout)  # noqa: S310 - fixed localhost port
+    except urllib_error.HTTPError as exc:
+        if exc.code == 404:
+            return False
+        raise
+    with response:
+        meta_line = response.readline()
+        try:
+            meta = json.loads(meta_line)
+            rate, channels, bits = int(meta["rate"]), int(meta["channels"]), int(meta["bits"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise RuntimeError(f"the local voice server sent a bad stream header: {meta_line!r}") from exc
+        if bits != 16:
+            raise RuntimeError(f"the local voice server offered {bits}-bit audio")
+        read1 = getattr(response, "read1", None) or response.read
+        while True:
+            if should_stop is not None and should_stop():
+                break
+            chunk = read1(8192)
+            if not chunk:
+                break
+            on_chunk({"rate": rate, "channels": channels, "data": chunk})
+    return True
+
+
+def _kokoro_paths(voice: str) -> tuple[Path, Path, dict]:
+    """(model.onnx, voices.bin, provenance JSON) of the installed Kokoro blend."""
+    home = os.path.expanduser("~")
+    bundle = Path(home) / ".local" / "share" / "voxa" / "voice-server"
+    model = Path(os.environ.get("VOXA_KOKORO_MODEL") or bundle / "models" / "kokoro" / "model.onnx")
+    voices_bin = Path(os.environ.get("VOXA_KOKORO_VOICES") or bundle / "models" / "kokoro" / "voices.bin")
+    meta: dict = {}
+    meta_path = Path(os.environ.get("VOXA_VOICE_CLIPS") or bundle / "voices") / f"{voice}.json"
+    if meta_path.is_file():
+        with contextlib.suppress(ValueError, OSError):
+            loaded = json.loads(meta_path.read_text())
+            meta = loaded if isinstance(loaded, dict) else {}
+    return model, voices_bin, meta
+
+
+def in_process_kokoro_chunks(text: str, voice: str, on_chunk) -> bool:
+    """Last local resort before another voice: synthesize Maggie in THIS process (vx19).
+
+    Used when the voice server cannot be started at all: the same Kokoro blend, the same
+    machine, loaded on the fly and streamed through the same tapped pipeline. False when
+    the weights or the runtime are not here (the caller's ladder ends at Emily).
+    """
+    try:
+        import kokoro_onnx  # noqa: PLC0415 - optional runtime, only on the fallback path
+        import numpy as np
+    except ImportError:
+        return False
+    model, voices_bin, meta = _kokoro_paths(local_voice_name(voice))
+    weights = dict(meta.get("blend") or {})
+    if not model.is_file() or not voices_bin.is_file() or not weights:
+        return False
+    try:
+        embeddings = np.load(voices_bin)
+        parts, total = [], float(sum(weights.values())) or 1.0
+        for name in weights:
+            parts.append(np.asarray(embeddings[name], dtype=np.float32))
+        style = None
+        for (_name, weight, part) in zip(weights, weights.values(), parts, strict=True):
+            piece = part * (weight / total)
+            style = piece if style is None else style + piece
+        kokoro = kokoro_onnx.Kokoro(str(model), str(voices_bin))
+
+        async def _stream() -> None:
+            async for audio, rate in kokoro.create_stream(
+                text, voice=style, speed=float(meta.get("speed", 1.0)), lang=str(meta.get("lang", "en-us"))
+            ):
+                on_chunk({"rate": rate, "channels": 1,
+                          "data": (audio * 32767).astype("int16").tobytes()})
+
+        asyncio.run(_stream())
+    except Exception:  # noqa: BLE001 - weights, npz, ONNX: anything here means "not this path"
+        LOGGER.info("in-process Kokoro could not speak", exc_info=True)
+        return False
+    return True
 
 
 def voice_server_command() -> list[str] | None:
@@ -233,26 +366,196 @@ def voice_server_command() -> list[str] | None:
     return None
 
 
-_VOICE_SERVER_ATTEMPTED = False
+class VoiceServerSupervisor:
+    """vx19: keep Maggie's host voice server UP - never one lazy attempt per process.
+
+    Voxa starts it when the chosen voice is local (window start, a Preferences pick, the
+    first reply), checks ``GET /health`` every ``interval`` seconds, and restarts the
+    process on exit or hang with backoff. A warm-up synthesis follows every start, so the
+    first sentence is not the model load. While it is starting or restarting the LOCAL
+    voice is kept: :meth:`ready_or_exhausted` queues the current sentence until the server
+    answers. Only when the launcher cannot bring the server up at all (``max_starts``
+    starts without one healthy answer) is the ladder allowed - in-process Kokoro, then
+    Emily - and the reason is logged. Everything the supervisor does is a ``voice-server``
+    line in barge.log.
+    """
+
+    def __init__(self, *, interval: float = 5.0, start_deadline: float = 120.0,
+                 max_starts: int = 3, backoff_floor: float = 1.0) -> None:
+        self.interval = interval
+        self.start_deadline = start_deadline
+        self.max_starts = max_starts
+        self.backoff_floor = backoff_floor
+        self._lock = threading.Lock()
+        self._watcher: threading.Thread | None = None
+        self._proc: subprocess.Popen | None = None
+        self._spawned_at = 0.0
+        self._starts_without_health = 0
+        self._backoff_step = 0
+        self._health_logged = False
+        self._no_launcher_logged = False
+        self._unhealthy_checks = 0
+
+    # ---------------------------------------------------------------- state for callers
+
+    def active(self) -> bool:
+        """True when a launcher exists AND the configured URL is the one it answers on.
+
+        An explicit ``VOXA_VOICE_SERVER`` pointing somewhere else is an EXTERNAL server:
+        nothing may be spawned for it, and down is down (the vx12/vx16 ladder answers).
+        """
+        if voice_server_command() is None:
+            return False
+        return voice_server_url() == default_voice_server_url()
+
+    def ensure(self) -> None:
+        """Start watching (once per process); starts the server when it is down."""
+        if not self.active():
+            return
+        with self._lock:
+            if self._watcher is not None and self._watcher.is_alive():
+                return
+            self._watcher = threading.Thread(target=self._watch, name="voice-server-watch", daemon=True)
+            self._watcher.start()
+
+    def healthy(self) -> bool:
+        return voice_server_healthy(timeout=2.0)
+
+    def exhausted(self) -> bool:
+        return self._starts_without_health >= self.max_starts
+
+    def ready_or_exhausted(self, cancel_event: threading.Event | None = None,
+                           patience: float = 300.0) -> bool:
+        """True when the server answers /health; waits while it is starting or restarting.
+
+        Never False while a start is still in flight ("never switch away from Maggie,
+        never wait" is resolved by the queue, not by a voice switch): the caller speaks
+        local until this says False, which means the launcher gave up.
+        """
+        deadline = time.monotonic() + patience
+        while True:
+            if self.healthy():
+                return True
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            if self.exhausted() and not self._spawning():
+                return False
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.25)
+
+    def _spawning(self) -> bool:
+        proc = self._proc
+        return (proc is not None and proc.poll() is None
+                and time.monotonic() - self._spawned_at < self.start_deadline)
+
+    # ---------------------------------------------------------------- the watcher
+
+    def _watch(self) -> None:
+        log_voice_server("watching")
+        while True:
+            health = voice_server_health(timeout=2.0)
+            if health is not None and health.get("ok") is True:
+                self._unhealthy_checks = 0
+                if not self._health_logged:
+                    self._health_logged = True
+                    self._starts_without_health = 0
+                    self._backoff_step = 0
+                    voices = ",".join(health.get("voices") or []) or "?"
+                    log_voice_server(f"healthy device={health.get('device', '?')} voices={voices}")
+                    self._warm_up()
+                time.sleep(self.interval)
+                continue
+            self._unhealthy_checks += 1
+            if not self._restart_if_dead_or_hung():
+                time.sleep(self.interval)
+                continue
+
+    def _restart_if_dead_or_hung(self) -> bool:
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            if self._spawning():
+                return False  # still loading the model: give it the rest of its deadline
+            if self._unhealthy_checks < 2:
+                return False  # one missed health check may be a stall, not a hang
+            log_voice_server("hung: /health stopped answering, restarting")
+            self._terminate(proc)
+        elif proc is not None:
+            log_voice_server(f"exited code={proc.returncode}, restarting")
+        if self._backoff_step:
+            delay = min(60.0, self.backoff_floor * (2 ** (self._backoff_step - 1)))
+            log_voice_server(f"restart-in {delay:.0f}s attempt={self._starts_without_health + 1}")
+            time.sleep(delay)
+        command = voice_server_command()
+        if command is None:
+            if not self._no_launcher_logged:
+                self._no_launcher_logged = True
+                log_voice_server("not installed: no launcher to start")
+            return False
+        from voxa.agent.host import host_command
+
+        try:
+            self._proc = subprocess.Popen(  # noqa: S603 - validated launcher path
+                host_command(command),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            self._proc = None
+            self._starts_without_health += 1
+            self._backoff_step += 1
+            log_voice_server(f"could not start: {exc}")
+            return False
+        self._spawned_at = time.monotonic()
+        self._starts_without_health += 1
+        self._backoff_step += 1
+        self._health_logged = False
+        self._unhealthy_checks = 0
+        log_voice_server(f"started pid={self._proc.pid} attempt={self._starts_without_health}")
+        return False
+
+    def _terminate(self, proc: subprocess.Popen) -> None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            with contextlib.suppress(OSError):
+                proc.kill()
+        self._proc = None
+
+    def _warm_up(self) -> None:
+        """One synthesis right after a start: the model load is not the user's first word."""
+
+        def worker() -> None:
+            started = time.monotonic()
+            try:
+                synthesize_local_voice("Warming up.", "local:maggie", timeout=120.0)
+                log_voice_server(f"warm t={time.monotonic() - started:.1f}s")
+            except Exception as exc:  # noqa: BLE001 - warm-up is a courtesy, not speech
+                log_voice_server(f"warm failed: {exc}")
+
+        threading.Thread(target=worker, name="voice-server-warm", daemon=True).start()
+
+
+_SUPERVISOR: VoiceServerSupervisor | None = None
+
+
+def default_supervisor() -> VoiceServerSupervisor:
+    global _SUPERVISOR
+    if _SUPERVISOR is None:
+        _SUPERVISOR = VoiceServerSupervisor()
+    return _SUPERVISOR
 
 
 def ensure_local_voice_server(voice: str) -> str:
-    """Start Maggie's host voice server the first time a local voice is about to speak (vx16).
+    """Keep Maggie's voice server supervised whenever the chosen voice is local (vx19).
 
-    Returns the voice to speak with, so a window can ask inline. One spawn attempt per process:
-    when the bundle is not installed, or the server never comes up, the fallbacks above (Edge
-    TTS, then eSpeak NG) answer instead — speech is never blocked on a voice server.
+    Returns the voice to speak with, so a window can ask inline. The one-attempt-per-process
+    rule is gone: a supervisor keeps the server up (health check, restart with backoff,
+    warm-up after every start) and speech NEVER switches voice while it is starting.
     """
-    global _VOICE_SERVER_ATTEMPTED
-    if is_local_voice(voice) and not _VOICE_SERVER_ATTEMPTED:
-        _VOICE_SERVER_ATTEMPTED = True
-        if not voice_server_healthy():
-            command = voice_server_command()
-            if command is not None:
-                from voxa.agent.host import spawn as host_spawn
-
-                if not host_spawn(command):
-                    LOGGER.info("the local voice server launcher exited immediately")
+    if is_local_voice(voice):
+        default_supervisor().ensure()
     return voice
 
 # Speech engines may pronounce Markdown emphasis and list markers as
@@ -337,8 +640,9 @@ def _speakable_text(text: str) -> str:
     # line wrap, not a pause: speak it as a single space.
     text = _STRAY_QUOTES.sub("", text)
     text = text.replace("\n", " ")
-    stripped = text.strip()
-    return stripped
+    # vx19: the flawless pass - "Super Bowl LIX", "2 p.m.", "3.5%" become words a
+    # voice can say, for every voice (local and cloud alike).
+    return normalize_for_speech(text.strip())
 
 
 def is_speakable(text: str) -> bool:
@@ -459,7 +763,11 @@ def _audio_sink_tail() -> str:
     if spec.startswith("file:"):
         path = spec[len("file:") :].strip()
         if path:
-            return f'wavenc ! filesink location="{path}"'
+            # named "sink" like the live path: the render tap and the vx19 audio-start probe
+            # attach in front of / onto the sink whichever output this machine uses.
+            # async=false: a filesink that waits for its first buffer to finish the
+            # state change (this machine's default) leaves the pipeline in PAUSED.
+            return f'wavenc ! filesink name=sink async=false location="{path}"'
     return "autoaudiosink"
 def _file_sink_path() -> str:
     """The WAV path VOXA_AUDIO_SINK=file:<path> asks the speech pipeline to write.
@@ -569,9 +877,17 @@ class SpeechService:
             return
         from .timeline import GstSinkClock, attach_render_tap
 
+        sink_element = None
+        if _audio_sink_spec().startswith("file:"):
+            # VOXA_AUDIO_SINK=file appends wavenc to the tail: tapping the encoded
+            # bytes is useless AND unlinkable (wavenc speaks x-wav, the tap branch
+            # wants raw). Feed the tee the PCM one stage earlier, like the live
+            # autoaudiosink chain always does.
+            sink_element = pipeline.get_by_name("voxa_volume")
         try:
             self.tap = attach_render_tap(
                 pipeline, timeline, self._generation or path, path, Gst,
+                sink_element=sink_element,
                 sink_clock=GstSinkClock(pipeline, timeline.sample_rate))
         except Exception as exc:  # noqa: BLE001 - multimedia boundary
             self.tap = {"attached": False, "error": str(exc)}
@@ -610,6 +926,9 @@ class SpeechService:
         self._started_at = None
         self._started_emitted = False
         self._finished = False
+        self.audio_start_event = threading.Event()
+        self.audio_start_at = None
+        self.sink_gaps = []
 
         if is_local_voice(voice):
             # vx16: the designed local voice first; Edge TTS and eSpeak NG take over when the
@@ -663,21 +982,44 @@ class SpeechService:
         ).start()
 
     def _local_voice_worker(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
+        """vx19: Maggie speaks through the tapped pipeline, sentence by sentence, STREAMED.
+
+        Never drops: while the supervisor is starting or restarting the server this piece
+        waits in the queue (the local voice is kept); the ladder only runs when the
+        launcher cannot bring the server up at all - in-process Kokoro first, Emily last,
+        each announced. Never unheard: the PCM goes through the same appsrc ->
+        render-tap -> sink chain edge-tts streams into, so the reference follows Maggie.
+        """
+        supervisor = default_supervisor()
+        if supervisor.active() and not supervisor.ready_or_exhausted(cancel_event):
+            if cancel_event.is_set() or cancel_event is not self.cancel_event:
+                return
+            log_voice_server("cannot start the server; in-process Kokoro, Emily last")
+            if self._speak_local_chunks(
+                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk), cancel_event
+            ):
+                return
+            log_voice_switch("local voice server could not start", voice, LOCAL_VOICE_EDGE_FALLBACK)
+            self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server could not start")
+            return
+
+        def server_chunks(on_chunk) -> bool:
+            return synthesize_local_voice_stream(
+                text, voice, on_chunk,
+                should_stop=lambda: cancel_event.is_set() or cancel_event is not self.cancel_event,
+            )
+
         try:
-            data = synthesize_local_voice(text, voice)
+            if self._speak_local_chunks(server_chunks, cancel_event):
+                return
+            data = synthesize_local_voice(text, voice)  # an install without /synthesize_stream
         except Exception as exc:  # noqa: BLE001 - the server may simply be down
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return
             LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
             # vx12: Maggie down mid-conversation is a voice switch, and now a visible one.
             log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
-            self._voice = LOCAL_VOICE_EDGE_FALLBACK
-            if edge_tts is not None:
-                # vx12: the Edge fallback gets the same one-retry natural start as every
-                # other voice before the ladder drops to Google and eSpeak NG.
-                self._start_natural_once(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
-                return
-            self._start_fallback_worker(text, rate, cancel_event, "the local voice server is down")
+            self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server is down")
             return
         if cancel_event.is_set() or cancel_event is not self.cancel_event:
             return
@@ -690,6 +1032,221 @@ class SpeechService:
             except Exception:  # noqa: BLE001 - callback must not prevent speech
                 pass
         _ui_once(self._play_file, path, cancel_event)
+
+    def _local_voice_ladder(
+        self, text: str, rate: int, voice: str, cancel_event: threading.Event, error: str
+    ) -> None:
+        """The last resort, announced: Edge TTS (then Google, eSpeak NG) answer for Maggie."""
+        self._voice = LOCAL_VOICE_EDGE_FALLBACK
+        if edge_tts is not None:
+            # vx12: the Edge fallback gets the same one-retry natural start as every
+            # other voice before the ladder drops to Google and eSpeak NG.
+            self._start_natural_once(text, rate, LOCAL_VOICE_EDGE_FALLBACK, cancel_event)
+            return
+        self._start_fallback_worker(text, rate, cancel_event, error)
+
+    def _prepared_local_wav(self, text: str, voice: str, cancelled: threading.Event) -> bytes | None:
+        """The whole WAV for a prepared local piece, never switching voice on the way (vx19).
+
+        Returns None only when the ladder has already been announced (the external server
+        is down, or the launcher gave up and in-process Kokoro is not available either).
+        """
+        supervisor = default_supervisor()
+        if not supervisor.active():
+            try:
+                return synthesize_local_voice(text, voice)
+            except Exception as exc:  # noqa: BLE001 - external server: down means the ladder
+                LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
+                # vx12: a prepared piece switching voice is as visible as any switch.
+                log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
+                return None
+        for _attempt in range(10):
+            if cancelled.is_set():
+                return None
+            if supervisor.ready_or_exhausted(cancelled):
+                try:
+                    return synthesize_local_voice(text, voice)
+                except Exception:  # noqa: BLE001 - died between health and fetch: wait for the restart
+                    continue
+            log_voice_server("cannot start the server; in-process Kokoro, Edge last")
+            wav = self._in_process_kokoro_wav(text, voice)
+            if wav is None:
+                log_voice_switch("local voice server could not start", voice,
+                                 LOCAL_VOICE_EDGE_FALLBACK)
+            return wav
+        return None
+
+    @staticmethod
+    def _in_process_kokoro_wav(text: str, voice: str) -> bytes | None:
+        """``in_process_kokoro_chunks`` collected into one WAV (the prepared path has no sink yet)."""
+        parts: list[bytes] = []
+        meta: dict = {}
+
+        def on_chunk(chunk) -> None:
+            meta["rate"], meta["channels"] = chunk.get("rate"), chunk.get("channels")
+            parts.append(chunk["data"])
+
+        if not in_process_kokoro_chunks(text, voice, on_chunk) or not parts:
+            return None
+        import io
+        import wave
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wav:
+            wav.setnchannels(int(meta.get("channels") or 1))
+            wav.setsampwidth(2)
+            wav.setframerate(int(meta.get("rate") or 24000))
+            wav.writeframes(b"".join(parts))
+        return buf.getvalue()
+
+    def _speak_local_chunks(self, source, cancel_event: threading.Event) -> bool:
+        """Stream PCM from ``source`` into the same tapped sink chain edge-tts uses.
+
+        ``source(on_chunk)`` pushes ``{"rate","channels","data"}`` dicts as Kokoro speaks;
+        it returns False when there is no streaming protocol (an older install), which this
+        reports the same way so the caller can fetch the whole WAV instead. The FIRST
+        chunk builds the pipeline and is audible right away; the producer keeps feeding
+        while the sink plays, so one sentence overlaps the next.
+        """
+        _ensure_gstreamer()
+        incoming: queue.Queue = queue.Queue()
+        no_stream = object()
+
+        def on_chunk(chunk) -> None:
+            incoming.put(chunk)
+
+        def producer() -> None:
+            try:
+                if not source(on_chunk):
+                    incoming.put(no_stream)
+            except Exception as exc:  # noqa: BLE001 - synthesis boundary
+                incoming.put(exc)
+            incoming.put(None)
+
+        threading.Thread(target=producer, name="local-voice-source", daemon=True).start()
+        first = incoming.get()
+        if first is no_stream:
+            return False
+        if first is None or isinstance(first, BaseException):
+            if isinstance(first, BaseException):
+                raise first
+            raise RuntimeError("the local voice server returned no audio")
+        if cancel_event.is_set() or cancel_event is not self.cancel_event:
+            return True
+
+        channels = int(first.get("channels", 1) or 1)
+        sample_rate = int(first.get("rate", 24000) or 24000)
+        cap = ""
+        if Gst.ElementFactory.make("limiter", "tts-cap") is not None:
+            cap = f"limiter name=tts_cap threshold={CEILING_DBFS:.1f} ! "
+        sink_spec = _audio_sink_spec()
+        if sink_spec.startswith("file:") and sink_spec[len("file:") :].strip():
+            sink_tail = _audio_sink_tail()
+        else:
+            sink_tail = "autoaudiosink name=sink"
+        pipeline = Gst.parse_launch(
+            "appsrc name=source format=bytes block=true max-bytes=1048576 ! "
+            "queue max-size-bytes=2097152 ! "
+            f"audioconvert ! audioresample ! {cap}volume name=voxa_volume ! {sink_tail}"
+        )
+        appsrc = pipeline.get_by_name("source")
+        if appsrc is None:
+            pipeline.set_state(Gst.State.NULL)
+            raise RuntimeError("GStreamer appsrc is unavailable.")
+        self._tag_stream(pipeline.get_by_name("sink"))
+        self._open_generation("local-stream")
+        self._attach_reference_tap(pipeline, "local-stream")
+        self._attach_sink_probe(pipeline, "local-stream")
+        self._log_reply_audio(pipeline, "local-stream")
+
+        bus = pipeline.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message::eos", self._on_eos, cancel_event)
+        bus.connect("message::error", self._on_error_message, cancel_event)
+        self.pipeline = pipeline
+        self.appsrc = appsrc
+        # this system's PyGObject does not expose the Gst.AppSrc class (no set_caps
+        # method), but appsrc's "caps" property sets exactly what it does.
+        appsrc.set_property("caps", Gst.Caps.from_string(
+            f"audio/x-raw,format=S16LE,channels={channels},rate={sample_rate},layout=interleaved"))
+        result = pipeline.set_state(Gst.State.PLAYING)
+        if result == Gst.StateChangeReturn.FAILURE:
+            self._finish_media()
+            raise RuntimeError("The streaming speech pipeline could not start.")
+
+        received_audio = threading.Event()
+
+        def push(data: bytes) -> None:
+            buffer = Gst.Buffer.new_allocate(None, len(data), None)
+            buffer.fill(0, data)
+            flow = appsrc.emit("push-buffer", buffer)
+            if flow != Gst.FlowReturn.OK:
+                raise RuntimeError(f"GStreamer rejected speech audio ({flow.value_nick}).")
+
+        try:
+            push(first["data"])
+            self._mark_audio_received(cancel_event, received_audio)
+            while True:
+                item = incoming.get()
+                if item is None:
+                    break
+                if isinstance(item, BaseException):
+                    # the server died mid-sentence: finish what arrived, keep the voice
+                    # (a restart is coming; switching now would be the vx16 drop)
+                    log_voice_server(f"stream broke mid-sentence: {item}")
+                    break
+                push(item["data"])
+        except Exception as exc:  # noqa: BLE001 - the pipeline or producer said no
+            if cancel_event.is_set() or cancel_event is not self.cancel_event:
+                return True
+            log_voice_server(f"stream failed: {exc}")
+            if received_audio.is_set():
+                # some of Maggie was heard: say so, the supervisor brings her back next piece
+                _ui_once(self._emit_error_for, f"Maggie was interrupted: {exc}", cancel_event)
+                return True
+            # nothing heard yet: tell the caller, whose ladder (in-process Kokoro, Emily
+            # last) runs now instead of this half-streamed attempt.
+            return False
+        if cancel_event.is_set() or cancel_event is not self.cancel_event:
+            return True
+        if self._is_current(cancel_event) and appsrc is self.appsrc:
+            appsrc.emit("end-of-stream")
+        return True
+
+    def _attach_sink_probe(self, pipeline: Any, kind: str) -> None:
+        """vx19 measurement: ``audio-start t=`` on the first buffer that reaches the sink,
+        then ``sink-gap`` for every silence longer than 120 ms between sentences."""
+        try:
+            sink = pipeline.get_by_name("sink")
+            pad = sink.get_static_pad("sink") if sink is not None else None
+            if pad is None:
+                return
+        except Exception:  # noqa: BLE001 - a pipeline that will not answer is not fatal
+            return
+        state = {"first": True, "arrival": 0.0, "duration": 0.0}
+
+        def probe(_pad, info):
+            try:
+                now = time.monotonic()
+                if state["first"]:
+                    state["first"] = False
+                    self.audio_start_at = now
+                    self.audio_start_event.set()
+                    _barge_write(f"{time.strftime('%H:%M:%S')} audio-start t={now:.3f} path={kind}")
+                else:
+                    gap = now - (state["arrival"] + state["duration"])
+                    if gap > 0.12:
+                        self.sink_gaps.append(gap)
+                        _barge_write(f"{time.strftime('%H:%M:%S')} sink-gap t={now:.3f} gap={gap:.3f}")
+                buffer = info.get_buffer()
+                duration = buffer.duration if buffer is not None else -1
+                state["arrival"] = now
+                state["duration"] = duration / Gst.SECOND if duration and duration > 0 else 0.0
+            except Exception:  # noqa: BLE001 - measuring must never stop the sound
+                pass
+            return Gst.PadProbeReturn.OK
+
+        pad.add_probe(Gst.PadProbeType.BUFFER, probe)
 
     def prepare(self, text: str, rate: int, voice: str, on_ready=None) -> Prepared:
         """Fetch the voice for ``text`` in the background, without touching what is playing now.
@@ -718,15 +1275,11 @@ class SpeechService:
                 if is_local_voice(voice):
                     # vx16: designed local voice in the SAME piece/prefetch pipeline: fetch the
                     # WAV from the local server to a file, exactly like the Edge fetch below.
-                    try:
-                        data = synthesize_local_voice(text, voice)
-                    except Exception as exc:  # noqa: BLE001 - the server may simply be down
-                        LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
-                        # vx12: a prepared piece switching voice is as visible as any switch.
-                        log_voice_switch("local voice server is down", voice, LOCAL_VOICE_EDGE_FALLBACK)
-                        edge_voice = LOCAL_VOICE_EDGE_FALLBACK
-                        item.voice = edge_voice
-                    else:
+                    # vx19: a supervised server is WAITED for (never a voice switch while it
+                    # starts or restarts); only a launcher that cannot bring it up at all
+                    # drops to in-process Kokoro, and Emily behind that.
+                    data = self._prepared_local_wav(text, voice, item.cancelled)
+                    if data is not None:
                         with tempfile.NamedTemporaryFile(
                             prefix="voxa-voice-", suffix=".wav", delete=False
                         ) as handle:
@@ -735,6 +1288,8 @@ class SpeechService:
                         item.error = ""
                         notify_ready()
                         return
+                    edge_voice = LOCAL_VOICE_EDGE_FALLBACK
+                    item.voice = edge_voice
                 if edge_tts is None:
                     raise RuntimeError("Edge TTS is unavailable")
                 for attempt in range(NATURAL_VOICE_ATTEMPTS):
@@ -770,6 +1325,9 @@ class SpeechService:
         self._started_at = None
         self._started_emitted = False
         self._finished = False
+        self.audio_start_event = threading.Event()
+        self.audio_start_at = None
+        self.sink_gaps = []
 
         def worker() -> None:
             item.ready.wait(30)

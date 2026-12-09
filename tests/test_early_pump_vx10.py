@@ -28,6 +28,8 @@ def _state(pieces: list[str]) -> dict:
         "next": None, "next_text": "", "generation": 1, "feeder": None, "raw": "",
         "queue": list(pieces), "playing": False, "finished": False, "started": False,
         "disabled": False, "token": None, "reply_id": None,
+        # vx12: the reply captures its voice and rate once, at its start (window._early_speech_begin)
+        "rate": 180, "voice": "en-US-AriaNeural",
     }
 
 

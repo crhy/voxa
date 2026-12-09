@@ -32,6 +32,8 @@ _REPLY_IN_PROGRESS = frozenset({AssistantState.THINKING, AssistantState.SPEAKING
 
 OFFLINE_CONFIRMED = "Offline — microphone off"
 OFFLINE_UNCONFIRMED = "Offline — microphone may still be active"
+#: shown the moment OFFLINE is pressed, while the slow stops finish off the UI thread
+OFFLINE_STOPPING = "Offline — stopping…"
 
 
 @dataclass(slots=True)
@@ -98,8 +100,24 @@ class AssistantController:
 
         Returns True when the microphone is confirmed inactive afterwards.
         """
-        # First: everything already in flight becomes stale.
+        self.go_offline_now()
+        return self.finish_offline()
+
+    def go_offline_now(self) -> None:
+        """The instant half of OFFLINE: everything already in flight becomes
+        stale and the model shows OFFLINE now. Fast enough to run on the UI
+        thread when the button is pressed; :meth:`finish_offline` does the
+        slow stops (thread joins, server stop, audio teardown) afterwards,
+        off the UI thread.
+        """
         self.model.bump_generation()
+        self.model.set_state(AssistantState.OFFLINE, OFFLINE_STOPPING)
+
+    def finish_offline(self) -> bool:
+        """The slow half of OFFLINE: every stop is attempted, then the microphone
+        is checked. Safe off the UI thread: :class:`AssistantModel` is thread-safe
+        and the shell re-applies state changes on idle.
+        """
         self._stop_quietly(self.ports.stop_listening, "stop_listening")
         self._stop_quietly(self.ports.stop_speech, "stop_speech")
         self._stop_quietly(self.ports.cancel_inference, "cancel_inference")
@@ -111,7 +129,13 @@ class AssistantController:
             confirmed = not self._microphone_active()
         if not confirmed:
             log.warning("OFFLINE: the microphone still reports as active")
-        self.model.set_state(AssistantState.OFFLINE, OFFLINE_CONFIRMED if confirmed else OFFLINE_UNCONFIRMED)
+        # The generation guard: if the user went ACTIVE again while these stops
+        # ran, their confirmation must not overwrite the newer state.
+        self.model.set_state(
+            AssistantState.OFFLINE,
+            OFFLINE_CONFIRMED if confirmed else OFFLINE_UNCONFIRMED,
+            generation=self.model.generation,
+        )
         return confirmed
 
     # ---------------------------------------------------------------- PAUSED

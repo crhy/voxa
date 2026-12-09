@@ -1,0 +1,124 @@
+"""Teardown helpers for OFFLINE and stopping capture (vx13), kept out of window.py's line budget.
+
+OFFLINE flips the interface at once; the slow stops (threads, servers, audio) run off the GTK
+thread. MainWindow inherits these; they use only MainWindow state.
+"""
+
+from __future__ import annotations
+
+import threading
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib  # noqa: E402
+
+from .agent.tools import compiz  # noqa: E402
+from .ui.glib_idle import idle  # noqa: E402
+
+
+class TeardownMixin:
+    def _finish_offline_teardown(self) -> None:
+        """The slow half of the OFFLINE button, off the GTK main thread. Nothing
+        here touches a widget; the interface bits go back on idle at the end."""
+        compiz.stop_spin()
+        self.assistant.finish_offline()  # mic + wake monitor, speech, the running request
+        if self.listening:
+            self._stop_dictation_capture()
+        if self.conversation_active or self.conversation is not None:
+            self._stop_conversation_capture()
+        self._stop_external_dictation()
+        getattr(self, "_welcome_cancel", threading.Event()).set()
+        self._issue_flow = None
+        self._save_flow = None
+        self._mail_flow = None
+        self._stop_ai_server_async()
+        if self._installing:
+            self._install_cancel.set()
+        self._query.stop_model_loading()
+        self._live_reset_services()
+        self._offline_teardown_running = False
+        idle(self._offline_teardown_widgets)
+
+    def _offline_teardown_widgets(self) -> bool:
+        self._listening_stop_widgets()
+        self._live_face_clear()
+        self.ask_button.set_sensitive(True)
+        self._set_status("Stopped.")
+        return False
+
+    def _listening_stop_widgets(self) -> bool:
+        self._reset_dictation_controls()
+        self._reset_conversation_controls()
+        return False
+
+    def _live_reset_services(self) -> None:
+        """The socket half of ``_live_reset``: no widgets, safe off the GTK thread.
+        An unresponsive face server must not hold the OFFLINE button."""
+        self._live_playback_buffer = None
+        if self._live_client is not None:
+            self._live_client.cancel()
+
+    def _live_face_clear(self) -> bool:
+        shell = getattr(self, "shell", None)
+        if shell is not None:
+            shell.show_live_frames(None)
+        return False
+
+    def _stop_dictation_capture(self) -> None:
+        """What a Dictate session owns, with no widgets: safe to run off the GTK
+        thread, which is where OFFLINE does its slow teardown (vx13)."""
+        self.audio.stop()
+        if self.dictation is not None:
+            self.dictation.stop()
+            self.dictation = None
+        self.listening = False
+        self._remove_level_source()
+
+    def _reset_dictation_controls(self) -> None:
+        self.record_button.set_label("Dictate")
+        self.record_button.remove_css_class("destructive-action")
+        if self.record_button.get_active():
+            self.record_button.set_active(False)
+        self.conversation_button.set_sensitive(True)
+        self.level.set_value(0)
+        self._set_status("Ready")
+
+    def _stop_conversation_capture(self) -> None:
+        """The conversation pipeline's services, with no widgets: safe to run off
+        the GTK thread, which is where OFFLINE does its slow teardown (vx13)."""
+        self.audio.stop()
+        if self.conversation is not None:
+            self.conversation.stop()
+            self.conversation.unmute()
+            self.conversation = None
+        self.conversation_active = False
+        # A reply may still be playing: speech.stop() fires no callbacks, so
+        # the mute/barge-in state is reset explicitly here.
+        self.speech.stop()
+        self._live_reset_services()
+        self._note_reply_end()
+        if self._query.pending_user_generation is not None:
+            self._conversation_history.drop_last()
+        self._query.pending_user_generation = None
+        self.query_cancel.set()
+        self._query_generation += 1
+        self._remove_level_source()
+
+    def _reset_conversation_controls(self) -> None:
+        self.conversation_button.set_label("Conversation")
+        self.conversation_button.remove_css_class("destructive-action")
+        if self.conversation_button.get_active():
+            self.conversation_button.set_active(False)
+        self.record_button.set_sensitive(True)
+        self.level.set_value(0)
+        self._live_face_clear()
+        self._set_status("Ready")
+
+    def _remove_level_source(self) -> None:
+        """Stop the 50 ms level timer. GLib source removal is thread-safe; the
+        widgets are left for the callers that may still be on the GTK thread."""
+        if self._level_source:
+            GLib.source_remove(self._level_source)
+            self._level_source = 0
+        self._latest_level = 0.0

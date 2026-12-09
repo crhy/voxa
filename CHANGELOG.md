@@ -4,6 +4,14 @@
 
 ### New
 
+- **The fact base answers as his own notes, read out first** (vx21). When `factsdb.context`
+  has notes that answer a question, the little brain no longer just gets them as a system
+  message (it mostly ignored them): Voxa herself speaks them before answering - "Your notes
+  say: ..." - the best two matches, his words, source tags not spoken, never restated as her
+  claim or as established fact. The model's answer continues behind the quote exactly as
+  today, on the small and the big-brain path alike; a Preferences switch "Read my notes
+  aloud when they match" (on by default) turns it off. `tests/test_vx21_factbase_quoted.py`.
+
 - **Her first words land within the small brain's own budget, on every turn** (crhy/voxa#116 §3, vx11).
   `choose_brain` now defaults to the SMALL brain: chit-chat, commands, closed lookups and - once a
   web lookup brought results - the open informational clauses ("tell me about X", "why is Y", "how do
