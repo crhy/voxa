@@ -39,6 +39,11 @@ finish-args:
   - --filesystem=~/factbase
   # Whisper picks its card by nvidia-smi index (voxa/transcription.py); CUDA must count the cards the same way.
   - --env=CUDA_DEVICE_ORDER=PCI_BUS_ID
+  # Spaced's theme switcher writes ~/.config/spaced/libadwaita.css and theme.json
+  # (the active desktop theme's libadwaita colour overrides and a "dark" flag).
+  # Voxa reads them so its palette matches the desktop like Spaced RGB does, and
+  # watches the css for live theme changes. Read-only: Voxa never writes here.
+  - --filesystem=xdg-config/spaced:ro
 
 modules:
   - name: espeak-ng

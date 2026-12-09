@@ -177,6 +177,7 @@ from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
 from .ui.state import AssistantModel, AssistantState  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
+from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
 from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
@@ -362,6 +363,8 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         self._dictation_generation = Generation()
         self._model_manager_generation = Generation()
         self.style_manager = Adw.StyleManager.get_default()
+        # Follow the Spaced desktop theme when this machine has one: load ~/.config/spaced/libadwaita.css and read theme.json's "dark" flag. Returns None on a non-Spaced machine, leaving libadwaita's default behaviour in place.
+        self._spaced_palette = install_spaced_palette(style_manager=self.style_manager)
         self._apply_appearance()
         self.whisper = WhisperService()
         self.wake_whisper = WhisperService()
@@ -4763,6 +4766,15 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         elif appearance == "light":
             scheme = Adw.ColorScheme.FORCE_LIGHT
         elif self.style_manager.get_system_supports_color_schemes():
+            # A Spaced desktop theme is authoritative for the "system" case: match
+            # the desktop like Spaced RGB does, rather than the portal's preference.
+            spaced_dark = getattr(self._spaced_palette, "theme_dark", None)
+            if spaced_dark is True:
+                self.style_manager.set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+                return
+            if spaced_dark is False:
+                self.style_manager.set_color_scheme(Adw.ColorScheme.FORCE_LIGHT)
+                return
             # Let libadwaita use the portal's actual system preference.  A
             # preference here can conflict with the host GTK theme inherited
             # by a Flatpak, leaving dark foregrounds on a light surface (or
