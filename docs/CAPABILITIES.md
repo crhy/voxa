@@ -185,6 +185,7 @@ adaptive noise cancellation.
 | "Any important email" / "how many unread emails?" / "what's in my inbox?" | Reads your own account over IMAP: the unread count, who it is from, what it is about, the important ones first; nothing is sent, moved or marked read (#56) | 🧪 |
 | "Read me the email from Sam" | Speaks that message aloud, without marking it read | 🧪 |
 | "Reply to Sam" / "answer Mom's email" / "get back to Dave about the invoice" | Finds the newest unread mail from that person, prefills the Re: subject, you dictate the body, and the draft opens in your mail program for you to press Send (#56) | 🧪 |
+| "Find my receipts" / "which ticket did I book?" / "where is my package?" | Searches the inbox over IMAP for receipts, tickets and tracking numbers and speaks the amounts, confirmation codes and tracking numbers; read-only, newest first (#56) | 🧪 |
 | “Recite The Raven by Poe” / “recite a poem by Edgar Allan Poe” | Says a whole public-domain poem from an online library; “stop” ends it like any reply | 🧪 |
 | “What are the dates and amounts in invoice-sample.txt” | Reads the dates, money and names out of a document you name | 🧪 |
 | “Summarize our conversation” | A short recap of the turns spoken so far | 🧪 |
@@ -330,6 +331,7 @@ a secret without its value reaching the action log.
 download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67).
 Email reading is built (#56 part 1) and replying by dictation is built too (#56); unsubscribing,
 archiving in bulk and finding receipts, tickets and tracking numbers are not.
+Email reading is built (#56 part 1); replying by dictation, unsubscribing and archiving in bulk are not.
 The record, archive and calendar hand-off of the meeting and call notes (#65) are in; what is left there is
 consent-gated live capture with a visible indicator, speaker identification beyond “Name:” prefixes, and a
 summary written by the AI model rather than by sentence rules.
