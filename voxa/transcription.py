@@ -11,6 +11,8 @@ from typing import Any
 
 import numpy as np
 
+from .hardware import MEASURED_HEADROOM, measured_need_gb
+
 log = logging.getLogger(__name__)
 
 
@@ -38,7 +40,9 @@ def _cuda_compute_usable() -> bool:
 
 # Free graphics memory Whisper needs before the GPU is worth trying. With less than this (another model already
 # fills the card) the CUDA load can stall for minutes or fail, leaving ACTIVE unusable; the CPU is the safe choice.
-MIN_FREE_VRAM_GB = 2.5
+# Task vx33: Whisper turbo's measured peak is 2190 MiB (docs/notes/voxa-3050-budget.md); the gate is that
+# peak plus headroom, read from hardware.py's measured table, not a hand-rounded figure.
+MIN_FREE_VRAM_GB = round(measured_need_gb("whisper", MEASURED_HEADROOM), 2)
 
 
 def _gpu_has_room(sample=None) -> bool:

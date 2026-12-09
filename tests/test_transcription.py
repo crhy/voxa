@@ -98,5 +98,7 @@ def test_whisper_skips_the_gpu_when_it_is_nearly_full() -> None:
     from voxa.transcription import MIN_FREE_VRAM_GB, _gpu_has_room
 
     assert _gpu_has_room(GpuUsage(10.0, 15.3, 16.0)) is False
-    assert _gpu_has_room(GpuUsage(10.0, 16.0 - MIN_FREE_VRAM_GB, 16.0)) is True
+    # A hair above the minimum, not exactly it: 16.0 - (16.0 - MIN) lands one
+    # ulp below MIN in binary floating point (task vx33, measured 2.35 GB).
+    assert _gpu_has_room(GpuUsage(10.0, 16.0 - MIN_FREE_VRAM_GB - 0.01, 16.0)) is True
     assert _gpu_has_room(GpuUsage(0.0, 2.0, 16.0)) is True

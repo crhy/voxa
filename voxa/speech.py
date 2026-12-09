@@ -363,8 +363,8 @@ def voice_server_command() -> list[str] | None:
     """The command that starts Maggie's local voice server (vx16), or None when not installed.
 
     $VOXA_VOICE_SERVER_BIN overrides the search; the default is voiceinstall.py's host folder.
-    The server picks cuda with >= 4 GB of a card free and the CPU otherwise — it never touches
-    Strata's server beyond sharing the machine.
+    The server picks cuda when a card has room for the voice's measured need (628 MiB peak plus
+    headroom) and the CPU otherwise — it never touches Strata's server beyond sharing the machine.
     """
     from voxa.agent.host import host_command
 

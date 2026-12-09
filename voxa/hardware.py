@@ -49,10 +49,34 @@ CURATED_PREFERENCE_BAND = 0.10
 _HEADROOM_FACTOR = 1.3
 _HEADROOM_FLOOR_GB = 1.0
 
-# Measured on this machine: what the High face server and Whisper-on-GPU hold
-# on the card for themselves, which model suggestions must keep out of the way.
-FACE_SERVER_VRAM_GB = 4.8
-WHISPER_VRAM_GB = 2.4
+# Task vx33: the measured GPU peaks of each component, in MiB, from
+# tools/gpu_budget_probe.py (docs/notes/voxa-3050-budget.md, 2026-12-07, RTX
+# 3050): High face 3844, Whisper turbo 2190, Maggie's voice 628, the default
+# small brain 737. Every reservation and "min free" gate reads this table -
+# the stale hand-rounded shares (face 4.8, Whisper 2.4, voice 2.0 GB) put the
+# voice and the brain on the processor although all four fit on the 8 GB card.
+MEASURED_VRAM_MIB = {"face": 3844, "whisper": 2190, "voice": 628, "brain_0.8b": 737}
+
+# Headroom for what grows after the measured peak (the brain's KV cache with a
+# longer conversation) and for the install-time gates.
+MEASURED_HEADROOM = 1.1
+
+# One margin kept free on the card for the desktop and driver context, once per
+# card, not per model: the measured peaks already include each process's own
+# overhead. 100 MiB is what the task's two card scenarios need - a 300 MiB
+# margin would push Whisper off a 6 GB-free card and the voice and brain back
+# onto it, the opposite of the measured budget.
+CARD_MARGIN_MIB = 100
+
+
+def measured_need_gb(component: str, headroom: float = 1.0) -> float:
+    """One component's measured peak in GB, with optional headroom."""
+    return MEASURED_VRAM_MIB[component] * headroom / 1024.0
+
+
+# The shares the planner hands out, read from the table above.
+FACE_SERVER_VRAM_GB = measured_need_gb("face")
+WHISPER_VRAM_GB = measured_need_gb("whisper")
 
 
 def reserved_gpu_gb(face_mode: str, whisper_on_gpu: bool) -> float:
@@ -513,14 +537,24 @@ def small_brain_on_gpu(
     return any(free is not None and free >= needed for free in free_vram_bytes_per_card)
 
 
-def small_brain_need_gb(model_bytes: int | None = None) -> float:
-    """The video memory the small brain wants, in GB: weights * headroom + margin.
+def small_brain_need_bytes(model_bytes: int | None = None) -> int:
+    """The video memory the small brain wants, in bytes (task vx33).
 
-    The same rule ``small_brain_on_gpu`` applies per card, in the unit the
-    card figures are read in (task vx32's chosen-card check).
+    The default brain is sized from its measured peak (737 MiB, the table
+    above) with headroom for the KV cache a longer conversation adds; a chosen
+    brain larger than that is sized from its own file size, never from the
+    0.8b number. ``None`` means the default brain.
     """
-    size = SMALL_BRAIN_DEFAULT_BYTES if model_bytes is None else model_bytes
-    return (size * SMALL_BRAIN_GPU_HEADROOM + SMALL_BRAIN_GPU_MARGIN_BYTES) / (1024.0**3)
+    measured = MEASURED_VRAM_MIB["brain_0.8b"] * 1024 * 1024
+    size = measured if model_bytes is None else max(model_bytes, measured)
+    return int(size * MEASURED_HEADROOM)
+
+
+def small_brain_need_gb(model_bytes: int | None = None) -> float:
+    """The video memory the small brain wants, in GB (task vx32's chosen-card
+    check and the plan's brain share, in the unit the card figures are read in).
+    """
+    return small_brain_need_bytes(model_bytes) / (1024.0**3)
 
 
 def free_gpu_vram_bytes(devices: list[GpuDevice] | None = None) -> tuple[int | None, ...]:
@@ -633,11 +667,12 @@ def describe_device(device: GpuDevice | None) -> str:
     return ", ".join(parts)
 
 
-# Task vx32: Maggie's voice server asks for this much free video memory before
-# it will take the GPU (voice_server.py's own MIN_CUDA_FREE_GB). The plan uses
-# the same figure, so the voice server is only pointed at a card that will say
-# yes; the budget probe measures what it really holds.
-VOICE_SERVER_VRAM_GB = 2.0
+# Task vx33: the voice's share is its measured peak (628 MiB), read from the
+# table above. The voice server's own runtime floor (voice_server.py's
+# MIN_CUDA_FREE_GB, 2.0 GB, pinned by vx19) stays where it is: a card the plan
+# gives the voice but the server will not take simply runs it on the processor,
+# as before.
+VOICE_SERVER_VRAM_GB = measured_need_gb("voice")
 
 
 @dataclass(frozen=True, slots=True)
@@ -702,7 +737,9 @@ def plan_gpu_work(
 
     The shares are handed out in the order that keeps the conversation alive -
     the High face and speech recognition first (rhY 2026-12-07: "with the local
-    speech model AND High faces"), then the voice, then the small brain. A piece
+    speech model AND High faces"), then the voice, then the small brain. Each
+    share is the component's measured peak from ``MEASURED_VRAM_MIB`` (task
+    vx33), and the card keeps ``CARD_MARGIN_MIB`` free for the desktop. A piece
     whose share does not fit in what is left of the card runs on the processor,
     and the note says why (task vx32: never move a model to a card that lacks
     the room).
@@ -719,7 +756,7 @@ def plan_gpu_work(
             None,
             f"GPU {card.index}'s memory could not be read, so Voxa keeps her GPU work on the processor",
         )
-    free = card.total_vram_gb - (card.used_vram_gb or 0.0)
+    free = card.total_vram_gb - (card.used_vram_gb or 0.0) - CARD_MARGIN_MIB / 1024.0
     notes: list[str] = []
 
     def take(needed_gb: float) -> bool:

@@ -465,6 +465,120 @@ def measure_brain(gpu: int, on_card: bool) -> dict:
     return result
 
 
+def measure_together(gpu: int) -> dict:
+    """All four components loaded on the card at once (task vx33).
+
+    The face server, the voice server, the brain and Whisper are started one
+    after another onto the same card and left resident together; Whisper goes
+    last so the other three are already on the card when its peak is sampled.
+    `nvidia-smi` memory.used is sampled across the whole window, so the peak is
+    the highest simultaneous use with all four loaded. Offline: no audio is
+    played and no microphone is used.
+    """
+    result: dict = {"component": "All four together (face + Whisper + voice + brain)"}
+    result["measured_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    result["baseline_mib"] = gpu_mib(gpu)
+    result["card_total_mib"] = _smi_int("memory.total", gpu)
+    card_env = {"CUDA_VISIBLE_DEVICES": str(gpu), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+    face_log = BENCH / "vx33-together-face.log"
+    voice_log = BENCH / "vx33-together-voice.log"
+    brain_log = BENCH / "vx33-together-ollama.log"
+    whisper_log = BENCH / "vx33-together-whisper.log"
+    whisper_child = BENCH / "vx33-together-whisper-child.py"
+    whisper_child.write_text(WHISPER_CHILD)
+    nvidia_libs = [
+        str(path)
+        for path in sorted(
+            (HOME / ".local/share/voxa/voice-server").glob("venv-runtime/lib/python3.*/site-packages/nvidia/*/lib")
+        )
+    ]
+    whisper_env = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "VX32_GPU": str(gpu), "VX32_WAV": str(MAGGIE_WAV)}
+    if nvidia_libs:
+        existing = os.environ.get("LD_LIBRARY_PATH", "")
+        whisper_env["LD_LIBRARY_PATH"] = ":".join([*nvidia_libs, existing] if existing else nvidia_libs)
+
+    procs: list[subprocess.Popen] = []
+    stop = threading.Event()
+    peaks: dict = {}
+    sampler = threading.Thread(target=peak_sampler, args=(gpu, stop, peaks), daemon=True)
+    sampler.start()
+    try:
+        face_proc = spawn([str(FACE_SERVER), "--port", str(FACE_PORT), "--steps", "5", "--max-fps", "15"], card_env, face_log)
+        procs.append(face_proc)
+        text = wait_log(face_log, "face server ready", FACE_READY_SECONDS, face_proc)
+        result["face_ready"] = text is not None and "face server ready" in text
+        result["after_face_mib"] = gpu_mib(gpu)
+
+        voice_proc = spawn([str(VOICE_SERVER)], {"VOXA_VOICE_PORT": str(VOICE_PORT), **card_env}, voice_log)
+        procs.append(voice_proc)
+        try:
+            wait_health(VOICE_PORT, VOICE_HEALTH_SECONDS)
+            http_post_raw(f"http://127.0.0.1:{VOICE_PORT}/synthesize", {"text": SPEECH, "voice": "maggie"}, VOICE_SYNTH_SECONDS)
+            result["voice_ready"] = True
+        except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+            result["voice_ready"] = False
+            result["voice_error"] = repr(exc)
+        result["after_voice_mib"] = gpu_mib(gpu)
+
+        brain_proc = spawn(["ollama", "serve"], {"OLLAMA_HOST": f"127.0.0.1:{BRAIN_GPU_PORT}", **card_env}, brain_log)
+        procs.append(brain_proc)
+        result["brain_ready"] = _wait_ollama_up(BRAIN_GPU_PORT, BRAIN_UP_SECONDS)
+        if result["brain_ready"]:
+            try:
+                http_json(
+                    f"http://127.0.0.1:{BRAIN_GPU_PORT}/api/generate",
+                    {"model": BRAIN_MODEL, "prompt": "Say hello in one word.", "stream": False,
+                     "options": {"num_predict": 8}},
+                    BRAIN_GENERATE_SECONDS,
+                )
+            except (OSError, urllib.error.URLError, TimeoutError, ValueError) as exc:
+                result["brain_ready"] = False
+                result["brain_error"] = repr(exc)
+        result["after_brain_mib"] = gpu_mib(gpu)
+
+        whisper_proc = spawn([WHISPER_PYTHON, str(whisper_child)], whisper_env, whisper_log)
+        procs.append(whisper_proc)
+        text = wait_log(whisper_log, "LOAD ", WHISPER_LOAD_SECONDS, whisper_proc)
+        result["whisper_loaded"] = text is not None and "LOAD " in text
+        result["after_whisper_mib"] = gpu_mib(gpu)
+        if result["whisper_loaded"]:
+            wait_log(whisper_log, "INFER ", WHISPER_INFER_SECONDS, whisper_proc)
+        time.sleep(3)
+    finally:
+        stop.set()
+        sampler.join(timeout=5)
+        for proc in reversed(procs):
+            kill_group(proc)
+        wait_port(FACE_PORT, False, 10)
+        wait_port(VOICE_PORT, False, 10)
+        wait_port(BRAIN_GPU_PORT, False, 10)
+    result["peak_mib"] = peaks.get("peak_mib")
+    result["idle_mib"] = gpu_mib(gpu)
+    result["all_four"] = bool(
+        result.get("face_ready") and result.get("voice_ready") and result.get("brain_ready") and result.get("whisper_loaded")
+    )
+    return result
+
+
+def _smi_int(query: str, gpu: int) -> int | None:
+    try:
+        return int(smi(query, gpu).splitlines()[0].strip())
+    except (AttributeError, IndexError, ValueError):
+        return None
+
+
+def _wait_ollama_up(port: int, seconds: float) -> bool:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as response:
+                if response.status == 200:
+                    return True
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.5)
+    return False
+
+
 def mib_text(value: object) -> str:
     if not isinstance(value, (int, float)):
         return "?"
@@ -482,16 +596,28 @@ def write_note(results: dict[str, dict], context: dict) -> None:
     voice_cpu = results.get("voice_cpu", {})
     brain_gpu = results.get("brain_gpu", {})
     brain_cpu = results.get("brain_cpu", {})
+    together = results.get("together", {})
 
     devices = hardware.detect_gpu_devices()
     plan = hardware.plan_gpu_work("auto", devices, face_mode="live", brain_bytes=BRAIN_MODEL_BYTES)
     status = hardware.gpu_plan_status(plan, face_running=True, voice_running=True)
 
+    # The per-component peaks were measured in an earlier probe pass; keep that
+    # time for them and name the together pass separately (task vx33).
+    prior_match = re.search(r"Measured (\d{4}-\d{2}-\d{2} \d{2}:\d{2})", NOTE.read_text()) if NOTE.exists() else None
+    if together.get("measured_at") and prior_match:
+        measured_line = (
+            f"Per-component peaks measured {prior_match.group(1)}; all four together measured "
+            f"{together['measured_at']} by `tools/gpu_budget_probe.py` on rhY's machine while Strata held GPU 0."
+        )
+    else:
+        measured_line = f"Measured {context['started']} by `tools/gpu_budget_probe.py` on rhY's machine while Strata held GPU 0."
+
     where = {True: f"GPU {context['gpu']} ({context['card_name']})", False: "the processor"}
     lines = [
         "# Voxa on the RTX 3050: the measured GPU budget",
         "",
-        f"Measured {context['started']} by `tools/gpu_budget_probe.py` on rhY's machine while Strata held GPU 0.",
+        measured_line,
         "",
         "## The machine",
         "",
@@ -512,7 +638,10 @@ def write_note(results: dict[str, dict], context: dict) -> None:
         f"the brain as a throwaway `ollama serve` on 127.0.0.1:{BRAIN_GPU_PORT} with the same pin",
         f"(and on 127.0.0.1:{BRAIN_CPU_PORT} with `num_gpu: 0` in the request options for the CPU pass).",
         "Offline only: no audio was played and no microphone was used. The CPU passes used the same",
-        "request shapes (one Kokoro sentence; two generations for the brain's tok/s).",
+        "request shapes (one Kokoro sentence; two generations for the brain's tok/s). The 'all four together'",
+        "pass (task vx33) loaded the face server, the voice server, the brain and Whisper onto GPU 1 at the",
+        "same time and sampled `memory.used` across the whole window, so its peak is the highest simultaneous",
+        "use with all four resident.",
         "",
         "## Measured",
         "",
@@ -574,24 +703,54 @@ def write_note(results: dict[str, dict], context: dict) -> None:
         brain_cpu_speed = [f"failed: {brain_cpu['error']}"]
     row(f"{BRAIN_MODEL}", where[False], f"GPU 1 stayed at {mib_text(brain_cpu.get('peak_mib'))}", "; ".join(brain_cpu_speed) or "?")
 
+    if together.get("peak_mib") is not None:
+        card_total = together.get("card_total_mib")
+        spare = (card_total - together["peak_mib"]) if isinstance(card_total, (int, float)) else None
+        if together.get("all_four") and spare is not None:
+            together_speed = f"all four resident; {spare} MiB spare on the {card_total} MiB card"
+        elif together.get("all_four"):
+            together_speed = "all four resident"
+        else:
+            together_speed = "did not load all four; see the log"
+        row("All four together (face + Whisper + voice + brain)", where[True], mib_text(together.get("peak_mib")), together_speed)
+
     measured_face = face.get("peak_mib")
     measured_whisper = whisper.get("peak_mib")
     measured_voice = voice_gpu.get("peak_mib")
     measured_brain = brain_gpu.get("peak_mib")
+    all_on_card = bool(plan.face and plan.whisper and plan.voice and plan.brain)
     lines += [
         "",
         "## The budget on 8 GB",
         "",
-        f"Voxa's shares (voxa/hardware.py): face {hardware.FACE_SERVER_VRAM_GB} GB + Whisper {hardware.WHISPER_VRAM_GB} GB"
-        f" + voice {hardware.VOICE_SERVER_VRAM_GB} GB + the small brain about {hardware.small_brain_need_gb(BRAIN_MODEL_BYTES):.1f} GB.",
+        f"Voxa's shares now come from the measured table (voxa/hardware.py MEASURED_VRAM_MIB): face {hardware.FACE_SERVER_VRAM_GB:.2f} GB"
+        f" + Whisper {hardware.WHISPER_VRAM_GB:.2f} GB + voice {hardware.VOICE_SERVER_VRAM_GB:.2f} GB"
+        f" + the small brain about {hardware.small_brain_need_gb(BRAIN_MODEL_BYTES):.2f} GB.",
         "",
-        f"Measured peaks: face {mib_text(measured_face)}, Whisper {mib_text(measured_whisper)},"
+        f"Measured peaks, one component at a time: face {mib_text(measured_face)}, Whisper {mib_text(measured_whisper)},"
         f" voice {mib_text(measured_voice)}, brain {mib_text(measured_brain)}.",
         "",
-        "Face + Whisper fit on the 8 GB card; the voice and the brain do not, so both run on the",
-        "processor - the order Voxa already applies (face and speech recognition first, then voice,",
-        "then the small brain), with the status line saying why.",
-        "",
+    ]
+    if together.get("peak_mib") is not None:
+        lines += [
+            f"All four loaded together on GPU {context['gpu']} peaked at {mib_text(together['peak_mib'])}"
+            f" ({together.get('measured_at', 'time ?')}).",
+            "",
+        ]
+    if all_on_card:
+        lines += [
+            "With the measured budget all four fit on the 8 GB card and run there - the order Voxa applies",
+            "(face and speech recognition first, then voice, then the small brain) keeps them all on the card;",
+            "the status line below agrees. A smaller card sends the overflow to the processor in that order.",
+        ]
+    else:
+        lines += [
+            "On this card the voice and/or the small brain do not fit, so they run on the processor - the",
+            "order Voxa applies (face and speech recognition first, then voice, then the small brain), with",
+            "the status line below saying why.",
+        ]
+    lines += [""]
+    lines += [
         "## What runs where on rhY's machine (choice: Automatic, High face on)",
         "",
         f"> {status}",
@@ -650,6 +809,7 @@ def main() -> int:
         ("voice_cpu", lambda: measure_voice(gpu, False)),
         ("brain_gpu", lambda: measure_brain(gpu, True)),
         ("brain_cpu", lambda: measure_brain(gpu, False)),
+        ("together", lambda: measure_together(gpu)),
     )
     results_path = BENCH / "vx32-results.json"
     results: dict[str, dict] = {}

@@ -31,6 +31,7 @@ Adw.init()
 
 import voxa.agent.tools.system as system_module  # noqa: E402
 import voxa.hardware as hardware  # noqa: E402
+import voxa.preferences_mixin as mixin_module  # noqa: E402
 import voxa.window as window_module  # noqa: E402
 from voxa.config import ConfigStore  # noqa: E402
 from voxa.transcription import WhisperService  # noqa: E402
@@ -54,9 +55,15 @@ def _card(index: int, name: str, total_gb: float, used_gb: float, util: float = 
 # rhY's machine: card 0 is the 4070 Ti SUPER Strata fills; card 1 is the free 3050.
 FULL_CARD = _card(0, "NVIDIA GeForce RTX 4070 Ti SUPER", 16.0, 15.7, 100.0)
 FREE_CARD = _card(1, "NVIDIA GeForce RTX 3050 OEM", 8.0, 0.0)
+# Task vx33: the 3050 with 2 GB already used - 6 GB free, the card size where
+# the voice and the small brain fall back to the processor (the measured budget
+# puts all four on a fuller card; see tests/test_vx33_budget.py).
+ROOMY_CARD = _card(1, "NVIDIA GeForce RTX 3050 OEM", 8.0, 2.0)
 BIG_CARD = _card(1, "NVIDIA GeForce RTX 4090", 24.0, 0.0)
 TINY_CARD = _card(1, "NVIDIA GeForce RTX 3050 OEM", 3.0, 0.0)
-ROOMLESS_CARD = _card(1, "NVIDIA GeForce RTX 3050 OEM", 1.5, 0.0)
+# Task vx33: the measured small brain needs 0.8 GB (737 MiB peak + headroom);
+# a card below that cannot hold it with room to spare.
+ROOMLESS_CARD = _card(1, "NVIDIA GeForce RTX 3050 OEM", 0.7, 0.0)
 
 # card 0 nearly full, card 1 with ~3.5 GB free: the card with room (task vx06's fixture).
 ROOMY = (
@@ -93,7 +100,7 @@ def test_every_launcher_gets_the_free_card_when_it_fits() -> None:
 
 
 def test_a_card_too_small_for_the_voice_moves_it_to_the_processor_and_says_so() -> None:
-    plan = hardware.plan_gpu_work("auto", [FULL_CARD, FREE_CARD], face_mode="live", brain_bytes=BRAIN_BYTES)
+    plan = hardware.plan_gpu_work("auto", [FULL_CARD, ROOMY_CARD], face_mode="live", brain_bytes=BRAIN_BYTES)
     assert plan.face is not None and plan.face.index == 1
     assert plan.whisper is not None and plan.whisper.index == 1
     assert plan.voice is None and plan.brain is None
@@ -109,7 +116,11 @@ def test_a_card_too_small_for_the_face_keeps_it_off_the_card() -> None:
     assert any("stays off the card" in note for note in plan.notes)
     status = hardware.gpu_plan_status(plan, face_running=True, voice_running=True)
     assert "stays off the card" in status
-    assert "voice and the small brain on the processor" in status
+    # Task vx33: the measured voice (628 MiB) still fits on the 3 GB card; only
+    # the small brain (0.8 GB) no longer does.
+    assert plan.voice is not None
+    assert plan.brain is None
+    assert "the small brain on the processor" in status
 
 
 # --- the brain keeps a chosen card only when it has room -------------------------
@@ -258,7 +269,13 @@ def window(application, tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(MainWindow, name, lambda *args, **kwargs: None)
     monkeypatch.setattr(window_module, "install_styles", lambda *args: None)
-    monkeypatch.setattr(window_module, "detect_gpu_devices", lambda: [FULL_CARD, FREE_CARD])
+    # Task vx33: the 3050 with 6 GB free, so the voice and the brain fall back
+    # and the status line says why (the measured budget test lives in
+    # tests/test_vx33_budget.py). The graphics row reads detect_gpu_devices
+    # through the preferences mixin, so both references get the fake cards -
+    # patching only the window module left the row on the real machine's cards.
+    monkeypatch.setattr(window_module, "detect_gpu_devices", lambda: [FULL_CARD, ROOMY_CARD])
+    monkeypatch.setattr(mixin_module, "detect_gpu_devices", lambda: [FULL_CARD, ROOMY_CARD])
     win = MainWindow(application)
     win.audio = FakeAudio()
     win.speech = FakeSpeech()
@@ -294,7 +311,7 @@ def test_the_row_lists_both_cards_plus_the_two_fixed_choices(window, monkeypatch
     labels = [model.get_string(i) for i in range(model.get_n_items())]
     assert labels[:2] == ["Automatic", "Processor only"]
     assert any("RTX 4070 Ti SUPER" in label and "free" in label for label in labels[2:])
-    assert any("RTX 3050 OEM" in label and "8.0 of 8 GB free" in label for label in labels[2:])
+    assert any("RTX 3050 OEM" in label and "6.0 of 8 GB free" in label for label in labels[2:])
 
 
 def test_the_row_writes_the_key_the_voice_command_writes(window, monkeypatch) -> None:
