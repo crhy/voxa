@@ -6,22 +6,32 @@ exit phrases, spoken replies and timed reminders - decides here, in one place, s
 product (voxa/window.py) and the VoxaTest paused suite (voxatest/paused.py) measure the
 SAME decision instead of two copies of it.
 
-The two rules that keep the false positives out:
+The three rules that keep the false positives out:
 
 * only the wake word itself ends a pause. The wake-word matcher in
   voxa/conversation.py (:func:`voxa.conversation.strip_wake_word`) accepts anything
   within 0.65 of "voxa" so a command spoken in one breath survives Whisper ("voxel",
   "Roxa", ...); that threshold is why background speech woke her while paused. Here the
   strict spellings of :func:`voxa.pausewords.resume_request` (the wake word plus the
-  misspellings the app already accepts) are the gate.
+  misspellings the app already accepts) are the gate, in the address shape of
+  :func:`addressed_wake` - at the start of the sentence, ending its own breath.
 * an utterance that is (mostly) her own last reply is an echo, not a wake word.
   voxa/ownspeech.py protects the wake word from its own stripping, so an echo of a
   reply that named her ("Voxa, the capital of France is Paris") keeps its "Voxa" and
   woke her - the share over her remembered sentences rejects it instead.
+* what the CAPTURE attributes to her own voice never resumes or acts either. With the
+  echo reference fixed (vx09/vx19: the reference follows playback, local voice is
+  tapped), voxa/attribution.py decides the SOURCE of a span from audio, not words: an
+  utterance attributed to ``echo`` is her voice or her media coming back through the
+  speakers, and it is rejected whatever it spells - even "Voxa, cancel" with no words
+  of the reply remembered. A span with no evidence (no reference on this path) or an
+  undecided span falls back to the text rules: attribution may only reject what it
+  measured, never trade a real wake word for a false negative.
 """
 
 from __future__ import annotations
 
+from .attribution import ECHO
 from .pausewords import resume_request, wake_aliases
 
 #: An utterance whose words are at least this largely her own last reply is an echo.
@@ -51,13 +61,22 @@ def addressed_wake(heard: str, wake_word: str) -> bool:
     return False
 
 
-def wake_allowed(heard: str, wake_word: str, own_share: float = 0.0) -> tuple[bool, str, str]:
+def wake_allowed(heard: str, wake_word: str, own_share: float = 0.0,
+                 source: str | None = None) -> tuple[bool, str, str]:
     """(allowed, rest, why) for one utterance heard while paused.
 
     ``heard`` is the raw utterance (the wake word NOT stripped), ``own_share`` is
     voxa.ownspeech's text-overlap feature for it: how much of the utterance was
-    something Voxa herself was saying.
+    something Voxa herself was saying. ``source`` is voxa/attribution.py's verdict
+    for the span it was heard in ("user", "echo", "uncertain", or None when this
+    capture path has no reference to decide from): an utterance attributed to her own
+    voice never resumes her, whatever it spells.
     """
+    if source == ECHO:
+        # The capture path measured this span as her voice coming back through the
+        # speakers (vx09/vx19 made that measurement honest). It is not a wake word
+        # even when it spells one exactly, and even with no reply remembered.
+        return (False, "", "echo")
     if own_share >= ECHO_SHARE:
         # An echo of her own reply: even its protected "Voxa" is not a wake word.
         return (False, "", "echo")
@@ -71,15 +90,18 @@ def wake_allowed(heard: str, wake_word: str, own_share: float = 0.0) -> tuple[bo
     return (True, rest, "wake word")
 
 
-def exit_action(heard: str, wake_word: str) -> str | None:
+def exit_action(heard: str, wake_word: str, own_share: float = 0.0,
+                source: str | None = None) -> str | None:
     """The exit phrase that may act while paused, or None to ignore it.
 
     "cancel", "never mind", "done" and the rest of voxa/conversation.py's exit phrases
-    are ordinary words in background speech; while paused they act only when the
-    sentence also names Voxa ("Voxa, go offline").
+    are ordinary words in background speech; while paused they act only on the SAME
+    decision that ends the pause - the sentence must carry the addressed wake word,
+    not merely start with a word that spells like it ("vox abacus, cancel"), and must
+    not be her own echo (by share or by attribution).
     """
-    resumed, rest = resume_request(heard, wake_word)
-    if not resumed or not rest:
+    allowed, rest, _why = wake_allowed(heard, wake_word, own_share=own_share, source=source)
+    if not allowed or not rest:
         return None
     from .conversation import detect_exit_phrase
 

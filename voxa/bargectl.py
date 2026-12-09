@@ -476,6 +476,13 @@ class BargeInController:
         if paused:
             if speaking:
                 stats["paused_ticks"] = stats.get("paused_ticks", 0) + 1
+            # vx22 (issue 136): paused, no barge-in may happen, but the window's pause gate
+            # still reads the capture path's source decision for the utterance in front of it
+            # (voxa/pausepolicy.py asks whether the span was her own voice). The evidence is
+            # therefore still computed on the hearing worker every frame; only the barge
+            # decision itself is switched off.
+            if callable(evidence):
+                evidence()
             self.gate.reset()
             self._clear_candidate()
             return BargeOutcome(IGNORED, reason="paused", level=level01)
