@@ -4,6 +4,13 @@
 
 ### New
 
+- **Newsletters are archived in bulk and their unsubscribe links reported ready** (f636; crhy/voxa#56).
+  The new mail_clean tool scans the newest inbox messages for List-Unsubscribe / List-Unsubscribe-Post
+  headers, archives up to 50 newsletter candidates per call (newest first) through the client's own
+  STORE adding the \Archive keyword flag - imaplib exposes store and no move (measured 2026-12-09), so
+  nothing is deleted, sent, moved or marked seen - and speaks "Archived N newsletters, M unsubscribe
+  links ready", each link extracted exactly as present and never followed. Known contacts are never
+  candidates; voxa/agent/mailclean.py and tests/test_f636_mail_clean.py cover the scan and extraction.
 - **mail_find recognises parcel words and carrier-name senders** (f634; crhy/voxa#56). "Your parcel is on
   its way" and "Courier update" are now tracking mail, and a sender or address like
   "FedEx <no-reply@fedex.com>" is recognised without a hint word in the subject; receipts also match
