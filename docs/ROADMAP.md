@@ -11,7 +11,7 @@ component. Items marked *0.1.9 chain* shipped on the `strata/f160-voxa-release-0
 release chain and are not yet on `main`.
 
 ## Top priority
-- [ ] #69 The fastest, most natural voice loop (measure, smarter end of speech, tiered models, streaming speech, natural turn-taking) — the top priority per #69: per-stage timings (hearing, routing, acting, first audio) in the action log and the "again" repeat are built; the end-of-speech, tiered-model and streaming-speech work continues on the hearing plan (#88/#72), not in this doc.
+- [ ] #69 The fastest, most natural voice loop (measure, smarter end of speech, tiered models, streaming speech, natural turn-taking) — the top priority per #69: per-stage timings (hearing, routing, acting, first audio) in the action log and the "again" repeat are built; the tiny always-loaded intent model for router misses (#69 plan item 3) is built (`voxa/agent/intent_fallback.py`); the end-of-speech and streaming-speech work continues on the hearing plan (#88/#72), not in this doc.
 - [ ] #40 Real browser control (in progress) — see Foundations; it is the foundation the later phases stand on.
 
 ## Already built (on `main` or in progress)
