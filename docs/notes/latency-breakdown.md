@@ -75,3 +75,57 @@ apart from the stage medians.
 
 Machine state is part of these numbers: on a quiet box the check finishes
 inside the pause and more turns land in the reused half.
+
+## f631: a deadline on the early check (issue #69)
+
+The early tiny check ran on the segmenter thread with no deadline: on a
+multi-pause turn a slow read held the thread past the early floor, so the
+pause hook started late or the release itself waited for the check. The step-2
+trace (`.bench/f631-trace.json`, load ~7, the hook recorded without running the
+base pass) measured the block: 01 = 159 ms (hook 139 ms late), 02 = 429 ms
+(hook 409 ms late, release simultaneous - no head start), 05 = 455 ms (500 ms
+late), 07 = 663 ms (664 ms late), 08 = 397 ms (378 ms late), and 10 = 1245 ms
+(complete, so no hook and the release itself went 700 -> 1545 ms). Every block
+sits far outside the 400 ms window (silence 700 - early 300), so the cap is the
+fix; the numbers are the evidence.
+
+`SpeechSegmenter` now reads the early check on its own thread with a deadline
+tied to the early floor (`early_floor`, 300 ms at the defaults). Inside the
+deadline it works as before - True ends the segment on the spot. Past it the
+hook starts on schedule and the release waits for nothing; the verdict is picked
+up by a later step when it lands (if the pause is still open on the same audio)
+or dropped as stale (new voice arrived, or the turn ended). One tiny-model read
+is in flight at a time, the dictation and stopped-controller guards are
+unchanged, and the pause-pass cache keeps its `silence - early + 0.1 s` cap.
+`ConversationController` tags each utterance with an epoch, so a verdict that
+lands after the segmenter moved on can never set `_early_text` or fire
+`on_woken` for the next turn.
+
+Measured with `tools/latency_breakdown.py --reps 1`, the same command for all
+three runs in one session (`.bench/f631-before.json`, `.bench/f631-before2.json`,
+`.bench/f631-after.json`). The box is shared with the local Strata inference
+server, so the load drifted between the step-1 baseline and the after run; a
+baseline re-run at the base commit (a worktree at d89431f7) brackets the after
+run's load:
+
+| stage | before (load 1.2) | baseline re-run (load ~5) | after (load ~7) |
+|---|---|---|---|
+| endpoint_ms | 700 | 708 | 680 |
+| transcribe_ms | 425 | 386 | 404 |
+| reply_ms | 359 | 367 | 374 |
+| tts_ms | 6 | 9 | 6 |
+| first_audio_ms | 1665 | 1484 | 1469 |
+
+transcribe subsets (median): single-pause (01, 03, 04, 06, 09) 45 -> 0 -> 0;
+multi-pause (02, 05, 07, 08, 10) 693 -> 741 -> 884.
+
+Verdict: the deadline restores the release head start - every multi-pause release
+lands back on the pause floor (endpoints 714-1269 ms -> 680-700 ms, median
+708 -> 680) and the whole walk improves (first_audio 1665 -> 1469 vs the step-1
+baseline, 1484 -> 1469 vs the matched re-run; multi-pause first_audio median
+2071 -> 1971) - while the transcribe stage stays fleet-load noisy at one rep
+(overall median 425 -> 404 vs step-1 but 386 -> 404 vs the re-run, and the
+multi-pause subset median 741 -> 884 on this sample, driven by fixture 10, the
+documented whisper-base miss on the synthetic clip, and fixture 07, where the
+overrunning tiny check now runs beside the pause pass and shares its cores);
+reply (+7-15 ms) is a stage the change does not touch.

@@ -9,6 +9,11 @@
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
   that opens in your mail program for you to press Send; "I found no mail from Sam" when there is
   nothing to reply to, and nothing connects under simulation. `tests/test_f627_mail_reply.py`.
+- **The pause head start survives a slow early check** (f631; crhy/voxa#69). The tiny early check ran on the
+  segmenter thread with no deadline, so on a multi-pause turn a slow read delayed the release and the pause
+  pass started after it; the check now reads on its own thread with a deadline tied to the early floor, so the
+  hook starts on schedule and the release waits for nothing. Multi-pause endpoints measured 714-1269 ->
+  680-700 ms and the first_audio median 1484 -> 1469 ms (docs/notes/latency-breakdown.md, f631).
 - **Receipts, tickets and tracking numbers are found in the inbox by voice** (f628; crhy/voxa#56). The new
   READ_ONLY `mail_find` tool scans the newest inbox messages over IMAP for receipt, ticket and tracking hint
   words and speaks the amounts, confirmation codes and tracking numbers it finds - newest first, at most three

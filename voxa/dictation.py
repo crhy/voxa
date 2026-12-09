@@ -72,12 +72,42 @@ class SpeechSegmenter:
         self._probe_checked = False
         self._probe_floor: float | None = None
         self._pause_transcribed = False
+        # issue #69 (task f631): the early tiny check reads on its own thread with a
+        # deadline tied to the early floor, so a slow read can never hold the
+        # segmenter thread past the point where the pause hook should have started.
+        # The verdict is picked up by a later step when it lands, or dropped as
+        # stale; an overrun only means the hook starts and the release waits for
+        # nothing. ``_check_epoch`` counts voiced chunks so a verdict armed before
+        # new speech is never applied to the audio that followed.
+        self._check_done = threading.Event()
+        self._check_result = False
+        self._check_in_flight = False
+        self._check_epoch = 0
+        self._check_epoch_at_start = -1
 
     def step(self, pcm: bytes | None, level: float, now: float) -> bytes | None:
         """Consume one chunk (``pcm is None`` means nothing arrived) and return the
         segment it completed, or None. ``now`` is the caller's clock for this chunk."""
         if not self.last_voice:
             self.last_voice = self.last_any_voice = now
+        completed: bytes | None = None
+        if self._check_in_flight and self._check_done.is_set():
+            # issue #69 (task f631): the early check overran its deadline and has
+            # landed since. Its verdict still ends the pause when this utterance
+            # is open on the same audio it read; once new voice arrived or the
+            # turn ended it is stale and only clears the in-flight mark.
+            self._check_in_flight = False
+            if (
+                self._check_result
+                and self.early_checked
+                and self.heard_voice
+                and self._check_epoch == self._check_epoch_at_start
+            ):
+                completed = bytes(self.segment)
+                self.segment = bytearray()
+                self.heard_voice = False
+                self.last_voice = now
+                self.early_checked = False
         if pcm is not None:
             self.segment.extend(pcm)
             if self.is_voice is not None:
@@ -94,6 +124,8 @@ class SpeechSegmenter:
                 self._probe_checked = False
                 self._probe_floor = None
                 self._pause_transcribed = False
+                # New audio invalidates any early-check verdict still in flight.
+                self._check_epoch += 1
 
         duration = len(self.segment) / (16000 * 2)
         # Require a little recorded content before treating a pause as a
@@ -104,7 +136,6 @@ class SpeechSegmenter:
         early_floor = max(self.early_silence_seconds or 0.0, TRAILING_PAD_SECONDS)
         pause_floor = max(self.silence_seconds, TRAILING_PAD_SECONDS)
         silence = now - self.last_voice
-        completed: bytes | None = None
         if (
             self.early_check is not None
             and self.early_silence_seconds is not None
@@ -114,12 +145,32 @@ class SpeechSegmenter:
             and silence >= early_floor
         ):
             self.early_checked = True
-            if self.early_check(bytes(self.segment)):
-                completed = bytes(self.segment)
-                self.segment = bytearray()
-                self.heard_voice = False
-                self.last_voice = now
-                self.early_checked = False
+            # issue #69 (task f631): the check reads on its own thread with a
+            # deadline tied to the early floor. Inside the deadline it works as
+            # before (True ends the segment here); past it the hook below still
+            # starts on schedule and the release waits for nothing. One tiny-model
+            # read at a time: while the previous pause's check is still running,
+            # this pause waits for the full floor instead of piling a second pass
+            # on the model (its verdict is dropped as stale when it lands).
+            if not self._check_in_flight:
+                self._check_done.clear()
+                self._check_result = False
+                self._check_in_flight = True
+                self._check_epoch_at_start = self._check_epoch
+                threading.Thread(
+                    target=self._run_early_check,
+                    args=(bytes(self.segment),),
+                    name="early-check",
+                    daemon=True,
+                ).start()
+                if self._check_done.wait(early_floor):
+                    self._check_in_flight = False
+                    if self._check_result:
+                        completed = bytes(self.segment)
+                        self.segment = bytearray()
+                        self.heard_voice = False
+                        self.last_voice = now
+                        self.early_checked = False
         if (
             self.pause_transcribe is not None
             and self.early_silence_seconds is not None
@@ -187,6 +238,17 @@ class SpeechSegmenter:
             # that arrived just before the buffer was emptied was lost with it.
             del self.segment[:-PRE_ROLL_BYTES]
         return completed
+
+    def _run_early_check(self, snapshot: bytes) -> None:
+        """The early tiny check on its own thread (issue #69, task f631): never
+        raises, so the deadline pickup always finds a verdict."""
+        try:
+            result = self.early_check(snapshot)
+        except Exception:  # noqa: BLE001 - a lost verdict only delays a turn
+            logging.debug("early check failed", exc_info=True)
+            result = False
+        self._check_result = result
+        self._check_done.set()
 
     def pending(self) -> bytes:
         """The audio collected since the last boundary (empty when no voice was heard)."""

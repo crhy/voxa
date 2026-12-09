@@ -338,6 +338,10 @@ class ConversationController:
         # Quick transcript captured at the early pause, reused by _run when the
         # utterance ended early and early_final_pass is False.
         self._early_text: str | None = None
+        # issue #69 (task f631): bumped per utterance. The early check may now run
+        # past its deadline and land after the segmenter moved on; its verdict must
+        # never set _early_text or fire on_woken for the next utterance.
+        self._early_epoch = 0
         # Set when _early_check already fired on_woken for a bare wake word at the
         # early pause, so _run does not acknowledge the same wake word twice.
         self._woken_early = False
@@ -541,6 +545,10 @@ class ConversationController:
     def _next_segment(self, idle_timeout_seconds: float | None) -> bytes | None:
         self._early_text = None
         self._woken_early = False
+        # issue #69 (task f631): every utterance gets its own epoch, so an early
+        # check that overran its deadline and lands now can only touch THIS turn.
+        self._early_epoch += 1
+        epoch = self._early_epoch
         early = not self.keep_prompt
 
         # Read on every chunk, not once here: this loop is already collecting the
@@ -554,7 +562,7 @@ class ConversationController:
 
         def early_check(segment: bytes) -> bool:
             # Commands only: a dictated sentence is never a wake-word command.
-            return not self.keep_prompt and self._early_check(segment)
+            return not self.keep_prompt and self._early_check(segment, epoch)
 
         for segment in segment_stream(
             self.queue,
@@ -753,11 +761,15 @@ class ConversationController:
             logging.debug("own-speech filter failed: %s", exc)
             return text
 
-    def _early_check(self, segment: bytes) -> bool:
+    def _early_check(self, segment: bytes, epoch: int) -> bool:
         """Quick look at the audio so far with the small wake model.
 
         Never raises: an exception here must not break listening, so it is
         logged at debug level and reported as "not complete".
+
+        ``epoch`` is the utterance the check was armed for (issue #69, task f631:
+        the check may run past its deadline and land after the segmenter moved
+        on); a stale verdict must not touch this or the next utterance's state.
         """
         if self.stop_event.is_set():
             return False
@@ -769,6 +781,11 @@ class ConversationController:
             return False
         text = self._filter_own_speech(text)
         if text is None:
+            return False
+        if epoch != self._early_epoch:
+            # The utterance moved on while the tiny model read: the turn already
+            # ended on its own path, so nothing here belongs to it any more.
+            logging.debug("early check landed on a stale utterance: %s", text)
             return False
         if is_complete(text, self.wake_word):
             self._early_text = text
