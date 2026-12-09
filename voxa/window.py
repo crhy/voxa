@@ -74,6 +74,7 @@ from .agent.spoken_text import format_dictation, parse_dictation_control  # noqa
 from .agent.suggest import Suggestion, SuggestionState, suggest  # noqa: E402
 from .agent.tools import (  # noqa: E402
     anc,
+    browser,
     compiz,
     contacts,
     convosummary,
@@ -567,6 +568,7 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         profile.save_profile = self._save_profile
         textedit.read_clipboard = clipboard.read_text
         translate.ask_model = lambda messages: textedit.ask_model(messages)
+        browser.ask_model = lambda messages: textedit.ask_model(messages)
         events.ask_model = lambda messages: textedit.ask_model(messages)
         convosummary.ask_model = lambda messages: textedit.ask_model(messages)
         convosummary.get_history = lambda: list(self._conversation_history.messages() or [])
@@ -4469,7 +4471,16 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
 
     def _open_the_website(self, kind: str, words: str | None, original: str) -> None:
         """Open the site of the last searched URL; with words, search for them first."""
+        self._clear_search_status()
         self._query.open_website(kind, words, original)
+
+    def _clear_search_status(self) -> None:
+        """vx20: the "Searching the web" caption never outlives the turn that set it."""
+        if self.status_label.get_text().startswith("Searching the web"):
+            self._set_status(self._conversation_idle_status(), busy=self.listening)
+        if (self.assistant.model.state is AssistantState.THINKING
+                and self.assistant.model.detail == "Searching the web…"):
+            self._set_assistant_state(AssistantState.LISTENING if self.listening else AssistantState.READY, "")
 
     def _search_for_website(self, kind: str, words: str, original: str) -> None:
         self._query.search_for_website(kind, words, original, self._query_generation, self.query_cancel)
@@ -4491,6 +4502,7 @@ class MainWindow(PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
         """Retire the request in flight and open the bookkeeping for the next one."""
         if cancel_previous:
             self.query_cancel.set()
+        self._clear_search_status()
         cancel_event = threading.Event()
         self.query_cancel = cancel_event
         self._query_generation += 1

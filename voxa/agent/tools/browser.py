@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import difflib
+import html
 import logging
 import re
+import socket
 import subprocess
 import urllib.parse
 import urllib.request
@@ -16,6 +19,9 @@ from voxa.agent.spoken_text import site_label
 from voxa.agent.youtube import play
 
 log = logging.getLogger("voxa.agent.tools.browser")
+
+# The model every summarising tool asks, wired by the window like textedit's.
+ask_model = None
 
 SITES: dict[str, str] = {
     "gmail": "https://mail.google.com/mail/u/0/#inbox",
@@ -33,6 +39,53 @@ SITES: dict[str, str] = {
 GMAIL_COMPOSE = "https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1"
 
 _VIDEO_ID_RE = re.compile(r'"videoId":"([A-Za-z0-9_-]{11})"')
+
+SITE_TLDS = frozenset(
+    "com org net io edu gov co us uk ca de info tv app dev ai me xyz".split()
+)
+# Sites this machine has opened or just searched: a spoken "rhye music com" matches
+# rhymusic.com from here when that domain resolves or was named this session (vx20).
+RECENT_DOMAINS: list[str] = []
+
+
+def remember_domain(address: str) -> None:
+    domain = re.sub(r"^https?://", "", address).split("/")[0].casefold()
+    if domain.startswith("www."):
+        domain = domain[4:]
+    if domain and domain not in RECENT_DOMAINS:
+        RECENT_DOMAINS.append(domain)
+        del RECENT_DOMAINS[:-32]
+
+
+def domain_resolves(domain: str) -> bool:
+    try:
+        socket.getaddrinfo(domain, 443, type=socket.SOCK_STREAM)
+        return True
+    except OSError:
+        return False
+
+
+def spoken_site_domain(words: list[str], tld: str) -> str:
+    """The domain a spoken site address meant: exact join, a closer spelling, or a recent site.
+
+    "rhye music com" -> rhymusic.com when that domain resolves or is in recent history;
+    otherwise the joined form, which is what every spoken address opened before.
+    """
+    joined = "".join(words)
+    variants = [joined]
+    stripped = "".join(w[:-1] if len(w) > 2 and w.endswith("e") else w for w in words)
+    if stripped != joined:
+        variants.append(stripped)
+    for variant in variants:
+        domain = f"{variant}.{tld}"
+        if domain in RECENT_DOMAINS or domain_resolves(domain):
+            return domain
+    stems = {d[: d.rfind(".")]: d for d in RECENT_DOMAINS if d.rsplit(".", 1)[-1] == tld}
+    for variant in variants:
+        match = difflib.get_close_matches(variant, stems, n=1, cutoff=0.8)
+        if match:
+            return stems[match[0]]
+    return f"{joined}.{tld}"
 
 
 def site_url(name: str) -> str | None:
@@ -117,6 +170,7 @@ def _open(url: str, speech: str) -> ToolResult:
         return ToolResult.failure(NO_BROWSER_MESSAGE, detail=url)
     if host.spawn(["xdg-open", url]) is False:
         return ToolResult.failure("I couldn't open the browser.", detail=url)
+    remember_domain(url)
     return ToolResult.success(speech, detail=url)
 
 
@@ -125,6 +179,12 @@ def open_site(args: dict[str, str]) -> ToolResult:
     url = site_url(name)
     if url is None:
         key = name.casefold().strip()
+        parts = key.split()
+        if len(parts) >= 2 and parts[-1] in SITE_TLDS and all(re.fullmatch(r"[a-z0-9']+", p) for p in parts[:-1]):
+            # A site address spoken as words ("rhye music com"): map it to the real domain,
+            # which vx20 says with certainty instead of "I can't open that site".
+            domain = spoken_site_domain(parts[:-1], parts[-1])
+            return _open(f"https://{domain}", f"Opening {name}.")
         if re.fullmatch(r"[a-z0-9]+\.[a-z0-9.]+", key):
             url = f"https://{key}"
         elif re.fullmatch(r"[a-z0-9]+", key):
@@ -139,6 +199,64 @@ def open_url(args: dict[str, str]) -> ToolResult:
     if url is None:
         return ToolResult.failure("That doesn't look like a web address.")
     return _open(url, f"Opening {site_label(url)}.")
+
+
+def _html_to_text(page: str) -> str:
+    page = re.sub(r"(?is)<(script|style)[^>]*>.*?</(script|style)>", " ", page)
+    page = re.sub(r"(?s)<[^>]+>", " ", page)
+    return re.sub(r"\s+", " ", html.unescape(page)).strip()
+
+
+def _open_page_text() -> str:
+    """The text of the page the browser session is on, or "" when there is none."""
+    from voxa.agent.tools.web import get_session
+
+    try:
+        session = get_session()
+        session.ensure()
+        return session.text(6000)
+    except Exception:  # noqa: BLE001 - no session, no browser, no page
+        return ""
+
+
+def summarize_site(args: dict[str, str]) -> ToolResult:
+    """vx20: "summarize this website" / "tell me about <site>" reads the page ONCE and
+    says what it says; a fetch that fails says so once, and nothing is reopened."""
+    from voxa.agent.tools.textedit import speakable
+
+    site = (args.get("url") or "").strip()
+    if site:
+        url = normalize_url(site)
+        if url is None:
+            return ToolResult.failure("That doesn't look like a web address.")
+        try:
+            page = _html_to_text(_default_fetch(url))
+        except Exception:  # noqa: BLE001 - offline, blocked, 404: say so once
+            return ToolResult.failure(f"I couldn't reach {site_label(url)}.", detail=url)
+    else:
+        url = ""
+        page = _open_page_text()
+    if not page.strip():
+        if not url:
+            return ToolResult.failure("Which website? Say its name, or open it first.")
+        return ToolResult.failure("There was nothing to read on that page.", detail=url)
+    if ask_model is None:
+        return ToolResult.failure("I can't summarise a page without a model.", detail=url)
+    try:
+        summary = ask_model(
+            [
+                {"role": "system", "content": "Summarise the web page for a short spoken reply: two sentences, no preamble."},
+                {"role": "user", "content": page[:6000]},
+            ]
+        )
+    except Exception:  # noqa: BLE001 - the model may be down
+        return ToolResult.failure("I couldn't summarise that page.", detail=url)
+    summary = (summary or "").strip()
+    if not summary:
+        return ToolResult.failure("I couldn't summarise that page.", detail=url)
+    if url:
+        remember_domain(url)
+    return ToolResult.success(speakable(summary), detail=url)
 
 
 def play_youtube(args: dict[str, str]) -> ToolResult:
@@ -239,6 +357,13 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=open_url,
             required=("url",),
+        ),
+        Tool(
+            name="summarize_site",
+            description="Read a website (or the open page) once and say a short summary of it.",
+            parameters={"url": "optional: the site to summarise"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=summarize_site,
         ),
         Tool(
             name="play_youtube",

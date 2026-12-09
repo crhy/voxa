@@ -25,6 +25,7 @@ from .agent.brainreview import ReviewCase, Reviewer
 from .agent.brains import choose_brain, needs_lookup
 from .agent.claims import claims_action, first_sentences
 from .agent.result import ToolResult
+from .agent.tools.browser import remember_domain
 from .agent.tools.web import get_session
 from .agent.turnlog import BIG_BRAIN, LITTLE_BRAIN, TurnLog, TurnRecord
 from .backend import BackendError
@@ -423,6 +424,10 @@ class QueryController:
         self.search_record = websearch.search_record_fields(query, results, False)
         if results:
             self.last_site_url = (time.time(), results[0].url)
+            # vx20: what she searched becomes the recent history a later spoken
+            # site address matches against ("open rhye music com" -> rhymusic.com).
+            for result in results[:5]:
+                remember_domain(result.url)
             self.search_source = websearch.source_line(results)
             self.search_results = results
             return websearch.format_for_prompt(query, results)
@@ -700,6 +705,7 @@ class QueryController:
             results = []
         if results:
             self.last_site_url = (time.time(), results[0].url)
+            remember_domain(results[0].url)
         self._ui.schedule(self.open_stored_website, kind, original, generation, cancel_event)
 
     def open_stored_website(self, kind: str, original: str, generation: int | None = None,

@@ -99,6 +99,7 @@ _TEMPLATES: dict[str, str] = {
     "search_youtube": "Searching YouTube for {query}…",
     "cleanup_text": "Cleaning up the text…",
     "read_page": "Reading the page…",
+    "summarize_site": "Summarizing the page…",
     "click_on": "Clicking {text}…",
     "press_button": "Pressing {label}…",
     "read_window": "Reading the window…",

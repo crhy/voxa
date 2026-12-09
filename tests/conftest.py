@@ -117,6 +117,7 @@ def _hermetic_state_dir(monkeypatch, tmp_path):
 _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT")),
     ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard")),
+    ("voxa.agent.tools.browser", ("ask_model",)),
     ("voxa.agent.tools.media", ("get_my_channel", "set_my_channel")),
     ("voxa.agent.tools.github", ("set_owner",)),
     ("voxa.agent.ui", ("say",)),
