@@ -4,6 +4,12 @@
 
 ### New
 
+- **Receipts, tickets and tracking numbers are found in the inbox by voice** (f628; crhy/voxa#56). The new
+  READ_ONLY `mail_find` tool scans the newest inbox messages over IMAP for receipt, ticket and tracking hint
+  words and speaks the amounts, confirmation codes and tracking numbers it finds - newest first, at most three
+  rows, nothing sent, moved or marked read. `voxa/agent/mailfind.py` keeps the pure hint words and
+  amount/code/number extraction apart from the thin IMAP walk; `tests/test_f628_mail_find.py` covers both with
+  fake mailboxes.
 - **Maggie's first audio is fast** (vx28; crhy/voxa#69). The voice server synthesised a whole reply as one
   batch, so the first streamed chunk waited for all of it; batches are now capped at a clause and the ONNX
   provider follows the device the server picked. Measured text-to-first-audio p50: GPU 215 -> 141 ms,
