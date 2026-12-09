@@ -1,11 +1,14 @@
-"""The morning briefing: the day, the weather, what is due, and the bills — each part optional."""
+"""The morning briefing: the day, the weather, what is due, the bills, the arriving
+orders and the important mail — each part optional."""
 
 from __future__ import annotations
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from voxa.agent.expenses import period_start, spoken_budget, spoken_total, total
+from voxa.agent.mailread import spoken_important
+from voxa.agent.orders import spoken_arriving
 
 
 def parse_weather(json_text: str, fahrenheit: bool = True) -> str:
@@ -61,6 +64,36 @@ def money_line(items, budgets, today: date) -> str:
     return line
 
 
+def _due_on(rows, day: date) -> list[dict[str, str]]:
+    """The order rows whose expected date is exactly ``day``; unparseable dates are skipped."""
+    due = []
+    for row in rows:
+        try:
+            expected = date.fromisoformat(row.get("expected date", ""))
+        except ValueError:
+            continue
+        if expected == day:
+            due.append(row)
+    return due
+
+
+def arriving_line(rows, today: date) -> str:
+    """"One order is due today: …" plus tomorrow's; "" when nothing is due today or tomorrow."""
+    parts = []
+    for when, day in (("today", today), ("tomorrow", today + timedelta(days=1))):
+        due = _due_on(rows, day)
+        if due:
+            parts.append(spoken_arriving(due, when, today))
+    return " ".join(parts)
+
+
+def mail_line(messages) -> str:
+    """"The important ones are …"; "" when no unread message stands out."""
+    if not messages:
+        return ""
+    return spoken_important(messages)
+
+
 def compose(
     greeting: str,
     date_sentence: str,
@@ -68,8 +101,10 @@ def compose(
     reminders: str,
     calendar: str = "",
     money: str = "",
+    arriving: str = "",
+    mail: str = "",
 ) -> str:
-    parts = [greeting, date_sentence, weather, reminders or "Nothing is on your reminder list today.", calendar, money]
+    parts = [greeting, date_sentence, weather, reminders or "Nothing is on your reminder list today.", calendar, money, arriving, mail]
     return " ".join(part.strip() for part in parts if part and part.strip())
 
 

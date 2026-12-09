@@ -51,7 +51,7 @@ adaptive noise cancellation.
 | “How do I say where is the station in Japanese?” | Translates and says it in that language's voice | ✅ |
 | “Interpreter mode English and Spanish” | Two languages alternate: each turn is heard in one and answered in the other's voice | 🧪 |
 | “Switch languages”, “What languages am I interpreting” | Flips which side speaks next, and says which pair is open | 🧪 |
-| “Good morning” / “brief me” | Date, weather and today's reminders in one short summary | 🧪 |
+| “Good morning” / “brief me” | Date, weather, today's reminders, this month's bills, deliveries arriving today and tomorrow, and the important mail in one short summary — mail is skipped when no mail account is configured or OFFLINE is on | 🧪 |
 | Change the wake word in Preferences | Every hint and tip names your word instead of “Voxa” | 🧪 |
 
 ## The face
