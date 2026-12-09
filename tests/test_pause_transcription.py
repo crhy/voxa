@@ -208,3 +208,176 @@ def test_pause_transcribe_is_gated_off_for_dictation_and_stop() -> None:
     controller.stop()
     controller._pause_transcribe(b"\x00\x10" * 100)
     assert controller._pause_transcriptions == {}
+
+
+def test_pause_hook_fires_when_the_early_check_overruns_its_deadline() -> None:
+    calls: list[bytes] = []
+    finished = threading.Event()
+
+    def slow_check(_segment: bytes) -> bool:
+        time.sleep(0.5)  # past the 0.3 s deadline tied to the early floor
+        finished.set()
+        return True
+
+    seg = make_segmenter(calls, early_check=slow_check)
+    t = 0.0
+    for _ in range(10):
+        seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
+        t += 0.02
+    hook_during_check = False
+    for _ in range(25):  # silence 0.02..0.50: the hook starts at the early floor
+        seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
+        t += 0.02
+        if calls and not finished.is_set():
+            hook_during_check = True
+    assert hook_during_check  # the hook did not wait for the check
+    assert len(calls) == 1
+    assert finished.wait(2.0)
+
+
+def test_an_overrunning_check_does_not_delay_the_segmenter_release() -> None:
+    calls: list[bytes] = []
+    never = threading.Event()  # the check never finishes within the test
+
+    def hanging_check(_segment: bytes) -> bool:
+        never.wait(5.0)
+        return True
+
+    seg = make_segmenter(calls, early_check=hanging_check)
+    t = 0.0
+    for _ in range(10):
+        seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
+        t += 0.02
+    started = time.monotonic()
+    completed_at: float | None = None
+    for _ in range(36):  # silence 0.02..0.72, past the 0.7 s floor
+        completed = seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
+        t += 0.02
+        if completed is not None:
+            completed_at = t
+            break
+    elapsed = time.monotonic() - started
+    assert completed_at is not None  # released at the silence floor, check still running
+    assert elapsed < 2.0  # the release waited for the deadline, not for the check
+    assert len(calls) == 1  # the hook fired at the early floor on the way
+
+
+def test_two_pauses_start_at_most_one_partial_pass() -> None:
+    prompt = FakePromptWhisper()
+    release = threading.Event()
+
+    def slow_transcribe(pcm_s16le: bytes, language: str = "en", hint: str = "") -> str:
+        prompt.calls.append((pcm_s16le, language, hint))
+        prompt.started.set()
+        release.wait(5.0)
+        return "capital of france is paris"
+
+    prompt.transcribe = slow_transcribe  # type: ignore[method-assign]
+    controller = make_controller(prompt)
+
+    def overrun_check(_segment: bytes) -> bool:
+        time.sleep(0.5)  # past the 0.3 s deadline tied to the early floor
+        return True
+
+    seg = SpeechSegmenter(
+        threshold=500,
+        silence_seconds=0.7,
+        max_segment_seconds=10.0,
+        early_silence_seconds=0.3,
+        early_check=overrun_check,
+        pause_transcribe=controller._pause_transcribe,
+    )
+    t = 0.0
+    for _ in range(10):
+        seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
+        t += 0.02
+    for _ in range(20):  # pause one: the check overruns, the hook still starts pass one
+        seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
+        t += 0.02
+    assert wait_for(lambda: len(prompt.calls) == 1)
+    for _ in range(5):  # the speaker resumes before the silence floor
+        seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
+        t += 0.02
+    for _ in range(20):  # pause two re-arms while pass one is still running
+        seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
+        t += 0.02
+    assert len(prompt.calls) == 1  # the single-flight rule held
+    release.set()
+
+
+def test_dictation_wiring_and_a_stopped_controller_start_no_check_or_pass() -> None:
+    prompt = FakePromptWhisper()
+    controller = make_controller(prompt)
+
+    # The wiring _next_segment builds for dictation: no early floor, no early
+    # check, no pause hook - nothing can start.
+    started: list[bytes] = []
+    seg = SpeechSegmenter(
+        threshold=500,
+        silence_seconds=0.7,
+        max_segment_seconds=10.0,
+        early_silence_seconds=None,
+        early_check=lambda segment: started.append(segment) or False,
+        pause_transcribe=lambda segment: started.append(segment),
+    )
+    t = 0.0
+    for _ in range(10):
+        seg.step(LOUD_CHUNK[0], LOUD_CHUNK[1], t)
+        t += 0.02
+    for _ in range(30):
+        seg.step(QUIET_CHUNK[0], QUIET_CHUNK[1], t)
+        t += 0.02
+    assert started == []
+
+    # A stopped controller starts no pass, and its early check reports nothing.
+    controller.keep_prompt = True
+    controller._pause_transcribe(b"\x00\x10" * 100)
+    controller.keep_prompt = False
+    controller.stop()
+    controller._pause_transcribe(b"\x00\x10" * 100)
+    assert controller._pause_transcriptions == {}
+    assert controller._early_check(b"\x00\x10" * 100, 0) is False
+    assert controller._early_text is None
+
+
+def test_the_reused_cache_cap_survives_the_deadline() -> None:
+    prompt = FakePromptWhisper()
+    controller = make_controller(prompt)  # silence 0.7, early 0.3: the cap is 0.5 s
+
+    def overrun_check(_segment: bytes) -> bool:
+        time.sleep(0.5)  # past the 0.3 s deadline tied to the early floor
+        return True
+
+    # 640-byte chunks so the fake 0.02 s clock matches the byte rate: the
+    # trailing silence between hook and release stays inside the cap.
+    voice = (b"\x00\x10" * 320, 1000.0)
+    quiet = (b"\x00\x00" * 320, 0.0)
+    seg = SpeechSegmenter(
+        threshold=500,
+        silence_seconds=0.7,
+        max_segment_seconds=10.0,
+        early_silence_seconds=0.3,
+        early_check=overrun_check,
+        pause_transcribe=controller._pause_transcribe,
+    )
+    t = 0.0
+    for _ in range(10):
+        seg.step(voice[0], voice[1], t)
+        t += 0.02
+    released: bytes | None = None
+    for _ in range(36):
+        released = seg.step(quiet[0], quiet[1], t)
+        t += 0.02
+        if released is not None:
+            break
+    assert released is not None
+    assert wait_for(lambda: len(prompt.calls) == 1)  # the hook fired despite the overrun
+    heard = prompt.calls[0][0]  # the audio the pass read at the early floor
+    assert released.startswith(heard)
+    # Within the cap (silence - early + 0.1 s of trailing audio): the pass is reused.
+    assert controller._take_pause_transcription(heard + b"\x00" * 8000, "en", "") == \
+        "the capital of france is paris"
+    # Beyond the cap: a different utterance, the pass must not cover it.
+    controller._pause_transcribe(heard)
+    assert wait_for(lambda: len(prompt.calls) == 2)
+    assert controller._take_pause_transcription(heard + b"\x00" * 20000, "en", "") is None
