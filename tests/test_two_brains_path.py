@@ -7,11 +7,10 @@ no GTK, no display, no model and no network. What the wiring must do is
 measured, not asserted in passing:
 
 * easy text answers on the small brain and never touches the big one;
-* hard text streams from the big brain and that text is spoken;
-* a big brain whose first token needs 2 s still speaks its first thing within
-  0.9 s (the bridge line) while the answer keeps streaming behind it;
-* a big brain that is down answers with the small brain with under 0.5 s extra
-  and no extra words;
+* a hard turn STILL answers on the small brain first, and the big brain
+  CONTINUES that answer in the same stream (vx11: no bridge line, no silence);
+* the continuation reaches the ear through the same sentence batcher;
+* a big brain that is down adds nothing at all: the small answer stands;
 * every turn records which brain answered into the opt-in turn log.
 """
 
@@ -26,7 +25,7 @@ from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
 from voxa.agent.turnlog import TurnLog
 from voxa.config import Settings
 from voxa.conversation import ConversationHistory
-from voxa.query_controller import BRIDGE_LINES, THINKING_STATUS_LINE, QueryController
+from voxa.query_controller import BIG_CONTINUATION, QueryController
 
 
 def _wait_for(predicate, timeout: float = 5.0) -> bool:
@@ -201,13 +200,6 @@ class FakeSmallBrain:
         return self.answer
 
 
-class NeverAnsweringSmallBrain(FakeSmallBrain):
-    """The small path must be untouchable while the big brain answers."""
-
-    def generate_stream(self, **kwargs):  # noqa: D401 - a trap, not a feature
-        raise AssertionError("the small brain was asked although the big brain had this turn")
-
-
 class FakeBigBrain:
     """A stand-in for the vb02 BigBrain: stream(messages) yields text chunks."""
 
@@ -280,37 +272,52 @@ def test_easy_text_answers_on_the_small_brain_never_touching_the_big_one() -> No
     assert small.asked == 1
 
 
-def test_hard_text_streams_from_the_big_brain_and_that_text_is_spoken() -> None:
+def test_a_hard_turn_answers_on_the_small_brain_first_and_the_big_brain_continues() -> None:
     hooks = FakeHooks()
     small, big = (
-        NeverAnsweringSmallBrain(),
+        FakeSmallBrain(),
         FakeBigBrain(chunks=[BIG_TEXT[i : i + 12] for i in range(0, len(BIG_TEXT), 12)]),
     )
     controller = make_controller(hooks, small, big)
     ask(controller, hooks, HARD)
-    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls)
+    expected = f"the small brain answers. {BIG_TEXT}"
+    assert _wait_for(lambda: ("answer", expected) in hooks.calls)
+    assert small.asked == 1, "the small brain was not asked first on a big turn"
     assert big.calls == 1
-    assert big.seen_messages[0][-1]["content"] == HARD
+    # the big brain is asked WITH the small answer in front of it, to continue it
+    chat = big.seen_messages[0]
+    assert chat[-2] == {"role": "assistant", "content": "the small brain answers."}
+    assert chat[-1]["content"] == BIG_CONTINUATION
     streamed = "".join(call[1] for call in hooks.calls if call[0] == "batch")
-    assert streamed == BIG_TEXT, "the big brain's answer did not reach the sentence streamer"
+    assert streamed == "the small brain answers." + BIG_TEXT, (
+        "small answer and continuation did not reach the sentence streamer in order"
+    )
     assert controller.last_brain == "big"
 
 
-def test_a_big_brain_slow_to_start_speaks_a_bridge_line_within_half_a_second_more() -> None:
+def test_a_big_brain_slow_to_continue_still_got_her_first_words_from_the_small_one() -> None:
     hooks = FakeHooks()
-    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=2.0)
+    # many chunks: the answer crosses the sentence batcher while it streams, as any
+    # real reply does, so "first thing spoken" is the first BATCH, not the flush.
+    small = FakeSmallBrain(chunks=list("the small brain answers."))
+    big = FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=2.0)
     controller = make_controller(hooks, small, big)
     started = time.monotonic()
     ask(controller, hooks, HARD)
-    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls)
+    expected = f"the small brain answers. {BIG_TEXT}"
+    assert _wait_for(lambda: ("answer", expected) in hooks.calls)
     total = time.monotonic() - started
     assert total > 1.5, "the fake big brain answered before its 2 s first token"
     first_spoken = min(_spoken_times(hooks), default=99.0)
     assert first_spoken <= 0.9, f"nothing was spoken for {first_spoken:.2f} s"
-    bridges = [call[1] for call in hooks.calls if call[0] == "speak" and call[1] in BRIDGE_LINES]
-    assert len(bridges) == 1, "exactly one bridge line must speak while the big brain keeps streaming"
-    # the answer itself still follows the bridge
-    assert "".join(call[1] for call in hooks.calls if call[0] == "batch") == BIG_TEXT
+    # vx11: no bridge line exists any more - the small answer IS the first words
+    batches = [call[2] for call in hooks.calls if call[0] == "batch"]
+    speaks = [call for call in hooks.calls if call[0] == "speak"]
+    assert all(s[1] == expected for s in speaks), "vx11: only the answer gets spoken, never a bridge line"
+    assert all(s[2] >= batches[0] for s in speaks), "nothing may be spoken before the first batch"
+    assert "".join(call[1] for call in hooks.calls if call[0] == "batch") == (
+        "the small brain answers." + BIG_TEXT
+    )
 
 
 def test_a_down_big_brain_answers_with_the_small_brain_with_no_extra_words() -> None:
@@ -324,9 +331,9 @@ def test_a_down_big_brain_answers_with_the_small_brain_with_no_extra_words() -> 
     assert extra < 0.5, f"the fallback cost {extra:.2f} s, over the 0.5 s budget"
     assert small.asked == 1 and big.calls == 0
     spoken = [call[1] for call in hooks.calls if call[0] == "speak"]
-    assert spoken == ["the small brain answers."], "the fallback added words of its own"
-    assert not any(call[0] == "speak" and call[1] in BRIDGE_LINES for call in hooks.calls)
+    assert spoken == ["the small brain answers."], "vx11 says nothing but the answer itself"
     assert not any("Sorry" in str(call) for call in hooks.calls)
+    assert controller.last_brain == "little", "a turn the big brain never continued stays little"
 
 
 def test_the_turn_log_records_which_brain_answered(tmp_path) -> None:
@@ -361,7 +368,7 @@ def test_a_fallen_back_turn_logs_the_escalation_and_the_small_brain_together(tmp
 
 def test_a_follow_up_on_a_big_answer_stays_on_the_big_brain() -> None:
     hooks = FakeHooks()
-    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT, BIG_TEXT])
+    small, big = FakeSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT, BIG_TEXT])
     controller = make_controller(hooks, small, big)
     ask(controller, hooks, HARD, generation=1)
     hooks.generation = 2
@@ -371,35 +378,25 @@ def test_a_follow_up_on_a_big_answer_stays_on_the_big_brain() -> None:
     assert _wait_for(lambda: big.calls == 2), "the follow-up left the brain that just answered"
 
 
-# ---- vb06: a big brain that thinks, out loud to itself (crhy/voxa#116) -----------
+# ---- vx11: the bridge line and the thinking status line are gone (crhy/voxa#116) --
 
 
-def test_a_big_brain_still_writing_at_eight_seconds_speaks_the_bridge_and_one_status_line() -> None:
+def test_a_big_brain_still_writing_at_nine_seconds_never_buys_a_word_of_bridge_or_status() -> None:
     hooks = FakeHooks()
-    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=9.0)
+    small, big = FakeSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=9.0)
     controller = make_controller(hooks, small, big)
     ask(controller, hooks, HARD)
-    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls, timeout=14.0)
-    statuses = [call for call in hooks.calls if call[0] == "speak" and len(call) > 1 and call[1] == THINKING_STATUS_LINE]
-    assert len(statuses) == 1, "one status line, never a second one, while the big brain keeps writing"
-    assert 7.5 <= statuses[0][2] <= 9.5, f"the status line spoke at {statuses[0][2]:.2f}s, not at ~8s"
-    assert not any("?" in call[1] for call in hooks.calls if call[0] == "speak" and len(call) > 1)
-    bridges = [call for call in hooks.calls if call[0] == "speak" and call[1] in BRIDGE_LINES]
-    assert len(bridges) == 1, "the bridge line still speaks once at 0.8 s"
-    assert bridges[0][2] <= 0.9
-    assert "".join(call[1] for call in hooks.calls if call[0] == "batch") == BIG_TEXT
-
-
-def test_a_big_brain_that_starts_writing_by_eight_seconds_never_says_the_status_line() -> None:
-    hooks = FakeHooks()
-    small, big = NeverAnsweringSmallBrain(), FakeBigBrain(chunks=[BIG_TEXT], first_token_delay=5.0)
-    controller = make_controller(hooks, small, big)
-    ask(controller, hooks, HARD)
-    assert _wait_for(lambda: ("answer", BIG_TEXT) in hooks.calls, timeout=9.0)
-    assert not any(
-        call[0] == "speak" and len(call) > 1 and call[1] == THINKING_STATUS_LINE for call in hooks.calls
-    ), "content arrived by 8 s: the status line has no business speaking"
-    assert sum(1 for call in hooks.calls if call[0] == "speak" and call[1] in BRIDGE_LINES) == 1
+    expected = f"the small brain answers. {BIG_TEXT}"
+    assert _wait_for(lambda: ("answer", expected) in hooks.calls, timeout=14.0)
+    batches = [call[2] for call in hooks.calls if call[0] == "batch"]
+    speaks = [call for call in hooks.calls if call[0] == "speak"]
+    assert all(s[1] == expected for s in speaks), (
+        "vx11: the deep half arrives through the answer's own stream or not at all"
+    )
+    assert all(s[2] >= batches[0] for s in speaks), "no bridge or status line can precede the answer"
+    assert "".join(call[1] for call in hooks.calls if call[0] == "batch") == (
+        "the small brain answers." + BIG_TEXT
+    )
 
 
 class _ThinkingOnlyHandler(BaseHTTPRequestHandler):
@@ -517,7 +514,7 @@ def test_a_small_brain_that_offers_to_search_answers_with_a_lookup_of_its_own(mo
     assert all("where to look" not in text for text in final), hooks.calls
 
 
-def test_sixty_seconds_of_thinking_hands_the_turn_to_the_small_brain_at_the_cap() -> None:
+def test_a_big_brain_that_only_thinks_continues_nothing_at_the_cap() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _ThinkingOnlyHandler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -533,8 +530,10 @@ def test_sixty_seconds_of_thinking_hands_the_turn_to_the_small_brain_at_the_cap(
         ask(controller, hooks, HARD)
         assert _wait_for(lambda: ("answer", "the small brain answers.") in hooks.calls, timeout=8.0)
         elapsed = time.monotonic() - started
-        assert elapsed < 6.0, f"the think cap handed the turn back at {elapsed:.2f}s, not at ~3s"
-        assert small.asked == 1, "the small brain did not take the turn the thinking cap freed"
+        assert elapsed < 6.0, f"the think cap ended the continuation at {elapsed:.2f}s, not at ~3s"
+        assert small.asked == 1, "the small brain did not answer the turn the big brain never continued"
+        speaks = [call[1] for call in hooks.calls if call[0] == "speak"]
+        assert all(s == "the small brain answers." for s in speaks), "a capped thinking adds no words"
     finally:
         server.shutdown()
         server.server_close()

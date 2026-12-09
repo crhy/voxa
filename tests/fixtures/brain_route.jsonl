@@ -138,3 +138,13 @@
 {"text": "thanks, that's all", "tool_hit": false, "last_brain": null, "want": "small"}
 {"text": "tell me a joke please", "tool_hit": false, "last_brain": null, "want": "big"}
 {"text": "print the quarterly report", "tool_hit": false, "last_brain": null, "want": "small"}
+{"text": "tell me about the history of rome", "tool_hit": false, "last_brain": null, "want": "big", "search_results": false}
+{"text": "tell me about the history of rome", "tool_hit": false, "last_brain": null, "want": "small", "search_results": true}
+{"text": "why does the sky look blue", "tool_hit": false, "last_brain": null, "want": "big", "search_results": false}
+{"text": "why does the sky look blue", "tool_hit": false, "last_brain": null, "want": "small", "search_results": true}
+{"text": "how do I change a flat tyre on a bike", "tool_hit": false, "last_brain": null, "want": "big", "search_results": false}
+{"text": "how do I change a flat tyre on a bike", "tool_hit": false, "last_brain": null, "want": "small", "search_results": true}
+{"text": "walk me through the history of rome", "tool_hit": false, "last_brain": null, "want": "big", "search_results": true}
+{"text": "explain the civil war in detail", "tool_hit": false, "last_brain": null, "want": "big", "search_results": true}
+{"text": "Good morning! How are you today?", "tool_hit": false, "last_brain": null, "want": "small", "search_results": false}
+{"text": "Ha ha, that was a funny one.", "tool_hit": false, "last_brain": null, "want": "small", "search_results": false}

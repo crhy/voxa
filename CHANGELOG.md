@@ -4,6 +4,21 @@
 
 ### New
 
+- **Her first words land within the small brain's own budget, on every turn** (crhy/voxa#116 §3, vx11).
+  `choose_brain` now defaults to the SMALL brain: chit-chat, commands, closed lookups and - once a
+  web lookup brought results - the open informational clauses ("tell me about X", "why is Y", "how do
+  I Z") are all answered by the little brain, often in a third of a second; the big brain is left to
+  genuinely multi-step or hard phrasings (creation, planning, advice, "step by step", "in detail",
+  jokes, two questions at once, long turns, big-brain follow-ups). When the router does pick the big
+  brain there is no bridge line and no silence any more: the SMALL brain answers first and the big
+  brain CONTINUES or corrects that answer, streamed through the same sentence batcher
+  (`BIG_CONTINUATION`); a big brain that is down, or thinking past `big_brain_max_think_s`, adds
+  nothing and the small answer simply stands. `tools/first_words_bench.py` measures it: 20 everyday
+  questions through small/big/routed with the real Ollama client and a fake cloud big brain (0.8 s
+  first token, 2.5 s think). Routed first words: 3.3 s on the big path before, 0.35-0.5 s median from
+  the small brain now, with the big continuation arriving ~3.8 s into the same stream.
+  Before/after tables: `tasks/notes-vx11-voxa-first-words-fast.md` (fleet repo).
+
 - **The small brain's real misses are fixed on the path, not the model** (crhy/voxa#116, vb07).
   Weather questions that name a place plus a time ("the weather in Paris tomorrow") no longer
   geocode "Paris tomorrow" - the time words come off the place, and rain questions ("is it going
