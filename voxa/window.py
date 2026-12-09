@@ -97,6 +97,7 @@ from .agent.tools import (  # noqa: E402
 )
 from .agent.tools import briefing as briefing_tool  # noqa: E402
 from .agent.tools import interpreter as interpreter_tools  # noqa: E402
+from .agent.tools import mailread as mailread_tools  # noqa: E402
 from .agent.turnlog import TurnLog  # noqa: E402
 from .anc import Aec3Canceller, aec3_available  # noqa: E402
 from .anc import EchoCanceller as AncCanceller  # noqa: E402
@@ -3903,9 +3904,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         if speech:
             self._on_tool_finished(ToolResult.success(speech))
 
-    def _start_mail_flow(self, to_spoken: str, heard: str) -> None:
+    def _start_mail_flow(self, to_spoken: str, heard: str, known_address: str = "", known_subject: str = "") -> None:
         self._log_action(heard, "email", detail=f"dictated to {to_spoken}")
-        self._mail_flow = mailflow.MailFlow(to_spoken, dict(self.settings.contacts))
+        self._mail_flow = mailflow.MailFlow(to_spoken, dict(self.settings.contacts), known_address=known_address, known_subject=known_subject)
         self.assistant_model.set_state(AssistantState.DICTATING, self._mail_flow.caption)
         if self.conversation is not None:
             self.conversation.hold_prompt()
@@ -4146,6 +4147,14 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         email_request = mail.parse_email_command(prompt)
         if email_request is not None and mailflow.wants_dictated_email(email_request.to, email_request.topic):
             self._start_mail_flow(email_request.to, original)
+            return
+        reply_request = mail.parse_reply_command(prompt)
+        if reply_request is not None and mailread_tools._configured(self.settings):
+            target = mailread_tools.reply_target(self.settings, reply_request.who)
+            if target.spoken:
+                self._on_tool_finished(ToolResult.failure(target.spoken))
+                return
+            self._start_mail_flow(reply_request.who, original, target.address, target.subject)
             return
         if repeat.is_repeat_action(prompt):
             if self._last_tool_call is None:

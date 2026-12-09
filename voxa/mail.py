@@ -71,6 +71,47 @@ def build_prompt(request: EmailRequest) -> str:
     return f"Draft an email {' '.join(parts)}."
 
 
+_REPLY = re.compile(
+    r"^\s*(?:please\s+)?(?:reply\s+to|respond\s+to|write\s+back\s+to|get\s+back\s+to|answer)\s+"
+    r"(?:my\s+)?(?P<who>[^,.!?]+?)"
+    r"(?:['’]s\s+(?:e-?mail|message|note|letter))?"
+    r"(?:\s+(?:about|regarding|concerning)\s+(?P<topic>.+?))?"
+    r"\s*[.!?]*\s*$",
+    re.I,
+)
+
+_RE_SUBJECT = re.compile(r"^\s*re\s*:\s*", re.IGNORECASE)
+
+
+@dataclass(frozen=True, slots=True)
+class ReplyRequest:
+    who: str
+    topic: str
+
+
+def parse_reply_command(prompt: str) -> ReplyRequest | None:
+    """The person and topic from "reply to X", "answer X's email" or "get back to X
+    about Y", or None. Drafting stays with parse_email_command: only reply phrasings
+    match here."""
+    if _EXTRA_COMMAND.search(prompt):
+        return None
+    match = _REPLY.match(prompt)
+    if match is None:
+        return None
+    who = (match.group("who") or "").strip()
+    who = re.sub(r"\s+(?:right\s+now|now|quickly)$", "", who, flags=re.I).strip()
+    return ReplyRequest(who, (match.group("topic") or "").strip())
+
+
+def reply_subject(subject: str) -> str:
+    """The subject for a reply: the parent's leading Re: taken off and one Re: put
+    back, so "Re: Re:" never doubles; "" when the parent has no subject."""
+    core = (subject or "").strip()
+    while (stripped := _RE_SUBJECT.sub("", core, count=1).strip()) != core:
+        core = stripped
+    return f"Re: {core}" if core else ""
+
+
 def parse_draft(text: str) -> tuple[str, str]:
     """Split the model's reply into (subject, body), falling back to the raw text."""
     lines = text.strip().splitlines()

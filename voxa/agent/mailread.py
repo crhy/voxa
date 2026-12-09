@@ -8,9 +8,8 @@ connection this module can make is the user's own IMAP account over TLS
 (``imaplib.IMAP4_SSL`` on ``Settings.mail_host``); it imports no HTTP client, no
 socket helper and no browser, and it never connects anywhere but that host.
 
-Replying by dictation, unsubscribing, archiving in bulk, receipts and tracking
-numbers, provider APIs and the Gmail-through-browser fallback are the next slices
-of #56 and are not built here.
+Unsubscribing, archiving in bulk, receipts and tracking numbers, provider APIs and the
+Gmail-through-browser fallback are the next slices of #56 and are not built here.
 """
 
 from __future__ import annotations
@@ -35,15 +34,18 @@ __all__ = [
     "Inbox",
     "Message",
     "NOT_CONFIGURED",
+    "ReplyTarget",
     "UNREADABLE",
     "client_factory",
     "connect",
+    "find_latest",
     "unread",
     "close",
     "importance",
     "important",
     "score",
     "read_one",
+    "spoken_no_mail",
     "spoken_summary",
     "spoken_important",
     "spoken_none",
@@ -104,6 +106,16 @@ class Inbox:
     subjects: tuple[str, ...] = ()
     days: float = 0.0
     messages: tuple[Message, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ReplyTarget:
+    """Where a dictated reply goes and what it is about; ``spoken`` is the line to
+    say instead when there is nothing in the inbox to reply to."""
+
+    address: str = ""
+    subject: str = ""
+    spoken: str = ""
 
 
 def _clean(value: object) -> str:
@@ -326,6 +338,20 @@ def _matches(message: Message, wanted: str) -> bool:
     )
 
 
+def find_latest(messages: Iterable[Message], wanted: str) -> Message | None:
+    """The newest message whose sender, address or subject matches ``wanted``; a
+    message with no date sorts oldest, and None means nothing matched."""
+    best: Message | None = None
+    best_stamp = 0.0
+    for message in messages:
+        if not _matches(message, wanted):
+            continue
+        stamp = _stamp(message)
+        if best is None or stamp > best_stamp:
+            best, best_stamp = message, stamp
+    return best
+
+
 def read_one(client: object, who_or_subject: str) -> str:
     """The decoded body of the message from or about that person or subject, or "".
 
@@ -350,6 +376,11 @@ def read_one(client: object, who_or_subject: str) -> str:
         log.info("mail: reading one message failed: %s", exc)
         return ""
     return ""
+
+
+def spoken_no_mail(who: str) -> str:
+    """One spoken line when there is nothing in the inbox to reply to."""
+    return f"I found no mail from {who}."
 
 
 def _spoken_list(items: Iterable[str]) -> str:
