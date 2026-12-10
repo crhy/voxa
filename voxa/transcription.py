@@ -121,12 +121,39 @@ def _chosen_cuda_card(saved: str) -> tuple[tuple[int, Any] | None, str]:
     return (found.index, usage), ""
 
 
+_CUDA_THREAD = threading.local()
+_CUDART: Any = None
+
+
+def _bind_cuda_device(index: int) -> None:
+    """Make ``index`` this thread's current CUDA card before CTranslate2 runs on it.
+
+    CTranslate2 places its working buffers on the calling thread's *current*
+    CUDA device. A thread that never chose one gets card 0, so a model loaded
+    on card 1 but used from another thread allocated on card 0 - on rhY's
+    machine the full 4070, where Strata leaves ~0.3 GB - and the process
+    aborted ("CUDA failed with error out of memory", 2026-12-09). Done once
+    per thread and card; a missing CUDA runtime changes nothing.
+    """
+    global _CUDART
+    if getattr(_CUDA_THREAD, "index", None) == index:
+        return
+    try:
+        if _CUDART is None:
+            _CUDART = ctypes.CDLL("libcudart.so.12")
+        if _CUDART.cudaSetDevice(int(index)) == 0:
+            _CUDA_THREAD.index = index
+    except OSError:
+        pass
+
+
 class WhisperService:
     """Thread-safe, lazily loaded Faster Whisper service."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._model: Any | None = None
+        self._cuda_index: int | None = None  # the card the loaded model is on (None: CPU or default)
         self._model_name = ""
         self._load_generation = 0
 
@@ -235,6 +262,7 @@ class WhisperService:
                     if device.startswith("cuda"):
                         self._probe_inference(candidate)
                     model = candidate
+                    loaded_index = index if device.startswith("cuda") else None
                     backend = f"{device}/{compute_type}" + (f":{index}" if index is not None else "")
                     break
                 except Exception as exc:  # noqa: BLE001 - backend fallback is intentional
@@ -246,6 +274,7 @@ class WhisperService:
                 if generation != self._load_generation:
                     return
                 self._model = model
+                self._cuda_index = loaded_index
                 self._model_name = model_name
             if note:
                 on_ready(model_name, backend, note)
@@ -279,8 +308,11 @@ class WhisperService:
             return ""
         with self._lock:
             model = self._model
+            cuda_index = self._cuda_index
         if model is None:
             raise TranscriptionError("The Whisper model has not finished loading.")
+        if cuda_index is not None:
+            _bind_cuda_device(cuda_index)
 
         audio = np.frombuffer(pcm_s16le, dtype="<i2").astype(np.float32)
         audio /= 32768.0
