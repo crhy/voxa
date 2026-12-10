@@ -31,7 +31,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gio", "2.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Adw, Gio, GLib, Gdk, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 # Debounce window for the live file watcher. The theme switcher rewrites the
 # css and json in quick succession; one reload per burst is enough.
@@ -83,8 +83,8 @@ class SpacedPalette:
     def __init__(
         self,
         config_dir: Path | None = None,
-        style_manager: "Adw.StyleManager | None" = None,
-        display: "Gdk.Display | None" = None,
+        style_manager: Adw.StyleManager | None = None,
+        display: Gdk.Display | None = None,
     ) -> None:
         self.config_dir = Path(config_dir) if config_dir is not None else spaced_config_dir()
         self.css_path = self.config_dir / CSS_FILENAME
@@ -100,7 +100,7 @@ class SpacedPalette:
         self._timer = None
 
     @property
-    def display(self) -> "Gdk.Display | None":
+    def display(self) -> Gdk.Display | None:
         if self._display is None:
             self._display = Gdk.Display.get_default()
         return self._display
@@ -176,10 +176,10 @@ class SpacedPalette:
 
 
 def install_spaced_palette(
-    display: "Gdk.Display | None" = None,
-    style_manager: "Adw.StyleManager | None" = None,
+    display: Gdk.Display | None = None,
+    style_manager: Adw.StyleManager | None = None,
     config_dir: Path | None = None,
-) -> "SpacedPalette | None":
+) -> SpacedPalette | None:
     """Install the Spaced palette into the running app.
 
     Returns the live :class:`SpacedPalette` when the Spaced files are present,

@@ -175,9 +175,9 @@ from .ui.preferences_constants import (  # noqa: E402
 )
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
+from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.state import AssistantModel, AssistantState  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
-from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
 from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
