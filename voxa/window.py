@@ -517,6 +517,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 ticker_stop=lambda source: GLib.source_remove(source),
                 restart_backend=lambda: self.ai_server.start(),
                 managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp"),
+                # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the
+                # full card to the one chosen, and the question asked again.
+                recover_memory_error=lambda: self.ai_server.recover_from_memory_error(),
                 models_refreshed=self._refresh_ollama_models,
                 backend_label=self._backend_label,
                 chat_model=self._chat_model,
@@ -1083,6 +1086,11 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             self._refresh_ollama_models()
             if backend != "strata":  # Voxa does not manage the Strata server
                 self._restart_ai_server_async()
+            else:
+                # Task vxr2 step 5: moving to the user's own server must not leave
+                # the engine Voxa owns loaded beside it - two brains on two cards
+                # is what a full card looks like from the inside.
+                self._stop_ai_server_async()
 
     def _on_shell_character_selected(self, character_id: str) -> None:
         if character_id == self.settings.character_id:

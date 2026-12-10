@@ -28,7 +28,7 @@ from .agent.result import ToolResult
 from .agent.tools.browser import remember_domain
 from .agent.tools.web import get_session
 from .agent.turnlog import BIG_BRAIN, LITTLE_BRAIN, TurnLog, TurnRecord
-from .backend import BackendError
+from .backend import OUT_OF_MEMORY, BackendError
 from .conversation import ConversationHistory
 from .ollama import OllamaError, strip_reasoning
 from .spellings import quote as spelling_quote
@@ -151,6 +151,11 @@ class QueryHooks:
     # vx21: "Read my notes aloud when they match" (Preferences, on by default).
     # A fake without the hook never reads notes: exactly the old query.
     read_notes_aloud: Callable[[], bool] = lambda: False
+    # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the full
+    # card and asked again, so a full card is reported and fixed instead of only
+    # blamed. Returns the plain sentence to say and show, or "" when there is
+    # nothing to move; a fake without the hook never moves anything.
+    recover_memory_error: Callable[[], str] = lambda: ""
 
 
 class QueryController:
@@ -328,12 +333,14 @@ class QueryController:
                         self._ui.schedule(self._ui.models_refreshed)
                     if loaded is False:
                         self._ui.schedule(self._on_model_loading, model, generation, cancel_event)
-                answer = client.generate_stream(
+                answer = self._generate_stream(
+                    client,
                     model=model,
                     prompt=prompt,
                     cancel_event=cancel_event,
                     on_chunk=on_chunk,
                     messages=messages,
+                    generation=generation,
                 )
                 if (
                     not cancel_event.is_set()
@@ -353,12 +360,14 @@ class QueryController:
                             ]
                         else:
                             prompt = f"{context}\n\nQuestion: {prompt}"
-                        answer = client.generate_stream(
+                        answer = self._generate_stream(
+                            client,
                             model=model,
                             prompt=prompt,
                             cancel_event=cancel_event,
                             on_chunk=on_chunk,
                             messages=messages,
+                            generation=generation,
                         )
                 continuation = ""
                 if wants_big:
@@ -785,6 +794,49 @@ class QueryController:
             self._ui.status_busy(note)
             self._ui.toast(note)
             self._ui.assistant_state(AssistantState.THINKING, "AI server busy — waiting in line")
+        return False
+
+    def _generate_stream(self, client: object, *, model: str, prompt: str, messages: list[dict],
+                         cancel_event: threading.Event, on_chunk, generation: int) -> str:
+        """One streamed answer, asked again once when the card ran out of memory.
+
+        Task vxr2 (crhy/voxa#9): an out-of-memory answer means the brain is on a
+        card with no room left. The engine is moved to the chosen card and the
+        question asked again, so a full card is fixed instead of only blamed; when
+        there is nothing to move, the failure stands and is reported as it was.
+        """
+        try:
+            return client.generate_stream(
+                model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=on_chunk, messages=messages
+            )
+        except BackendError as exc:
+            if exc.kind != OUT_OF_MEMORY or not self._ui.managed_backend():
+                raise
+            if not self._recover_memory_error(generation, cancel_event):
+                raise
+            return client.generate_stream(
+                model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=on_chunk, messages=messages
+            )
+
+    def _recover_memory_error(self, generation: int, cancel_event: threading.Event) -> str:
+        """Move the brain off a full card, and say so in words the user hears."""
+        recover = getattr(self._ui, "recover_memory_error", None)
+        if recover is None:
+            return ""
+        note = recover()
+        if not note or not self._ui.current(generation, cancel_event) or cancel_event.is_set():
+            return ""
+        self._ui.schedule(self._on_memory_recovery, note, generation, cancel_event)
+        return note
+
+    def _on_memory_recovery(self, note: str, generation: int, cancel_event: threading.Event) -> bool:
+        if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
+            return False
+        self._ui.status_busy(note)
+        self._ui.toast(note)
+        self._ui.assistant_state(AssistantState.WORKING, note)
+        if self._ui.conversation_active():
+            self._ui.speak(note)
         return False
 
     def _on_model_loading(self, model: str, generation: int, cancel_event: threading.Event) -> bool:

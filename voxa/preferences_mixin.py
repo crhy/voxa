@@ -15,6 +15,7 @@ from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
     MODEL_CATALOG,
+    card_label,
     detect_available_model_memory_gb,
     detect_gpu_devices,
     gpu_plan_status,
@@ -607,6 +608,36 @@ class PreferencesMixin:
             return
         self.settings.gpu_device = choice
         self._refresh_gpu_status_line()
+        self._restart_brain_on_new_card()
+
+    def _restart_brain_on_new_card(self) -> None:
+        """Put the brain Voxa owns on the card just chosen, and say that she is doing it.
+
+        Task vxr2 (crhy/voxa#9): the choice only reaches an engine Voxa starts, so
+        an engine already running has to be restarted for it to take effect. When
+        nothing of hers is running there is nothing to move and nothing to say:
+        the next start picks the card up by itself.
+        """
+        if self.settings.ai_backend not in ("ollama", "llamacpp"):
+            return
+        if not self.ai_server.health().owned:
+            return
+        note = f"Moving my brain to {self._brain_card_label()}…"
+        self._toast(note)
+        self._set_status(note, busy=True)
+        self._restart_ai_server_async()
+
+    def _brain_card_label(self) -> str:
+        """The chosen card in the words the status line and the spoken note use."""
+        choice = normalize_gpu_device(self.settings.gpu_device)
+        if choice == "cpu":
+            return "the processor"
+        parsed = parse_device_id(choice)
+        if parsed is None:
+            return "the card with the most room free"
+        wanted = f"{parsed[0]}:{parsed[1]}"
+        device = next((item for item in detect_gpu_devices() if item.device_id == wanted), None)
+        return f"the {card_label(device)}" if device is not None else f"GPU {parsed[1]}"
 
     def _refresh_gpu_status_line(self) -> None:
         """The plain line under the "Graphics card" row: what runs where now,

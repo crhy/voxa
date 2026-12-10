@@ -428,6 +428,62 @@ def detect_gpu_devices(sysfs_base: Path = Path("/sys/class/drm")) -> list[GpuDev
     return _sysfs_amdgpu_devices(sysfs_base)
 
 
+def compute_app_gpu_index(pid: int) -> int | None:
+    """Which card a running process is really using, best effort, never raising.
+
+    ``nvidia-smi --query-compute-apps`` lists the processes holding a card by
+    their PCI bus id and ``--query-gpu`` lists the cards by the same id, so the
+    two listings are joined on the bus. None when there is no card tool, no such
+    process, or the answer cannot be read: a caller that cannot place a process
+    must leave it alone rather than guess at a card.
+    """
+    if pid <= 0:
+        return None
+    try:
+        apps = subprocess.run(
+            [_nvidia_smi_command(), "--query-compute-apps=pid,gpu_bus_id", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=True,
+        )
+        cards = subprocess.run(
+            [_nvidia_smi_command(), "--query-gpu=index,gpu_bus_id", "--format=csv,noheader"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    by_bus: dict[str, int] = {}
+    for line in cards.stdout.splitlines():
+        index_text, _, bus = line.partition(",")
+        key = _bus_key(bus)
+        if index_text.strip().isdigit() and key:
+            by_bus[key] = int(index_text.strip())
+    for line in apps.stdout.splitlines():
+        pid_text, _, bus = line.partition(",")
+        if pid_text.strip() != str(pid):
+            continue
+        index = by_bus.get(_bus_key(bus))
+        if index is not None:
+            return index
+    return None
+
+
+def _bus_key(value: str) -> str:
+    """A PCI bus id reduced to the part both queries agree on.
+
+    The same card is spelled "00000000:01:00.0" in one listing and "01:00.0" in
+    the other, so the PCI domain is dropped and bus, device and function are
+    what is compared.
+    """
+    parts = [part.strip() for part in value.strip().split(":") if part.strip()]
+    return ":".join(parts[-2:])
+
+
 def _free_vram_gb(device: GpuDevice, reserved_gb: float) -> float | None:
     """VRAM left on a card once what is loaded on it and ``reserved_gb`` are
     subtracted; None when the card's size cannot be read at all."""
@@ -803,8 +859,9 @@ _PLAN_COMPONENTS = (
 )
 
 
-def _short_card_name(device: GpuDevice | None) -> str:
-    """A card's name without the vendor marketing prefix, for the status line."""
+def card_label(device: GpuDevice | None) -> str:
+    """A card's name without the vendor marketing prefix, for the status line
+    and the spoken notes; ``None`` is the processor, named the same way."""
     if device is None:
         return "the processor"
     name = (device.name or _vendor_words(device.vendor)).strip()
@@ -850,7 +907,7 @@ def gpu_plan_status(plan: VoxaGpuPlan, *, face_running: bool, voice_running: boo
         on_cpu.append("the small brain")
     line = ""
     if on_card:
-        line = f"{_join_words(on_card)} on {_short_card_name(plan.card)}"
+        line = f"{_join_words(on_card)} on {card_label(plan.card)}"
     if on_cpu:
         part = f"{_join_words(on_cpu)} on the processor"
         line = f"{line}; {part}" if line else part
