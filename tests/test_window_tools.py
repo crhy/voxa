@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 import pytest
 
@@ -38,13 +39,16 @@ def _pump(iterations: int = 150) -> None:
         ctx.iteration(False)
 
 
-def _settle(win, predicate, limit: int = 3000) -> bool:
+def _settle(win, predicate, timeout: float = 5.0) -> bool:
+    """Pump the GTK context while a worker thread answers (wall-clock bound)."""
+    deadline = time.monotonic() + timeout
     ctx = GLib.MainContext.default()
-    for _ in range(limit):
+    while time.monotonic() < deadline:
         ctx.iteration(False)
         if predicate():
             return True
-    return False
+        time.sleep(0.001)
+    return predicate()
 
 
 class FakeAudio:
