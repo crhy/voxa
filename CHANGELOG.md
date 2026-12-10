@@ -4,6 +4,11 @@
 
 ### New
 
+- **Form fill knows the phone field** (f639; crhy/voxa#63). The profile's phone number now fills a
+  form's Phone field: a saved settings value (name, home address, phone number) wins per field over the
+  remembered facts, and "Phone", "Phone number", "Cell phone", "Mobile", "Telephone" and "Landline"
+  labels map to it; with nothing saved the name, address and email fields resolve byte for byte as
+  before, and nothing is submitted. `tests/test_f639_form_phone.py`.
 - **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
   and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
