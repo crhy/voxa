@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from voxa.timeline import RenderTimeline, FixedSinkClock, _tap_callback
+from voxa.timeline import FixedSinkClock, RenderTimeline, _tap_callback
 
 RATE = 16000
 
@@ -134,5 +134,5 @@ def test_anchor_is_monotonic_across_buffers() -> None:
         callback(sink)
     audible = [c.audible_at for c in timeline._anchors]
     assert audible[0] == (base + 1_000_000_000) / 1_000_000_000.0  # first chunk: the device clock
-    assert all(a < b for a, b in zip(audible, audible[1:]))         # the sink plays them in order
+    assert all(a < b for a, b in zip(audible, audible[1:], strict=False))         # the sink plays them in order
     assert not any(abs(a - 900.05) < 0.1 for a in audible)          # none anchored to wall + fallback

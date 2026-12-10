@@ -230,8 +230,6 @@ class ExactAligner:
                 return None
         elif top <= 0.0:
             return None
-        band = 2 * self._window + 8
-        lo, hi = max(0, peak_i - band), min(signed.size, peak_i + band + 1)
         # A second, comparable echo path far from the resolved one (a step whose pre- and
         # post-step echoes are both still in the buffer, or a second talkspur) means the delay
         # is not yet resolved. The room tail that hugs the peak is not a second path, so only a

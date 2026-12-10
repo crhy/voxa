@@ -139,8 +139,8 @@ from .hearing import HearingDirector, HearingSample  # noqa: E402
 from .idle_mixin import IdleMotionMixin  # noqa: E402
 from .installer import ollama_installed  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
-from .livedictation import LiveDictationSession  # noqa: E402
 from .listening_mixin import ScriptedListeningMixin  # noqa: E402
+from .livedictation import LiveDictationSession  # noqa: E402
 from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
@@ -176,9 +176,9 @@ from .ui.preferences_constants import (  # noqa: E402
 )
 from .ui.radio_picker import RadioPicker  # noqa: E402
 from .ui.shell import AssistantShell, build_header  # noqa: E402
+from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.state import AssistantModel, AssistantState, commit_face_state  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
-from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
 from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 

@@ -21,8 +21,17 @@ from dataclasses import dataclass
 
 from .attribution import ECHO, ECHO_EXPLAINED_DB, USER, SourceEvidence
 from .attribution import UNCERTAIN as SOURCE_UNCERTAIN
-from .bargein import (FRAME_MS, STOP_WORDS, BargeInGate, _words, is_whisper_hallucination,
-                      overlap, scripts_disagree, sounds_like, source_decision)
+from .bargein import (
+    FRAME_MS,
+    STOP_WORDS,
+    BargeInGate,
+    _words,
+    is_whisper_hallucination,
+    overlap,
+    scripts_disagree,
+    sounds_like,
+    source_decision,
+)
 from .conversation import detect_addressed_exit_phrase, strip_wake_word
 from .onset import OnsetDetector
 
@@ -120,8 +129,9 @@ def _foreign_core(heard: str, turn_text: str, wake_word: str) -> tuple[int, int]
     # Task v11c step 5: ASR writes her own words with different letters all the time
     # ("weather" for "whether", "receit" for "receipt"). A word that SOUNDS like a word of her
     # turn is hers too, before it is counted foreign and promotes the text veto.
-    from .apps import phonetic_key
     from difflib import SequenceMatcher
+
+    from .apps import phonetic_key
     spoken_keys = {k for k in (phonetic_key(word) for word in spoken) if len(k) >= 3}
     wake = wake_word.casefold()
     hers: set[str] = set()

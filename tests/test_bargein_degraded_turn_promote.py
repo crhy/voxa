@@ -11,7 +11,7 @@ still never interrupt.
 import pytest
 
 from voxa.attribution import SourceEvidence
-from voxa.bargectl import (DEGRADED_FOREIGN_MIN, BargeInController, HOLD, INTERRUPT)
+from voxa.bargectl import DEGRADED_FOREIGN_MIN, HOLD, INTERRUPT, BargeInController
 
 
 def _drive(ctl, heard, raw, *, reference_active, alignment_healthy=1.0, clock=None):

@@ -12,7 +12,6 @@ exactly the silent tap the live check must catch - and it must not be mistaken f
 reference.
 """
 
-import time
 
 import numpy as np
 

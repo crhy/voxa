@@ -999,7 +999,7 @@ class SpeechService:
         self._open_generation("pilot")
         self._attach_reference_tap(pipeline, "pilot")
         if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            log.info("echo pilot: the pipeline could not start")
+            LOGGER.info("echo pilot: the pipeline could not start")
             pipeline.set_state(Gst.State.NULL)
             return
 
@@ -1011,7 +1011,7 @@ class SpeechService:
                 deadline = pipeline.get_clock().get_time() + 3 * Gst.SECOND
                 bus.timed_pop_filtered(deadline, Gst.MessageType.EOS | Gst.MessageType.ERROR)
             except Exception as exc:  # noqa: BLE001 - multimedia boundary
-                log.info("echo pilot: %s", exc)
+                LOGGER.info("echo pilot: %s", exc)
             finally:
                 pipeline.set_state(Gst.State.NULL)
 

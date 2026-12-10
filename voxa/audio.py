@@ -1369,6 +1369,7 @@ class AudioCapture:
         14 at travel -4.2 ms against the probe's -45 ms)."""
         import io
         import wave
+
         from .speech import pilot_wav_bytes
         with wave.open(io.BytesIO(pilot_wav_bytes())) as wav:
             return (np.frombuffer(wav.readframes(-1), "<i2").astype(np.float32) / 32768.0)

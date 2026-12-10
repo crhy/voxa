@@ -9,8 +9,6 @@ test_voxa_listening_state.py and test_voxa_application_actions.py.
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 gi = pytest.importorskip("gi")
