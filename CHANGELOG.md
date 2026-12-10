@@ -4,6 +4,11 @@
 
 ### New
 
+- **Meeting notes get an AI-written summary paragraph when the brain answers** (f648; crhy/voxa#65).
+  The window wires `meeting_notes.ask_model`, so a saved recording is summarised by the model in one
+  short paragraph; with no brain installed, or one that raises, the record falls back to the sentence
+  rules byte for byte and the note is never lost. Consent-gated live capture and speaker identification
+  beyond "Name:" prefixes stay open. `tests/test_f648_meeting_summary_writer.py`.
 - **Calendar sync pulls events from a calendar URL into the local calendar** (f646; crhy/voxa#55).
   The `calendar_sync` tool GETs the configured `calendar_sync_url` (a plain .ics over HTTP(S), stdlib
   urllib through the same opener seam as Home Assistant), parses the VEVENTs (SUMMARY, DTSTART, DTEND,

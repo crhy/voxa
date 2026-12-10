@@ -125,6 +125,7 @@ _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.translate", ("ask_model", "speak_in")),
     ("voxa.agent.tools.events", ("ask_model",)),
     ("voxa.agent.tools.convosummary", ("ask_model", "get_history")),
+    ("voxa.agent.tools.meeting_notes", ("ask_model",)),
     ("voxa.agent.tools.projectsteps", ("ask_model",)),
     ("voxa.agent.tools.interpreter", ("ask_model", "speak_in")),
     ("voxa.agent.tools.profile", ("get_profile", "save_profile")),
