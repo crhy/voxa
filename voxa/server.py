@@ -233,19 +233,50 @@ class AiServerManager:
         # still unloads the right one before it is stopped (task vxr2 step 5).
         self._owned_backend = ""
         self._health = BackendHealth()
+        # Task vaudit01 (audit A01): one lifecycle owner. Every start/stop claims
+        # a generation under the lock; only the newest claim may spawn or publish
+        # health, so a stop during a probe cancels the start that was still
+        # running, and a stale stop or recovery cannot overwrite a newer engine's
+        # state. The lock is never held across a probe, a wait or a hardware
+        # read, so health readers and GTK never block on the slow work.
+        self._generation = 0
+
+    def _begin_lifecycle(self) -> int:
+        """Claim the lifecycle and return this operation's generation.
+
+        A later claim supersedes an earlier one: the start that is still probing
+        when a stop claims finds its generation stale and never spawns.
+        """
+        with self._lock:
+            self._generation += 1
+            return self._generation
+
+    def _publish_locked(self, generation: int, status: str, *, ready: bool, error: str = "") -> None:
+        """Publish health only while this operation still owns the lifecycle.
+
+        A stale operation (superseded by a newer start or stop) leaves the newer
+        generation's health and ownership alone.
+        """
+        if generation != self._generation:
+            return
+        self._set_health_locked(status, ready=ready, error=error)
 
     def start(self) -> bool:
+        generation = self._begin_lifecycle()
         target = self._target()
         if target is None:
             with self._lock:
-                self._set_health_locked(SERVER_FAILED, ready=False, error="AI server address is not configured.")
+                self._publish_locked(
+                    generation, SERVER_FAILED, ready=False, error="AI server address is not configured."
+                )
             return False
 
         host, port, url = target
         old_thread: threading.Thread | None = None
         with self._lock:
             if not self._is_loopback_host(host):
-                self._set_health_locked(
+                self._publish_locked(
+                    generation,
                     SERVER_UNAVAILABLE,
                     ready=False,
                     error="Voxa can only start managed AI servers on loopback addresses.",
@@ -254,7 +285,7 @@ class AiServerManager:
 
             if self._process is not None:
                 if self._process.poll() is None:
-                    self._set_health_locked(SERVER_STARTING, ready=False)
+                    self._publish_locked(generation, SERVER_STARTING, ready=False)
                     return True
                 self._process = None
                 old_thread, self._log_thread = self._log_thread, None
@@ -276,25 +307,38 @@ class AiServerManager:
             if not self._stop_foreign(stray):
                 log.warning("could not stop the AI server on port %s (pid %s)", port, stray)
                 with self._lock:
-                    self._set_health_locked(SERVER_UNAVAILABLE, ready=False, error=self._card_message())
+                    self._publish_locked(generation, SERVER_UNAVAILABLE, ready=False, error=self._card_message())
                 return False
             self._wait_for_port_free(url)
 
         with self._lock:
+            if generation != self._generation:
+                # Superseded while the probe and the stray engine moved: a stop
+                # or a newer start owns the lifecycle now, so this start must not
+                # spawn late after it returned.
+                return False
             if reachable and stray is None:
-                self._set_health_locked(SERVER_READY, ready=True)
+                self._publish_locked(generation, SERVER_READY, ready=True)
                 return False
 
-            command, env_overrides = self._command(host, port)
-            if command is None:
-                log.warning("cannot start the selected AI server")
-                self._set_health_locked(
+        # Building the command reads the machine's cards (a hardware probe), so
+        # it stays outside the lock: health readers never wait on it.
+        command, env_overrides = self._command(host, port)
+        if command is None:
+            log.warning("cannot start the selected AI server")
+            with self._lock:
+                self._publish_locked(
+                    generation,
                     SERVER_FAILED,
                     ready=False,
                     error="The selected AI server needs a model path.",
                 )
-                return False
+            return False
 
+        with self._lock:
+            if generation != self._generation:
+                # Superseded while the command was built: never spawn late.
+                return False
             try:
                 sink = self._open_log_sink_locked()
                 process_env = {**os.environ, **env_overrides} if env_overrides is not None else None
@@ -311,29 +355,39 @@ class AiServerManager:
                 log.exception("could not start the AI server")
                 self._process = None
                 self._owned_backend = ""
-                self._set_health_locked(
+                self._publish_locked(
+                    generation,
                     SERVER_FAILED,
                     ready=False,
                     error="Could not start the AI server. Check the backend settings and server log.",
                 )
                 return False
 
-            self._set_health_locked(SERVER_STARTING, ready=False)
+            self._publish_locked(generation, SERVER_STARTING, ready=False)
             return True
 
     def stop(self) -> bool:
+        generation = self._begin_lifecycle()
         with self._lock:
+            if generation != self._generation:
+                # A newer lifecycle operation claimed while this stop was
+                # entering: it owns the engine now, so this stop takes nothing,
+                # kills nothing and publishes nothing.
+                return False
             process = self._process
             log_thread = self._log_thread
             # The engine Voxa started, not the backend in force now: a switch made
             # while it runs must still unload that engine's model, or two brains
             # stay loaded and the card keeps what it should have freed.
             owned = self._owned_backend or self.settings.ai_backend
+            # This stop still owns the lifecycle, so the handle it takes is the
+            # one it clears: a newer start cannot have spawned between the claim
+            # and here without making this stop stale above.
             self._process = None
             self._owned_backend = ""
             self._log_thread = None
             if process is None:
-                self._set_health_locked(SERVER_IDLE, ready=False)
+                self._publish_locked(generation, SERVER_IDLE, ready=False)
                 return False
 
         was_running = process.poll() is None
@@ -351,7 +405,9 @@ class AiServerManager:
         if log_thread is not None:
             log_thread.join(timeout=1.0)
         with self._lock:
-            self._set_health_locked(SERVER_IDLE, ready=False)
+            # Guarded: a start that claimed during the terminate/wait owns the
+            # health now, and this stale stop must not overwrite it with IDLE.
+            self._publish_locked(generation, SERVER_IDLE, ready=False)
         return was_running
 
     def restart(self) -> bool:
@@ -369,6 +425,14 @@ class AiServerManager:
         Returns the sentence to say aloud and show, or "" when there is nothing
         she can move.
         """
+        # Recovery does not claim the lifecycle while it looks: only its start()
+        # does. It reads the generation here so a newer operation that claimed
+        # during the move (a stop, a newer start) leaves this recovery without
+        # a resurrected engine.
+        if cancelled is not None and cancelled():
+            return ""
+        with self._lock:
+            generation = self._generation
         target = self._target()
         if target is None:
             return ""
@@ -381,6 +445,12 @@ class AiServerManager:
             log.warning("could not stop the AI server on port %s (pid %s)", port, pid)
             return ""
         self._wait_for_port_free(url, timeout, cancelled)
+        with self._lock:
+            superseded = generation != self._generation
+        if superseded:
+            return ""
+        if cancelled is not None and cancelled():
+            return ""
         self.start()
         return self._memory_message(old, self._preferred_card())
 
@@ -407,6 +477,12 @@ class AiServerManager:
 
         _, _, url = target
         deadline = time.monotonic() + max(timeout, 0.0)
+        # This wait publishes health for the lifecycle generation it observed;
+        # a stop or a newer start that claims during the wait leaves its
+        # publications alone (task vaudit01, audit A01).
+        with self._lock:
+            generation = self._generation
+
         while True:
             if cancelled is not None and cancelled():
                 return False
@@ -424,6 +500,8 @@ class AiServerManager:
                 return False
             if reachable:
                 with self._lock:
+                    if generation != self._generation:
+                        return False
                     self._set_health_locked(SERVER_READY, ready=True)
                 return True
 
@@ -433,6 +511,8 @@ class AiServerManager:
                 if tail:
                     detail = f"{detail}\n{tail}"
                 with self._lock:
+                    if generation != self._generation:
+                        return False
                     self._set_health_locked(SERVER_FAILED, ready=False, error=detail)
                 return False
 
@@ -442,6 +522,8 @@ class AiServerManager:
 
         with self._lock:
             if cancelled is not None and cancelled():
+                return False
+            if generation != self._generation:
                 return False
             self._set_health_locked(
                 SERVER_UNAVAILABLE,
