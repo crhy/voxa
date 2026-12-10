@@ -96,6 +96,9 @@ def test_nothing_can_reach_voxa_without_gapplication(monkeypatch):
 
 
 def test_candidates_cover_the_host_and_the_flatpak_homes(monkeypatch, tmp_path):
+    # HOME points into tmp_path: a real ~/.var/app/<id>/listening.json on the machine
+    # (rhY's flatpak Voxa writes one) must not leak into the candidate list.
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.delenv("VOXATEST_LISTENING_STATE", raising=False)
     candidates = state_path_candidates()

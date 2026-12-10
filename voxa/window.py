@@ -969,7 +969,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
         self.audio.stop()
         # Every listening change records the truth (issue #130); this is the stop
         # half of the kill switch both the OFFLINE button and scripted stop run through.
-        self._write_listening_state(False)
+        # _start_failure carries why a start was refused, so the failed-start cleanup
+        # (the controller stops after a refused start) keeps the reason instead of blanking it.
+        self._write_listening_state(False, self._start_failure)
         idle(self._listening_stop_widgets)
 
     def _port_stop_speech(self) -> None:

@@ -16,6 +16,7 @@ import pytest
 gi = pytest.importorskip("gi")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+from conftest import make_test_application  # noqa: E402
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 if not Gtk.init_check():
@@ -35,13 +36,28 @@ def _pump(iterations: int = 60) -> None:
 
 
 class FakeAudio:
+    """The same fake test_window_offline drives the window with: every attribute the
+    current start/stop path touches (echo reference, hearing profile, level timer)."""
+
     def __init__(self) -> None:
         self.calls: list[str] = []
         self._active = False
+        self.pulse_source = None
+        self.reference_source = None
+        self.reference_decision = None
+        self.canceller = None
+        self.hearing_needs_calibration = False
+        self.hearing_profile_stale = False
+        self.delay_samples = 0
+        self.epoch = 0
 
     @property
     def is_active(self) -> bool:
         return self._active
+
+    @property
+    def recovering(self) -> bool:
+        return False
 
     def start(self, device_id, on_audio, on_level, on_error) -> None:
         self.calls.append("start")
@@ -54,17 +70,45 @@ class FakeAudio:
         self.calls.append("stop")
         self._active = False
 
+    def set_echo_mode(self, mode: str, source: str | None = None) -> None:
+        self.calls.append(f"echo:{mode}")
+
+    def set_sink_identifier(self, source: str) -> None:
+        self.sink_identifier = source
+
+    def use_own_reference(self, timeline=None) -> None:
+        self.reference_source = "own"
+
+    def apply_clock_drift(self) -> None:
+        return None
+
+    def apply_hearing_profile(self, reference_source: str | None, microphone: str | None, level=None) -> bool:
+        return False
+
+    def echo_path_qualified(self) -> bool:
+        return True
+
+    def drain_joint_frames(self) -> list:
+        return []
+
+    def echo_measurements(self) -> tuple[float, float, float]:
+        return (0.0, 0.0, 0.0)
+
+    def reference_level(self) -> float:
+        return 0.0
+
+    def list_devices(self) -> list:
+        return []
+
 
 class FakeSpeech:
     def stop(self) -> None:
         pass
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def application():
-    app = Adw.Application(application_id="io.github.crhy.voxa.listeningtest")
-    app.register(None)
-    return app
+    return make_test_application("io.github.crhy.voxa.listeningtest")
 
 
 @pytest.fixture
