@@ -1,24 +1,39 @@
-"""Pull a plain .ics calendar over HTTP(S) and merge its events into the local calendar.
+"""Pull a calendar over HTTP(S) and merge its events into the local calendar.
 
-The first slice of calendar sync (crhy/voxa#55): a GET of a VCALENDAR document, the VEVENTs parsed
-(SUMMARY, DTSTART, DTEND, UID; CRLF line endings with unfolded continuation lines), and new events
-added onto the local calendar through calendar_local.add. Dedupe is by UID, falling back to
-SUMMARY+DTSTART; a local entry is never overwritten or removed. CalDAV PROPFIND/REPORT with auth,
-two-way sync and periodic sync stay open.
+The first slice of calendar sync (crhy/voxa#55) GETs a plain .ics VCALENDAR document; a URL whose
+path does not end in .ics addresses a CalDAV collection and is pulled by an HTTP REPORT of a
+calendar-query (Depth 1, Basic auth from the URL's userinfo when present). Either way the VEVENTs
+are parsed (SUMMARY, DTSTART, DTEND, UID; CRLF line endings with unfolded continuation lines) and
+new events are added onto the local calendar through calendar_local.add. Dedupe is by UID, falling
+back to SUMMARY+DTSTART; a local entry is never overwritten or removed. PROPFIND discovery, two-way
+sync and periodic sync stay open.
 """
 
 from __future__ import annotations
 
+import base64
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import date
+from xml.etree import ElementTree
 
 from voxa.agent import calendar_local
 from voxa.agent.homeassistant import open_url
 
-__all__ = ["CalendarSyncError", "Event", "SyncPlan", "fetch", "merge", "parse_events"]
+__all__ = [
+    "CalendarSyncError",
+    "Event",
+    "SyncPlan",
+    "fetch",
+    "fetch_caldav",
+    "is_caldav_url",
+    "merge",
+    "parse_events",
+    "parse_multistatus",
+]
 
 # The same 4 s default the Home Assistant client uses; loopback URLs bypass proxies through
 # homeassistant.open_url, exactly like every other Voxa fetch.
@@ -59,6 +74,54 @@ def fetch(url: str, timeout: float = DEFAULT_TIMEOUT) -> str:
     """GET the .ics document; CalendarSyncError when it cannot be reached."""
     request = urllib.request.Request(url, method="GET")
     try:
+        with open_url(request, timeout=timeout) as response:
+            raw = response.read()
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CalendarSyncError(f"calendar fetch failed: {exc}") from exc
+    return raw.decode("utf-8", errors="replace")
+
+
+def is_caldav_url(url: str) -> bool:
+    """True when the configured URL addresses a CalDAV collection: a path that does not end in
+    .ics is REPORTed; a plain .ics path keeps the GET path of the first slice."""
+    return not urllib.parse.urlparse(url).path.lower().endswith(".ics")
+
+
+CALDAV_QUERY = """<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop>
+    <C:calendar-data/>
+  </D:prop>
+  <C:filter>
+    <C:comp-filter name="VCALENDAR">
+      <C:comp-filter name="VEVENT"/>
+    </C:comp-filter>
+  </C:filter>
+</C:calendar-query>
+"""
+
+
+def fetch_caldav(url: str, timeout: float = DEFAULT_TIMEOUT) -> str:
+    """REPORT the CalDAV collection and return the calendar-multistatus body.
+
+    Basic auth comes from the URL's userinfo when present (stdlib base64); the request URL itself
+    never carries the credentials. CalendarSyncError when the collection cannot be reached.
+    """
+    parsed = urllib.parse.urlparse(url)
+    try:
+        netloc = parsed.hostname or ""
+        if parsed.port:
+            netloc = f"{netloc}:{parsed.port}"
+        request = urllib.request.Request(
+            urllib.parse.urlunparse(parsed._replace(netloc=netloc)),
+            data=CALDAV_QUERY.encode("utf-8"),
+            method="REPORT",
+        )
+        request.add_header("Content-Type", "application/xml; charset=utf-8")
+        request.add_header("Depth", "1")
+        if parsed.username is not None:
+            credentials = f"{parsed.username}:{parsed.password or ''}".encode()
+            request.add_header("Authorization", "Basic " + base64.b64encode(credentials).decode("ascii"))
         with open_url(request, timeout=timeout) as response:
             raw = response.read()
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
@@ -157,6 +220,34 @@ def parse_events(text: str) -> list[Event]:
             block = None
         elif block is not None:
             block.append(line)
+    return events
+
+
+def _local_name(tag: str) -> str:
+    """An element's name without its namespace: {urn:...}calendar-data -> calendar-data."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_multistatus(text: str) -> list[Event]:
+    """The VEVENTs of a calendar-multistatus REPORT response; CalendarSyncError when it is not one.
+
+    Every <calendar-data> property carries one VCALENDAR document whose CRLF endings and folded
+    lines parse_events handles; a response carrying several <response> elements is fine.
+    """
+    if not text.strip():
+        raise CalendarSyncError("calendar response is empty")
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError as exc:
+        raise CalendarSyncError("calendar response is not valid XML") from exc
+    events: list[Event] = []
+    for element in root.iter():
+        tag = element.tag
+        if not isinstance(tag, str) or _local_name(tag) != "calendar-data":
+            continue
+        chunk = (element.text or "").strip()
+        if chunk:
+            events.extend(parse_events(chunk))
     return events
 
 
