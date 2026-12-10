@@ -63,6 +63,7 @@ from voxa.agent.tools.reminders import reminders_tools
 from voxa.agent.tools.reservations import reservation_tools
 from voxa.agent.tools.rides import ride_tools
 from voxa.agent.tools.screenshot import screenshot_tools
+from voxa.agent.tools.secrets import secret_tools
 from voxa.agent.tools.slides import slides_tools
 from voxa.agent.tools.statement import statement_tools
 from voxa.agent.tools.system import system_tools
@@ -94,6 +95,7 @@ def default_registry() -> ToolRegistry:
         *contact_tools(),
         *profile_tools(),
         *form_tools(),
+        *secret_tools(),
         *media_tools(),
         *github_tools(),
         *help_tools(),

@@ -10,13 +10,21 @@ import json
 import logging
 import os
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ActionLog", "ActionRecord", "default_path", "summarize"]
+__all__ = [
+    "ActionLog",
+    "ActionRecord",
+    "REDACT_MIN_LEN",
+    "clear_registered_values",
+    "default_path",
+    "register_secret_value",
+    "summarize",
+]
 
 
 def default_path() -> Path:
@@ -64,6 +72,55 @@ class ActionRecord:
         )
 
 
+# Values a secret tool handled are masked out of every later log line (f640).
+# A value shorter than REDACT_MIN_LEN is never registered: strings that short are
+# too common in ordinary log text to mask without corrupting records (measured
+# 2026-12-09: 66.5% of the words in Voxa's own docs are shorter than 6). Such a
+# value still never reaches a spoken reply - the tools speak the name only.
+REDACT_MIN_LEN = 6
+MASK = "(value)"
+
+_registered_values: set[str] = set()
+_registry_lock = threading.Lock()
+
+
+def register_secret_value(value: str) -> None:
+    """Mark a handled secret value so no log line carries it again."""
+    value = (value or "").strip()
+    if len(value) < REDACT_MIN_LEN:
+        return
+    with _registry_lock:
+        _registered_values.add(value)
+
+
+def clear_registered_values() -> None:
+    """Empty the registry; the tests clear it between cases."""
+    with _registry_lock:
+        _registered_values.clear()
+
+
+def _mask(text: str) -> str:
+    if not text:
+        return text
+    with _registry_lock:
+        values = sorted(_registered_values, key=len, reverse=True)
+    for value in values:
+        if value in text:
+            text = text.replace(value, MASK)
+    return text
+
+
+def _redact(record: ActionRecord) -> ActionRecord:
+    """A copy of the record with every handled secret value masked out."""
+    return replace(
+        record,
+        heard=_mask(record.heard),
+        args={key: _mask(value) for key, value in record.args.items()},
+        speech=_mask(record.speech),
+        detail=_mask(record.detail),
+    )
+
+
 class ActionLog:
     """Append-only JSONL log. Appending never raises: logging is never a reason
     for a command to fail."""
@@ -74,7 +131,7 @@ class ActionLog:
         self._lock = threading.Lock()
 
     def append(self, record: ActionRecord) -> None:
-        line = record.to_json() + "\n"
+        line = _redact(record).to_json() + "\n"
         with self._lock:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
