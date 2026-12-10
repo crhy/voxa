@@ -331,3 +331,15 @@ def test_a_card_change_with_no_engine_of_hers_running_says_nothing(window, monke
 
     assert window.settings.gpu_device == "nvidia:1"
     assert actions == []
+
+
+def test_switching_to_the_strata_backend_stops_the_engine_voxa_owns(window, monkeypatch) -> None:
+    """Task vxr2 step 5: the user's own server must not have Voxa's engine beside it."""
+    actions: list[str] = []
+    monkeypatch.setattr(window, "_stop_ai_server_async", lambda: actions.append("stop"))
+    monkeypatch.setattr(window, "_restart_ai_server_async", lambda: actions.append("restart"))
+    replacement = "strata" if window.settings.ai_backend != "strata" else "ollama"
+
+    window._on_shell_backend_selected(replacement)
+
+    assert actions == ["stop"]
