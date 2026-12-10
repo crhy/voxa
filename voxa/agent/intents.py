@@ -321,6 +321,46 @@ _CHANGE_THEME = re.compile(
     r"|(?:change|switch)\s+to\s+(?:the\s+)?(.+?)\s+theme|(?:use|apply)\s+(?:the\s+)?(.+?)\s+theme",
     re.IGNORECASE,
 )
+# Theme tour controls (vdemo02): a paced walk through every installed Spaced theme. Checked
+# before the media pause/next/stop patterns below so "next theme" and "pause the tour" reach
+# the tour instead of the player.
+_TOUR_START = re.compile(
+    r"(?:start|begin)\s+(?:the\s+)?(?:theme\s+)?tour(?:\s+and\s+(?:move|go)\s+on\s+every\s+(\d+)\s+seconds)?"
+    r"|(?:tour|run)\s+(?:the\s+)?(?:themes|desktop\s+themes)"
+    r"|show\s+me\s+(?:all\s+|every\s+)?(?:the\s+)?themes",
+    re.IGNORECASE,
+)
+_TOUR_NEXT = re.compile(
+    r"next\s+(?:the\s+)?theme"
+    r"|(?:go\s+to|switch\s+to)\s+the\s+next\s+theme",
+    re.IGNORECASE,
+)
+_TOUR_PREVIOUS = re.compile(
+    r"previous\s+(?:the\s+)?theme|go\s+back\s+(?:a\s+)?theme",
+    re.IGNORECASE,
+)
+_TOUR_PAUSE = re.compile(r"(?:pause|hold)\s+(?:the\s+)?(?:theme\s+)?tour", re.IGNORECASE)
+_TOUR_RESUME = re.compile(r"(?:resume|continue)\s+(?:the\s+)?(?:theme\s+)?tour", re.IGNORECASE)
+_TOUR_STOP = re.compile(
+    r"(?:stop|end|finish|cancel)\s+(?:the\s+)?(?:theme\s+)?tour", re.IGNORECASE
+)
+_TOUR_LIST = re.compile(
+    r"(?:list|show)\s+(?:the\s+)?(?:themes|theme\s+catalog)"
+    r"|what\s+themes\s+(?:are\s+there|do\s+you\s+have|are\s+installed)"
+    r"|how\s+many\s+themes\s+(?:are\s+there|do\s+you\s+have)",
+    re.IGNORECASE,
+)
+_TOUR_CURRENT = re.compile(
+    r"(?:what|which)\s+(?:desktop\s+)?theme\s+is\s+(?:this|on|current)"
+    r"|what\s+theme\s+is\s+(?:this|on|current)",
+    re.IGNORECASE,
+)
+_TOUR_RESTORE = re.compile(
+    r"restore\s+(?:my|the|our)\s+(?:desktop\s+)?theme"
+    r"|go\s+back\s+to\s+(?:my|the)\s+(?:desktop\s+)?theme"
+    r"|put\s+(?:my|the)\s+(?:desktop\s+)?theme\s+back",
+    re.IGNORECASE,
+)
 _PLAY_ANY = re.compile(r"(?:play|put\s+on|listen\s+to)\s+(.+)", re.IGNORECASE)
 _RADIO_LIST = re.compile(
     r"(?:what|which)\s+(?:radio\s+)?stations\s+(?:do\s+you\s+have|are\s+there|can\s+you\s+play)"
@@ -2063,6 +2103,31 @@ def _route_command(text: str) -> ToolCall | None:
         return None
     if _BRIEFING.fullmatch(s):
         return call("daily_briefing")
+
+    # Theme tour controls (vdemo02). Checked before the compound and question gates below, so
+    # "start the theme tour and move on every 15 seconds" and "what theme is on" reach the tour
+    # instead of being treated as a chained command or an open question.
+    tour_start = _TOUR_START.fullmatch(s)
+    if tour_start:
+        dwell = next((g for g in tour_start.groups() if g), "")
+        return call("theme_tour", action="start", dwell=dwell)
+    if _TOUR_NEXT.fullmatch(s):
+        return call("theme_tour", action="next")
+    if _TOUR_PREVIOUS.fullmatch(s):
+        return call("theme_tour", action="previous")
+    if _TOUR_PAUSE.fullmatch(s):
+        return call("theme_tour", action="pause")
+    if _TOUR_RESUME.fullmatch(s):
+        return call("theme_tour", action="resume")
+    if _TOUR_STOP.fullmatch(s):
+        return call("theme_tour", action="stop")
+    if _TOUR_LIST.fullmatch(s):
+        return call("theme_tour", action="list")
+    if _TOUR_CURRENT.fullmatch(s):
+        return call("theme_tour", action="current")
+    if _TOUR_RESTORE.fullmatch(s):
+        return call("theme_tour", action="restore")
+
     if is_compound(s):
         type_match = _TYPE.fullmatch(s)
         if type_match and not _DOCUMENT.match(type_match.group(1)):
