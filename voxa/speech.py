@@ -974,9 +974,9 @@ class SpeechService:
 
     PILOT_SECONDS = 0.35
     # Task vxr1 (issue #72): the pilot's bus wait is a TIMEOUT duration of this many seconds.
-    # rc4 passed ``get_clock().get_time() + 3 * Gst.SECOND`` - an absolute clock time that
-    # timed_pop_filtered reads as a duration, so the wait ran for decades: a pilot whose EOS
-    # never arrived (the live stuck, corked sound-server stream) was never torn down.
+    # rc4 passed the pipeline clock's current time plus three seconds - an ABSOLUTE clock
+    # time that timed_pop_filtered reads as a duration, so the wait ran for decades: a pilot
+    # whose EOS never arrived (the live stuck, corked sound-server stream) was never torn down.
     PILOT_BUS_TIMEOUT_SECONDS = 3.0
 
     def render_pilot(self) -> None:
