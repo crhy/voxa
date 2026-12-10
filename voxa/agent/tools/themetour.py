@@ -263,6 +263,11 @@ def _apply_index(index: int) -> tuple[bool, str]:
             # it so the conflict policy does not mistake our own switch for a user change.
             tour.applied = catalog[index]
             tour.applied_gtk = gtk
+        if tour._cancel.is_set():
+            # Stop arrived while this switch was in flight. The switcher was never killed
+            # mid-run, so the desktop is themed, but the late result is not narrated and
+            # nothing is reported as done.
+            return False, ""
         return status == "ok", speech
 
 
@@ -293,6 +298,8 @@ def _step(delta: int) -> ToolResult:
         # Cancelled between the command and the switch: stay silent, report nothing as done.
         return ToolResult.success("")
     if not ok:
+        # An honest failure ends the tour: never advance past a switch that did not settle.
+        tour.halt()
         return ToolResult.failure(speech)
     return ToolResult.success(speech)
 
@@ -337,7 +344,13 @@ def _start(dwell: float) -> ToolResult:
         if tour._thread is not None and not tour._thread.is_alive():
             tour._thread = None
     ok, speech = _apply_index(0)
+    if not ok and not speech:
+        # Stop arrived while the first theme was still applying: stay silent; the stop's own
+        # narration covers it.
+        return ToolResult.success("")
     if not ok:
+        # A failed first theme must not leave the tour "active": a later next would skip it.
+        tour.halt()
         return ToolResult.failure(speech or "The theme tour could not start.")
     if dwell > 0:
         tour._thread = threading.Thread(target=_tour_loop, args=(dwell,), name="theme-tour", daemon=True)

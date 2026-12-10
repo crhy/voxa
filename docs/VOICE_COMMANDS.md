@@ -42,6 +42,24 @@ model and take a few seconds.
 | "close this window" | Closes the window that is currently focused |
 | "switch to spotify" | Focuses the window of the named application |
 
+## Desktop theme
+
+| Say | Voxa does |
+|---|---|
+| "change to the Windows 7 dark theme" | Switches the Spaced Linux desktop theme |
+| "start the theme tour" | Walks through every installed Spaced theme one at a time, naming each as it lands |
+| "next theme" / "previous theme" | Moves the tour one theme forward or back |
+| "start the theme tour and move on every 15 seconds" | The same tour, advancing by itself every 15 seconds |
+| "pause the theme tour" / "resume the theme tour" | Holds the tour where it is, then picks it up again |
+| "stop the theme tour" | Ends the tour and puts the theme you started with back |
+| "restore my theme" | Puts the starting theme back without anything else |
+| "what theme is on" / "list the themes" | Names the current desktop theme / lists what is installed |
+
+The tour reads the installed catalog from `/usr/share/spaced-themes/themes.json` at run time and
+applies each theme with the real Spaced switcher. A theme is named only once the switch has
+finished and the desktop confirms it; a switch that fails, hangs or cannot start is reported as a
+failure, never as done. A theme you change yourself after starting the tour is never overwritten.
+
 ## Personal details
 
 | Say | Voxa does |

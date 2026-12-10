@@ -266,6 +266,7 @@ these commands use no network at all.
 | “Update Spaced Linux” | Opens Spaced Update and presses its buttons: the OS release update first, then the app updates; you type your password when the desktop asks and she says “please enter your password” when the desktop asks. Checks the installed version against the latest release before saying it worked | 🧪 |
 | “Am I up to date?” | Installed and latest Spaced Linux version | 🧪 |
 | “Change to the Windows 7 dark theme” | Switches the Spaced Linux desktop theme | 🧪 |
+| “Start the theme tour” / “next theme” / “pause the theme tour” / “stop the theme tour” | Walks through every installed Spaced theme one at a time, naming each only once the switch has finished and the desktop confirms it; “stop the theme tour” puts your starting theme back | 🧪 |
 
 ## Pressing buttons in other programs
 

@@ -441,6 +441,7 @@ def test_registry_lists_all_tools():
             "take_screenshot",
             "tell_date",
             "tell_time",
+            "theme_tour",
             "time_difference",
             "top_cpu",
             "top_memory",

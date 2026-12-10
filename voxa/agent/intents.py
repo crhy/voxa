@@ -327,7 +327,8 @@ _CHANGE_THEME = re.compile(
 _TOUR_START = re.compile(
     r"(?:start|begin)\s+(?:the\s+)?(?:theme\s+)?tour(?:\s+and\s+(?:move|go)\s+on\s+every\s+(\d+)\s+seconds)?"
     r"|(?:tour|run)\s+(?:the\s+)?(?:themes|desktop\s+themes)"
-    r"|show\s+me\s+(?:all\s+|every\s+)?(?:the\s+)?themes",
+    r"|show\s+me\s+(?:all\s+|every\s+)?(?:the\s+)?themes"
+    r"|show\s+me\s+(?:all|every)\s+(?:the\s+)?theme\b",
     re.IGNORECASE,
 )
 _TOUR_NEXT = re.compile(

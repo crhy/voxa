@@ -116,7 +116,7 @@ does not have it — narration must say so on camera or carry the caption from �
 
 | # | Feature | Source | On this host (11.26.4-2) | Coverage | Status |
 |---|---|---|---|---|---|
-| 1 | 14 coordinated themes | spaced `docs/MATE-theming.md`; `/usr/share/spaced-themes/themes.json` | installed: 14 entries enumerated (§4.6) | Scene 3, visible | available; paced tour controls need implementation (A08 → vdemo02) |
+| 1 | 14 coordinated themes | spaced `docs/MATE-theming.md`; `/usr/share/spaced-themes/themes.json` | installed: 14 entries enumerated (§4.6) | Scene 3, visible | available; paced tour with observable completion shipped (vdemo02, `theme_tour`) |
 | 2 | Wallpaper / icons / panel / dock coordination per theme | `docs/MATE-theming.md` §3, `docs/matepanel.md` | installed: `spaced-switch-theme`, `cairo-dock-core` 3.5.1; `spaced-wallpapers` 2026.10-2 (12.26 needs 2026.12-1 for Hyprland/Sun wallpapers — check the Hyprland wallpaper at rehearsal, it may fall back) | Scene 3, visible | available |
 | 3 | Compiz cube + zoom by voice | voxa `voxa/agent/tools/compiz.py`; spaced `docs/COMPIZ.md` | installed: compiz 0.8.18+spaced11.26.3, compizconfig-settings-manager | Scene 4, visible | available 🧪 (tests pass; live desktop check needed) |
 | 4 | Workspaces (4 horizontal + 1 vertical profile) | `docs/COMPIZ.md` | installed | Scene 4, narration + operator keys (no voice tool exists) | optional/narration |
@@ -179,26 +179,37 @@ operator's voice and Voxa's are both clean.
   it every time we film."
 - **OPERATOR (once, terminal, read-only):** run the §4.6 enumeration command; the printed list
   is the tour order and the on-screen count.
-- **Per theme (×14, ~13 s each):**
-  - **SAY TO VOXA:** `"change to the <Name> theme"` (route: `_CHANGE_THEME` → `change_theme`,
-    `voxa/agent/intents.py:320`, `voxa/agent/tools/desktoptheme.py:17`).
-  - **Expected audible:** "Switching to <Name>." (`desktoptheme.py:58`).
+- **Start the tour:**
+  - **SAY TO VOXA:** `"start the theme tour"` (route: `_TOUR_START` → `theme_tour`,
+    `voxa/agent/intents.py:327`, `voxa/agent/tools/themetour.py`).
+  - **Expected audible:** "The theme tour: <N> themes. <first theme line>." — the first theme is
+    applied and confirmed before the line is spoken; `<N>` is the runtime catalog count.
+- **Per theme (×13 more, ~13 s each):**
+  - **SAY TO VOXA:** `"next theme"` (route: `_TOUR_NEXT` → `theme_tour`, `intents.py:334`).
+  - **Expected audible:** "<Name> — <one fact line>." (`_NARRATION` in `themetour.py`), spoken
+    only after the Spaced switcher has exited cleanly and the desktop's GTK theme key confirms
+    the switch (`themetour.py`, `_switch`). A switch that fails, hangs or cannot start is
+    reported as a failure and stops the tour — never narrated as done.
   - **Expected result:** wallpaper, icons, frames, panel edge/size and dock change together.
     macOS and Android move the panel to the top and start Cairo Dock at the bottom; Ubuntu uses
     a 72 px left panel; the rest keep the 30 px bottom panel (spaced `AGENTS.md`,
     `docs/matepanel.md`).
   - **Caption:** `<Name>` + one fact line for highlight themes (e.g. "Windows XP — nostalgic,
     still fast"; "Hyprland — a theme preset in spaced-switch-theme, not a Wayland session").
-- **Tour order (from the 2026-12-10 catalog):** Spaced Linux Light, Mac OS X, Windows 3.11,
-  Windows XP, Windows 7 Light, Windows 7 Dark, Windows 11 Light, Windows 11 Dark, Ubuntu,
-  Linux Mint, GeoWorks, Android, Hyprland. Start on the recorded theme; end by returning to it
-  in Scene 10's reset.
-- **Recovery cue:** if a switch does not complete visually, re-issue the cue for the recorded
-  starting theme. The tool reports "Switching" without observing completion (A08: the switcher
-  launch result is ignored) — until vdemo02 lands, confirm with the read-only
-  `gsettings get org.mate.interface gtk-theme` or by eye, and note it in the take log.
-- **Status:** `available` for the switches themselves; `needs implementation` for a paced
-  next/previous/pause/stop tour with observable completion (A08 → **vdemo02**, acceptance in §11).
+- **Optional hands-off variant:** `"start the theme tour and move on every 15 seconds"` advances
+  by itself; `"pause the theme tour"` / `"resume the theme tour"` hold and pick the tour up;
+  each theme is narrated as it lands. `"previous theme"` steps back.
+- **Tour order (from the 2026-12-10 catalog):** Spaced Linux Dark, Spaced Linux Light, Mac OS X,
+  Windows 3.11, Windows XP, Windows 7 Light, Windows 7 Dark, Ubuntu, Linux Mint, Windows 11
+  Light, Windows 11 Dark, GeoWorks, Android, Hyprland. The tour walks the catalog in this order;
+  the recorded starting theme goes back at the end in Scene 10's reset.
+- **Ending and recovery:** `"stop the theme tour"` ends the tour and puts the theme recorded at
+  tour start back ("Back to the theme you started with."); `"restore my theme"` does the same
+  without ending anything else. If a take is interrupted, re-issue `"start the theme tour"` —
+  it re-records the snapshot and starts from the first catalog entry.
+- **Status:** `available` — paced tour with observable completion shipped by vdemo02
+  (`theme_tour`; acceptance §11, tests `tests/test_demo_theme_tour.py`). A live rehearsal with
+  rhY present is still required (§2).
 - **Transition:** cube rotation out of the current theme.
 
 ### Scene 4 — Compiz: cube, zoom, workspaces (4:40–5:40)
@@ -404,11 +415,12 @@ the filming day, never from this document's list.
 
 ## 10. Capability checklist: current vs missing (registry/intent references)
 
-**Already shipped (verified against the registry on 2026-12-10, 261 tools registered):**
+**Already shipped (verified against the registry on 2026-12-10, 262 tools registered):**
 
 | Capability | Tool / code |
 |---|---|
 | Theme switch by voice | `change_theme` — `voxa/agent/tools/desktoptheme.py:17` (runtime catalog read from `/usr/share/spaced-themes/themes.json`) |
+| Paced theme tour: every installed theme, next/previous/pause/resume/stop, observable completion, serialization, snapshot restore | `theme_tour` — `voxa/agent/tools/themetour.py` (runtime catalog; switcher observed: exit code + GTK key confirmation; vdemo02) |
 | Cube / zoom / spin | `compiz_control` — `voxa/agent/tools/compiz.py` (actions: cube_right, cube_left, spin, spin_stop, zoom_in, zoom_in_more, zoom_out, zoom_reset, zoom_left, zoom_right) |
 | Dictation mode, punctuation, correction | `is_start_dictation` (`intents.py:1857`), `_PHRASES`/`_STOP`/`_UNDO` (`voxa/agent/spoken_text.py:20–37`) |
 | New/save document | `file_dialog` new/save (`intents.py:3300–3307`) |
@@ -422,7 +434,6 @@ the filming day, never from this document's list.
 
 | Gap | Evidence | Owner |
 |---|---|---|
-| Paced theme tour: next/previous/pause/stop, observable completion, serialization, restore | A08 — `desktoptheme.py:57` spawns the switcher and ignores its result; success says "Switching" without proof | **vdemo02** |
 | Narration chapter engine: scenes advance on speech completion, not fixed sleeps; next/back/repeat; rehearsal mode; restoration | audit "Filming capabilities" item 3 | **vdemo03** |
 | VLC variant matching + bounded playback verification | A06 — `player.py:255` always launches the Flatpak; `media.py:88` fallback; success at launch. vaudit05 ran `rc=0: no changes` | **vdemo03** (after vaudit05's empty run) |
 | Dictation target ownership and stop ordering | A02 — vaudit02 ran `rc=0: no changes`; live typing risk remains | unqueued fix; rehearsal discipline until then |
@@ -471,6 +482,7 @@ until the script is corrected.
 
 ```demo-tools
 change_theme
+theme_tour
 compiz_control
 open_app
 close_app
@@ -508,6 +520,11 @@ system_health
 | Cue (as spoken) | Route | Tool | Expected result line | Verified |
 |---|---|---|---|---|
 | "change to the Windows XP theme" | `_CHANGE_THEME` (`intents.py:320`) | `change_theme` | "Switching to Windows XP." | yes — catalog name matches; registry has tool |
+| "start the theme tour" / "start the theme tour and move on every 15 seconds" | `_TOUR_START` (`intents.py:327`) | `theme_tour` | "The theme tour: <N> themes. <first line>." (dwell advances by itself) | yes — runtime catalog; registry has tool |
+| "next theme" / "previous theme" | `_TOUR_NEXT` / `_TOUR_PREVIOUS` (`intents.py:334–342`) | `theme_tour` | "<Name> — <fact line>." after observed completion | yes — serialized switch, honest failure line |
+| "pause the theme tour" / "resume the theme tour" | `_TOUR_PAUSE` / `_TOUR_RESUME` (`intents.py:343–344`) | `theme_tour` | "Tour paused." / "Tour resumed." | yes |
+| "stop the theme tour" / "restore my theme" | `_TOUR_STOP` / `_TOUR_RESTORE` (`intents.py:345`, `359`) | `theme_tour` | "Back to the theme you started with." | yes — snapshot restore; a later user change is left alone |
+| "what theme is on" / "list the themes" | `_TOUR_CURRENT` / `_TOUR_LIST` (`intents.py:354`, `348`) | `theme_tour` | names the current theme / lists the catalog | yes |
 | "rotate cube right" / "rotate cube left" | `_CUBE_RIGHT`/`_CUBE_LEFT` (`intents.py:608–609`) | `compiz_control` | cube turns (no line) | yes |
 | "spin cube" | `_CUBE_SPIN` (`intents.py:610`) | `compiz_control` spin | slow spin | yes |
 | "stop spinning the cube" | `_CUBE_SPIN_STOP` (`intents.py:611`) | `compiz_control` spin_stop | "The cube is not spinning." when idle | yes — bare "stop" would hit `_STOP` → `media_control`; use the full phrase |
@@ -545,8 +562,10 @@ system_health
    target check; a wrong-window take is possible. Rehearse; keep the label if it happens.
 5. **A01 (backend lifecycle) failed its gate** (parked): do not switch Voxa's backend on camera;
    start her once, healthy, before recording.
-6. **A08 (theme completion) is open**: "Switching to X." is not proof the switch finished. Verify
-   by eye or `gsettings` in every theme take until vdemo02 lands.
+6. **A08 (theme completion) is addressed for the tour**: `theme_tour` narrates a theme only after
+   the switcher exited cleanly and the GTK theme key confirms it, and reports failed/hung/
+   unstartable switches as failures. `change_theme` still says "Switching" without proof — verify
+   its takes by eye or `gsettings get org.mate.interface gtk-theme`.
 7. **Voxa is not installed on the host yet** (§4.1) and **VLC is not installed** (§4.2); both are
    setup steps, not filming steps.
 8. **No benchmark numbers** appear anywhere in this script. Voxa's speed/quality claims stay at
