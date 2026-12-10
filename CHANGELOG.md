@@ -1,5 +1,20 @@
 # Voxa changelog
 
+## 0.1.12 — 2026-12-10
+
+### Fixed
+
+- **rc4's "Speaking…" that never made a sound is fixed** (vxr1; crhy/voxa#72). The v11d echo pilot
+  waited on its bus with `get_clock().get_time() + 3 s` — an absolute clock time that
+  `timed_pop_filtered` reads as a TIMEOUT duration — so when the chirp's sink went stuck (the live
+  corked PulseAudio stream that never uncorked) the pilot waited for decades: its pipeline was never
+  set to NULL, its sound-server stream lived on, and no reply path ever cancelled it. The pilot's bus
+  wait is now a real 3-second timeout, its pipeline is always torn down (EOS, timeout or
+  cancellation), a reply that starts cancels a still-running pilot so the reply always gets the
+  output, the pilot no longer reads the pipeline clock (None before PLAYING), and its error paths log
+  through the module logger (`LOGGER`) instead of the undefined `log` that killed the thread.
+  `tests/test_pilot_rc4_silent_reply.py`.
+
 ## 0.1.11 — 2026-12-05
 
 ### New
