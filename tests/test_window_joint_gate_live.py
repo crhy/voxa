@@ -208,6 +208,9 @@ def test_hearing_evidence_carries_the_joint_fields_when_a_display_is_available(w
     frames = _staged_frames(20, 2000, np.random.default_rng(21))
 
     class _Audio:
+        delay_confident = False
+        timeline = None
+
         def __init__(self) -> None:
             self._f = frames
             self.delay_samples = 2000
@@ -241,9 +244,13 @@ def test_hearing_evidence_carries_the_joint_fields_when_a_display_is_available(w
         def speaking_now(self) -> bool:
             return True
 
+    class _UntappedSpeech:
+        tap = {"attached": False}
+
     win._barge_ctl = _Ctl()
     win._dt_gate = DoubleTalkGate()
     win._clean_vad = _StubVad([0.1] * len(frames))
+    win.speech = _UntappedSpeech()
     ev = None
     for _ in range(len(frames)):
         ev = MainWindow._hearing_evidence(win)

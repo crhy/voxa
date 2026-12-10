@@ -83,6 +83,32 @@ class FakeAudio:
     def reference_via(self) -> str:
         return "none"
 
+    @property
+    def timeline(self):
+        return None
+
+    @property
+    def delay_frac(self):
+        return 0.0
+
+    @property
+    def delay_confident(self):
+        return False
+
+    @property
+    def delay_degraded(self):
+        return False
+
+    @property
+    def pilot_prominence(self):
+        return None
+
+    def echo_travel_ms(self):
+        return None
+
+    def note_pilot_playback(self) -> None:
+        return None
+
     def set_sink_identifier(self, source: str) -> None:
         self.sink_identifier = source
 

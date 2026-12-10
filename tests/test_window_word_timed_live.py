@@ -90,6 +90,8 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
     # the window's own plumbing for _hearing_evidence (mirrors test_window_joint_gate_live)
     class _Audio:
         delay_samples = 2000
+        delay_confident = False
+        timeline = None
 
         def echo_path_qualified(self):
             return self.delay_samples > 0
@@ -130,7 +132,11 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
     class _Turn:
         ducked = False
 
+    class _UntappedSpeech:
+        tap = {"attached": False}
+
     win.audio = _Audio()
+    win.speech = _UntappedSpeech()
     win._echo_baseline = _Baseline()
     win._barge_ctl = _Ctl()
     win._latest_level = 1000.0
