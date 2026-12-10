@@ -915,6 +915,10 @@ class SpeechService:
         self._generation_counter = 0
         # Roadmap task 8: True while this service's OWN stream is ducked for a suspect overlap.
         self._ducked = False
+        # Task vxr1 (issue #72): the echo pilot's own pipeline while its chirp is still playing.
+        # A reply that starts cancels it (stop() -> _cancel_pilot) so the reply always gets the
+        # output; a stuck pilot never outlives the conversation the way rc4's did.
+        self._pilot_pipeline: Any | None = None
 
     def attach_render_timeline(self, timeline: Any | None) -> None:
         """Give this service the render timeline to submit its own playback to (roadmap task 1)."""
@@ -969,6 +973,11 @@ class SpeechService:
             LOGGER.info("render tap unavailable for %s: %s", path, self.tap.get("error"))
 
     PILOT_SECONDS = 0.35
+    # Task vxr1 (issue #72): the pilot's bus wait is a TIMEOUT duration of this many seconds.
+    # rc4 passed ``get_clock().get_time() + 3 * Gst.SECOND`` - an absolute clock time that
+    # timed_pop_filtered reads as a duration, so the wait ran for decades: a pilot whose EOS
+    # never arrived (the live stuck, corked sound-server stream) was never torn down.
+    PILOT_BUS_TIMEOUT_SECONDS = 3.0
 
     def render_pilot(self) -> None:
         """Task v11d: play the calibration chirp through the tapped render pipeline.
@@ -979,7 +988,11 @@ class SpeechService:
         reply needs to resolve one from its own content. It rides its OWN pipeline: the
         app calls this while speech is idle (at conversation start), and a pipeline from
         this chirp must never land in the speak() state fields where a later utterance's
-        stop()/cancel_event owns a different pipeline."""
+        stop()/cancel_event owns a different pipeline. Task vxr1 (issue #72): the chirp's
+        pipeline is tracked in ``_pilot_pipeline`` and a reply that starts cancels it
+        (:meth:`stop` -> :meth:`_cancel_pilot`), so a stuck pilot can never hold the
+        speakers out of a reply; its bus wait is a bounded 3-second timeout and the
+        pipeline is ALWAYS set to NULL, whether EOS arrives or not."""
         if self.render_timeline is None:
             return
         _ensure_gstreamer()
@@ -999,23 +1012,49 @@ class SpeechService:
         self._open_generation("pilot")
         self._attach_reference_tap(pipeline, "pilot")
         if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
-            log.info("echo pilot: the pipeline could not start")
+            LOGGER.info("echo pilot: the pipeline could not start")
             pipeline.set_state(Gst.State.NULL)
             return
+        self._pilot_pipeline = pipeline
 
         def push() -> None:
             try:
                 appsrc.emit("push-buffer", Gst.Buffer.new_wrapped(pilot_wav_bytes(self.PILOT_SECONDS)))
                 appsrc.send_event(Gst.Event.new_eos())
                 bus = pipeline.get_bus()
-                deadline = pipeline.get_clock().get_time() + 3 * Gst.SECOND
-                bus.timed_pop_filtered(deadline, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+                # A duration, never an absolute clock time (rc4's bug): 3 seconds, bounded.
+                bus.timed_pop_filtered(int(self.PILOT_BUS_TIMEOUT_SECONDS * Gst.SECOND),
+                                       Gst.MessageType.EOS | Gst.MessageType.ERROR)
             except Exception as exc:  # noqa: BLE001 - multimedia boundary
-                log.info("echo pilot: %s", exc)
+                LOGGER.info("echo pilot: %s", exc)
             finally:
-                pipeline.set_state(Gst.State.NULL)
+                # Always torn down - EOS arrived, the timeout expired, or the pipeline was
+                # cancelled under us. Only clear the slot when it is still THIS pilot, so a
+                # newer chirp (an epoch replay) is never untracked by the old thread.
+                if self._pilot_pipeline is pipeline:
+                    self._pilot_pipeline = None
+                with contextlib.suppress(Exception):
+                    pipeline.set_state(Gst.State.NULL)
 
         threading.Thread(target=push, name="echo-pilot", daemon=True).start()
+
+    def _cancel_pilot(self) -> None:
+        """Task vxr1 (issue #72): a reply that starts cancels a still-running pilot.
+
+        The pilot rides its OWN pipeline, so ``stop()``/``cancel_event`` never touched it:
+        rc4's pilot, whose sound-server stream went stuck (corked, never uncorked), kept its
+        pipeline and stream alive into the reply - the reply then had no clean output to
+        start on and showed "Speaking…" with no sound. Nulling the pilot here releases that
+        stream the moment a reply begins, so the reply always plays. The pilot's own thread
+        still finishes within its 3-second bus timeout and tears the pipeline down again (a
+        no-op here); the identity check in its ``finally`` keeps it from untracking a newer
+        chirp."""
+        pipeline = self._pilot_pipeline
+        if pipeline is None:
+            return
+        self._pilot_pipeline = None
+        with contextlib.suppress(Exception):
+            pipeline.set_state(Gst.State.NULL)
 
     def speak(
         self,
@@ -2048,6 +2087,9 @@ class SpeechService:
 
     def stop(self) -> None:
         self.cancel_event.set()
+        # Task vxr1 (issue #72): a reply that starts cancels a still-running pilot, so the
+        # reply always gets the output - the pilot's stuck pipeline never outlives it.
+        self._cancel_pilot()
         self._close_generation("stopped")
         self._finish_media()
 
