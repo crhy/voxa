@@ -348,6 +348,7 @@ def test_registry_lists_all_tools():
             "mail_find",
             "mail_read",
             "mail_summary",
+            "mail_triage",
             "make_folder",
             "make_invoice",
             "market",
