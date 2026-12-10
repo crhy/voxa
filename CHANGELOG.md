@@ -4,6 +4,12 @@
 
 ### New
 
+- **The unread inbox is triaged by voice** (f642; crhy/voxa#56). The new mail_triage tool sorts the
+  unread inbox into who needs a reply, receipts and tickets, newsletters and other mail, and speaks the
+  digest: unread count, per-category counts and the top items by the existing score, subject-level text
+  only - never a message body. Strictly read-only (INBOX selected readonly, BODY.PEEK headers; nothing
+  is sent, moved or marked); voxa/agent/mailtriage.py and tests/test_f642_email_triage.py cover the
+  classification and the digest.
 - **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
   and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft

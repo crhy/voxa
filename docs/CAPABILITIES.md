@@ -186,6 +186,7 @@ adaptive noise cancellation.
 | "Read me the email from Sam" | Speaks that message aloud, without marking it read | 🧪 |
 | "Reply to Sam" / "answer Mom's email" / "get back to Dave about the invoice" | Finds the newest unread mail from that person, prefills the Re: subject, you dictate the body, and the draft opens in your mail program for you to press Send (#56) | 🧪 |
 | "Find my receipts" / "which ticket did I book?" / "where is my package?" | Searches the inbox over IMAP for receipts, tickets and tracking numbers and speaks the amounts, confirmation codes and tracking numbers; read-only, newest first (#56) | 🧪 |
+| "Triage my inbox" / "sort my unread emails" / "what needs a reply?" | Sorts the unread inbox into who needs a reply, receipts and tickets, newsletters and other mail, and speaks the digest; read-only, subject-level only (#56) | 🧪 |
 | “Recite The Raven by Poe” / “recite a poem by Edgar Allan Poe” | Says a whole public-domain poem from an online library; “stop” ends it like any reply | 🧪 |
 | “What are the dates and amounts in invoice-sample.txt” | Reads the dates, money and names out of a document you name | 🧪 |
 | “Summarize our conversation” | A short recap of the turns spoken so far | 🧪 |
@@ -324,7 +325,7 @@ these commands use no network at all.
 ## Not built yet
 
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
-download (#75), messages, email triage, calendar sync, phone calls, purchases and the other assistant plans (#41–#67).
+download (#75), messages, calendar sync, phone calls, purchases and the other assistant plans (#41–#67).
 For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
 phone number) said and read back; still open there: using those fields inside forms, and speaking
 a secret without its value reaching the action log.
@@ -335,7 +336,7 @@ Email reading is built (#56 part 1); replying by dictation, unsubscribing and ar
 The record, archive and calendar hand-off of the meeting and call notes (#65) are in; what is left there is
 consent-gated live capture with a visible indicator, speaker identification beyond “Name:” prefixes, and a
 summary written by the AI model rather than by sentence rules.
-download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67),
+download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67),
 and #116's big brain itself — its model choice, the GPU split and the review sampling rate stay open.
 ---
 
