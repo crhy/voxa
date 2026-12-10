@@ -21,7 +21,6 @@ from . import (  # noqa: E402
     documents,
     faceinstall,
     factsdb,
-    listening as listening_state,
     mail,
     p2p,
     smallbrain,
@@ -141,6 +140,7 @@ from .idle_mixin import IdleMotionMixin  # noqa: E402
 from .installer import ollama_installed  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
+from .listening_mixin import ScriptedListeningMixin  # noqa: E402
 from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
@@ -333,7 +333,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 
-class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.ApplicationWindow):
+class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -2614,30 +2614,6 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, Adw.Applicati
     def stop_conversation_mode(self) -> None:
         self._stop_conversation_capture()
         self._reset_conversation_controls()
-
-    def _write_listening_state(self, active: bool, reason: str = "") -> None:
-        """Record the real listening state for scripted live runs (issue #130).
-
-        Written from the same code path the Active button uses, on every change, so
-        `gapplication action io.github.crhy.voxa start-listening` and the VoxaTest
-        preflight read the same truth the button leaves behind. Never breaks the button.
-        """
-        try:
-            listening_state.write_state(listening_state.default_path(), active, reason)
-        except OSError as exc:
-            log.warning("could not write the listening state file: %s", exc)
-
-    def scripted_start_listening(self) -> None:
-        """The scripted twin of pressing Active (issue #130): the whole button path.
-
-        Same checks: if the brain or the mic is not ready this does not fake listening -
-        start_conversation_mode says why and the listening state file carries the reason.
-        """
-        self._on_shell_active()
-
-    def scripted_stop_listening(self) -> None:
-        """The scripted twin of turning listening off (issue #130): the same kill switch."""
-        self.assistant.go_offline()
 
     def _conversation_capture_error(self, error: str) -> bool:
         self.assistant.go_offline()
