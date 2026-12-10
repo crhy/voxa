@@ -4,6 +4,12 @@
 
 ### New
 
+- **Secrets can be kept and forgotten by voice, and their value never reaches the action log** (f640;
+  crhy/voxa#41). The new `save_secret`, `forget_secret` and `describe_secret` tools reach the planner by
+  description and speak the name only; every value a tool handled is registered for redaction, and
+  `ActionLog.append` masks registered values out of heard, args, speech and detail - values under 6
+  characters are left alone, too common in ordinary log text to mask safely.
+  `tests/test_f640_secret_voice.py`.
 - **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
   and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
