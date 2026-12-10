@@ -91,6 +91,9 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
     class _Audio:
         delay_samples = 2000
 
+        def echo_path_qualified(self):
+            return self.delay_samples > 0
+
         def echo_measurements(self):
             return 1e-3, None, None
 

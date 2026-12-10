@@ -212,6 +212,9 @@ def test_hearing_evidence_carries_the_joint_fields_when_a_display_is_available(w
             self._f = frames
             self.delay_samples = 2000
 
+        def echo_path_qualified(self):
+            return self.delay_samples > 0
+
         def drain_joint_frames(self):
             out, self._f = self._f[:1], self._f[1:]
             return out
