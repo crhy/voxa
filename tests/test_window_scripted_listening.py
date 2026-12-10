@@ -73,6 +73,12 @@ class FakeAudio:
     def set_echo_mode(self, mode: str, source: str | None = None) -> None:
         self.calls.append(f"echo:{mode}")
 
+    def note_echo_mode(self, mode: str) -> None:
+        self._echo_mode = mode
+
+    def reference_via(self) -> str:
+        return "none"
+
     def set_sink_identifier(self, source: str) -> None:
         self.sink_identifier = source
 
