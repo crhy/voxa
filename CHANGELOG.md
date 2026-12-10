@@ -4,6 +4,19 @@
 
 ### Fixed
 
+- **Voxa owns her AI engines and keeps them on the card that was chosen** (vxr2; crhy/voxa#9). An Ollama
+  started by anything else lands on CUDA0 - the first card - whatever Preferences chose, so on a machine
+  where the other card is full it answers "out of memory" while Voxa says "Sorry, I can not reach the AI
+  server". An engine found listening on a port Voxa manages is now measured before it is used: the process
+  holding the port is read from /proc, and its card from its environment, its command line and
+  `nvidia-smi --query-compute-apps`. When that is not the chosen card she stops it - her own user only,
+  never Strata's own engine, never another user's - and starts her own on the chosen one through the same
+  command. Changing the "Graphics card" row restarts the engine she owns and says "Moving my brain to the
+  RTX 3050 OEM…"; an out-of-memory answer is moved and the question asked again, with the plain sentence
+  naming the full card; switching to the Strata backend stops the engine she owns, and a backend switched
+  under a running engine still unloads that engine's model, so two brains are never left loaded.
+  `tests/test_vxr2_ollama_gpu_ownership.py`.
+
 - **rc4's "Speaking…" that never made a sound is fixed** (vxr1; crhy/voxa#72). The v11d echo pilot
   waited on its bus with `get_clock().get_time() + 3 s` — an absolute clock time that
   `timed_pop_filtered` reads as a TIMEOUT duration — so when the chirp's sink went stuck (the live

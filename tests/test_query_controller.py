@@ -198,6 +198,20 @@ class ExplodingClient(FakeClient):
         raise BackendError("ollama died", kind=OUT_OF_MEMORY)
 
 
+class RecoveringClient(FakeClient):
+    """A brain that ran out of memory once, then answered after the move (task vxr2)."""
+
+    def __init__(self) -> None:
+        super().__init__(answer="moved")
+        self.calls = 0
+
+    def generate_stream(self, **kwargs) -> str:
+        self.calls += 1
+        if self.calls == 1:
+            raise BackendError("cudaMalloc failed: out of memory", kind=OUT_OF_MEMORY)
+        return self.answer
+
+
 class RestartingClient(FakeClient):
     """A managed backend that was stopped under us and answers after a restart."""
 
@@ -271,6 +285,38 @@ def test_a_backend_failure_is_felt_out_loud_with_the_kinds_sentence() -> None:
     spoken = [c for c in hooks.calls if c[0] == "speak"][0][1]
     assert "Sorry, I could not get an answer" in spoken
     assert AI_OUT_OF_MEMORY in spoken  # the kind's sentence rides along (#138)
+
+
+def test_an_out_of_memory_moves_the_brain_and_asks_again() -> None:
+    """Task vxr2 (crhy/voxa#9): a full card is named and fixed, not only blamed."""
+    hooks = FakeHooks(generation=1)
+    hooks.managed = True
+    hooks.conversation = True
+    note = "The RTX 4070 is full, so I moved my brain to the RTX 3050 OEM."
+    hooks.recover_memory_error = lambda: note
+    client = RecoveringClient()
+    controller = make_controller(hooks, client)
+
+    ask(controller, hooks)
+
+    assert _wait_for(lambda: ("task_end", "done") in hooks.calls)
+    assert client.calls == 2  # asked once, moved, asked again
+    assert ("answer", "moved") in hooks.calls
+    assert ("toast", note) in hooks.calls
+    assert any(note in call[1] for call in hooks.calls if call[0] == "speak")
+
+
+def test_an_out_of_memory_with_nothing_to_move_is_reported_as_it_was() -> None:
+    hooks = FakeHooks(generation=1)
+    hooks.managed = True
+    hooks.conversation = True
+    controller = make_controller(hooks, ExplodingClient())
+
+    ask(controller, hooks)
+
+    assert _wait_for(lambda: any(call[0] == "speak" for call in hooks.calls))
+    spoken = [call for call in hooks.calls if call[0] == "speak"][0][1]
+    assert AI_OUT_OF_MEMORY in spoken
 
 
 def test_a_stopped_managed_backend_is_restarted_and_waited_for_with_the_injected_clock() -> None:

@@ -21,8 +21,10 @@ if not Gtk.init_check():
     pytest.skip("no GTK display available")
 Adw.init()
 
-from voxa import window as window_module  # noqa: E402
+from voxa import preferences_mixin, window as window_module  # noqa: E402
+from voxa.hardware import GpuDevice  # noqa: E402
 from voxa.ollama import OllamaError  # noqa: E402
+from voxa.server import BackendHealth, SERVER_IDLE, SERVER_READY  # noqa: E402
 from voxa.ui.character_picker import PortraitPicker  # noqa: E402
 from voxa.ui.shell import AssistantShell  # noqa: E402
 from voxa.ui.state import AssistantState  # noqa: E402
@@ -276,3 +278,56 @@ def test_portrait_picker_is_in_the_header_not_the_bottom_controls(window) -> Non
     assert isinstance(picker, PortraitPicker)
     assert _is_descendant(picker, window)
     assert not _is_descendant(picker, window.shell._bottom_controls)
+
+
+class PickedCard3050:
+    """The Preferences "Graphics card" row with the second card selected."""
+
+    def get_selected(self) -> int:
+        return 3
+
+
+def _two_cards() -> list[GpuDevice]:
+    return [
+        GpuDevice(
+            index=0, vendor="nvidia", name="NVIDIA GeForce RTX 4070", total_vram_gb=16.0,
+            used_vram_gb=15.8, utilization_percent=97.0, device_id="nvidia:0",
+        ),
+        GpuDevice(
+            index=1, vendor="nvidia", name="NVIDIA GeForce RTX 3050 OEM", total_vram_gb=8.0,
+            used_vram_gb=0.0, utilization_percent=0.0, device_id="nvidia:1",
+        ),
+    ]
+
+
+def test_changing_the_graphics_card_restarts_the_brain_voxa_owns(window, monkeypatch) -> None:
+    """Task vxr2 (crhy/voxa#9): the choice only reaches an engine Voxa starts herself."""
+    actions: list[str] = []
+    monkeypatch.setattr(preferences_mixin, "detect_gpu_devices", lambda *args, **kwargs: _two_cards())
+    monkeypatch.setattr(window, "_restart_ai_server_async", lambda: actions.append("restart"))
+    monkeypatch.setattr(window, "_toast", actions.append)
+    monkeypatch.setattr(window, "_set_status", lambda text, busy=False: None)
+    monkeypatch.setattr(window.ai_server, "health", lambda: BackendHealth(status=SERVER_READY, owned=True))
+    window.settings.ai_backend = "ollama"
+    window.settings.gpu_device = "auto"
+
+    window._remember_gpu_choice(PickedCard3050())
+
+    assert window.settings.gpu_device == "nvidia:1"
+    assert actions == ["Moving my brain to the RTX 3050 OEM…", "restart"]
+
+
+def test_a_card_change_with_no_engine_of_hers_running_says_nothing(window, monkeypatch) -> None:
+    """Nothing of hers is loaded: the next start picks the card up, so there is nothing to say."""
+    actions: list[str] = []
+    monkeypatch.setattr(preferences_mixin, "detect_gpu_devices", lambda *args, **kwargs: _two_cards())
+    monkeypatch.setattr(window, "_restart_ai_server_async", lambda: actions.append("restart"))
+    monkeypatch.setattr(window, "_toast", actions.append)
+    monkeypatch.setattr(window.ai_server, "health", lambda: BackendHealth(status=SERVER_IDLE, owned=False))
+    window.settings.ai_backend = "ollama"
+    window.settings.gpu_device = "auto"
+
+    window._remember_gpu_choice(PickedCard3050())
+
+    assert window.settings.gpu_device == "nvidia:1"
+    assert actions == []
