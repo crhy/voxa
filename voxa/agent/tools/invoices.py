@@ -3,7 +3,8 @@
 The sentence is parsed by `voxa/agent/invoices.py`; the document is written by
 `voxa/documents.py` with the standard library only (an ODT, which the desktop's
 LibreOffice renders and prints) and opened there for the user to keep or delete.
-Nothing is sent anywhere: sending an invoice is #56.
+The tool never sends anything: "email the invoice to <contact>" opens a pre-filled
+Gmail draft the user checks and presses send in himself (#54).
 """
 
 from __future__ import annotations
@@ -13,11 +14,11 @@ from datetime import date
 from pathlib import Path
 
 from voxa import documents
-from voxa.agent import invoices
+from voxa.agent import invoices, mailflow
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
-from voxa.agent.tools import filemanage
+from voxa.agent.tools import browser, contacts, filemanage
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +62,26 @@ def _invoice_read_handler(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(invoices.spoken_invoice(invoice, today, reference))
 
 
+def _email_invoice_handler(args: dict[str, str]) -> ToolResult:
+    today = date.today()
+    found = invoices.last_invoice(today)
+    if found is None:
+        return ToolResult.failure("I have not made an invoice yet.")
+    invoice, reference = found
+    get = contacts.get_contacts
+    address = mailflow.resolve(args.get("to", ""), dict(get()) if get else {})
+    if not address:
+        return ToolResult.failure(NO_CLIENT)
+    subject = f"Invoice {reference} for {invoice.client}"
+    body = invoices.spoken_invoice(invoice, today, reference)
+    opened = browser.open_prefilled_compose(address, subject, body)
+    if not opened.ok:
+        return opened
+    return ToolResult.success(
+        f"A Gmail draft to {address} is open with the invoice details. Check it and press send when you are ready."
+    )
+
+
 def invoice_tools() -> list[Tool]:
     return [
         Tool(
@@ -77,5 +98,13 @@ def invoice_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_invoice_read_handler,
+        ),
+        Tool(
+            name="email_invoice",
+            description="Open a Gmail draft pre-filled with the last invoice, addressed to a contact name or a spoken address; the user presses send.",
+            parameters={"to": "the spoken name or address to send the invoice to"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_email_invoice_handler,
+            required=("to",),
         ),
     ]
