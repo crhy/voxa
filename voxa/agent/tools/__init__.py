@@ -18,6 +18,7 @@ from voxa.agent.tools.convosummary import convosummary_tools
 from voxa.agent.tools.databackup import databackup_tools
 from voxa.agent.tools.dates import date_tools
 from voxa.agent.tools.deals import deal_tools
+from voxa.agent.tools.demohealth import demohealth_tools
 from voxa.agent.tools.demosession import demosession_tools
 from voxa.agent.tools.desktoptheme import desktoptheme_tools
 from voxa.agent.tools.devstatus import devstatus_tools
@@ -92,6 +93,7 @@ def default_registry() -> ToolRegistry:
         *desktoptheme_tools(),
         *themetour_tools(),
         *demosession_tools(),
+        *demohealth_tools(),
         *local_music_tools(),
         *contact_tools(),
         *profile_tools(),

@@ -496,16 +496,21 @@ def _rehearse(url: str) -> ToolResult:
     return ToolResult.success(speech, detail="\n".join(lines))
 
 
-def _cue_dependencies(cue: Cue, names: list[str]) -> list[str]:
+def tool_problems(tool: str, args: dict[str, str], names: list[str]) -> list[str]:
+    """The dependency problems one cue would hit — vdemo03's preflight.
+
+    Public so the health check (demohealth) reuses exactly these dependency checks
+    instead of keeping a second copy of them.
+    """
     problems: list[str] = []
-    if cue.tool not in names:
-        return [f"{cue.tool} isn't registered"]
-    if cue.tool == "play_video" and cue.args.get("player") == "vlc":
+    if tool not in names:
+        return [f"{tool} isn't registered"]
+    if tool == "play_video" and args.get("player") == "vlc":
         from voxa.agent.player import vlc_variant
 
         if vlc_variant() is None:
             problems.append("VLC isn't installed (Flatpak org.videolan.VLC or a native vlc)")
-    if cue.tool == "theme_tour" and cue.args.get("action") == "start":
+    if tool == "theme_tour" and args.get("action") == "start":
         from voxa.agent.tools.desktoptheme import load_catalog
 
         catalog = load_catalog()
@@ -514,6 +519,20 @@ def _cue_dependencies(cue: Cue, names: list[str]) -> list[str]:
         elif not catalog:
             problems.append("the theme catalog is empty")
     return problems
+
+
+def demo_cue_problems(finale_url: str = "") -> list[str]:
+    """Every dependency problem the demo's own chapters would hit, deduplicated."""
+    names = _tool_names()
+    problems: set[str] = set()
+    for chapter in default_chapters(finale_url):
+        for cue in chapter.cues:
+            problems.update(tool_problems(cue.tool, dict(cue.args), names))
+    return sorted(problems)
+
+
+def _cue_dependencies(cue: Cue, names: list[str]) -> list[str]:
+    return tool_problems(cue.tool, dict(cue.args), names)
 
 
 def default_chapters(finale_url: str = "") -> list[Chapter]:

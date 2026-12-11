@@ -384,6 +384,44 @@ _DEMO_REPEAT = re.compile(
 )
 _DEMO_RESTORE = re.compile(r"restore\s+(?:the\s+)?demo", re.IGNORECASE)
 _DEMO_REHEARSE = re.compile(r"rehearse\s+(?:the\s+)?demo", re.IGNORECASE)
+# Capability and health help (vdemo04): the runtime capability check, the read-only preflight,
+# the last-action receipt and the redacted rehearsal report. Checked right after the demo block,
+# before the generic help gate, so "what can you do on this desktop" reaches the runtime check
+# instead of the fixed overview, and "check the demo setup" reaches the preflight.
+_CAPABILITY_HERE = re.compile(
+    r"(?:what can you do|what are you able to do|what do you do)"
+    r"(?:\s+(?:on|in)\s+(?:this|the)\s+(?:desktop|machine|computer|system|pc))",
+    re.IGNORECASE,
+)
+_HEALTH_CHECK = re.compile(
+    r"(?:check|verify)\s+(?:the\s+)?(?:demo\s+)?(?:setup|health|preflight)"
+    r"|(?:demo|system)\s+(?:health|preflight)"
+    r"|is\s+(?:the\s+)?(?:demo\s+)?setup\s+ready"
+    r"|is\s+(?:the\s+)?demo\s+(?:setup\s+)?ready",
+    re.IGNORECASE,
+)
+# Re-probe after installing something: a plain "check the demo setup" may answer from the
+# fresh cache, so these two cues force the checks to run again.
+_HEALTH_RECHECK = re.compile(
+    r"(?:check|verify)\s+(?:the\s+)?(?:demo\s+)?(?:setup|health|preflight)\s+(?:again|fresh|anew)"
+    r"|re-(?:check|probe|run)\s+(?:the\s+)?(?:demo\s+)?(?:setup|health|preflight|checks|probes)",
+    re.IGNORECASE,
+)
+_CLEAR_CHECKS = re.compile(
+    r"(?:clear|forget|drop|reset)\s+(?:the\s+)?(?:cached\s+)?(?:checks|probe\s+results)"
+    r"|re-(?:probe|run)\s+(?:the\s+)?(?:checks|probes)",
+    re.IGNORECASE,
+)
+_WHAT_HAPPENED = re.compile(
+    r"what\s+(?:happened|just\s+happened)(?:\s+with\s+(?:the\s+)?demo)?"
+    r"|what\s+did\s+you\s+(?:just\s+)?do(?:\s+with\s+(?:the\s+)?demo)?",
+    re.IGNORECASE,
+)
+_REHEARSAL_REPORT = re.compile(
+    r"(?:show|give|read|export)?\s*(?:me\s+)?(?:the\s+)?(?:redacted\s+)?"
+    r"(?:rehearsal|cue)\s+(?:timing|timings|times|report)",
+    re.IGNORECASE,
+)
 _PLAY_ANY = re.compile(r"(?:play|put\s+on|listen\s+to)\s+(.+)", re.IGNORECASE)
 _RADIO_LIST = re.compile(
     r"(?:what|which)\s+(?:radio\s+)?stations\s+(?:do\s+you\s+have|are\s+there|can\s+you\s+play)"
@@ -2181,6 +2219,22 @@ def _route_command(text: str) -> ToolCall | None:
         return call("demo_session", action="restore")
     if _DEMO_REHEARSE.fullmatch(s):
         return call("demo_session", action="rehearse")
+
+    # Capability and health help (vdemo04): runtime capability check, read-only preflight,
+    # last-action receipt and redacted rehearsal report. Before the generic help gate below,
+    # so "what can you do on this desktop" reaches the runtime check, not the fixed overview.
+    if _CAPABILITY_HERE.fullmatch(s):
+        return call("desktop_capabilities")
+    if _HEALTH_RECHECK.fullmatch(s):
+        return call("demo_health", action="check", refresh="1")
+    if _CLEAR_CHECKS.fullmatch(s):
+        return call("demo_health", action="invalidate")
+    if _HEALTH_CHECK.fullmatch(s):
+        return call("demo_health", action="check")
+    if _WHAT_HAPPENED.fullmatch(s):
+        return call("demo_health", action="what_happened")
+    if _REHEARSAL_REPORT.fullmatch(s):
+        return call("demo_health", action="report")
 
     # Explicit VLC requests (vdemo03), checked before _PLAY_ON_APP and the watch/play patterns
     # below so "... in vlc" is verified in VLC and never silently swapped for the browser.
