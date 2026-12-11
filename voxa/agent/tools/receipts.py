@@ -5,8 +5,8 @@ no OCR package is imported, so nothing has to be installed for this to work. The
 itself is the one `voxa/agent/expenses.py` keeps, so a receipt and a spoken expense land
 side by side and a wrong one is removed the same way ("undo the last expense").
 
-Receipts that arrive **from email** are still open: they need crhy/voxa#56, which needs
-#41's secrets store, and that is not on main.
+Receipts that arrive **from email** are filed the same way: the ``receipts_from_email``
+tool scans the inbox read-only and adds each receipt amount to this ledger (#56 / #62).
 """
 
 from __future__ import annotations
@@ -17,11 +17,13 @@ import subprocess
 from datetime import date
 
 from voxa import simulation
+from voxa.agent import mailread
 from voxa.agent.expenses import add, category_for
 from voxa.agent.filematch import best_match
 from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
 from voxa.agent.receipts import parse_receipt, receipt_date, receipt_what, spoken_receipt
+from voxa.agent.receiptsmail import RECEIPT_TAG, file_receipts, spoken_filed, spoken_none
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
@@ -37,6 +39,17 @@ NO_RECEIPT = "I could not find that receipt. Say its name, or the folder it is i
 NOT_AN_IMAGE = "That is not a picture I can read. A receipt photo or a scan is."
 NO_READER = "No text reader is installed here, so I cannot read a receipt off a picture."
 UNREADABLE = "I can't read a total on that receipt."
+SIMULATED_FILE = "Receipt filing from your inbox is simulated: no expenses were added."
+
+
+def _mail_settings():
+    from voxa.config import ConfigStore
+
+    return ConfigStore().load()
+
+
+def _mail_configured(settings) -> bool:
+    return bool(settings.mail_host and settings.mail_user and settings.mail_password)
 
 
 def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -165,6 +178,34 @@ def _receipt_log_handler(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(f"{spoken_receipt(amount, day, category)} From {os.path.basename(path)}.", detail=path)
 
 
+def _receipts_from_email_handler(args: dict[str, str]) -> ToolResult:
+    settings = _mail_settings()
+    if not _mail_configured(settings):
+        return ToolResult.failure(mailread.NOT_CONFIGURED)
+    if simulation.actions_simulated() and mailread.client_factory is None:
+        return ToolResult.success(SIMULATED_FILE)
+    client = mailread.connect(settings)
+    if client is None:
+        return ToolResult.failure(mailread.UNREADABLE)
+    try:
+        filed = file_receipts(client, settings.contacts)
+    finally:
+        mailread.close(client)
+    if not filed.filings:
+        return ToolResult.success(spoken_none(), detail=f"0 receipts filed, {filed.skipped} skipped")
+    try:
+        content = _read()
+        for filing in filed.filings:
+            content = add(content, filing.day, filing.amount, filing.what, tag=RECEIPT_TAG)
+        _write(content)
+    except (OSError, subprocess.SubprocessError):
+        return ToolResult.failure(REACH_ERROR)
+    return ToolResult.success(
+        spoken_filed(filed.count, filed.total),
+        detail=f"filed {filed.count}, {filed.skipped} skipped",
+    )
+
+
 def receipt_tools() -> list[Tool]:
     return [
         Tool(
@@ -176,5 +217,15 @@ def receipt_tools() -> list[Tool]:
             parameters={"path": "which receipt, e.g. the scan in my downloads"},
             risk=RiskLevel.REVERSIBLE,
             handler=_receipt_log_handler,
+        ),
+        Tool(
+            name="receipts_from_email",
+            description=(
+                "Scan the inbox for receipt emails and add each amount to the spending ledger, "
+                "tagged so the batch can be undone."
+            ),
+            parameters={},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_receipts_from_email_handler,
         ),
     ]
