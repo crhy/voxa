@@ -114,6 +114,7 @@ adaptive noise cancellation.
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
 | “My YouTube channel is …” | Remembers your channel | 🧪 |
 | “Play the latest video from my channel” | Plays your newest upload in VLC | 🧪 |
+| “watch https://youtu.be/… in vlc” | Plays that exact video in VLC — the installed Flatpak or native binary — and only reports it playing once the player has actually started; a failed launch, a stale URL or a player that never begins is reported as a failure, never silently swapped for the browser. MPRIS proves playback, not picture/sound correctness | 🧪 |
 | “Play Groove Salad” / “play some ska radio” / “put on the radio” | Internet radio in VLC: SomaFM's ten most listened stations, Bob's Ska Radio, Cowpoke Radio | ✅ |
 | “What stations do you have?” / “what station is this?” | Names the stations; says the one playing and its genre | 🧪 |
 
@@ -267,6 +268,7 @@ these commands use no network at all.
 | “Am I up to date?” | Installed and latest Spaced Linux version | 🧪 |
 | “Change to the Windows 7 dark theme” | Switches the Spaced Linux desktop theme | 🧪 |
 | “Start the theme tour” / “next theme” / “pause the theme tour” / “stop the theme tour” | Walks through every installed Spaced theme one at a time, naming each only once the switch has finished and the desktop confirms it; “stop the theme tour” puts your starting theme back | 🧪 |
+| “Start the demo” / “start the demo by itself” / “next scene” / “repeat the scene” / “pause the demo” / “stop the demo” / “rehearse the demo” | Runs the Spaced Linux filming walkthrough (`docs/demo/spaced-linux-youtube.md`) as chapters: narrated scenes driven by registered tools only, paced by you or by itself; a scene is never narrated as done before its tool reports success; rehearsal renders the cut read-only with missing dependencies and estimated timings | 🧪 |
 
 ## Pressing buttons in other programs
 

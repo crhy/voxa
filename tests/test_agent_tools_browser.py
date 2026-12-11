@@ -256,6 +256,7 @@ def test_registry_lists_all_tools():
             "date_when",
             "deal_results",
             "delete_last_note",
+            "demo_session",
             "directions",
             "disk_space",
             "doc_extract",

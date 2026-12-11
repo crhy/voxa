@@ -75,10 +75,10 @@ what is verified, and what still needs implementation.
    `flatpak install --user Voxa-<version>-x86_64.flatpak` then `flatpak run io.github.crhy.voxa`,
    or run from source (`.venv/bin/python voxa.py`). Record the version actually filmed.
 2. **Install the VLC Flatpak** (finale prerequisite): `flatpak install -y flathub org.videolan.VLC`.
-   Voxa's video player always launches `flatpak run org.videolan.VLC`
-   (`voxa/agent/player.py`, `VlcPlayer.play`), so a native-only `vlc` is **not** enough in this
-   lineage (audit A06: variant matching is a queued repair). Verify with
-   `flatpak list | grep org.videolan.VLC`.
+   Voxa matches the installed variant — the Flatpak first (the filmed, shipped path), then a native
+   `vlc` binary (`voxa/agent/player.py`, `vlc_variant`) — so a native-only install also works, but
+   the Flatpak is what gets filmed. An explicit "in vlc" request additionally verifies playback
+   within a bounded MPRIS wait (vdemo03). Verify with `flatpak list | grep org.videolan.VLC`.
 3. **Choose the finale YouTube URL.** rhY picks one video before filming (license-safe, stable,
    loads fast). It stays a placeholder `YOUTUBE_URL` in the script — the cue works with any
    URL because `play_video` resolves the address with yt-dlp (`voxa/agent/ytdlp.py:76`,
@@ -133,7 +133,7 @@ does not have it — narration must say so on camera or carry the caption from �
 | 15 | Installer (Calamares) + live USB try-before-install | spaced `README.md` "Try it and install it", `docs/BOOTING.md` | **not on an installed host**: no `calamares` package, no `/usr/local/bin/install-spaced-linux` | Chapter A, narration + B-roll from a live USB/VM | optional; cannot be run here |
 | 16 | Voxa dictation: mode, spoken punctuation, "scratch that" correction | voxa `voxa/agent/spoken_text.py` (`_PHRASES`, `_STOP`, `_UNDO`), `docs/VOICE_COMMANDS.md` | Voxa tooling in repo; app not installed yet (§4.1) | Scene 7, visible | 🧪 + A02 open (vaudit02 landed no changes) → **needs rehearsal** |
 | 17 | Voxa website open / web search / read / click / go back | voxa `voxa/agent/tools/browser.py`, `web.py`; CAPABILITIES evidence (open_site 3/3, web_search 2/2, read_page+click_on+search_web 4/4) | — | Scene 8, visible | available ✅ |
-| 18 | Voxa plays a YouTube URL in VLC | voxa `media.py:play_video` → `ytdlp.resolve(url)` → `VlcPlayer` | **VLC not installed** (§4.2 installs it); A06 open: success is reported at launch, playback unverified | Scene 9, visible | needs setup + **needs rehearsal**; verified playback needs implementation (A06 → vdemo03) |
+| 18 | Voxa plays a YouTube URL in VLC | voxa `media.py:play_video` → `ytdlp.resolve(url)` → `VlcPlayer` | **VLC not installed** (§4.2 installs it); A06 addressed for explicit "in vlc" requests (vdemo03): variant matching + bounded MPRIS verification, failures reported | Scene 9, visible | needs setup + **needs rehearsal**; live picture/sound check stays manual |
 | 19 | Screenshots (B-roll) | voxa `voxa/agent/tools/screenshot.py` | — | optional B-roll | 🧪 |
 
 The changelog was checked beyond this example list: other 12.26 items (X-server CVE rebuild,
@@ -147,6 +147,13 @@ build-time or not installed; none is filmed. Installed-line items already shippe
 
 One take per scene. Screen recorded at 1080p; room microphone recorded separately so the
 operator's voice and Voxa's are both clean.
+
+The demo runner (`demo_session`, vdemo03) walks these same scenes as chapters: each chapter
+narrates its line and invokes only the registered tools below, advancing on narration completion
+rather than fixed sleeps. "start the demo" paces by hand (next/back/repeat), "start the demo by
+itself" runs the cut on its own; "rehearse the demo" estimates the narration and tour durations
+before filming, and the `cues` action exports the measured per-chapter timings for the editing
+pass. The scene headings below remain the authority for the cut; the runner's chapters mirror them.
 
 ### Scene 1 — Cold open (0:00–0:25)
 
@@ -320,24 +327,30 @@ operator's voice and Voxa's are both clean.
 
 ### Scene 9 — Finale: a YouTube URL playing in VLC (10:15–11:10)
 
-- **PREREQUISITE (setup, §4.2):** the VLC Flatpak is installed. Without it, `play_video` falls
-  back to browser playback (`media.py:88`) and the scene must not claim VLC.
-- **OPERATOR:** the finale URL is rhY's choice, filled into `YOUTUBE_URL` before filming.
-- **SAY TO VOXA:** `"watch YOUTUBE_URL"` → `_WATCH_ANY` → `play_video` (`intents.py:2983`) →
-  yt-dlp resolves the URL (`ytdlp.py:76`) → `VlcPlayer.play` launches the VLC Flatpak
-  (`player.py:215–259`).
+- **PREREQUISITE (setup, §4.2):** the VLC Flatpak is installed (a native `vlc` also works; the
+  Flatpak is what gets filmed). An explicit "in vlc" request never degrades to the browser: with
+  no VLC installed the cue fails explicitly (`media.py:116–118`) and the scene must not claim VLC.
+- **OPERATOR:** the finale URL is rhY's choice, filled into `YOUTUBE_URL` before filming (or set
+  `VOXA_DEMO_YOUTUBE_URL` and run the demo runner, §10).
+- **SAY TO VOXA:** `"watch YOUTUBE_URL in vlc"` → `_WATCH_VLC` → `play_video {player: vlc}`
+  (`intents.py:2187–2189`) → yt-dlp resolves the URL (`ytdlp.py:76`) → `VlcPlayer(variant).play`
+  launches the matched VLC (`player.py:246–293`) → a bounded MPRIS wait confirms playback began
+  (`player.py:200–222`, `media.py:109–131`).
   *(Do not say "play YOUTUBE_URL" — that routes to `play_music`, audio-only with a local-music
-  search first. "play the video YOUTUBE_URL" also works: `_PLAY_THE_VIDEO` → `play_video`.)*
-- **Expected audible:** "Playing <title>." (`media.py:92`).
+  search first. "play the video YOUTUBE_URL in vlc" routes the same way. Without "in vlc" the
+  request keeps the old VLC-or-browser behaviour, so always say "in vlc" for this scene.)*
+- **Expected audible:** "Playing <title>." — said only after playback is observed
+  (`media.py:131`). Failure lines, each honest: "VLC isn't installed, so I can't play that in
+  VLC." / "I couldn't resolve YOUTUBE_URL for VLC: <reason>." / "I couldn't start VLC." /
+  "VLC started, but playback didn't begin."
 - **Expected result:** VLC opens with the chosen video playing picture and sound.
-- **Verification gap (A06, open):** the tool reports success at launch and ignores the launch
-  result; no playback-state check exists in this lineage. Until vdemo03 lands, the operator
-  **must confirm visible playback on screen before the cut**, and the final picture/sound check
-  stays a manual pre-publish step (audit §"Filming capabilities", item 6). Recovery cue: if VLC
-  does not appear, check `flatpak list | grep org.videolan.VLC`, re-run the cue once, and if it
-  still fails, fall back to the narrated browser result and label the take.
-- **Status:** `needs rehearsal` + `needs implementation` for verified playback (A06 → vaudit05
-  landed no changes; **vdemo03** owns it, acceptance in §11).
+- **Verification limits (A06, addressed for the explicit path):** the bounded MPRIS observation
+  proves the player reports playing within `PLAYBACK_VERIFY_SECONDS` (20 s); it cannot prove
+  picture and sound are correct. The final picture/sound check stays a manual pre-publish step
+  (audit §"Filming capabilities", item 6). Recovery cue: if the cue fails, check
+  `flatpak list | grep org.videolan.VLC`, re-run the cue once, and if it still fails, fall back to
+  the narrated browser result and label the take.
+- **Status:** `needs rehearsal` (A06 closed for the explicit path by **vdemo03**; acceptance in §11).
 - **Transition:** let the video play ~15 s, then cut to the close.
 
 ### Scene 10 — Close (11:10–11:40)
@@ -426,7 +439,8 @@ the filming day, never from this document's list.
 | New/save document | `file_dialog` new/save (`intents.py:3300–3307`) |
 | Open site / URL | `open_site`, `open_url` (`voxa/agent/tools/browser.py:123/137`) |
 | Web search, read, click, back | `web_search` (`browser.py:267`), `search_web`/`read_page`/`click_on`/`go_back`/`browse` (`voxa/agent/tools/web.py:167–260`) |
-| YouTube play/search, channel, media control | `play_video`, `play_music`, `play_latest`, `set_youtube_channel`, `media_control`, `now_playing` (`voxa/agent/tools/media.py:185–224`); `play_youtube`, `search_youtube` (`browser.py:244/252`) |
+| YouTube play/search, channel, media control | `play_video` — with `player=vlc`: variant matching + bounded MPRIS playback verification, failures reported (vdemo03, `media.py:109–131`); `play_music`, `play_latest`, `set_youtube_channel`, `media_control`, `now_playing` (`voxa/agent/tools/media.py`); `play_youtube`, `search_youtube` (`browser.py:244/252`) |
+| Narration chapter engine for this cut | `demo_session` — `voxa/agent/tools/demosession.py` (vdemo03): chapters advance on narration completion, not fixed sleeps; start/next/back/pause/resume/stop/repeat/restore; rehearsal mode; cue-timing export; restore runs at the end |
 | Update / install by voice (not filmed) | `update_system` (`voxa/agent/tools/sysupdate.py:132`), `install_app`/`uninstall_app` (`voxa/agent/tools/appstore.py:182`) |
 | Screenshot, apps, windows, volume, timers | `take_screenshot`, `open_app`/`close_app`/`minimize_all`/`list_open_windows`, `system_volume`, `set_timer`/`tell_time` |
 
@@ -434,14 +448,19 @@ the filming day, never from this document's list.
 
 | Gap | Evidence | Owner |
 |---|---|---|
-| Narration chapter engine: scenes advance on speech completion, not fixed sleeps; next/back/repeat; rehearsal mode; restoration | audit "Filming capabilities" item 3 | **vdemo03** |
-| VLC variant matching + bounded playback verification | A06 — `player.py:255` always launches the Flatpak; `media.py:88` fallback; success at launch. vaudit05 ran `rc=0: no changes` | **vdemo03** (after vaudit05's empty run) |
 | Dictation target ownership and stop ordering | A02 — vaudit02 ran `rc=0: no changes`; live typing risk remains | unqueued fix; rehearsal discipline until then |
 | Backend lifecycle ownership (start/stop races) | A01 — vaudit01 parked/failed | unqueued; avoid backend switches while filming |
 | Capability preflight + spoken health help with available/missing/unverified split | audit item 4 (partial: `voxa_help`, `system_health` exist) | **vdemo04** |
 | Action receipts and redacted timing records | audit item 5 | **vdemo04** |
 | Voice workspace navigation | no workspace action in `compiz.py`; cube covers faces only | not queued — narration only |
 | Spin-stop phrase ambiguity | bare "stop" → `media_control` stop (`_STOP`), not `spin_stop` (`intents.py:611`) | script workaround: say "stop spinning the cube"; CAPABILITIES' "'spin cube' … 'stop'" row should be corrected |
+
+The two vdemo03 gaps above shipped: the narration chapter engine is `demo_session`
+(`voxa/agent/tools/demosession.py` — chapters advance on narration completion, next/back/repeat,
+pause/resume/stop, rehearsal mode, cue-timing export, restore at the end), and VLC variant
+matching + bounded playback verification is `vlc_variant` + `MprisPlayer.wait_until_playing`
+(`voxa/agent/player.py`) with the explicit path in `media.py:_play_video_in_vlc`. The default
+play_video path (no "in vlc") still reports at launch and keeps its browser fallback.
 
 ## 11. Acceptance cases for the next two tasks
 
@@ -476,13 +495,14 @@ the filming day, never from this document's list.
 
 Every voice cue in the cut, checked against the router and registry on 2026-12-10
 (`voxa/agent/intents.py`, `voxa/agent/tools/*`, registry built with `default_registry()`,
-261 tools). The focused regression test `tests/test_demo_script_registry.py` re-checks the
+263 tools). The focused regression test `tests/test_demo_script_registry.py` re-checks the
 block below against the registry on every run, so a renamed or removed tool breaks the test
 until the script is corrected.
 
 ```demo-tools
 change_theme
 theme_tour
+demo_session
 compiz_control
 open_app
 close_app
@@ -540,8 +560,13 @@ system_health
 | "read this page" | `_READ_PAGE` (`intents.py:1495`) | `read_page` | "Here's what's on the page." | yes |
 | "click on History" | `_CLICK` (`intents.py:1498`) | `click_on` | "Clicked History." | yes |
 | "go back" | `_GO_BACK` (`intents.py:1528`) | `go_back` | page returns | yes |
-| "watch YOUTUBE_URL" | `_WATCH_ANY` (`intents.py:339`) | `play_video` | "Playing <title>." | yes — resolve accepts URLs (`ytdlp.py:76`); VLC Flatpak required (§4.2); playback unverified until vdemo03 |
-| "play the video YOUTUBE_URL" | `_PLAY_THE_VIDEO` (`intents.py:348`) | `play_video` | "Playing <title>." | yes |
+| "watch YOUTUBE_URL in vlc" | `_WATCH_VLC` (`intents.py:407`, checked at `2187`) | `play_video {player: vlc}` | "Playing <title>." only after observed playback; honest failure lines otherwise (`media.py:109–131`) | yes — vdemo03: variant matching, bounded MPRIS verification, no browser swap; live picture/sound check stays manual |
+| "watch YOUTUBE_URL" / "play the video YOUTUBE_URL" | `_WATCH_ANY` / `_PLAY_THE_VIDEO` | `play_video` | "Playing <title>." at launch | yes — resolve accepts URLs (`ytdlp.py:76`); VLC Flatpak required (§4.2); the default path still reports at launch — use "in vlc" for verified playback |
+| "start the demo" / "start the demo by itself" | `_DEMO_START` (`intents.py:368`, checked at `2164`) | `demo_session {action: start, auto}` | "The demo: 10 chapters, running by itself. Starting with Cold open." / the first chapter's line | yes — vdemo03 |
+| "next scene" / "go back a scene" / "repeat the scene" | `_DEMO_NEXT` / `_DEMO_BACK` / `_DEMO_REPEAT` (`intents.py:372–384`) | `demo_session` | the next/previous/current chapter's line | yes — vdemo03; a chapter whose work has not settled is not left behind |
+| "pause the demo" / "resume the demo" | `_DEMO_PAUSE` / `_DEMO_RESUME` (`intents.py:377–378`) | `demo_session` | "Demo paused." / "Demo resumed." | yes — vdemo03; controls stay responsive during narration |
+| "stop the demo" / "restore the demo" | `_DEMO_STOP` / `_DEMO_RESTORE` (`intents.py:379`, `385`) | `demo_session` | "Demo stopped." + the theme tour's restore line when the tour started | yes — vdemo03 |
+| "rehearse the demo" | `_DEMO_REHEARSE` (`intents.py:386`) | `demo_session {action: rehearse}` | "Rehearsal only — nothing has been touched. 10 chapters, about …" + missing dependencies | yes — vdemo03; read-only, no desktop side effects |
 | "pause the music" / "resume" | `_PLAY_PAUSE` | `media_control` | player pauses/resumes | yes |
 | "Voxa, pause" | window-level | — | caption Paused | yes |
 | "install GIMP" / "update Spaced Linux" | `_INSTALL_APP` / `_UPDATE_SYSTEM` | `install_app` / `update_system` | (narrated only — §3.1 forbids running them on camera) | yes, routes exist; not filmed |
@@ -556,8 +581,11 @@ system_health
 2. **Hyprland is a theme preset**, applied by `spaced-switch-theme` — not a Wayland session
    switch. Its wallpaper may fall back on this host (`spaced-wallpapers` 2026.10-2 installed;
    12.26 needs 2026.12-1). Re-enumerate at rehearsal.
-3. **A06 (playback) is open**: `play_video` reports success at launch. The finale needs a live
-   picture/sound check by rhY before publish; vdemo03 adds bounded verification.
+3. **A06 (playback) is addressed for explicit VLC requests** (vdemo03): `play_video` with
+   `player=vlc` matches the installed variant, verifies playback within a bounded MPRIS wait and
+   reports every failure honestly. The default path (no "in vlc") still reports at launch. The
+   finale needs a live picture/sound check by rhY before publish either way — MPRIS proves the
+   player is playing, not that picture and sound are correct.
 4. **A02 (dictation ownership) is open**: typing acts on the focused window with no per-session
    target check; a wrong-window take is possible. Rehearse; keep the label if it happens.
 5. **A01 (backend lifecycle) failed its gate** (parked): do not switch Voxa's backend on camera;

@@ -26,6 +26,7 @@ model and take a few seconds.
 | Say | Voxa does |
 |---|---|
 | "play lo-fi beats on YouTube" | Searches YouTube and plays the top result |
+| "watch https://youtu.be/… in vlc" | Plays that exact video in VLC — the installed Flatpak or native binary — and only reports it playing once VLC has actually started; a failed launch, an unresolvable URL or a player that never begins is reported as a failure, never silently swapped for the browser |
 | "search youtube for cat videos" | Searches YouTube without playing anything |
 | "play simon and garfunkel" | Searches your Music folder first, then falls back to YouTube |
 | "open UFO in Audacious" | Opens matching tracks from your Music folder in Audacious |
@@ -59,6 +60,22 @@ The tour reads the installed catalog from `/usr/share/spaced-themes/themes.json`
 applies each theme with the real Spaced switcher. A theme is named only once the switch has
 finished and the desktop confirms it; a switch that fails, hangs or cannot start is reported as a
 failure, never as done. A theme you change yourself after starting the tour is never overwritten.
+
+## Demo
+
+| Say | Voxa does |
+|---|---|
+| "start the demo" | Runs the Spaced Linux walkthrough as chapters, paced by you: each scene is narrated and its tools run, then it waits for your next cue |
+| "start the demo by itself" | The same walkthrough running on its own: a scene advances when its narration and its work have both finished |
+| "next scene" / "go back a scene" / "repeat the scene" | Moves one scene forward, back, or runs the current one again |
+| "pause the demo" / "resume the demo" | Holds the demo where it is, then picks it up again |
+| "stop the demo" / "restore the demo" | Ends the demo; the desktop theme goes back if the demo started the theme tour |
+| "rehearse the demo" | Renders the whole cut read-only: what is missing and the estimated timings, with nothing touched on the desktop |
+
+The demo walks the scenes of `docs/demo/spaced-linux-youtube.md` through already-registered tools
+only — there is no second planner. A scene is never narrated as done before its tool reports
+success, and a failed step ends the session honestly. The finale video URL is yours: give it with
+"start the demo" or set `VOXA_DEMO_YOUTUBE_URL`; it is never invented.
 
 ## Personal details
 

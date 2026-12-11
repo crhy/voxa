@@ -136,6 +136,7 @@ _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.transcribe_file", ("transcriber",)),
     ("voxa.agent.tools.typing", ("LAST_REPLY",)),
     ("voxa.agent.tools.themetour", ("SPEAK",)),
+    ("voxa.agent.tools.demosession", ("SPEAK", "INVOKE")),
 )
 
 
