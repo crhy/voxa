@@ -1567,6 +1567,15 @@ _BROWSE = _LazyPattern(
 _READ_PAGE = _LazyPattern(
     r"read (?:this|the) page|read this to me|what does (?:this|the) page say", re.IGNORECASE
 )
+_DOWNLOAD_FILE = _LazyPattern(
+    r"download\s+(?:the|this|that)?\s*(?P<noun>file|link|document|report|invoice|pdf)"
+    r"(?:\s+(?P<name>.+))?",
+    re.IGNORECASE,
+)
+_WAIT_FOR = _LazyPattern(
+    r"wait\s+until\s+(?:the\s+)?page\s+shows\s+(?P<text>.+)",
+    re.IGNORECASE,
+)
 _CLICK = _LazyPattern(
     r"click (?:on )?(.+)|press the (.+) button|follow the (.+) link", re.IGNORECASE
 )
@@ -1717,6 +1726,8 @@ ROUTED_TOOLS = frozenset(
         "search_site",
         "scroll",
         "go_back",
+        "download_file",
+        "wait_for",
         "press_button",
         "list_buttons",
         "read_window",
@@ -2696,6 +2707,14 @@ def _route_command(text: str) -> ToolCall | None:
         return call("read_page")
     if _READ_CLIPBOARD.fullmatch(s):
         return call("read_clipboard_aloud")
+    download_match = _DOWNLOAD_FILE.fullmatch(s)
+    if download_match:
+        link = (download_match.group("name") or download_match.group("noun")).strip()
+        if link:
+            return call("download_file", link=link)
+    wait_match = _WAIT_FOR.fullmatch(s)
+    if wait_match:
+        return call("wait_for", text=wait_match.group("text").strip())
     ui_in_match = _UI_PRESS_IN.fullmatch(s)
     if ui_in_match:
         return call("press_button", label=ui_in_match.group(1), app=ui_in_match.group(2))

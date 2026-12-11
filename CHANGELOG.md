@@ -4,6 +4,12 @@
 
 ### New
 
+- **"Download the file/link/invoice …" and "wait until the page shows …" reach the browser tools** (f667; crhy/voxa#40).
+  Both route by voice to the already-built browser tools: "download the file", "download the invoice",
+  "download that link" and "download the document report.pdf" call `download_file` (saving into
+  `~/Downloads/Voxa`), and "wait until the page shows done" or "… order confirmed" call `wait_for`;
+  "download the iso", "save the file" and "send the email" keep their own tools.
+  `tests/test_f667_download_wait_routing.py`.
 - **"Find my tracking number" and "find my flight confirmation" search the inbox** (f663; crhy/voxa#62).
   Both route to the read-only `mail_find` tool: "find my tracking number", "find my parcel" and
   "find my package" search for tracking numbers, and "find my flight confirmation", "find my hotel
