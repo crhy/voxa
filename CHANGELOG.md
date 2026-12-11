@@ -4,6 +4,13 @@
 
 ### New
 
+- **Receipts in the inbox go into the spending ledger** (f652; crhy/voxa#62).
+  The `receipts_from_email` tool scans the newest messages of the configured IMAP account
+  (strictly read-only: INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved,
+  sent or marked), keeps the receipt candidates whose body carries a money amount, and files
+  each amount with the message's own date and sender under a fixed tag so the batch can be
+  filtered or undone; a known contact is never filed, tickets and tracking numbers stay out of
+  this slice, and the read-back is "Filed N receipts, X.". `tests/test_f652_receipts_from_email.py`.
 - **Calendar sync pulls a CalDAV collection over REPORT into the local calendar** (f649; crhy/voxa#55).
   A `calendar_sync_url` whose path does not end in .ics addresses a CalDAV collection: the
   `calendar_sync` tool REPORTs a calendar-query (Depth 1) with Basic auth from the URL's userinfo
