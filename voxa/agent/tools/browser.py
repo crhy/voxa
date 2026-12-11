@@ -288,6 +288,21 @@ def compose_gmail(args: dict[str, str]) -> ToolResult:
     return _open(GMAIL_COMPOSE, "Opening a new Gmail message.")
 
 
+def prefilled_compose_url(to: str, subject: str, body: str) -> str:
+    """The Gmail compose URL with recipient, subject and body already filled in."""
+    return (
+        f"{GMAIL_COMPOSE}"
+        f"&to={urllib.parse.quote(to, safe='')}"
+        f"&su={urllib.parse.quote(subject, safe='')}"
+        f"&body={urllib.parse.quote(body, safe='')}"
+    )
+
+
+def open_prefilled_compose(to: str, subject: str, body: str) -> ToolResult:
+    """Open a Gmail draft pre-filled for one recipient; nothing is sent - the user presses send."""
+    return _open(prefilled_compose_url(to, subject, body), f"Opening a Gmail message to {to}.")
+
+
 def web_search(args: dict[str, str]) -> ToolResult:
     query = args["query"]
     return _open(f"https://duckduckgo.com/?q={urllib.parse.quote(query)}", f"Searching the web for {query}.")

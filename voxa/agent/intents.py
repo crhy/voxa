@@ -1407,6 +1407,10 @@ _TRIP_COST = _LazyPattern(
     re.IGNORECASE,
 )
 _INVOICE_KIND = r"(?:invoice|delivery\s+slip)s?"
+_INVOICE_EMAIL = _LazyPattern(
+    rf"(?:email|send)\s+(?:me\s+)?(?:the\s+)?(?:last|newest|most recent)?\s*{_INVOICE_KIND}\s+to\s+(?P<to>.+)",
+    re.IGNORECASE,
+)
 _INVOICE_MADE = _LazyPattern(
     rf"(?:make|create|generate|write|draft|issue|build)\s+(?:me\s+)?(?:an?|the|one)?\s*(?:new\s+)?{_INVOICE_KIND}"
     rf"\b(?:[\s,:]+(?P<rest>.*))?",
@@ -1794,6 +1798,7 @@ ROUTED_TOOLS = frozenset(
         "trip_cost",
         "make_invoice",
         "invoice_read",
+        "email_invoice",
         "import_statement",
         "statement_compare",
         "statement_report",
@@ -2275,6 +2280,9 @@ def _route_command(text: str) -> ToolCall | None:
         return call("expense_undo")
     if _EXPENSE_SHEET.fullmatch(s):
         return call("expense_spreadsheet")
+    invoice_email = _INVOICE_EMAIL.fullmatch(s)
+    if invoice_email:
+        return call("email_invoice", to=invoice_email.group("to"))
     invoice_made = _INVOICE_MADE.fullmatch(s)
     if invoice_made:
         return call("make_invoice", line=s)

@@ -59,6 +59,13 @@
   carrier, tracking number and status - messages without a token are skipped, and ticket or
   confirmation-code emails are not filed because no filing destination exists for them yet.
   `tests/test_f654_tracking_from_email.py`.
+- **"Email the invoice to Bob" opens a pre-filled Gmail draft** (f658; crhy/voxa#54).
+  The `email_invoice` tool takes the last invoice made, resolves the spoken name or address
+  through the contact book (`mailflow.resolve`), and opens Gmail's compose window with recipient,
+  subject and the spoken invoice details already filled in; nothing is sent by the tool - the user
+  checks the draft and presses send. Before any invoice exists it says "I have not made an invoice
+  yet.", and an unknown contact with no address in the utterance asks "Who is the invoice for?".
+  `tests/test_invoice_tools.py`.
 - **The newest inbox email gets an AI summary** (f655; crhy/voxa#56).
   The `summarize_email` tool reads the newest message of the configured IMAP account strictly
   read-only (INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved, sent or
