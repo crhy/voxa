@@ -4,6 +4,11 @@
 
 ### New
 
+- **"Outline this page" lists what the open page offers** (f664).
+  "Outline this page", "outline the page", "list what's on this page" and "list the buttons on
+  this page" route to the already-built `page_outline` tool, which lists the links, buttons and
+  fields on the open page; "read the page", "summarize this page", "go back" and web search keep
+  their routes. `tests/test_f664_page_outline_routing.py`.
 - **Spoken secrets go to the keyring, not to a read-back fact** (f661; crhy/voxa#41).
   "Remember my password is …", "set my password to …", "save my pin …" and "store my token …"
   route to `save_secret`, and "forget my wifi password" / "forget my password" route to
