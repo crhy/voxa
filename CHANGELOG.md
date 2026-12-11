@@ -42,6 +42,14 @@
   short paragraph; with no brain installed, or one that raises, the record falls back to the sentence
   rules byte for byte and the note is never lost. Consent-gated live capture and speaker identification
   beyond "Name:" prefixes stay open. `tests/test_f648_meeting_summary_writer.py`.
+- **Calendar sync pulls a CalDAV collection over REPORT into the local calendar** (f649; crhy/voxa#55).
+  A `calendar_sync_url` whose path does not end in .ics addresses a CalDAV collection: the
+  `calendar_sync` tool REPORTs a calendar-query (Depth 1) with Basic auth from the URL's userinfo
+  when present - the request URL never carries the credentials - parses the VEVENTs out of the
+  calendar-multistatus response and adds only what is new through the same UID / SUMMARY+DTSTART
+  dedupe; a plain .ics URL keeps f646's GET path unchanged, and the read-back is "Synced N events,
+  M new." PROPFIND-based discovery, two-way sync, periodic sync and push stay open.
+  `tests/test_f649_caldav_sync.py`.
 - **Calendar sync pulls events from a calendar URL into the local calendar** (f646; crhy/voxa#55).
   The `calendar_sync` tool GETs the configured `calendar_sync_url` (a plain .ics over HTTP(S), stdlib
   urllib through the same opener seam as Home Assistant), parses the VEVENTs (SUMMARY, DTSTART, DTEND,

@@ -1,8 +1,10 @@
-"""The calendar_sync tool: pull the configured .ics URL into the local calendar (crhy/voxa#55).
+"""The calendar_sync tool: pull the configured calendar URL into the local calendar (crhy/voxa#55).
 
-Read-only from the calendar's point of view: it fetches the configured URL and adds only new
-events to the local store, never overwriting or removing a local entry. The synced-UID list lives
-in a small sidecar next to reminders.json so an event is not re-added when its title drifts.
+A plain .ics URL is GET; a URL whose path does not end in .ics addresses a CalDAV collection and is
+pulled by an HTTP REPORT with Basic auth from the URL's userinfo when present. Read-only from the
+calendar's point of view: it fetches the configured URL and adds only new events to the local
+store, never overwriting or removing a local entry. The synced-UID list lives in a small sidecar
+next to reminders.json so an event is not re-added when its title drifts.
 """
 
 from __future__ import annotations
@@ -13,7 +15,15 @@ import os
 import subprocess
 
 from voxa.agent import actionlog
-from voxa.agent.calendar_sync import CalendarSyncError, fetch, merge, parse_events
+from voxa.agent.calendar_sync import (
+    CalendarSyncError,
+    fetch,
+    fetch_caldav,
+    is_caldav_url,
+    merge,
+    parse_events,
+    parse_multistatus,
+)
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -68,12 +78,13 @@ def calendar_sync_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(NOT_CONFIGURED)
     if actions_simulated():
         return ToolResult.success(SIMULATED)
+    caldav = is_caldav_url(url)
     try:
-        text = fetch(url)
+        text = fetch_caldav(url) if caldav else fetch(url)
     except CalendarSyncError:
         return ToolResult.failure(REACH_ERROR)
     try:
-        events = parse_events(text)
+        events = parse_multistatus(text) if caldav else parse_events(text)
     except CalendarSyncError:
         return ToolResult.failure(READ_ERROR)
     try:
