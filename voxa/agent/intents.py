@@ -1567,6 +1567,22 @@ _BROWSE = _LazyPattern(
 _READ_PAGE = _LazyPattern(
     r"read (?:this|the) page|read this to me|what does (?:this|the) page say", re.IGNORECASE
 )
+# crhy/voxa#63: bare "submit the form" sends an empty confirm (the tool's refusal then asks for
+# the yes); "yes, submit the form" sends confirm="yes" through the same pattern's confirm group.
+_FORM_READ = _LazyPattern(
+    r"read\s+(?:my|this|the)?\s*form"
+    r"|what fields does (?:my|this|the)?\s*form have"
+    r"|list (?:my|this|the)?\s*form fields",
+    re.IGNORECASE,
+)
+_FORM_FILL = _LazyPattern(
+    r"fill\s+(?:in|out)?\s*(?:the|this|my)?\s*form",
+    re.IGNORECASE,
+)
+_FORM_SUBMIT = _LazyPattern(
+    r"(?P<confirm>yes,?\s+)?(?:submit|send)\s+(?:the|this)?\s*form",
+    re.IGNORECASE,
+)
 _CLICK = _LazyPattern(
     r"click (?:on )?(.+)|press the (.+) button|follow the (.+) link", re.IGNORECASE
 )
@@ -1720,6 +1736,9 @@ ROUTED_TOOLS = frozenset(
         "press_button",
         "list_buttons",
         "read_window",
+        "form_read",
+        "form_fill",
+        "form_submit",
         "set_timer",
         "set_reminder",
         "list_reminders",
@@ -2146,6 +2165,15 @@ def _route_command(text: str) -> ToolCall | None:
         return None
     if _BRIEFING.fullmatch(s):
         return call("daily_briefing")
+    # Before is_compound: "yes, send the form" chains a confirm word and a command verb, so the
+    # compound guard would drop it before the form tools are ever reached (crhy/voxa#63).
+    if _FORM_READ.fullmatch(s):
+        return call("form_read")
+    if _FORM_FILL.fullmatch(s):
+        return call("form_fill")
+    form_submit_match = _FORM_SUBMIT.fullmatch(s)
+    if form_submit_match:
+        return call("form_submit", confirm="yes" if form_submit_match.group("confirm") else "")
     if is_compound(s):
         type_match = _TYPE.fullmatch(s)
         if type_match and not _DOCUMENT.match(type_match.group(1)):
