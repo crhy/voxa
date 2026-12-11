@@ -402,6 +402,7 @@ def test_registry_lists_all_tools():
             "read_window",
             "recall_fact",
             "receipt_log",
+            "receipts_from_email",
             "recite_poem",
             "remember_fact",
             "rename_file",
