@@ -7,8 +7,8 @@ signal really carries speech, so a genuine user turn is still heard.
 """
 
 from voxa.attribution import SourceEvidence
-from voxa.bargein import is_whisper_hallucination, scripts_disagree
 from voxa.bargectl import HOLD, INTERRUPT, BargeInController
+from voxa.bargein import is_whisper_hallucination, scripts_disagree
 
 DT_MS = 100.0
 HERS = "The weather is clear today and the sun is out."

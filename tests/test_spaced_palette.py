@@ -23,8 +23,7 @@ if not Gtk.init_check():  # pragma: no cover - headless guard
     raise unittest.SkipTest("no GTK available")
 Adw.init()
 
-from voxa.ui import spaced_palette  # noqa: E402
-from voxa.ui.spaced_palette import SpacedPalette, read_dark, read_css, spaced_config_dir  # noqa: E402
+from voxa.ui.spaced_palette import SpacedPalette, read_css, read_dark, spaced_config_dir  # noqa: E402
 
 
 def _make_manager() -> Adw.StyleManager:

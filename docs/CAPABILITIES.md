@@ -326,8 +326,9 @@ these commands use no network at all.
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
 download (#75), messages, email triage, calendar sync, phone calls, purchases and the other assistant plans (#41–#67).
 For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
-phone number) said and read back; still open there: using those fields inside forms, and speaking
-a secret without its value reaching the action log.
+phone number) said and read back; speaking a secret by voice is in too: kept and forgotten by name,
+the reply names the key only, and the value never reaches the action log. Still open there: using
+those fields inside forms.
 download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67).
 Email reading is built (#56 part 1) and replying by dictation is built too (#56); unsubscribing,
 archiving in bulk and finding receipts, tickets and tracking numbers are not.

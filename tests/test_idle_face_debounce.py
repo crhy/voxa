@@ -6,7 +6,8 @@ the top-right while idle"). ``commit_face_state`` only shows a state once it has
 so a room-noise hold that never really began a prompt never reaches the face.
 """
 
-from voxa.ui.state import (AssistantState as S, FACE_STATE_DEBOUNCE_S, commit_face_state)
+from voxa.ui.state import FACE_STATE_DEBOUNCE_S, commit_face_state
+from voxa.ui.state import AssistantState as S
 
 
 def test_a_short_blip_never_shows() -> None:

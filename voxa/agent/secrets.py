@@ -20,6 +20,7 @@ import subprocess
 from typing import Protocol
 
 from voxa import simulation
+from voxa.agent.actionlog import register_secret_value
 from voxa.agent.host import host_command
 from voxa.agent.result import ToolResult
 
@@ -91,6 +92,9 @@ class SecretStore:
         value = (value or "").strip()
         if not key or not value:
             return ToolResult.failure(NO_VALUE)
+        # The value was spoken: register it so the action log masks it even when
+        # the store refuses below (the heard text and args still carry it).
+        register_secret_value(value)
         if len(value) > VALUE_MAX:
             return ToolResult.failure(TOO_LONG)
         if self.backend is None:

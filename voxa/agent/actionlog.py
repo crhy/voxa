@@ -2,6 +2,11 @@
 
 Pure Python: no GTK, no host access. The log is a JSONL file, one record per
 line, so it can be read, rotated and summarised without any special tooling.
+
+A secret's value is registered here by voxa/agent/secrets.py whenever it passes
+through the keyring store, and every appended record is masked before it is
+written: this one chokepoint covers every log site, so a value spoken into a
+save_secret command never reaches the file.
 """
 
 from __future__ import annotations
@@ -10,13 +15,52 @@ import json
 import logging
 import os
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ActionLog", "ActionRecord", "default_path", "summarize"]
+__all__ = ["ActionLog", "ActionRecord", "REDACTED_MARKER", "default_path", "register_secret_value", "summarize"]
+
+REDACTED_MARKER = "(value)"
+
+_secret_values: set[str] = set()
+_secret_lock = threading.Lock()
+
+
+def register_secret_value(value: str) -> None:
+    """Remember a secret's value so the action log never writes it down.
+
+    Called by the keyring store whenever a value passes through it; the longest
+    registered value is masked first, so a shorter one cannot cut into it.
+    """
+    value = (value or "").strip()
+    if value:
+        with _secret_lock:
+            _secret_values.add(value)
+
+
+def _mask(text: str) -> str:
+    if not text:
+        return text
+    with _secret_lock:
+        values = sorted(_secret_values, key=len, reverse=True)
+    for value in values:
+        if value in text:
+            text = text.replace(value, REDACTED_MARKER)
+    return text
+
+
+def _redact_record(record: ActionRecord) -> ActionRecord:
+    """Mask registered secret values in heard, args and detail; the record's
+    shape, ok and speech fields stay as they are."""
+    args = {key: _mask(value) for key, value in record.args.items()}
+    heard = _mask(record.heard)
+    detail = _mask(record.detail)
+    if heard == record.heard and args == record.args and detail == record.detail:
+        return record
+    return replace(record, heard=heard, args=args, detail=detail)
 
 
 def default_path() -> Path:
@@ -74,7 +118,7 @@ class ActionLog:
         self._lock = threading.Lock()
 
     def append(self, record: ActionRecord) -> None:
-        line = record.to_json() + "\n"
+        line = _redact_record(record).to_json() + "\n"
         with self._lock:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)

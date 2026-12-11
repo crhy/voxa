@@ -32,6 +32,11 @@
 
 ### New
 
+- **Secrets can be kept and forgotten by voice, and the value never reaches the action log** (f643; crhy/voxa#41).
+  `save_secret` and `forget_secret` reach the planner by description and speak the key name only ("Saved
+  wifi_password in your keyring."); every value the keyring store handles is registered, and `ActionLog.append`
+  masks registered values out of heard, args and detail before the JSONL line is written, so every log site
+  is covered. `tests/test_f643_secret_voice.py`.
 - **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
   and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft

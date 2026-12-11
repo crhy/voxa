@@ -17,7 +17,6 @@ import voxatest.listening as listening_module
 from voxatest.config import HarnessSettings
 from voxatest.doctor import FAIL, PASS, SKIP, WARN, check_listening
 from voxatest.grader import GradeResult
-from voxatest.runner import RunResult
 from voxatest.listening import (
     ListeningPreflight,
     action_command,
@@ -25,6 +24,7 @@ from voxatest.listening import (
     read_state,
     state_path_candidates,
 )
+from voxatest.runner import RunResult
 
 APP_ID = "io.github.crhy.voxa"
 
