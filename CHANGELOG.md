@@ -32,6 +32,11 @@
 
 ### New
 
+- **The inbox can be triaged by voice: a digest of the unread mail and a read-back of what needs attention**
+  (f645; crhy/voxa#56). The new read-only `mail_triage` tool counts the unread mail, names the top senders by
+  the existing importance score, gives the subjects, and reads back the items that stand out — known contacts
+  and company mail — as sender and subject lines only: no body is read out, nothing is sent, deleted or marked,
+  and the digest is rule-built with no AI summarisation (a later slice). `tests/test_f645_email_triage.py`.
 - **Secrets can be kept and forgotten by voice, and the value never reaches the action log** (f643; crhy/voxa#41).
   `save_secret` and `forget_secret` reach the planner by description and speak the key name only ("Saved
   wifi_password in your keyring."); every value the keyring store handles is registered, and `ActionLog.append`
