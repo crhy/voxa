@@ -4,6 +4,15 @@
 
 ### New
 
+- **Tracking numbers from the inbox go into the orders ledger** (f654; crhy/voxa#52 / #62).
+  The `orders_from_email` tool scans the newest messages of the configured IMAP account
+  (strictly read-only: INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved,
+  sent or marked), keeps the messages whose body carries a tracking token, and files each one
+  on the order list with the message's own date and sender, attempting the status through the
+  same carrier-page fetch `track_order` uses; a confirmation is spoken per order - sender,
+  carrier, tracking number and status - messages without a token are skipped, and ticket or
+  confirmation-code emails are not filed because no filing destination exists for them yet.
+  `tests/test_f654_tracking_from_email.py`.
 - **Receipts in the inbox go into the spending ledger** (f652; crhy/voxa#62).
   The `receipts_from_email` tool scans the newest messages of the configured IMAP account
   (strictly read-only: INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved,

@@ -331,7 +331,8 @@ the reply names the key only, and the value never reaches the action log. Still 
 those fields inside forms.
 download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67).
 Email reading is built (#56 part 1) and replying by dictation is built too (#56); receipt emails are filed
-into the spending ledger (f652); tickets and tracking numbers by email are not.
+into the spending ledger (f652) and tracking numbers from the inbox into the orders ledger (f654); tickets
+stay open — no filing destination exists for them yet.
 Email reading is built (#56 part 1); replying by dictation, unsubscribing and archiving in bulk are not.
 The record, archive and calendar hand-off of the meeting and call notes (#65) are in; what is left there is
 consent-gated live capture with a visible indicator, speaker identification beyond “Name:” prefixes, and a
