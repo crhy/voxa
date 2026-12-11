@@ -4,6 +4,11 @@
 
 ### New
 
+- **Spoken secrets go to the keyring, not to a read-back fact** (f661; crhy/voxa#41).
+  "Remember my password is …", "set my password to …", "save my pin …" and "store my token …"
+  route to `save_secret`, and "forget my wifi password" / "forget my password" route to
+  `forget_secret`: the value is kept in the system keyring and never spoken back or logged,
+  while "remember that …" stays a plain memory fact. `tests/test_f661_secret_voice_routing.py`.
 - **"Email the invoice to Bob" opens a pre-filled Gmail draft** (f658; crhy/voxa#54).
   The `email_invoice` tool takes the last invoice made, resolves the spoken name or address
   through the contact book (`mailflow.resolve`), and opens Gmail's compose window with recipient,

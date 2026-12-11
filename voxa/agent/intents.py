@@ -1259,6 +1259,17 @@ _LIST_NEXT = _LazyPattern(
     r"|what do i do next",
     re.IGNORECASE,
 )
+_SECRET_SAVE = _LazyPattern(
+    r"(?:remember|save|set|store|put)\s+(?:my|the)\s+"
+    r"(?P<noun>password|passcode|pin|api\s*key|secret|token|credential)"
+    r"(?:\s+(?:is|to|:))?\s+(?P<value>\S.*)",
+    re.IGNORECASE,
+)
+_SECRET_FORGET = _LazyPattern(
+    r"forget\s+(?:my\s+|the\s+)?(?P<qual>wifi\s+|email\s+|bank\s+)?"
+    r"(?P<noun>password|passcode|pin|api\s*key|secret|token|credential)",
+    re.IGNORECASE,
+)
 _MEMORY_REMEMBER = _LazyPattern(
     r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b)(?P<fact>.+)",
     re.IGNORECASE,
@@ -2377,6 +2388,13 @@ def _route_command(text: str) -> ToolCall | None:
     travel_forget = _TRAVEL_DOC_FORGET.fullmatch(s)
     if travel_forget:
         return call("travel_doc_forget", document=travel_forget.group("doc").strip())
+    secret_save = _SECRET_SAVE.fullmatch(s)
+    if secret_save:
+        return call("save_secret", name=secret_save.group("noun").strip(), value=secret_save.group("value").strip())
+    secret_forget = _SECRET_FORGET.fullmatch(s)
+    if secret_forget:
+        name = ((secret_forget.group("qual") or "") + secret_forget.group("noun")).strip()
+        return call("forget_secret", name=name)
     mem_remember = _MEMORY_REMEMBER.fullmatch(s)
     if mem_remember:
         return call("remember_fact", fact=mem_remember.group("fact"))
