@@ -65,6 +65,13 @@
   archived with the reversible `\Archive` keyword flag, the unsubscribe links that are ready are
   reported, and nothing is deleted, sent or moved; "clean up my email" still cleans up text.
   `tests/test_f660_mail_clean_routing.py`.
+- **"Read the form", "fill the form" and "submit the form" reach the form tools** (f666; crhy/voxa#63).
+  The #63 form tools were handler-tested but no voice pattern reached them: "read the form", "what fields
+  does the form have" and "list the form fields" route to `form_read`, "fill the form" and "fill in this
+  form" to `form_fill`, and "submit the form" / "send the form" to `form_submit` with an empty confirm -
+  the tool then asks for the spoken yes, which "yes, submit the form" and "yes, send the form" supply.
+  "Send the email", "save the file", "type ..." and "press the submit button" keep their tools, and
+  "fill the name field with ..." stays unrouted. `tests/test_f666_form_routing.py`.
 - **"Find my tracking number" and "find my flight confirmation" search the inbox** (f663; crhy/voxa#62).
   Both route to the read-only `mail_find` tool: "find my tracking number", "find my parcel" and
   "find my package" search for tracking numbers, and "find my flight confirmation", "find my hotel
