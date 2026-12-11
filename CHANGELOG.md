@@ -4,6 +4,13 @@
 
 ### New
 
+- **"Fill in the name field with ..." and "fill and submit the name field with ..." reach the browser field tools** (f669; crhy/voxa#63).
+  The #63 `fill_field` / `fill_and_submit` browser tools were handler-tested but no voice pattern reached
+  them: "fill in the name field with rhY", "fill the name field with rhY" and "set the email field to ..."
+  route to `fill_field`, and "fill and submit the name field with rhY" to `fill_and_submit`. This un-defers
+  f666's "fill the name field with ... stays unrouted": naming a single field now types into it, while bare
+  "fill the form" / "fill in this form" keep routing to `form_fill` and "fill and submit the form" (no
+  field/value) stays unrouted. `tests/test_f669_field_fill_routing.py`.
 - **"Read the form", "fill the form" and "submit the form" reach the form tools** (f666; crhy/voxa#63).
   The #63 form tools were handler-tested but no voice pattern reached them: "read the form", "what fields
   does the form have" and "list the form fields" route to `form_read`, "fill the form" and "fill in this

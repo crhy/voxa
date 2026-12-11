@@ -1583,6 +1583,20 @@ _FORM_SUBMIT = _LazyPattern(
     r"(?P<confirm>yes,?\s+)?(?:submit|send)\s+(?:the|this)?\s*form",
     re.IGNORECASE,
 )
+# crhy/voxa#63 (f669): naming a single field types into it with the browser fill_field tool
+# ("fill in the name field with rhY", "set the email field to ..."); "and submit" presses Enter
+# through fill_and_submit. The word "field" is required, so bare "fill the form" keeps routing to
+# form_fill and "fill and submit the form" (no field/value) stays unrouted.
+_FIELD_FILL = _LazyPattern(
+    r"fill(?:\s+(?:in|out))?\s+(?:the\s+)?(?P<field>.+?)\s+field\s+(?:with|to)\s+(?P<value>.+)"
+    r"|set\s+(?:the\s+)?(?P<field2>.+?)\s+field\s+(?:with|to)\s+(?P<value2>.+)",
+    re.IGNORECASE,
+)
+_FIELD_FILL_AND_SUBMIT = _LazyPattern(
+    r"fill\s+and\s+submit\s+(?:the\s+)?(?P<field>.+?)\s+field\s+with\s+(?P<value>.+)"
+    r"|fill\s+(?:the\s+)?(?P<field2>.+?)\s+field\s+and\s+submit\s+(?P<value2>.+)",
+    re.IGNORECASE,
+)
 _CLICK = _LazyPattern(
     r"click (?:on )?(.+)|press the (.+) button|follow the (.+) link", re.IGNORECASE
 )
@@ -1739,6 +1753,8 @@ ROUTED_TOOLS = frozenset(
         "form_read",
         "form_fill",
         "form_submit",
+        "fill_field",
+        "fill_and_submit",
         "set_timer",
         "set_reminder",
         "list_reminders",
@@ -2174,6 +2190,22 @@ def _route_command(text: str) -> ToolCall | None:
     form_submit_match = _FORM_SUBMIT.fullmatch(s)
     if form_submit_match:
         return call("form_submit", confirm="yes" if form_submit_match.group("confirm") else "")
+    # Before _FIELD_FILL: "fill and submit the name field with rhY" would otherwise be caught by the
+    # looser fill pattern with the field name swallowing "and submit" (crhy/voxa#63, f669).
+    field_fill_and_submit = _FIELD_FILL_AND_SUBMIT.fullmatch(s)
+    if field_fill_and_submit:
+        return call(
+            "fill_and_submit",
+            field=(field_fill_and_submit.group("field") or field_fill_and_submit.group("field2")).strip(),
+            value=(field_fill_and_submit.group("value") or field_fill_and_submit.group("value2")).strip(),
+        )
+    field_fill = _FIELD_FILL.fullmatch(s)
+    if field_fill:
+        return call(
+            "fill_field",
+            field=(field_fill.group("field") or field_fill.group("field2")).strip(),
+            value=(field_fill.group("value") or field_fill.group("value2")).strip(),
+        )
     if is_compound(s):
         type_match = _TYPE.fullmatch(s)
         if type_match and not _DOCUMENT.match(type_match.group(1)):
