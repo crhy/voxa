@@ -4,6 +4,12 @@
 
 ### New
 
+- **"Clean up my inbox" archives newsletters in bulk** (f660; crhy/voxa#56).
+  The spoken clean-up verbs ("clean up my inbox", "clean out my inbox", "unsubscribe from my
+  newsletters", "archive my newsletters") route to the f636 `mail_clean` tool: newsletters are
+  archived with the reversible `\Archive` keyword flag, the unsubscribe links that are ready are
+  reported, and nothing is deleted, sent or moved; "clean up my email" still cleans up text.
+  `tests/test_f660_mail_clean_routing.py`.
 - **"Email the invoice to Bob" opens a pre-filled Gmail draft** (f658; crhy/voxa#54).
   The `email_invoice` tool takes the last invoice made, resolves the spoken name or address
   through the contact book (`mailflow.resolve`), and opens Gmail's compose window with recipient,
