@@ -99,6 +99,15 @@ _MAIL_READ = _LazyPattern(
     r"(?:\s+(?:from|about|regarding|for)\s+(?P<who>.+))?",
     re.IGNORECASE,
 )
+_MAIL_FIND = _LazyPattern(
+    r"find\s+(?:my|the)?\s*(?:"
+    r"(?P<tracking>tracking\s+numbers?|parcels?|packages?|deliver(?:y|ies)|shipments?)"
+    r"|(?P<ticket>flights?|hotels?|bookings?|reservations?|tickets?|confirmations?|events?)"
+    r"(?:\s+(?:flights?|hotels?|bookings?|reservations?|tickets?|confirmations?|events?))*"
+    r")"
+    r"(?:\s+from\s+(?P<who>.+))?",
+    re.IGNORECASE,
+)
 _COMPOSE = _LazyPattern(
     r"(?:write|compose|start|draft|new)\s+(?:a|an|the)?\s*(?:new\s+)?(?:e-?mail|message)"
     r"(?:\s+in\s+gmail)?",
@@ -1632,6 +1641,7 @@ ROUTED_TOOLS = frozenset(
         "compose_gmail",
         "mail_read",
         "mail_summary",
+        "mail_find",
         "play_youtube",
         "play_video",
         "play_music",
@@ -2999,6 +3009,13 @@ def _route_command(text: str) -> ToolCall | None:
         return call("mail_summary")
     if _MAIL_SUMMARY.fullmatch(s):
         return call("mail_summary")
+    mail_find_match = _MAIL_FIND.fullmatch(s)
+    if mail_find_match:
+        kind = "tracking" if mail_find_match.group("tracking") else "ticket"
+        who = (mail_find_match.group("who") or "").strip()
+        if who:
+            return call("mail_find", kind=kind, who=who)
+        return call("mail_find", kind=kind)
 
     if _QUESTION.match(s):
         return None
