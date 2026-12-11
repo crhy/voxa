@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from typing import Any
 from urllib import parse
 
@@ -196,6 +197,30 @@ class MprisPlayer:
                 return value
         return ""
 
+    def wait_until_playing(
+        self,
+        timeout: float,
+        poll: float = 0.5,
+        cancel: Callable[[], bool] | None = None,
+    ) -> bool:
+        """Watch playback status until the player reports Playing or Paused, or the deadline passes.
+
+        This is the bounded observation the finale uses instead of trusting a successful spawn:
+        a player that never registers (missing codec, stale URL, blocked start) keeps reporting
+        no status and this returns False. ``cancel`` lets a stopped demo session abandon the
+        wait. MPRIS proves the player is playing, not that picture and sound are correct — that
+        check stays manual.
+        """
+        deadline = time.monotonic() + timeout
+        while True:
+            if cancel is not None and cancel():
+                return False
+            if self.status() in ("Playing", "Paused"):
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(poll)
+
     def now_playing(self) -> tuple[str, str] | None:
         """Title and artist from the first running instance that exposes them."""
         for bus in self._buses():
@@ -212,41 +237,60 @@ class MprisPlayer:
 
 
 class VlcPlayer(MprisPlayer):
-    """Video playback through the VLC Flatpak."""
+    """Video playback through VLC: the Flatpak (the filmed path) or a native vlc binary."""
 
-    def __init__(self) -> None:
+    def __init__(self, variant: str = "flatpak") -> None:
         super().__init__("vlc", [["flatpak", "kill", "org.videolan.VLC"]])
+        self.variant = variant
 
-    def play(self, media: Media) -> None:
+    def play(self, media: Media) -> bool:
+        """Start VLC on the stream; False when the process could not be started at all.
+
+        Starting the process is not playback: callers that must claim the video is playing
+        follow this with :meth:`MprisPlayer.wait_until_playing`.
+        """
         # Music has only an audio stream: play that on its own. Video gets the audio as a companion stream.
         main = media.video_url or media.audio_url
         if not main:
             raise ValueError("nothing to play: the stream has no audio or video address")
-        argv = [
-            "flatpak",
-            "run",
-            "org.videolan.VLC",
-            "--one-instance",
-            "--control",
-            "dbus",
-            "--no-fullscreen",
-            # Without this VLC resizes its own window to the video's size the moment the picture
-            # starts (1920x1080 = almost the whole screen), undoing any size given to the window.
-            "--no-qt-video-autoresize",
-            "--meta-title",
-            media.title,
-            main,
-        ]
+        if self.variant == "native":
+            argv = [
+                "vlc",
+                "--no-fullscreen",
+                # Without this VLC resizes its own window to the video's size the moment the picture
+                # starts (1920x1080 = almost the whole screen), undoing any size given to the window.
+                "--no-qt-video-autoresize",
+                "--meta-title",
+                media.title,
+                main,
+            ]
+        else:
+            argv = [
+                "flatpak",
+                "run",
+                "org.videolan.VLC",
+                "--one-instance",
+                "--control",
+                "dbus",
+                "--no-fullscreen",
+                # Without this VLC resizes its own window to the video's size the moment the picture
+                # starts (1920x1080 = almost the whole screen), undoing any size given to the window.
+                "--no-qt-video-autoresize",
+                "--meta-title",
+                media.title,
+                main,
+            ]
         if media.video_url and media.audio_url:
             argv += ["--input-slave", media.audio_url]
         if not media.video_url:
             argv += ["--no-video"]
-        spawn(argv)
-        if media.video_url:
+        started = spawn(argv)
+        if started and media.video_url:
             # Video: VLC must open smaller than Voxa's own window, not almost full screen.
             from .tools.windows import frame_vlc_window
 
             frame_vlc_window()
+        return started
 
     def play_files(self, paths: list[str]) -> None:
         if not paths:
@@ -398,6 +442,32 @@ def attach_render_timeline(timeline: Any) -> None:
     applications, and their audio is exactly what the reference must NOT contain.
     """
     _BUILTIN_PLAYER.render_timeline = timeline
+
+
+def _flatpak_app(app_id: str) -> bool:
+    """True when the named Flatpak app is installed on the host (asked through the host)."""
+    try:
+        proc = subprocess.run(
+            host_command(["flatpak", "info", app_id]),
+            capture_output=True, text=True, check=False, timeout=8,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def vlc_variant() -> str | None:
+    """Which VLC this host would start: the Flatpak first — that is the filmed, shipped path —
+    then a native ``vlc`` binary. None when neither exists.
+
+    Both checks ask the host, so they also work from inside Voxa's own Flatpak. A negative
+    answer is asked again next time (the user may have just installed VLC).
+    """
+    if _flatpak_app("org.videolan.VLC"):
+        return "flatpak"
+    if shutil.which("vlc") is not None:
+        return "native"
+    return None
 
 
 def _installed(app_id: str, binary: str) -> bool:

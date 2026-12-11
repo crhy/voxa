@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import (  # noqa: E402
-    apps,
+    apps, demo_speech_mixin,
     documents,
     faceinstall,
     factsdb,
@@ -343,7 +343,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 
-class MainWindow(PreferencesMixin, Adw.ApplicationWindow):
+class MainWindow(demo_speech_mixin.DemoSpeechMixin, PreferencesMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")

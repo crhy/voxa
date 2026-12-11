@@ -362,6 +362,28 @@ _TOUR_RESTORE = re.compile(
     r"|put\s+(?:my|the)\s+(?:desktop\s+)?theme\s+back",
     re.IGNORECASE,
 )
+# Demo session controls (vdemo03): the filming demo's chapter runner. Checked right after the
+# theme tour block, before the compound gate, for the same reason: "next scene" and "stop the
+# demo" must reach the demo runner instead of the media player or a chained-command refusal.
+_DEMO_START = re.compile(
+    r"(?:start|begin)\s+(?:the\s+)?demo(?:\s+(by\s+itself|on\s+its\s+own|automatically))?",
+    re.IGNORECASE,
+)
+_DEMO_NEXT = re.compile(r"next\s+(?:scene|chapter)|advance\s+(?:the\s+)?demo", re.IGNORECASE)
+_DEMO_BACK = re.compile(
+    r"(?:go\s+)?back\s+(?:a\s+|one\s+)?(?:scene|chapter)|previous\s+(?:scene|chapter)",
+    re.IGNORECASE,
+)
+_DEMO_PAUSE = re.compile(r"(?:pause|hold)\s+(?:the\s+)?demo", re.IGNORECASE)
+_DEMO_RESUME = re.compile(r"(?:resume|continue)\s+(?:the\s+)?demo", re.IGNORECASE)
+_DEMO_STOP = re.compile(r"(?:stop|end|finish|cancel)\s+(?:the\s+)?demo", re.IGNORECASE)
+_DEMO_REPEAT = re.compile(
+    r"repeat\s+(?:the\s+)?(?:current\s+)?(?:scene|chapter)"
+    r"|run\s+(?:that|this|the)\s+(?:scene|chapter)\s+again",
+    re.IGNORECASE,
+)
+_DEMO_RESTORE = re.compile(r"restore\s+(?:the\s+)?demo", re.IGNORECASE)
+_DEMO_REHEARSE = re.compile(r"rehearse\s+(?:the\s+)?demo", re.IGNORECASE)
 _PLAY_ANY = re.compile(r"(?:play|put\s+on|listen\s+to)\s+(.+)", re.IGNORECASE)
 _RADIO_LIST = re.compile(
     r"(?:what|which)\s+(?:radio\s+)?stations\s+(?:do\s+you\s+have|are\s+there|can\s+you\s+play)"
@@ -378,6 +400,15 @@ _LISTEN_TO = re.compile(r"listen\s+to\s+(.+)", re.IGNORECASE)
 _PUT_ON_SOME = re.compile(r"put\s+on\s+some\s+(.+)", re.IGNORECASE)
 _PLAY_YT = re.compile(r"(?:play|put on)\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
 _WATCH_ANY = re.compile(r"watch\s+(.+?)(?:\s+on\s+youtube)?", re.IGNORECASE)
+# Explicit VLC requests (vdemo03): "... in vlc" must reach play_video with player=vlc so the
+# request is verified in VLC and never silently substituted by the browser. These are checked
+# in _route_command right after the demo block, before the play_on_app and watch/play patterns
+# that would otherwise claim "... in vlc".
+_WATCH_VLC = re.compile(r"watch\s+(.+?)\s+in\s+vlc", re.IGNORECASE)
+_PLAY_THE_VIDEO_VLC = re.compile(
+    r"play\s+the\s+(?:video|movie|trailer|episode)\s+(.+?)\s+in\s+vlc", re.IGNORECASE
+)
+_PLAY_ANY_VLC = re.compile(r"play\s+(.+?)\s+in\s+vlc", re.IGNORECASE)
 _GENRE = r"(?:jazz|rock|classical|blues|lo-?fi|hip\s?hop|country|metal|ambient|reggae|soul|funk|pop|techno|house|folk|piano|guitar)"
 _MOOD = r"(?:relaxing|upbeat|chill|calm)"
 _PLAY_MUSIC_BY = re.compile(r"play\s+music\s+by\s+(.+)", re.IGNORECASE)
@@ -2128,6 +2159,40 @@ def _route_command(text: str) -> ToolCall | None:
         return call("theme_tour", action="current")
     if _TOUR_RESTORE.fullmatch(s):
         return call("theme_tour", action="restore")
+
+    # Demo session controls (vdemo03): the filming demo's chapter runner.
+    demo_start = _DEMO_START.fullmatch(s)
+    if demo_start:
+        auto = "1" if any(g for g in demo_start.groups()) else ""
+        return call("demo_session", action="start", auto=auto)
+    if _DEMO_NEXT.fullmatch(s):
+        return call("demo_session", action="next")
+    if _DEMO_BACK.fullmatch(s):
+        return call("demo_session", action="back")
+    if _DEMO_PAUSE.fullmatch(s):
+        return call("demo_session", action="pause")
+    if _DEMO_RESUME.fullmatch(s):
+        return call("demo_session", action="resume")
+    if _DEMO_STOP.fullmatch(s):
+        return call("demo_session", action="stop")
+    if _DEMO_REPEAT.fullmatch(s):
+        return call("demo_session", action="repeat")
+    if _DEMO_RESTORE.fullmatch(s):
+        return call("demo_session", action="restore")
+    if _DEMO_REHEARSE.fullmatch(s):
+        return call("demo_session", action="rehearse")
+
+    # Explicit VLC requests (vdemo03), checked before _PLAY_ON_APP and the watch/play patterns
+    # below so "... in vlc" is verified in VLC and never silently swapped for the browser.
+    watch_vlc = _WATCH_VLC.fullmatch(s)
+    if watch_vlc:
+        return call("play_video", query=watch_vlc.group(1), player="vlc")
+    play_video_vlc = _PLAY_THE_VIDEO_VLC.fullmatch(s)
+    if play_video_vlc:
+        return call("play_video", query=play_video_vlc.group(1), player="vlc")
+    play_any_vlc = _PLAY_ANY_VLC.fullmatch(s)
+    if play_any_vlc:
+        return call("play_video", query=play_any_vlc.group(1), player="vlc")
 
     if is_compound(s):
         type_match = _TYPE.fullmatch(s)

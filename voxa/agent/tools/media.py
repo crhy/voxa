@@ -4,7 +4,7 @@ import os
 import re
 from collections.abc import Callable
 
-from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_player
+from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_player, vlc_variant
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -15,6 +15,13 @@ from voxa.agent.ytdlp import ResolveError, latest_from_channel, resolve
 
 get_my_channel: Callable[[], str] | None = None
 set_my_channel: Callable[[str], None] | None = None
+
+# How long an explicit VLC request waits for playback to actually begin before it says so.
+PLAYBACK_VERIFY_SECONDS = 20.0
+PLAYBACK_POLL_SECONDS = 0.5
+# Set by the demo session so a stopped session abandons the verification wait. None is fine:
+# the wait is bounded anyway.
+playback_cancel: Callable[[], bool] | None = None
 
 
 def is_my_channel(channel: str) -> bool:
@@ -80,6 +87,8 @@ def _apply_to_player(player, action: str) -> None:
 
 def _play_video_handler(args: dict[str, str]) -> ToolResult:
     query = args["query"]
+    if (args.get("player") or "").strip().lower() == "vlc":
+        return _play_video_in_vlc(query)
     try:
         media = resolve(query)
     except ResolveError as exc:
@@ -88,8 +97,38 @@ def _play_video_handler(args: dict[str, str]) -> ToolResult:
     if not _vlc_installed():
         fallback = play_youtube({"query": query})
         return ToolResult(fallback.ok, fallback.speech, detail=f"VLC not installed; browser fallback: {fallback.detail}")
-    VlcPlayer().play(media)
+    launched = VlcPlayer().play(media)
+    if launched is False:
+        # The player could not be started at all: the browser fallback is the honest answer
+        # for a request that did not explicitly require VLC.
+        fallback = play_youtube({"query": query})
+        return ToolResult(fallback.ok, fallback.speech, detail=f"VLC launch failed; browser fallback: {fallback.detail}")
     return ToolResult.success(f"Playing {media.title}.", detail=media.webpage_url)
+
+
+def _play_video_in_vlc(query: str) -> ToolResult:
+    """An explicit VLC request: never a silent browser substitution (the A06 repro).
+
+    The installed variant is matched (Flatpak or native), launch and resolve errors are
+    propagated, and playback is confirmed by a bounded MPRIS observation rather than by the
+    spawn succeeding. MPRIS cannot prove picture and sound are correct; that check stays manual.
+    """
+    variant = vlc_variant()
+    if variant is None:
+        return ToolResult.failure("VLC isn't installed, so I can't play that in VLC.")
+    try:
+        media = resolve(query)
+    except ResolveError as exc:
+        return ToolResult.failure(f"I couldn't resolve {query} for VLC: {exc}.")
+    player = VlcPlayer(variant)
+    if player.play(media) is False:
+        return ToolResult.failure("I couldn't start VLC.", detail=variant)
+    wait = getattr(player, "wait_until_playing", None)
+    if wait is None:
+        return ToolResult.failure("VLC started, but I can't observe it to confirm playback.", detail=variant)
+    if not wait(PLAYBACK_VERIFY_SECONDS, PLAYBACK_POLL_SECONDS, playback_cancel):
+        return ToolResult.failure("VLC started, but playback didn't begin.", detail=variant)
+    return ToolResult.success(f"Playing {media.title}.", detail=f"{variant} verified; {media.webpage_url}")
 
 
 def _play_music_handler(args: dict[str, str]) -> ToolResult:
@@ -183,8 +222,15 @@ def media_tools() -> list[Tool]:
     return [
         Tool(
             name="play_video",
-            description="Play a video by resolving it with yt-dlp and starting it in VLC.",
-            parameters={"query": "what to play"},
+            description=(
+                "Play a video by resolving it with yt-dlp and starting it in VLC. With "
+                "player=vlc the request must play in VLC: launch and playback are verified and "
+                "a failure is reported, never swapped for the browser."
+            ),
+            parameters={
+                "query": "what to play",
+                "player": "'vlc' to require VLC playback; omit for the default VLC-or-browser choice",
+            },
             risk=RiskLevel.REVERSIBLE,
             handler=_play_video_handler,
             required=("query",),
