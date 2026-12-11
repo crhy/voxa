@@ -428,7 +428,7 @@ the filming day, never from this document's list.
 
 ## 10. Capability checklist: current vs missing (registry/intent references)
 
-**Already shipped (verified against the registry on 2026-12-10, 262 tools registered):**
+**Already shipped (verified against the registry on 2026-12-10, 265 tools registered):**
 
 | Capability | Tool / code |
 |---|---|
@@ -441,6 +441,8 @@ the filming day, never from this document's list.
 | Web search, read, click, back | `web_search` (`browser.py:267`), `search_web`/`read_page`/`click_on`/`go_back`/`browse` (`voxa/agent/tools/web.py:167–260`) |
 | YouTube play/search, channel, media control | `play_video` — with `player=vlc`: variant matching + bounded MPRIS playback verification, failures reported (vdemo03, `media.py:109–131`); `play_music`, `play_latest`, `set_youtube_channel`, `media_control`, `now_playing` (`voxa/agent/tools/media.py`); `play_youtube`, `search_youtube` (`browser.py:244/252`) |
 | Narration chapter engine for this cut | `demo_session` — `voxa/agent/tools/demosession.py` (vdemo03): chapters advance on narration completion, not fixed sleeps; start/next/back/pause/resume/stop/repeat/restore; rehearsal mode; cue-timing export; restore runs at the end |
+| Spoken capability check + read-only health preflight | `desktop_capabilities` and `demo_health` — `voxa/agent/tools/demohealth.py` (vdemo04): the registry as it is now, with available/unavailable/unverified per check; the preflight reuses vdemo03's cue probes (`demosession.tool_problems`) plus session/brain/voice/VLC/yt-dlp checks; every check is bounded and cached, nothing is launched, downloaded or switched |
+| Action receipts and redacted timing records | `demo_health` what_happened/report (vdemo04): the last action-log record with elapsed time, cancellation and observed outcome — never retried; the rehearsal report redacts dictated text, credentials and URLs by default |
 | Update / install by voice (not filmed) | `update_system` (`voxa/agent/tools/sysupdate.py:132`), `install_app`/`uninstall_app` (`voxa/agent/tools/appstore.py:182`) |
 | Screenshot, apps, windows, volume, timers | `take_screenshot`, `open_app`/`close_app`/`minimize_all`/`list_open_windows`, `system_volume`, `set_timer`/`tell_time` |
 
@@ -450,8 +452,6 @@ the filming day, never from this document's list.
 |---|---|---|
 | Dictation target ownership and stop ordering | A02 — vaudit02 ran `rc=0: no changes`; live typing risk remains | unqueued fix; rehearsal discipline until then |
 | Backend lifecycle ownership (start/stop races) | A01 — vaudit01 parked/failed | unqueued; avoid backend switches while filming |
-| Capability preflight + spoken health help with available/missing/unverified split | audit item 4 (partial: `voxa_help`, `system_health` exist) | **vdemo04** |
-| Action receipts and redacted timing records | audit item 5 | **vdemo04** |
 | Voice workspace navigation | no workspace action in `compiz.py`; cube covers faces only | not queued — narration only |
 | Spin-stop phrase ambiguity | bare "stop" → `media_control` stop (`_STOP`), not `spin_stop` (`intents.py:611`) | script workaround: say "stop spinning the cube"; CAPABILITIES' "'spin cube' … 'stop'" row should be corrected |
 
@@ -495,7 +495,7 @@ play_video path (no "in vlc") still reports at launch and keeps its browser fall
 
 Every voice cue in the cut, checked against the router and registry on 2026-12-10
 (`voxa/agent/intents.py`, `voxa/agent/tools/*`, registry built with `default_registry()`,
-263 tools). The focused regression test `tests/test_demo_script_registry.py` re-checks the
+265 tools). The focused regression test `tests/test_demo_script_registry.py` re-checks the
 block below against the registry on every run, so a renamed or removed tool breaks the test
 until the script is corrected.
 
@@ -503,6 +503,8 @@ until the script is corrected.
 change_theme
 theme_tour
 demo_session
+desktop_capabilities
+demo_health
 compiz_control
 open_app
 close_app
@@ -567,6 +569,10 @@ system_health
 | "pause the demo" / "resume the demo" | `_DEMO_PAUSE` / `_DEMO_RESUME` (`intents.py:377–378`) | `demo_session` | "Demo paused." / "Demo resumed." | yes — vdemo03; controls stay responsive during narration |
 | "stop the demo" / "restore the demo" | `_DEMO_STOP` / `_DEMO_RESTORE` (`intents.py:379`, `385`) | `demo_session` | "Demo stopped." + the theme tour's restore line when the tour started | yes — vdemo03 |
 | "rehearse the demo" | `_DEMO_REHEARSE` (`intents.py:386`) | `demo_session {action: rehearse}` | "Rehearsal only — nothing has been touched. 10 chapters, about …" + missing dependencies | yes — vdemo03; read-only, no desktop side effects |
+| "what can you do on this desktop" / "what are you able to do on this machine" | `_CAPABILITY_HERE` (vdemo04) | `desktop_capabilities` | "On this desktop I have N tools: M available right now." + named gaps | yes — vdemo04; every registered tool gets a line, blocked ones say the fix; bare "what can you do" still goes to the fixed `voxa_help` overview |
+| "check the demo setup" / "demo health" / "is the demo setup ready" / "check the demo setup again" / "clear the checks" | `_HEALTH_CHECK`, `_HEALTH_RECHECK`, `_CLEAR_CHECKS` (vdemo04) | `demo_health {action: check/check+refresh/invalidate}` | "Demo setup checked, read-only — nothing was touched. X of Y checks are available." + per-check status + fixes; "The cached checks are cleared…" for invalidate | yes — vdemo04; reuses vdemo03's cue preflight; bounded and cached; nothing launched |
+| "what happened" / "what did you just do" | `_WHAT_HAPPENED` (vdemo04) | `demo_health {action: what_happened}` | "The last thing I did: '…' — <outcome>. It took <elapsed>. Nothing was retried." | yes — vdemo04; reads the existing action log only, never retries |
+| "show the rehearsal report" / "cue report" / "rehearsal timings" | `_REHEARSAL_REPORT` (vdemo04) | `demo_health {action: report}` | "Here is the redacted rehearsal report: …" + chapter/cue timings JSON | yes — vdemo04; dictated text, credentials and URLs redacted by default; optional `path` writes the JSON to a file |
 | "pause the music" / "resume" | `_PLAY_PAUSE` | `media_control` | player pauses/resumes | yes |
 | "Voxa, pause" | window-level | — | caption Paused | yes |
 | "install GIMP" / "update Spaced Linux" | `_INSTALL_APP` / `_UPDATE_SYSTEM` | `install_app` / `update_system` | (narrated only — §3.1 forbids running them on camera) | yes, routes exist; not filmed |
@@ -600,3 +606,8 @@ system_health
    the documented statuses (🧪/✅) in `docs/CAPABILITIES.md`.
 9. **Email/calendar tasks are out of scope** for this cut (already queued elsewhere); no cues for
    them appear above.
+10. **The health preflight verifies presence, not performance** (vdemo04): "check the demo setup"
+    confirms the theme catalog, switcher, xdotool, brain/voice files, VLC, yt-dlp and the display
+    session exist, and says how to fix each gap. It deliberately does not probe network
+    reachability, model-server liveness or live picture/sound — those stay unverified in the
+    report and must be checked on camera by eye, as §6's scenes already require.

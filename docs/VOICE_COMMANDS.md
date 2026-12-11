@@ -77,6 +77,23 @@ only — there is no second planner. A scene is never narrated as done before it
 success, and a failed step ends the session honestly. The finale video URL is yours: give it with
 "start the demo" or set `VOXA_DEMO_YOUTUBE_URL`; it is never invented.
 
+## Capability and health
+
+| Say | Voxa does |
+|---|---|
+| "what can you do on this desktop?" / "what are you able to do on this machine?" | Lists what she can do right now: every registered tool, with runtime availability for the ones that need something installed (theme catalog, xdotool, VLC); a missing dependency is named with its fix |
+| "check the demo setup" / "demo health" / "is the demo setup ready?" | A read-only preflight: session and display, theme catalog and switcher, dictation target, browser/search, brain and voice, VLC, yt-dlp, and the demo's own chapters — each available, missing (with the fix) or unverified; nothing is launched, downloaded or switched |
+| "what happened?" / "what did you just do?" | The last action from the action log: what was heard, the observed outcome, whether it was cancelled, and how long it took; nothing is retried |
+| "show the rehearsal report" / "cue report" / "rehearsal timings" | The demo's measured chapter and cue timings for editing and troubleshooting, with dictated text, credentials and URLs redacted by default |
+
+The capability check and the preflight reuse the same dependency probes as the demo's rehearsal
+(`voxa/agent/tools/demohealth.py`, `voxa/agent/tools/demosession.py`) — there is one set of
+dependency checks, not two. Checks are cached briefly so repeated questions do not re-run them;
+after installing something, say "check the demo setup again" to re-probe or "clear the checks"
+to drop the cache. A slow check is reported unverified instead of freezing the window, and
+nothing that can only be known by touching the desktop — network reachability, model-server
+liveness, live picture and sound — is ever claimed as available.
+
 ## Personal details
 
 | Say | Voxa does |

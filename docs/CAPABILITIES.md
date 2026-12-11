@@ -269,6 +269,9 @@ these commands use no network at all.
 | “Change to the Windows 7 dark theme” | Switches the Spaced Linux desktop theme | 🧪 |
 | “Start the theme tour” / “next theme” / “pause the theme tour” / “stop the theme tour” | Walks through every installed Spaced theme one at a time, naming each only once the switch has finished and the desktop confirms it; “stop the theme tour” puts your starting theme back | 🧪 |
 | “Start the demo” / “start the demo by itself” / “next scene” / “repeat the scene” / “pause the demo” / “stop the demo” / “rehearse the demo” | Runs the Spaced Linux filming walkthrough (`docs/demo/spaced-linux-youtube.md`) as chapters: narrated scenes driven by registered tools only, paced by you or by itself; a scene is never narrated as done before its tool reports success; rehearsal renders the cut read-only with missing dependencies and estimated timings | 🧪 |
+| “what can you do on this desktop?” / “what are you able to do on this machine?” | Lists every registered tool with runtime availability: a tool whose dependency is missing (theme catalog, xdotool, VLC) is named with its fix; nothing is claimed that the registry does not have, and what can only be known by touching the desktop stays unverified | 🧪 |
+| “check the demo setup” / “demo health” / “check the demo setup again” / “clear the checks” | Read-only preflight: session and display, theme catalog and switcher, dictation target, browser/search, brain and voice, VLC, yt-dlp and the demo's own chapters — each available, missing (with the fix) or unverified; checks are cached and bounded, nothing is launched, downloaded or switched | 🧪 |
+| “what happened?” / “show the rehearsal report” | The last action from the action log — outcome, cancellation and elapsed time, never retried — and the demo's measured cue timings with dictated text, credentials and URLs redacted by default | 🧪 |
 
 ## Pressing buttons in other programs
 
