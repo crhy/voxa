@@ -2,11 +2,13 @@
 
 The first slice of calendar sync (crhy/voxa#55) GETs a plain .ics VCALENDAR document; a URL whose
 path does not end in .ics addresses a CalDAV collection and is pulled by an HTTP REPORT of a
-calendar-query (Depth 1, Basic auth from the URL's userinfo when present). Either way the VEVENTs
+calendar-query (Depth 1, Basic auth from the URL's userinfo when present). A URL that addresses a
+server root - an empty path or one ending in "/" - is first PROPFIND-discovered (Depth 1) into its
+collections and the chosen one is pulled through that same REPORT path. Either way the VEVENTs
 are parsed (SUMMARY, DTSTART, DTEND, UID; CRLF line endings with unfolded continuation lines) and
 new events are added onto the local calendar through calendar_local.add. Dedupe is by UID, falling
-back to SUMMARY+DTSTART; a local entry is never overwritten or removed. PROPFIND discovery, two-way
-sync and periodic sync stay open.
+back to SUMMARY+DTSTART; a local entry is never overwritten or removed. Two-way sync, periodic sync
+and push stay open.
 """
 
 from __future__ import annotations
@@ -25,14 +27,19 @@ from voxa.agent.homeassistant import open_url
 
 __all__ = [
     "CalendarSyncError",
+    "Collection",
     "Event",
     "SyncPlan",
+    "discover",
     "fetch",
     "fetch_caldav",
     "is_caldav_url",
+    "is_server_root",
     "merge",
     "parse_events",
     "parse_multistatus",
+    "parse_propfind",
+    "propfind",
 ]
 
 # The same 4 s default the Home Assistant client uses; loopback URLs bypass proxies through
@@ -57,6 +64,15 @@ class Event:
     day: date | None = None
     time: tuple[int, int] | None = None
     end: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Collection:
+    """One calendar collection a PROPFIND found: its href and display name (empty when the
+    server gave none)."""
+
+    href: str = ""
+    displayname: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +103,14 @@ def is_caldav_url(url: str) -> bool:
     return not urllib.parse.urlparse(url).path.lower().endswith(".ics")
 
 
+def is_server_root(url: str) -> bool:
+    """True when a CalDAV URL addresses a server root rather than one collection: a path that is
+    empty or ends in "/". Such a root is PROPFIND-discovered into its collections first; any other
+    non-.ics path already names a single collection and is REPORTed directly."""
+    path = urllib.parse.urlparse(url).path
+    return path == "" or path.endswith("/")
+
+
 CALDAV_QUERY = """<?xml version="1.0" encoding="utf-8"?>
 <C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
   <D:prop>
@@ -98,6 +122,15 @@ CALDAV_QUERY = """<?xml version="1.0" encoding="utf-8"?>
     </C:comp-filter>
   </C:filter>
 </C:calendar-query>
+"""
+
+PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:resourcetype/>
+    <D:displayname/>
+  </D:prop>
+</D:propfind>
 """
 
 
@@ -116,6 +149,34 @@ def fetch_caldav(url: str, timeout: float = DEFAULT_TIMEOUT) -> str:
             urllib.parse.urlunparse(parsed._replace(netloc=netloc)),
             data=CALDAV_QUERY.encode("utf-8"),
             method="REPORT",
+        )
+        request.add_header("Content-Type", "application/xml; charset=utf-8")
+        request.add_header("Depth", "1")
+        if parsed.username is not None:
+            credentials = f"{parsed.username}:{parsed.password or ''}".encode()
+            request.add_header("Authorization", "Basic " + base64.b64encode(credentials).decode("ascii"))
+        with open_url(request, timeout=timeout) as response:
+            raw = response.read()
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CalendarSyncError(f"calendar fetch failed: {exc}") from exc
+    return raw.decode("utf-8", errors="replace")
+
+
+def propfind(url: str, timeout: float = DEFAULT_TIMEOUT) -> str:
+    """PROPFIND the URL with Depth 1 and return the multistatus body.
+
+    Basic auth comes from the URL's userinfo when present (stdlib base64); the request URL itself
+    never carries the credentials. CalendarSyncError when the root cannot be reached.
+    """
+    parsed = urllib.parse.urlparse(url)
+    try:
+        netloc = parsed.hostname or ""
+        if parsed.port:
+            netloc = f"{netloc}:{parsed.port}"
+        request = urllib.request.Request(
+            urllib.parse.urlunparse(parsed._replace(netloc=netloc)),
+            data=PROPFIND_BODY.encode("utf-8"),
+            method="PROPFIND",
         )
         request.add_header("Content-Type", "application/xml; charset=utf-8")
         request.add_header("Depth", "1")
@@ -249,6 +310,56 @@ def parse_multistatus(text: str) -> list[Event]:
         if chunk:
             events.extend(parse_events(chunk))
     return events
+
+
+def parse_propfind(text: str) -> list[Collection]:
+    """The calendar collections of a PROPFIND multistatus response; CalendarSyncError when it is not one.
+
+    A <response> is a collection when its <resourcetype> carries a <collection> child; its
+    <displayname> is read when present and left empty when the server gave none. Entries that are
+    not collections (an empty or absent <resourcetype>) are skipped, and so are responses without
+    an href.
+    """
+    if not text.strip():
+        raise CalendarSyncError("calendar response is empty")
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError as exc:
+        raise CalendarSyncError("calendar response is not valid XML") from exc
+    collections: list[Collection] = []
+    for response in root.iter():
+        tag = response.tag
+        if not isinstance(tag, str) or _local_name(tag) != "response":
+            continue
+        href = ""
+        displayname = ""
+        is_collection = False
+        for element in response.iter():
+            name = _local_name(element.tag) if isinstance(element.tag, str) else ""
+            if name == "href" and not href:
+                href = (element.text or "").strip()
+            elif name == "resourcetype":
+                for child in element:
+                    if isinstance(child.tag, str) and _local_name(child.tag) == "collection":
+                        is_collection = True
+            elif name == "displayname" and not displayname:
+                displayname = (element.text or "").strip()
+        if is_collection and href:
+            collections.append(Collection(href=href, displayname=displayname))
+    return collections
+
+
+def discover(url: str, timeout: float = DEFAULT_TIMEOUT) -> list[Collection]:
+    """PROPFIND the server root and return its calendar collections with absolute hrefs.
+
+    Each response href is resolved against the root URL so it is ready for fetch_caldav. The first
+    collection is the one to sync when there are several. CalendarSyncError when the root cannot be
+    reached or the reply is not a valid multistatus.
+    """
+    return [
+        Collection(href=urllib.parse.urljoin(url, found.href), displayname=found.displayname)
+        for found in parse_propfind(propfind(url, timeout))
+    ]
 
 
 def merge(content: str, events: list[Event], synced_uids: set[str] | None = None) -> SyncPlan:

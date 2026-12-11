@@ -1,10 +1,12 @@
 """The calendar_sync tool: pull the configured calendar URL into the local calendar (crhy/voxa#55).
 
 A plain .ics URL is GET; a URL whose path does not end in .ics addresses a CalDAV collection and is
-pulled by an HTTP REPORT with Basic auth from the URL's userinfo when present. Read-only from the
-calendar's point of view: it fetches the configured URL and adds only new events to the local
-store, never overwriting or removing a local entry. The synced-UID list lives in a small sidecar
-next to reminders.json so an event is not re-added when its title drifts.
+pulled by an HTTP REPORT with Basic auth from the URL's userinfo when present. A URL that addresses a
+server root - an empty path or one ending in "/" - is first PROPFIND-discovered into its collections;
+the chosen one (the only one, or the first of several) is named back and then pulled by that same
+REPORT. Read-only from the calendar's point of view: it fetches the configured URL and adds only new
+events to the local store, never overwriting or removing a local entry. The synced-UID list lives in
+a small sidecar next to reminders.json so an event is not re-added when its title drifts.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 import logging
 import os
 import subprocess
+import urllib.parse
 
 from voxa.agent import actionlog
 from voxa.agent.calendar_sync import (
@@ -20,9 +23,12 @@ from voxa.agent.calendar_sync import (
     fetch,
     fetch_caldav,
     is_caldav_url,
+    is_server_root,
     merge,
     parse_events,
     parse_multistatus,
+    parse_propfind,
+    propfind,
 )
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
@@ -72,12 +78,37 @@ def _save_uids(uids: set[str]) -> None:
         log.warning("could not save the calendar sync state: %s", exc)
 
 
+def _collection_label(href: str, displayname: str) -> str:
+    """The name to speak back for a chosen collection: its display name, or the last segment of its
+    path when the server gave none, or "calendar" as a last resort. The URL itself is never used, so
+    credentials it may carry are never spoken."""
+    if displayname:
+        return displayname
+    segments = [segment for segment in urllib.parse.urlparse(href).path.split("/") if segment]
+    return segments[-1] if segments else "calendar"
+
+
 def calendar_sync_handler(args: dict[str, str]) -> ToolResult:
     url = _settings().calendar_sync_url.strip()
     if not url:
         return ToolResult.failure(NOT_CONFIGURED)
     if actions_simulated():
         return ToolResult.success(SIMULATED)
+    label = ""
+    if is_caldav_url(url) and is_server_root(url):
+        try:
+            body = propfind(url)
+        except CalendarSyncError:
+            return ToolResult.failure(REACH_ERROR)
+        try:
+            collections = parse_propfind(body)
+        except CalendarSyncError:
+            return ToolResult.failure(READ_ERROR)
+        if not collections:
+            return ToolResult.failure(READ_ERROR)
+        chosen = collections[0]
+        label = _collection_label(chosen.href, chosen.displayname)
+        url = urllib.parse.urljoin(url, chosen.href)
     caldav = is_caldav_url(url)
     try:
         text = fetch_caldav(url) if caldav else fetch(url)
@@ -99,10 +130,10 @@ def calendar_sync_handler(args: dict[str, str]) -> ToolResult:
             return ToolResult.failure(REACH_ERROR)
         _save_uids(_load_uids() | set(plan.added_uids))
     noun = "event" if plan.total_seen == 1 else "events"
-    return ToolResult.success(
-        f"Synced {plan.total_seen} {noun}, {plan.added_count} new.",
-        detail=", ".join(plan.added_titles),
-    )
+    speech = f"Synced {plan.total_seen} {noun}, {plan.added_count} new."
+    if label:
+        speech = f"Using {label}. {speech}"
+    return ToolResult.success(speech, detail=", ".join(plan.added_titles))
 
 
 def calendar_sync_tools() -> list[Tool]:

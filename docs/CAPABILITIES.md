@@ -324,7 +324,7 @@ these commands use no network at all.
 ## Not built yet
 
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
-download (#75), messages, email triage, calendar sync, phone calls, purchases and the other assistant plans (#41–#67).
+download (#75), messages, email triage, calendar sync beyond one-way pull with collection discovery (both built; two-way, periodic and push stay open), phone calls, purchases and the other assistant plans (#41–#67).
 For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
 phone number) said and read back; speaking a secret by voice is in too: kept and forgotten by name,
 the reply names the key only, and the value never reaches the action log. Still open there: using
