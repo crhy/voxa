@@ -558,6 +558,16 @@ _PLAY_PAUSE = _LazyPattern(
 _NEXT = _LazyPattern(
     r"(?:next|skip)(?:\s+(?:the\s+)?(?:song|track|video))?", re.IGNORECASE
 )
+# Bulk mail clean-up (#56, f660): the spoken clean-up verbs for the mailbox route to
+# the mail_clean tool (f636), which archives newsletters and reports the unsubscribe
+# links. A bare "email" noun is deliberately not here: "clean up my email" is text
+# clean-up and stays with cleanup_text below.
+_MAIL_CLEAN = _LazyPattern(
+    r"clean\s+(?:up|out)?\s*(?:my|the)?\s*(?:inbox|newsletters?|mail)"
+    r"|unsubscribe\s+(?:from\s+)?(?:my|the)?\s*newsletters?"
+    r"|archive\s+(?:my|the)?\s*(?:newsletters?|inbox|mail)",
+    re.IGNORECASE,
+)
 _CLEANUP_TEXT = _LazyPattern(
     r"clean\s+up\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|paragraph|sentence|selection|document|email))?",
     re.IGNORECASE,
@@ -3384,6 +3394,12 @@ def _route_command(text: str) -> ToolCall | None:
     make_folder_match = _MAKE_FOLDER.fullmatch(s)
     if make_folder_match and folder_key(make_folder_match.group(2)) is not None:
         return call("make_folder", name=make_folder_match.group(1), folder=make_folder_match.group(2))
+
+    # Spoken bulk clean-up (#56, f660) is checked before the text clean-up block
+    # below: inbox/newsletters/mail are mailbox nouns, so "clean up my inbox"
+    # reaches mail_clean while "clean up my email" stays with cleanup_text.
+    if _MAIL_CLEAN.fullmatch(s):
+        return call("mail_clean")
 
     if (
         _CLEANUP_TEXT.fullmatch(s)
