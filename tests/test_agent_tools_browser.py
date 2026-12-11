@@ -440,6 +440,7 @@ def test_registry_lists_all_tools():
             "subscriptions_list",
             "suggest_next_action",
             "summarize_email",
+            "summarize_inbox",
             "summarize_selection",
             "summarize_site",
             "switch_to",

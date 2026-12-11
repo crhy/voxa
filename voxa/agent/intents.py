@@ -88,6 +88,17 @@ _MAIL_SUMMARY = _LazyPattern(
     r"\b(?:in|from|to|in my|my)\s+(?:e-?mail|mail|inbox|mailing)s?\b(?!\s+address)[^.?!]*",
     re.IGNORECASE,
 )
+# "summarise" (#56, f657): a scope word with a singular email means the AI summary
+# of the newest message; every other shape - no scope, a plural noun, "inbox" - is
+# the newest-N inbox scan. Checked before _MAIL_READ so the verb is never read.
+_MAIL_SUMMARISE = _LazyPattern(
+    r"summar(?:ise|ize)(?:\s+(?:me|my|the))?(?:\s+(?P<scope>latest|recent|newest))?"
+    r"\s+(?P<noun>e-?mails?|mail|inbox|messages?)(?:\s+to me)?",
+    re.IGNORECASE,
+)
+# The singular nouns a scope word picks out for the newest-message summary:
+# "summarise my latest email" is one message, "summarise my recent emails" is the scan.
+_MAIL_SUMMARISE_SINGULAR = frozenset({"email", "e-mail", "mail", "message"})
 # "read me the email from Sam": the body is spoken. Without a person or subject
 # named it falls back to the summary.
 _MAIL_READ = _LazyPattern(
@@ -2962,6 +2973,16 @@ def _route_command(text: str) -> ToolCall | None:
             "orders_arriving",
             when=arriving_match.group("when") or arriving_match.group("when2") or "",
         )
+    # The spoken "summarise" verb (#56, f657) must be seen before _MAIL_READ, so
+    # the verb is never read as "read": a scope word with a singular email means the
+    # AI summary of the newest message, every other shape is the newest-N inbox scan.
+    summarise_match = _MAIL_SUMMARISE.fullmatch(s)
+    if summarise_match:
+        scope = (summarise_match.group("scope") or "").strip()
+        noun = (summarise_match.group("noun") or "").strip().casefold()
+        if scope and noun in _MAIL_SUMMARISE_SINGULAR:
+            return call("summarize_email")
+        return call("summarize_inbox")
     # Reading the inbox hands-free (#56, part 1) must be seen before the general-question
     # handoff below, because "how many unread emails?" and "what's in my inbox?" are questions.
     # "open gmail", "show my email" and "check my inbox" still open the browser further down.

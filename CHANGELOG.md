@@ -67,6 +67,12 @@
   window already wires), and with no brain wired a rule-based summary - sender, date, subject and
   the body's first sentences - answers instead, so the tool always answers; mail not configured
   says the setup line, and nothing connects under simulation. `tests/test_f655_mail_summary.py`.
+- **The spoken "summarise" verb reaches the AI mail summary, and the inbox gets its own scan** (f657; crhy/voxa#56).
+  "Summarise my latest email" routes to `summarize_email`; "summarise my inbox" and "summarise my recent emails"
+  route to the new `summarize_inbox` tool, which reads the newest 5 messages of the configured IMAP account strictly
+  read-only (INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved, sent or marked seen), builds one
+  messages list for the shared brain and speaks its summary; with no brain wired the per-message rule-based lines
+  answer instead, and an unreadable or empty inbox is a thing to say, not a crash. `tests/test_f657_mail_summary_routing.py`.
 - **Receipts in the inbox go into the spending ledger** (f652; crhy/voxa#62).
   The `receipts_from_email` tool scans the newest messages of the configured IMAP account
   (strictly read-only: INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved,
