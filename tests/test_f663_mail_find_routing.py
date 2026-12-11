@@ -24,7 +24,7 @@ def test_track_and_mail_phrases_keep_their_tools():
     cases = [
         ("track my package 12345", "track_package"),
         ("where is my order", "order_status"),
-        ("summarise my latest email", "mail_summary"),
+        ("summarise my latest email", "summarize_email"),
         ("read me the email from Sam", "mail_read"),
     ]
     for phrase, expected in cases:
