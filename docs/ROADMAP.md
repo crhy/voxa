@@ -27,7 +27,7 @@ release chain and are not yet on `main`.
 
 ## Phase 1: needs no browser control
 - [ ] #44 Home automation — built: `voxa/agent/homeassistant.py` + the home tools drive the hub from the url/token in ConfigStore (lights, switches, thermostat, scenes); covers, garage doors, locks and colour set-to/toggle added on the 0.1.9 chain.
-- [ ] #55 Calendar and reminders — built: reminders and the calendar tools behind CAPABILITIES.md "Time and routines"; "move my dentist to Thursday at 4" and free-time search built on the 0.1.9 chain; CalDAV sync still open.
+- [ ] #55 Calendar and reminders — built: reminders and the calendar tools behind CAPABILITIES.md "Time and routines"; "move my dentist to Thursday at 4" and free-time search built on the 0.1.9 chain; one-way CalDAV sync is built too (f649 pulls a collection by REPORT; f651 discovers the collections behind a server root by PROPFIND and pulls the chosen one); two-way sync, periodic sync and push still open.
 - [ ] #67 Routines and scheduled tasks — built: a spoken routine runs its steps ("Good morning"); putting routines on a weekday/time schedule in `routines.json` built on the 0.1.9 chain.
 - [ ] #64 Find and organise anything on my computer — built: the `documents.py` file commands (find, open, rename, folders, trash, undo — CAPABILITIES.md "Writing and files"); searching inside file contents ("find files containing invoice") built on the 0.1.9 chain.
 - [ ] #45 Bank statements (phase 1: from a provided PDF or CSV) — built (0.1.9 chain): the statement importer parses the user's own CSV/PDF text into the spending log with merchant category rules, month-over-month comparison and a written report.

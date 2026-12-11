@@ -42,6 +42,14 @@
   short paragraph; with no brain installed, or one that raises, the record falls back to the sentence
   rules byte for byte and the note is never lost. Consent-gated live capture and speaker identification
   beyond "Name:" prefixes stay open. `tests/test_f648_meeting_summary_writer.py`.
+- **Calendar sync discovers the collections behind a CalDAV server root by PROPFIND** (f651; crhy/voxa#55).
+  When `calendar_sync_url` is a server root - an empty path or one ending in "/" - the `calendar_sync`
+  tool PROPFINDs it with Depth 1 (Basic auth from the URL's userinfo when present, the request URL never
+  carrying the credentials), parses the DAV:multistatus for `resourcetype` collection entries, picks the only
+  collection (or the first of several) and speaks the choice back ("Using Work. Synced N events, M new."),
+  then pulls that collection through the unchanged REPORT path so the events still merge; a URL that already
+  names a collection keeps f649's path byte for byte and a plain .ics URL keeps f646's GET path. Two-way
+  sync, periodic sync and push stay open. `tests/test_f651_caldav_discovery.py`.
 - **Calendar sync pulls a CalDAV collection over REPORT into the local calendar** (f649; crhy/voxa#55).
   A `calendar_sync_url` whose path does not end in .ics addresses a CalDAV collection: the
   `calendar_sync` tool REPORTs a calendar-query (Depth 1) with Basic auth from the URL's userinfo
