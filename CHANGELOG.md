@@ -65,6 +65,12 @@
   archived with the reversible `\Archive` keyword flag, the unsubscribe links that are ready are
   reported, and nothing is deleted, sent or moved; "clean up my email" still cleans up text.
   `tests/test_f660_mail_clean_routing.py`.
+- **"Find my tracking number" and "find my flight confirmation" search the inbox** (f663; crhy/voxa#62).
+  Both route to the read-only `mail_find` tool: "find my tracking number", "find my parcel" and
+  "find my package" search for tracking numbers, and "find my flight confirmation", "find my hotel
+  booking from Expedia" and similar phrases search for tickets, optionally naming the sender after
+  "from"; receipt nouns stay unrouted, so inbox receipts keep filing into the spending ledger
+  (f652). `tests/test_f663_mail_find_routing.py`.
 - **Spoken secrets go to the keyring, not to a read-back fact** (f661; crhy/voxa#41).
   "Remember my password is …", "set my password to …", "save my pin …" and "store my token …"
   route to `save_secret`, and "forget my wifi password" / "forget my password" route to
