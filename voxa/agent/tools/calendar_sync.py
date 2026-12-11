@@ -1,0 +1,107 @@
+"""The calendar_sync tool: pull the configured .ics URL into the local calendar (crhy/voxa#55).
+
+Read-only from the calendar's point of view: it fetches the configured URL and adds only new
+events to the local store, never overwriting or removing a local entry. The synced-UID list lives
+in a small sidecar next to reminders.json so an event is not re-added when its title drifts.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess
+
+from voxa.agent import actionlog
+from voxa.agent.calendar_sync import CalendarSyncError, fetch, merge, parse_events
+from voxa.agent.policy import RiskLevel
+from voxa.agent.registry import Tool
+from voxa.agent.result import ToolResult
+from voxa.agent.tools.calendar_local import REACH_ERROR, _read, _write
+from voxa.simulation import actions_simulated
+
+log = logging.getLogger(__name__)
+
+NOT_CONFIGURED = "Calendar sync isn't set up yet. Add your calendar URL in Preferences."
+READ_ERROR = "I couldn't read that calendar file."
+SIMULATED = "Calendar sync is simulated: nothing was fetched from your calendar."
+
+SIDE_NAME = "calendar_sync.json"
+
+
+def _settings():
+    from voxa.config import ConfigStore
+
+    return ConfigStore().load()
+
+
+def _sidecar_path() -> str:
+    """Where the synced-UID list lives: next to reminders.json in the state dir."""
+    return os.path.join(str(actionlog.default_path().parent), SIDE_NAME)
+
+
+def _load_uids() -> set[str]:
+    try:
+        with open(_sidecar_path(), encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(payload, dict) or not isinstance(payload.get("uids"), list):
+        return set()
+    return {uid for uid in payload["uids"] if isinstance(uid, str)}
+
+
+def _save_uids(uids: set[str]) -> None:
+    path = _sidecar_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"uids": sorted(uids)}, handle)
+            handle.write("\n")
+    except OSError as exc:
+        log.warning("could not save the calendar sync state: %s", exc)
+
+
+def calendar_sync_handler(args: dict[str, str]) -> ToolResult:
+    url = _settings().calendar_sync_url.strip()
+    if not url:
+        return ToolResult.failure(NOT_CONFIGURED)
+    if actions_simulated():
+        return ToolResult.success(SIMULATED)
+    try:
+        text = fetch(url)
+    except CalendarSyncError:
+        return ToolResult.failure(REACH_ERROR)
+    try:
+        events = parse_events(text)
+    except CalendarSyncError:
+        return ToolResult.failure(READ_ERROR)
+    try:
+        content = _read()
+    except (OSError, subprocess.SubprocessError):
+        return ToolResult.failure(REACH_ERROR)
+    plan = merge(content, events, _load_uids())
+    if plan.added_count:
+        try:
+            _write(plan.new_content)
+        except (OSError, subprocess.SubprocessError):
+            return ToolResult.failure(REACH_ERROR)
+        _save_uids(_load_uids() | set(plan.added_uids))
+    noun = "event" if plan.total_seen == 1 else "events"
+    return ToolResult.success(
+        f"Synced {plan.total_seen} {noun}, {plan.added_count} new.",
+        detail=", ".join(plan.added_titles),
+    )
+
+
+def calendar_sync_tools() -> list[Tool]:
+    return [
+        Tool(
+            name="calendar_sync",
+            description="Pull events from the configured calendar URL into the local calendar, adding only what is new.",
+            parameters={},
+            risk=RiskLevel.READ_ONLY,
+            handler=calendar_sync_handler,
+            required=(),
+        ),
+    ]

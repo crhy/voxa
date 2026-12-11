@@ -232,6 +232,7 @@ def test_registry_lists_all_tools():
             "calendar_free",
             "calendar_move",
             "calendar_next",
+            "calendar_sync",
             "calendar_week",
             "cancel_reminders",
             "change_character",

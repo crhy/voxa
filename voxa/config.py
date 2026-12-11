@@ -228,6 +228,11 @@ class Settings:
     turn_log: bool = False
     home_assistant_url: str = ""
     home_assistant_token: str = ""
+    # crhy/voxa#55: a plain .ics calendar URL the calendar_sync tool pulls events from
+    # (HTTP(S) GET, stdlib urllib). Empty means sync is not set up: Voxa says how to set it
+    # and does nothing. A URL may carry user:password credentials, so it is never spoken
+    # or logged in full.
+    calendar_sync_url: str = ""
     # The user's own IMAP account, read hands-free by voxa/agent/mailread.py (#56).
     # ``mail_password`` is that account's own password: ``SECRET_KEY_BASES`` in voxa/backup.py
     # lists "password", so its value is replaced by the redaction marker in every backup.

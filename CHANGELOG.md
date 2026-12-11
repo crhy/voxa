@@ -37,6 +37,14 @@
   the existing importance score, gives the subjects, and reads back the items that stand out — known contacts
   and company mail — as sender and subject lines only: no body is read out, nothing is sent, deleted or marked,
   and the digest is rule-built with no AI summarisation (a later slice). `tests/test_f645_email_triage.py`.
+- **Calendar sync pulls events from a calendar URL into the local calendar** (f646; crhy/voxa#55).
+  The `calendar_sync` tool GETs the configured `calendar_sync_url` (a plain .ics over HTTP(S), stdlib
+  urllib through the same opener seam as Home Assistant), parses the VEVENTs (SUMMARY, DTSTART, DTEND,
+  UID; CRLF with unfolded continuation lines) and adds only what is new through the calendar store,
+  deduping by UID and falling back to SUMMARY+DTSTART; a local entry is never overwritten or removed,
+  the URL is never spoken or logged in full when it carries credentials, and the read-back is "Synced
+  N events, M new." CalDAV PROPFIND/REPORT with auth, two-way sync and periodic sync stay open.
+  `tests/test_f646_calendar_sync.py`.
 - **Secrets can be kept and forgotten by voice, and the value never reaches the action log** (f643; crhy/voxa#41).
   `save_secret` and `forget_secret` reach the planner by description and speak the key name only ("Saved
   wifi_password in your keyring."); every value the keyring store handles is registered, and `ActionLog.append`

@@ -10,6 +10,7 @@ from voxa.agent.tools.briefing import briefing_tools
 from voxa.agent.tools.browser import browser_tools
 from voxa.agent.tools.calc import calc_tools
 from voxa.agent.tools.calendar_local import calendar_local_tools
+from voxa.agent.tools.calendar_sync import calendar_sync_tools
 from voxa.agent.tools.camera import camera_tools
 from voxa.agent.tools.compiz import compiz_tools
 from voxa.agent.tools.contacts import contact_tools
@@ -130,6 +131,7 @@ def default_registry() -> ToolRegistry:
         *convert_tools(),
         *memory_facts_tools(),
         *calendar_local_tools(),
+        *calendar_sync_tools(),
         *expense_tools(),
         *invoice_tools(),
         *bills_tools(),
