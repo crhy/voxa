@@ -261,6 +261,7 @@ def test_registry_lists_all_tools():
             "disk_space",
             "doc_extract",
             "download_file",            "download_iso",
+            "email_invoice",
             "empty_trash",
             "event_plan",
             "exchange_rate",

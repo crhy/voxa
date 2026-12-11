@@ -1,4 +1,4 @@
-"""Making an invoice by voice: the document on disk, opened, and read back."""
+"""Making an invoice by voice: the document on disk, opened, and read back; and emailed as a draft."""
 
 from __future__ import annotations
 
@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from voxa import documents
+from voxa.agent import host
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.tools import default_registry
-from voxa.agent.tools.invoices import _invoice_read_handler, _make_invoice_handler
+from voxa.agent.tools.browser import GMAIL_COMPOSE, prefilled_compose_url
+from voxa.agent.tools.invoices import _email_invoice_handler, _invoice_read_handler, _make_invoice_handler
 
 SENTENCE = "make me an invoice for two office chairs to Acme, net 40 dollars freight 6 taxes 2, terms 15 days"
 
@@ -97,3 +99,72 @@ def test_the_invoice_phrases_route_to_the_registered_tools() -> None:
     names = default_registry().names()
     assert "make_invoice" in names
     assert "invoice_read" in names
+
+
+def test_emailing_the_invoice_routes_to_the_tool() -> None:
+    assert route("email the invoice to bob") == ToolCall("email_invoice", {"to": "bob"})
+    assert route("send the invoice to bob at example.com") == ToolCall("email_invoice", {"to": "bob at example.com"})
+    assert route("email me the last invoice to bob") == ToolCall("email_invoice", {"to": "bob"})
+    assert "email_invoice" in default_registry().names()
+
+
+def test_prefilled_compose_url_quotes_every_field() -> None:
+    url = prefilled_compose_url("bob@example.com", "Invoice 1 for Acme", "48 dollars total, thanks.")
+    assert url.startswith(GMAIL_COMPOSE)
+    assert "to=bob%40example.com" in url
+    assert "su=Invoice%201%20for%20Acme" in url
+    assert "body=48%20dollars%20total%2C%20thanks." in url
+
+
+@pytest.fixture
+def spawned(monkeypatch):
+    """Record what would be opened; no real browser, simulation is on in the desk fixture."""
+    commands: list[list[str]] = []
+
+    def fake_spawn(command):
+        commands.append(list(command))
+        return True
+
+    monkeypatch.setattr(host, "spawn", fake_spawn)
+    return commands
+
+
+def _one_invoice_exists() -> None:
+    assert _make_invoice_handler({"line": SENTENCE}).ok
+
+
+def test_email_invoice_opens_a_prefilled_draft(monkeypatch, spawned) -> None:
+    _one_invoice_exists()
+    monkeypatch.setattr("voxa.agent.tools.contacts.get_contacts", lambda: {"bob": "bob@example.com"})
+    result = _email_invoice_handler({"to": "bob"})
+    assert result.ok
+    assert len(spawned) == 1
+    url = spawned[0][1]
+    assert url.startswith(GMAIL_COMPOSE)
+    assert "to=bob%40example.com" in url
+    assert "su=Invoice%201%20for%20Acme" in url
+    assert "sent" not in result.speech
+    assert "press send" in result.speech
+
+
+def test_email_invoice_resolves_a_spoken_address(monkeypatch, spawned) -> None:
+    _one_invoice_exists()
+    monkeypatch.setattr("voxa.agent.tools.contacts.get_contacts", lambda: {"bob": "bob@example.com"})
+    result = _email_invoice_handler({"to": "bob at example.com"})
+    assert result.ok
+    assert "to=bob%40example.com" in spawned[0][1]
+
+
+def test_emailing_before_any_invoice_says_so() -> None:
+    result = _email_invoice_handler({"to": "bob"})
+    assert not result.ok
+    assert result.speech == "I have not made an invoice yet."
+
+
+def test_an_unknown_contact_asks_who_the_invoice_is_for(monkeypatch, spawned) -> None:
+    _one_invoice_exists()
+    monkeypatch.setattr("voxa.agent.tools.contacts.get_contacts", lambda: {"bob": "bob@example.com"})
+    result = _email_invoice_handler({"to": "alice"})
+    assert not result.ok
+    assert result.speech == "Who is the invoice for?"
+    assert not spawned
