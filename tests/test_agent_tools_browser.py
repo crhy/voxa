@@ -439,6 +439,7 @@ def test_registry_lists_all_tools():
             "statement_report",
             "subscriptions_list",
             "suggest_next_action",
+            "summarize_email",
             "summarize_selection",
             "summarize_site",
             "switch_to",

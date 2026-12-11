@@ -59,6 +59,14 @@
   carrier, tracking number and status - messages without a token are skipped, and ticket or
   confirmation-code emails are not filed because no filing destination exists for them yet.
   `tests/test_f654_tracking_from_email.py`.
+- **The newest inbox email gets an AI summary** (f655; crhy/voxa#56).
+  The `summarize_email` tool reads the newest message of the configured IMAP account strictly
+  read-only (INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved, sent or
+  marked seen), builds a messages list for the shared brain and speaks its summary; the brain is
+  resolved at call time (the module's own `ask_model` seam, else the `convosummary` relay the
+  window already wires), and with no brain wired a rule-based summary - sender, date, subject and
+  the body's first sentences - answers instead, so the tool always answers; mail not configured
+  says the setup line, and nothing connects under simulation. `tests/test_f655_mail_summary.py`.
 - **Receipts in the inbox go into the spending ledger** (f652; crhy/voxa#62).
   The `receipts_from_email` tool scans the newest messages of the configured IMAP account
   (strictly read-only: INBOX `readonly=True`, every read `BODY.PEEK`, nothing deleted, moved,
