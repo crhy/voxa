@@ -11,8 +11,8 @@ pipeline is always set to NULL, and a reply that starts cancels a still-running 
 
 from __future__ import annotations
 
-import time
 import threading
+import time
 
 from voxa import speech as speech_mod
 from voxa.speech import SpeechService
@@ -127,10 +127,13 @@ class FakeSink:
         return None
 
 
+_DEFAULT_CLOCK = object()  # a fresh FakeClock per pipeline unless the test passes one (or None)
+
+
 class FakePipeline:
-    def __init__(self, bus: FakeBus, clock=FakeClock()) -> None:
+    def __init__(self, bus: FakeBus, clock: FakeClock | None | object = _DEFAULT_CLOCK) -> None:
         self._bus = bus
-        self._clock = clock
+        self._clock = FakeClock() if clock is _DEFAULT_CLOCK else clock
         self.states: list = []
         self.appsrc = FakeAppSrc()
         self.sink = FakeSink()

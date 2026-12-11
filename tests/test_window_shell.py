@@ -21,10 +21,11 @@ if not Gtk.init_check():
     pytest.skip("no GTK display available")
 Adw.init()
 
-from voxa import preferences_mixin, window as window_module  # noqa: E402
+from voxa import preferences_mixin  # noqa: E402
+from voxa import window as window_module  # noqa: E402
 from voxa.hardware import GpuDevice  # noqa: E402
 from voxa.ollama import OllamaError  # noqa: E402
-from voxa.server import BackendHealth, SERVER_IDLE, SERVER_READY  # noqa: E402
+from voxa.server import SERVER_IDLE, SERVER_READY, BackendHealth  # noqa: E402
 from voxa.ui.character_picker import PortraitPicker  # noqa: E402
 from voxa.ui.shell import AssistantShell  # noqa: E402
 from voxa.ui.state import AssistantState  # noqa: E402

@@ -47,8 +47,8 @@ from voxa.agent.tools.lookups import lookups_tools
 from voxa.agent.tools.mailclean import mailclean_tools
 from voxa.agent.tools.mailfind import mailfind_tools
 from voxa.agent.tools.mailread import mail_tools
-from voxa.agent.tools.mailtriage import mailtriage_tools
 from voxa.agent.tools.mailsummary import mailsummary_tools
+from voxa.agent.tools.mailtriage import mailtriage_tools
 from voxa.agent.tools.meals import meals_tools
 from voxa.agent.tools.media import media_tools
 from voxa.agent.tools.meeting_notes import meeting_note_tools
