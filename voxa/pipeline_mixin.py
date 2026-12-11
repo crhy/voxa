@@ -1,0 +1,330 @@
+"""The voice pipeline's turn and reply state, kept out of window.py's line budget.
+
+Conversation-mode callbacks (wake, exit), the pause attribution helpers, the reply
+bookkeeping (render-tap report, echo health, the follow-up window) and the barge.log
+tracing that carry a spoken exchange from the wake word to the next listening turn.
+MainWindow inherits these; they use only MainWindow state.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib  # noqa: E402
+
+from .attribution import ECHO  # noqa: E402
+from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
+from .pausepolicy import wake_allowed  # noqa: E402
+from .ui.glib_idle import idle  # noqa: E402
+from .ui.state import AssistantState  # noqa: E402
+
+
+class VoicePipelineMixin:
+    def _replay_pilot_on_epoch(self) -> None:
+        """Task v11d (rhY's 21:48 note): one explicit epoch, one fresh chirp.
+
+        The device watcher fires on its own thread; the chirp renders through the speech
+        pipeline, so the replay hops to the main thread and only runs while she is still
+        listening. The physical delay of the NEW path is then SEEN by the matched filter
+        (and re-seeded), not hunted through speech reflections and self-similarity.
+        """
+        GLib.idle_add(self._replay_pilot_now)
+
+    def _replay_pilot_now(self) -> bool:
+        if not self.conversation_active or self.audio.timeline is None:
+            return False
+        self.audio.note_pilot_playback()
+        self.speech.render_pilot()
+        return False
+
+    def _paused_own_share(self) -> float:
+        """How much of the last utterance was her own voice (voxa/ownspeech.py's feature)."""
+        conversation = self.conversation
+        if conversation is None:
+            return 0.0
+        try:
+            return float((getattr(conversation, "last_filter_features", None) or {}).get("share") or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _paused_source(self) -> str | None:
+        """Who the capture path thinks spoke (voxa/attribution.py: user, echo, uncertain)."""
+        evidence = getattr(self.conversation, "audio_evidence", None)
+        return getattr(evidence, "source", None)
+
+    def _on_conversation_woken(self) -> bool:
+        if self.assistant.is_paused:
+            # Paused, the wake word is the ONLY thing that ends a pause. The conversation
+            # controller's own matcher accepts anything within 0.65 of "voxa" so a one-breath
+            # command survives Whisper ("voxel", "Roxa"); that fuzzy match must not wake a
+            # paused assistant (issue 136), and neither may an echo of her last reply, which
+            # keeps its protected "Voxa" even after the echo filter strips her words.
+            heard = self.conversation.last_heard if self.conversation is not None else ""
+            allowed, _rest, _why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
+                                                self._paused_source())
+            if not allowed:
+                self._barge_trace("pause-reject", heard=heard[:160], why=_why)
+                return False
+            # The wake word was heard: that is exactly what ends a pause. Resume, then carry on as for any
+            # wake word, so a request spoken in the same breath is captured normally.
+            self.assistant.resume()
+            self._toast("I'm back.")
+        self.assistant.wake(self.assistant.token())
+        self._toast(f"Heard “{self.settings.wake_word}” — listening…")
+        self._set_status("Listening for your request…", busy=True)
+        return False
+
+    def _prompt_is_self_echo(self, text: str) -> bool:
+        """f184: is this prompt candidate Voxa's OWN echo at playback time (unqualified)?
+
+        True only while her voice is a live source AND the attribution over the span says her echo.
+        A protected command word, or any attribution that is not her echo (a clean second source, or
+        the degraded joint-``None`` path the own-speech filter leaves unchanged), is the user's turn
+        and must run. The bench mirrors this in ``ClipRunner._self_command_held``."""
+        if self.own_speech is None or not self.own_speech.active():
+            return False  # not her playback or its tail: a genuine user turn is never held
+        # f189: an ACCEPTED overlap (a span the barge-in decision promoted - the joint-open /
+        # confirmed_user path) becomes the request exactly once (handoff 6.4), so it is never held,
+        # whatever the attribution calls it. The bench mirrors this in ``_delivered_span_accepted``.
+        if getattr(self.conversation, "turn_from_accepted_overlap", False):
+            return False
+        protect = self.own_speech._protected([self.settings.wake_word])
+        from voxa.ownspeech import normalise
+        if any(word in protect for word in normalise(text)):
+            return False  # a protected command word is the user's own command
+        evidence = getattr(self.conversation, "audio_evidence", None)
+        if evidence is None:
+            return False  # no span evidence: the degraded joint-None path is unchanged
+        return getattr(evidence, "source", None) == ECHO
+
+    def _on_conversation_exit(self, kind: str) -> bool:
+        # The user ended the exchange by voice: cancel any in-flight request,
+        # make the mic available again, and either drop back to listening for
+        # the wake word ("cancel") or leave conversation mode ("goodbye").
+        if self.assistant.is_paused:
+            # While paused an exit phrase is ordinary background speech: "cancel",
+            # "never mind", "done" and "see you" end nothing (issue 136). Only a
+            # sentence that names Voxa acts ("Voxa, go offline").
+            heard = self.conversation.last_heard if self.conversation is not None else ""
+            if paused_exit_action(heard, self.settings.wake_word, self._paused_own_share(),
+                                  self._paused_source()) is None:
+                self._barge_trace("pause-reject", heard=heard[:160], why=f"exit {kind}")
+                return False
+        self.query_cancel.set()
+        self._query_generation += 1
+        if self._query.pending_user_generation is not None:
+            self._conversation_history.drop_last()
+        self._query.pending_user_generation = None
+        if self.conversation is not None:
+            self.conversation.unmute()
+        self.speech.stop()
+        self._live_reset()
+        self._note_reply_end()
+        if kind == "goodbye":
+            # Exactly what pressing the red OFFLINE button does.
+            self.stop_current_work()
+            self._set_status("Goodbye!")
+        else:
+            # A spoken "cancel": the request was abandoned and its late completion is
+            # ignored on purpose, so the assistant must be returned to READY right here.
+            self._end_query_task("cancelled")
+            self.assistant.abandon(self.assistant.token())
+            if kind == "stop":
+                self._clear_display()
+            self._set_status(self._conversation_idle_status())
+        return False
+
+    def _note_reply_start(self, text: str) -> None:
+        """One reply = ONE turn and one continuous render (issue #72, task v08).
+
+        The render timeline opens a turn at the reply's first ``speak-start`` so the reference the
+        attribution reads covers the gaps between the pieces and the echo tail instead of reading
+        silent at every piece boundary; the hearing thread gets the same turn so its text veto
+        spans the whole reply and the ``speaking`` signal lasts until the tail.
+        """
+        timeline = getattr(self, "render_timeline", None)
+        if timeline is not None:
+            timeline.open_turn()
+        # Issue #72, task v11b: one render-tap report per reply. The report belongs to the AUDIO,
+        # and every path that ends a reply's audio (the assistant session ending on its own, an
+        # error, a barge-in, a dropped session token) calls _note_reply_end; without this the same
+        # reply would report twice or, when the session token moved on, not at all.
+        self._reply_end_noted = False
+        self._echo_health_sum[:] = (0.0, 0.0, 0.0, 0)
+        self._hearing.turn_started(text)
+
+    def _note_reply_end(self) -> None:
+        """The reply's audio ended; the turn closes, its echo tail still belongs to her.
+
+        Idempotent per reply (task v11b): the natural end, the error path, a barge-in and a
+        stopped reply all reach here, and exactly one ``render-tap`` line is written for the reply.
+        """
+        if getattr(self, "_reply_end_noted", True):
+            return
+        self._reply_end_noted = True
+        timeline = getattr(self, "render_timeline", None)
+        if timeline is not None:
+            timeline.close_turn()
+        # Issue #72, task v11 step 2: log what the render tap actually recorded for this reply -
+        # whether it attached, and its samples and peak. A reply with samples but a near-zero peak
+        # is the live failure: the tap attached yet read silent, so her canceller subtracts nothing.
+        # Log it whether or not a turn is open: a reply that never opened a turn (or whose turn was
+        # filed under a newer one) is itself a silent reference, and the live check must see it.
+        tap = getattr(self.speech, "tap", None) or {}
+        stats = timeline.turn_stats() if timeline is not None else None
+        if stats is not None:
+            samples = int(stats.get("samples") or 0)
+            peak = float(stats.get("peak") or 0.0)
+            silent = samples > 0 and peak < 1e-3
+        else:
+            samples = -1
+            peak = -1.0
+            silent = True  # no turn recorded any render: the reference is silent for this reply
+        self._barge_trace("render-tap", attached=bool(tap.get("attached")),
+                          pieces=(stats.get("pieces") if stats else -1),
+                          samples=samples, peak=round(peak, 4), silent=silent,
+                          error=str(tap.get("error") or ""))
+        # Issue #72, task v11d (Claude's 18:35 note): ONE echo-path health figure per reply -
+        # what the delayed reference explains and the residual it leaves (dtln reports both).
+        # A +10..+30 dB residual on a SILENT microphone is the self-hearing failure; a quiet
+        # residual with the reference audible means the alignment is honest. One line per reply
+        # (this one), not a stream.
+        _measurements = self.audio.echo_measurements() or (None, None, None)
+        _ref_power, _explained_db, _residual_db = _measurements
+        # Task v11d item 2: report the MEAN over the reply when the frame clock collected one
+        # (the reply-end reading is silence: the reference has drained). Fall back to the
+        # end instant only if no frame was collected while she spoke.
+        _sums = self._echo_health_sum
+        _echo_frames = _sums[3]
+        if _echo_frames:
+            _ref_power = _sums[0] / _echo_frames
+            _explained_db = _sums[1] / _echo_frames
+            _residual_db = _sums[2] / _echo_frames
+        _sums[:] = (0.0, 0.0, 0.0, 0)
+        # Task v11d diagnostic: the exact lock's OWN state at reply end (its fractional delay,
+        # whether it has proven itself, whether the estimate drove the reference instead) -
+        # `travel_ms=None` with a healthy alignment means the lock never confirmed, and the
+        # bench needs to see which it was.
+        _lock_frac = self.audio.delay_frac
+        self._barge_trace("echo-health", reference_db=round(_ref_power, 1)
+                          if _ref_power is not None else None,
+                          explained_db=round(_explained_db, 1) if _explained_db is not None else None,
+                          residual_db=round(_residual_db, 1) if _residual_db is not None else None,
+                          frames=_echo_frames,
+                          travel_ms=round(self.audio.echo_travel_ms(), 1)
+                          if self.audio.echo_travel_ms() is not None else None,
+                          lock_ms=round(_lock_frac / 16.0, 1) if _lock_frac else None,
+                          lock_confident=self.audio.delay_confident,
+                          lock_degraded=self.audio.delay_degraded,
+                          # Task v11d (rhY's 21:48 note): the pilot chirp's matched-filter
+                          # prominence — the live number that decides whether the lock was
+                          # SEEDED confident or only narrowed.
+                          pilot_prom=self.audio.pilot_prominence)
+        self._hearing.reply_ended()
+        # Issue #72, task v11 step 4: her reply ending is a turn boundary. The held capture
+        # span must not survive into the next turn (the live log let one span grow past 60 s
+        # across three prompts and their replies, re-transcribed every second).
+        if self.conversation is not None:
+            self.conversation.close_span()
+
+    def _reply_audio_end(self, token: int, callback: Callable, *args) -> None:
+        """The reply's audio ended (GStreamer said EOS or errored): close the render turn now.
+
+        Issue #72, task v11b: the render tap's report and the reply's turn belong to the AUDIO,
+        not to the assistant session. ``_for_session`` drops a callback the moment a newer session
+        opens or the assistant leaves its state - which is exactly what a live reply runs into
+        when the user talks over her or a follow-up arms - and the reply then never wrote its
+        ``render-tap`` line and never closed its turn. The audio bookkeeping runs ungated; the
+        session work behind it stays gated, so a stale reply still cannot touch a newer request.
+        """
+        idle(self._note_reply_end)
+        return idle(self._for_session(token, callback), *args)
+
+    def _conversation_idle_status(self) -> str:
+        return (
+            f"Listening — say “{self.settings.wake_word}” to ask something"
+            if self.conversation_active
+            else "Ready"
+        )
+
+    def _on_conversation_speech_done(self, reply_id: int | None = None) -> bool:
+        # Suppress only the immediate follow-up after Voxa starts radio, television or music:
+        # its presenter could otherwise be mistaken for the user. An unrelated player that was
+        # already running must not silently turn conversational mode off for every ordinary reply.
+        follow_up = self.settings.followup_seconds > 0 and not self._media_just_started
+        if self.conversation is not None and follow_up and not self.assistant.is_paused:
+            # Listen for a follow-up straight away, without the wake word.
+            self.conversation.arm_prompt()
+            self.conversation.open_followup(self.settings.followup_seconds)
+            self._follow_up_token = self.assistant.token()
+            # One length for the whole window: the setting, not a second hard-coded timer.
+            seconds = max(1, int(round(self.settings.followup_seconds)))
+            GLib.timeout_add_seconds(seconds, self._follow_up_expired, self._follow_up_token)
+        waiting = self.conversation is not None and self.conversation.waiting_for_prompt
+        self.own_speech.finished()
+        if self.conversation is not None:
+            self.conversation.unmute()
+        self._note_reply_end()
+        self.assistant.reply_finished(self.assistant.token(), waiting_for_prompt=waiting, reply_id=reply_id)
+        self._set_status("Listening for a follow-up…" if waiting else self._conversation_idle_status())
+        return False
+
+    def _follow_up_expired(self, token: int) -> bool:
+        if token != self._follow_up_token or self.conversation is None:
+            return False
+        self._follow_up_token = None
+        if self.conversation.waiting_for_prompt and self.assistant.model.state is AssistantState.LISTENING:
+            self.conversation.waiting_for_prompt = False
+            self.assistant.abandon(token)
+            self._set_status(self._conversation_idle_status())
+        return False
+
+    def _on_conversation_speech_error(self, error: str) -> bool:
+        if self.conversation is not None:
+            self.conversation.unmute()
+        self._note_reply_end()
+        self._fail_assistant("Speech playback failed")
+        self._toast(error)
+        self._set_status(self._conversation_idle_status())
+        return False
+
+    def _barge_trace(self, event: str, **fields) -> None:
+        """Append one line to barge.log beside the action log, so a failed interruption can be explained."""
+        try:
+            from .agent.actionlog import default_path
+
+            path = default_path().with_name("barge.log")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists() and path.stat().st_size > 300_000:
+                path.write_text("")
+            detail = " ".join(f"{key}={value!r}" if isinstance(value, str) else f"{key}={value:.3f}"
+                              if isinstance(value, float) else f"{key}={value}" for key, value in fields.items())
+            now = time.time()
+            stamp = f"{time.strftime('%H:%M:%S', time.localtime(now))}.{int((now % 1) * 1000):03d}"
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(f"{stamp} {event} {detail}\n")
+        except Exception:  # noqa: BLE001 - tracing must never disturb the conversation
+            pass
+
+    def _trace_ignored(self, text: str, segment: bytes = b"") -> None:
+        """Test builds: note speech that had no wake word and keep the last eight clips of it."""
+        try:
+            import wave
+
+            from .agent.actionlog import default_path
+
+            self._ignored_count = getattr(self, "_ignored_count", 0) + 1
+            slot = self._ignored_count % 8
+            self._barge_trace("no-wake", heard=text[:120], seconds=len(segment) / 32000.0, clip=slot)
+            if segment:
+                with wave.open(str(default_path().with_name(f"ignored-{slot}.wav")), "wb") as out:
+                    out.setnchannels(1)
+                    out.setsampwidth(2)
+                    out.setframerate(16000)
+                    out.writeframes(segment)
+        except Exception:  # noqa: BLE001 - tracing must never disturb the conversation
+            pass
