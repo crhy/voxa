@@ -1,5 +1,7 @@
 """Orders and deliveries (issue #52's first step): paste text, read the tracking numbers,
-open the carrier page, speak the status it states, and keep the local order list."""
+open the carrier page, speak the status it states, and keep the local order list. Tracking
+numbers that arrive **from email** are filed the same way: the ``orders_from_email`` tool
+scans the inbox read-only and adds each one to this order list (#52 / #62)."""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from collections.abc import Callable
 from datetime import date
 
 from voxa import simulation
-from voxa.agent import host, orders
+from voxa.agent import host, mailread, orders, trackingmail
 from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
@@ -26,6 +28,17 @@ fetch: Callable[[str], str] | None = None
 REACH_ERROR = "I could not reach your orders."
 NO_NUMBER = "I couldn't find a tracking number in that text."
 NO_TEXT = "Paste or select the text first, then ask me to track it."
+SIMULATED_FILE = "Order filing from your inbox is simulated: no orders were saved."
+
+
+def _mail_settings():
+    from voxa.config import ConfigStore
+
+    return ConfigStore().load()
+
+
+def _mail_configured(settings) -> bool:
+    return bool(settings.mail_host and settings.mail_user and settings.mail_password)
 
 
 def _fetch(url: str) -> str:
@@ -157,6 +170,76 @@ def orders_arriving(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(orders.spoken_arriving(rows, args.get("when", "")))
 
 
+def orders_from_email(args: dict[str, str]) -> ToolResult:
+    """File the tracking numbers in the inbox onto the order list.
+
+    Strictly read-only on the mailbox: INBOX ``readonly=True``, every read
+    ``BODY.PEEK``, nothing deleted, moved, sent or marked. Each order is filed
+    with the message's own date and sender, and its status is attempted through
+    the same ``fetch`` seam ``track_order`` uses. Messages without a tracking
+    token are skipped, and ticket or confirmation-code emails are NOT filed -
+    no filing destination exists for them yet.
+    """
+    settings = _mail_settings()
+    if not _mail_configured(settings):
+        return ToolResult.failure(mailread.NOT_CONFIGURED)
+    if simulation.actions_simulated() and mailread.client_factory is None:
+        return ToolResult.success(SIMULATED_FILE)
+    client = mailread.connect(settings)
+    if client is None:
+        return ToolResult.failure(mailread.UNREADABLE)
+    try:
+        found = trackingmail.scan_tracking(client)
+    finally:
+        mailread.close(client)
+    if not found.findings:
+        return ToolResult.success(
+            trackingmail.spoken_none(),
+            detail=f"0 orders filed, {found.skipped} skipped",
+        )
+    try:
+        rows = orders.parse(_read())
+    except (OSError, subprocess.SubprocessError):
+        return ToolResult.failure(REACH_ERROR)
+    lines: list[str] = []
+    saved = 0
+    for finding in found.findings:
+        number = finding.token
+        url = f"https://parcelsapp.com/en/tracking/{urllib.parse.quote(number, safe='')}"
+        page = ""
+        try:
+            page = (fetch or _fetch)(url)
+        except Exception as exc:  # noqa: BLE001 - offline or blocked: the order is still worth saving
+            log.info("carrier page unreachable: %s", exc)
+        status = orders.status_from_page(page, number)
+        rows, changes = orders.add_or_update(
+            rows,
+            number,
+            finding.carrier,
+            finding.sender or finding.subject,
+            status,
+            "",
+            finding.day.isoformat(),
+        )
+        saved += 1
+        who = finding.sender or "someone"
+        head = f"Filed the order from {who}: tracking {number}{_carrier_word(finding.carrier)}"
+        if status:
+            lines.append(f"{head}, {status}.")
+        else:
+            lines.append(f"{head}, but no status to read yet.")
+        lines.extend(changes)
+    try:
+        _write(orders.render(rows))
+    except (OSError, subprocess.SubprocessError):
+        return ToolResult.failure(REACH_ERROR)
+    lines.append(f"Saved {saved} {'order' if saved == 1 else 'orders'} on your order list.")
+    return ToolResult.success(
+        " ".join(lines),
+        detail=f"filed {saved}, {found.skipped} skipped",
+    )
+
+
 def order_tools() -> list[Tool]:
     return [
         Tool(
@@ -186,5 +269,16 @@ def order_tools() -> list[Tool]:
             parameters={"when": "today, tomorrow, this week, this month or soon"},
             risk=RiskLevel.READ_ONLY,
             handler=orders_arriving,
+        ),
+        Tool(
+            name="orders_from_email",
+            description=(
+                "Scan the inbox for tracking-number emails and file each one on the order list "
+                "with the status its carrier page states; ticket and confirmation-code emails "
+                "are not filed."
+            ),
+            parameters={},
+            risk=RiskLevel.REVERSIBLE,
+            handler=orders_from_email,
         ),
     ]
