@@ -1576,6 +1576,11 @@ _WAIT_FOR = _LazyPattern(
     r"wait\s+until\s+(?:the\s+)?page\s+shows\s+(?P<text>.+)",
     re.IGNORECASE,
 )
+_PAGE_OUTLINE = _LazyPattern(
+    r"(?:outline|list)\s+(?:me\s+)?(?:(?:what(?:'s| is) on|(?:\w+\s+){1,3}on)\s+)?"
+    r"(?:this|that|the|my)?\s*(?:web\s+)?(?:page|screen)",
+    re.IGNORECASE,
+)
 _CLICK = _LazyPattern(
     r"click (?:on )?(.+)|press the (.+) button|follow the (.+) link", re.IGNORECASE
 )
@@ -1722,6 +1727,7 @@ ROUTED_TOOLS = frozenset(
         "active_window_name",
         "browse",
         "read_page",
+        "page_outline",
         "click_on",
         "search_site",
         "scroll",
@@ -2703,6 +2709,8 @@ def _route_command(text: str) -> ToolCall | None:
     read_file_match = _READ_FILE.fullmatch(s)
     if read_file_match:
         return call("read_text_file", name=read_file_match.group(1))
+    if _PAGE_OUTLINE.fullmatch(s):
+        return call("page_outline")
     if _READ_PAGE.fullmatch(s):
         return call("read_page")
     if _READ_CLIPBOARD.fullmatch(s):

@@ -10,6 +10,11 @@
   `~/Downloads/Voxa`), and "wait until the page shows done" or "… order confirmed" call `wait_for`;
   "download the iso", "save the file" and "send the email" keep their own tools.
   `tests/test_f667_download_wait_routing.py`.
+- **"Outline this page" lists what the open page offers** (f664).
+  "Outline this page", "outline the page", "list what's on this page" and "list the buttons on
+  this page" route to the already-built `page_outline` tool, which lists the links, buttons and
+  fields on the open page; "read the page", "summarize this page", "go back" and web search keep
+  their routes. `tests/test_f664_page_outline_routing.py`.
 - **"Find my tracking number" and "find my flight confirmation" search the inbox** (f663; crhy/voxa#62).
   Both route to the read-only `mail_find` tool: "find my tracking number", "find my parcel" and
   "find my package" search for tracking numbers, and "find my flight confirmation", "find my hotel
