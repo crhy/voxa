@@ -84,6 +84,7 @@ from .agent.tools import (  # noqa: E402
     extract,
     github,
     media,
+    meeting_notes,
     profile,
     projectsteps,
     rebook,
@@ -591,6 +592,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         browser.ask_model = lambda messages: textedit.ask_model(messages)
         events.ask_model = lambda messages: textedit.ask_model(messages)
         convosummary.ask_model = lambda messages: textedit.ask_model(messages)
+        meeting_notes.ask_model = lambda messages: textedit.ask_model(messages)
         convosummary.get_history = lambda: list(self._conversation_history.messages() or [])
         projectsteps.ask_model = lambda messages: textedit.ask_model(messages)
         trips.ask_model = lambda messages: textedit.ask_model(messages)
