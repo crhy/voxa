@@ -378,6 +378,7 @@ def test_registry_lists_all_tools():
             "open_url",
             "order_status",
             "orders_arriving",
+            "orders_from_email",
             "page_outline",
             "play_latest",
             "play_music",
