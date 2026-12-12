@@ -148,12 +148,13 @@ def test_clean_chunk_odd_and_even_counts_pass_the_right_shape():
 
 def test_process_with_chunk_sizes_that_are_not_multiples_of_the_block():
     canceller = EchoCanceller()
+    # vbugs1: process() returns exactly as many samples as it was given (the Aec3 contract)
     out = canceller.process(_tone(161), _tone(161, 0.3))  # odd: one block + one carried sample
-    assert out.size == 160
+    assert out.size == 161
     out = canceller.process(_tone(159), _tone(159, 0.3))  # odd: the carried sample + 158 more
-    assert out.size == 160
+    assert out.size == 159
     out = canceller.process(_tone(1), _tone(1, 0.3))  # single sample: no whole block yet
-    assert out.size == 0
+    assert out.size == 1
 
 
 # --- resilience: one bad chunk must not turn the canceller off for good ----------------------
