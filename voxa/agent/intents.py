@@ -73,6 +73,13 @@ _GLUED_LEADING = _LazyPattern(
     r"^(?:hey|hi|hello|ok|okay|voxa|vox|voxer|boxa|boxer|vaxa|foxa)(?=[a-z])",
     re.IGNORECASE,
 )
+# A filler word Whisper kept in front of the command ("up, read my notes", "uh, what's
+# the weather" from the rc7 live run, 2026-12-12). Tried only when the whole text matched
+# nothing, like _GLUED_LEADING, so a command that already routed can never change meaning.
+_JUNK_LEADING = _LazyPattern(
+    r"^(?:up|down|uh|um|hmm|oh|ah|well|so|yeah)\b\s*[,:]?\s*",
+    re.IGNORECASE,
+)
 _QUESTION = _LazyPattern(r"(?:how|what|why|when|where|who)\b", re.IGNORECASE)
 # "Would you run faster if you were in Rust" is a question about the assistant, not a
 # "run"/"open" command. _prepare strips the polite lead ("would you"), so this checks
@@ -2179,6 +2186,11 @@ def route(text: str) -> ToolCall | None:
     glued = _GLUED_LEADING.sub("", s, count=1).strip(" .,!?").strip()
     if glued and glued != s:
         return _route_command(glued) or _route_iso_download(glued)
+    # The same single retry for a filler word kept in front of the command: when nothing
+    # matched, cut it once ("up, read my notes") and try again.
+    junked = _JUNK_LEADING.sub("", s, count=1).strip(" .,!?").strip()
+    if junked and junked != s:
+        return _route_command(junked) or _route_iso_download(junked)
     return None
 
 
