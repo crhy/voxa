@@ -3032,6 +3032,12 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             and bool(result.ok)
             and not detail.startswith((radio.ASK_RADIO, livetv.ASK_TV))
         )
+        if self._media_just_started:
+            # Task vfix1c rule B: media starting closes the follow-up window - its presenter
+            # is not the user, and no pending turn survives the switch to it.
+            if self.conversation is not None:
+                self.conversation.open_followup(0)
+            self._follow_up_token = None
         ended = True
         if detail == saveflow.ASK_NAME:
             # A save window is open and needs an answer: the next thing the user says belongs to it.
@@ -3062,7 +3068,8 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             # but the turn is over and the assistant is listening again.
             if self.assistant.is_active:
                 self.assistant.reply_finished(self.assistant.token())
-            if self.conversation is not None and not self.assistant.is_paused:
+            if (self.conversation is not None and not self.assistant.is_paused
+                    and not self._media_just_started):
                 self.conversation.open_followup(self.settings.followup_seconds)
             if self.conversation_active and self.settings.followup_seconds > 0:
                 self._set_status("Listening for a follow-up…")

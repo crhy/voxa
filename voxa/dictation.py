@@ -68,6 +68,14 @@ class SpeechSegmenter:
         self.heard_any_voice = False
         self.last_voice = 0.0
         self.last_any_voice = 0.0
+        # Task vfix1c rule A: when the CURRENT utterance's speech began, and the onset /
+        # limit-cut shape of the segment that just ended. The follow-up window reads these
+        # so a clip whose speech started outside the window, or that continues a clip the
+        # max-segment limit cut, never counts as a wake-word-free follow-up.
+        self.segment_voice_start: float | None = None
+        self.last_onset: float | None = None
+        self.last_limit_cut = False
+        self.last_after_limit = False
         self.early_checked = False
         self._probe_checked = False
         self._probe_floor: float | None = None
@@ -103,6 +111,10 @@ class SpeechSegmenter:
                 and self.heard_voice
                 and self._check_epoch == self._check_epoch_at_start
             ):
+                self.last_onset = self.segment_voice_start
+                self.last_after_limit = self.last_limit_cut
+                self.last_limit_cut = False
+                self.segment_voice_start = None
                 completed = bytes(self.segment)
                 self.segment = bytearray()
                 self.heard_voice = False
@@ -115,6 +127,8 @@ class SpeechSegmenter:
             else:
                 voiced = level >= self.threshold
             if voiced:
+                if not self.heard_voice:
+                    self.segment_voice_start = now
                 self.heard_voice = True
                 self.heard_any_voice = True
                 self.last_voice = now
@@ -166,6 +180,10 @@ class SpeechSegmenter:
                 if self._check_done.wait(early_floor):
                     self._check_in_flight = False
                     if self._check_result:
+                        self.last_onset = self.segment_voice_start
+                        self.last_after_limit = self.last_limit_cut
+                        self.last_limit_cut = False
+                        self.segment_voice_start = None
                         completed = bytes(self.segment)
                         self.segment = bytearray()
                         self.heard_voice = False
@@ -226,6 +244,10 @@ class SpeechSegmenter:
         )
         max_ready = self.heard_voice and duration >= limit
         if pause_ready or max_ready:
+            self.last_onset = self.segment_voice_start
+            self.last_after_limit = self.last_limit_cut
+            self.last_limit_cut = max_ready and not pause_ready
+            self.segment_voice_start = None
             completed = bytes(self.segment)
             self.segment = bytearray()
             self.heard_voice = False
@@ -273,6 +295,7 @@ def segment_stream(
     pause_transcribe: Callable[[bytes], None] | None = None,
     on_partial: Callable[[bytes], None] | None = None,
     partial_every_seconds: float = 0.7,
+    voice_state: dict | None = None,
 ) -> Iterator[bytes]:
     """Yield PCM segments split at speech pauses from a live audio queue.
 
@@ -309,6 +332,10 @@ def segment_stream(
     ``on_partial`` (live dictation, voxa/livedictation.py) receives the utterance heard so
     far every ``partial_every_seconds`` while it grows, so words can be typed before the
     pause.
+
+    ``voice_state``, when given, receives ``onset`` (when this segment's speech began) and
+    ``after_limit`` (whether it continues a clip the max-segment limit cut) at every yield,
+    so the follow-up window can tell a fresh follow-up from a continuation (task vfix1c).
     """
     segmenter = SpeechSegmenter(
         threshold=threshold,
@@ -339,6 +366,9 @@ def segment_stream(
         if completed is not None:
             last_partial = now
             last_partial_size = 0
+            if voice_state is not None:
+                voice_state["onset"] = segmenter.last_onset
+                voice_state["after_limit"] = segmenter.last_after_limit
             yield completed
         elif on_partial is not None and now - last_partial >= partial_every_seconds:
             pending = segmenter.pending()
@@ -354,6 +384,9 @@ def segment_stream(
             and now - segmenter.last_any_voice > trailing_silence_seconds
         ):
             if segmenter.pending():
+                if voice_state is not None:
+                    voice_state["onset"] = segmenter.segment_voice_start
+                    voice_state["after_limit"] = False
                 yield segmenter.pending()
             return
 
@@ -363,6 +396,9 @@ def segment_stream(
             return
 
     if segmenter.pending():
+        if voice_state is not None:
+            voice_state["onset"] = segmenter.segment_voice_start
+            voice_state["after_limit"] = False
         yield segmenter.pending()
 
 

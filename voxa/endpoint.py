@@ -28,8 +28,8 @@ import threading
 from voxa.agent.hearing import normalize
 from voxa.agent.intents import is_compound, is_start_dictation, route
 
-__all__ = ["is_complete", "is_followup", "EndpointPolicy", "SmartTurn", "ends_dangling",
-           "patience_factor", "smart_turn_model_path", "arbitrate_endpoint"]
+__all__ = ["is_complete", "is_followup", "followup_needs_wake", "EndpointPolicy", "SmartTurn",
+           "ends_dangling", "patience_factor", "smart_turn_model_path", "arbitrate_endpoint"]
 
 # A final word from this set promises more is coming ("turn off the", "play
 # some"), so the utterance is not finished even if a tool already matched.
@@ -158,6 +158,24 @@ def is_followup(text: str) -> bool:
     if text.strip().endswith("?"):
         return True
     return False
+
+
+# Camera narration and monologues refer to Voxa in the third person ("she", "her") or say
+# "Voxa can ...". A follow-up actually addressed to her does not. (task vfix1c rule A)
+_NARRATION_ABOUT_HER = re.compile(r"\b(?:she|her|herself)\b|\bvoxa\s+can\b", re.IGNORECASE)
+_FOLLOWUP_MAX_WORDS = 12
+
+
+def followup_needs_wake(text: str) -> bool:
+    """True when a wake-word-free follow-up reads as narration or a monologue.
+
+    Anything longer than about 12 words, or speech about Voxa in the third person
+    ("she", "her", "Voxa can ..."), is not a short follow-up addressed to her: it must
+    carry the wake word. Short, addressed follow-ups return False.
+    """
+    if _NARRATION_ABOUT_HER.search(text):
+        return True
+    return len(text.split()) > _FOLLOWUP_MAX_WORDS
 
 
 # ---------------------------------------------------------------------------

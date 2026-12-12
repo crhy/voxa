@@ -18,10 +18,35 @@ _PAUSE_PHRASES = frozenset(
     }
 )
 
+# task vfix1c case C: "Voxa, pause" mis-heard at the START of an utterance. The wake
+# soundalike and the pause word are matched exactly; only a short shape of at most two
+# connectors between them counts, so an ordinary sentence that merely rhymes stays out
+# (the rhyme exclusion in voxa/conversation.py is untouched).
+_PAUSE_MISHEARD_WAKE = frozenset({"box", "fox", "vox", "voks"})
+_PAUSE_MISHEARD_PAUSE = frozenset({"pause", "paws", "pours", "paused", "pass"})
+_PAUSE_MISHEARD_CONNECTOR = frozenset({"of", "a"})
+
 
 def _normalize(text: str) -> str:
     """Lower-case, drop punctuation, collapse whitespace."""
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.casefold())).strip()
+
+
+def is_pause_mishearing(text: str) -> bool:
+    """True when "Voxa, pause" was mis-heard as a short box/fox/vox/voks + pause phrase.
+
+    "Box of paws.", "box paws", "Fox pours", "Voks paused", "vox pass" and "Box of a
+    pause" all mean "Voxa, pause". Anything longer, or an ordinary sentence that only
+    rhymes, is not.
+    """
+    words = _normalize(text).split()
+    if len(words) < 2 or len(words) > 4:
+        return False
+    if words[0] not in _PAUSE_MISHEARD_WAKE:
+        return False
+    if words[-1] not in _PAUSE_MISHEARD_PAUSE:
+        return False
+    return all(word in _PAUSE_MISHEARD_CONNECTOR for word in words[1:-1])
 
 
 def _wake_aliases(wake_word: str) -> tuple[str, ...]:
@@ -47,6 +72,8 @@ def is_pause_request(text: str, media_playing: bool) -> bool:
     answer. An optional leading wake word is allowed.
     """
     phrase = _normalize(text)
+    if is_pause_mishearing(text):
+        return True  # "Box of paws." is "Voxa, pause" mis-heard (task vfix1c case C)
     if phrase in _PAUSE_PHRASES:
         return True
     if phrase == "pause":

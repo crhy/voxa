@@ -19,31 +19,39 @@ from .endpoint import (
     SmartTurn,
     arbitrate_endpoint,
     ends_dangling,
+    followup_needs_wake,
     is_complete,
     is_followup,
     smart_turn_model_path,
 )
+from .pausewords import is_pause_mishearing
 from .transcription import WhisperService
 from .vocabulary import build_hint, refresh_app_names
 
+# A polite opener before the wake word ("hey", "ok", "okay") still addresses her, and the
+# wake word itself may contain one ("hey voice assistant"): both count as an address.
+_OPENER_PREFIX = re.compile(r"^(?:okay|ok|hey)\b[\s,]*", re.IGNORECASE)
+
 
 def strip_wake_word(text: str, wake_word: str) -> str | None:
-    """Return the text with the wake word removed, or ``None`` if absent.
+    """Return the text after the wake word, or ``None`` when it does not address her.
 
-    Matching is a case-insensitive substring search, so "Hey Computer, what
-    time is it" and "Computer" both match a wake word of "computer". The
-    returned remainder has leading punctuation left over from the wake word
-    trimmed off.
+    The utterance must START with the wake word (after an optional polite opener like
+    "hey" or "okay"), and the request is what follows its LAST occurrence: a
+    mid-sentence mention ("…a lot of work on Voxa.") is never an address, and
+    "Voxa can do so many things. Voxa, list them." keeps only the part after the
+    last wake word. The remainder has leading punctuation trimmed; a bare wake word
+    gives "". Close misspellings at the start are matched fuzzily as before.
     """
     wake = wake_word.casefold().strip()
     if not wake:
         return None
     lowered = text.casefold()
-    index = lowered.find(wake)
-    if index == -1:
-        return _fuzzy_strip(text, wake)
-    remainder = text[:index] + text[index + len(wake) :]
-    return remainder.strip(" ,.!?—-\t\n")
+    index = lowered.rfind(wake)
+    if index != -1 and (lowered.startswith(wake)
+                        or _OPENER_PREFIX.sub("", lowered).startswith(wake)):
+        return text[index + len(wake):].strip(" ,.!?—-\t\n")
+    return _fuzzy_strip(text, wake)
 
 
 def _fuzzy_strip(text: str, wake: str) -> str | None:
@@ -415,6 +423,13 @@ class ConversationController:
         # an utterance without the wake word may still be delivered as a prompt
         # (see open_followup). None means no window is open.
         self.followup_deadline: float | None = None
+        # Task vfix1c rule A: when the window opened, and when the speech of the segment
+        # most recently completed began / whether it continued a clip the max-segment
+        # limit cut. Only an utterance whose speech STARTED inside the window counts as a
+        # wake-word-free follow-up.
+        self.followup_started: float | None = None
+        self._last_segment_onset: float | None = None
+        self._last_after_limit = False
         # The raw utterance most recently heard (before wake-word stripping), so
         # the caller can still see the wake word for pause/resume phrasing.
         self.last_heard: str = ""
@@ -603,11 +618,29 @@ class ConversationController:
         """
         if seconds <= 0:
             self.followup_deadline = None
+            self.followup_started = None
         else:
-            self.followup_deadline = time.monotonic() + seconds
+            self.followup_started = time.monotonic()
+            self.followup_deadline = self.followup_started + seconds
 
     def _followup_open(self) -> bool:
         return self.followup_deadline is not None and time.monotonic() < self.followup_deadline
+
+    def _onset_in_followup_window(self) -> bool:
+        """True when the last completed segment's speech began inside the open window.
+
+        Task vfix1c rule A: a clip whose speech started before the window opened (or
+        after it closed), and a continuation of a clip the max-segment limit cut, never
+        count as a wake-word-free follow-up.
+        """
+        onset = self._last_segment_onset
+        if onset is None or self._last_after_limit:
+            return False
+        started = self.followup_started
+        deadline = self.followup_deadline
+        if started is None or deadline is None:
+            return False
+        return started <= onset < deadline
 
     def _join_recent_turn(self, fragment: str, now: float) -> str | None:
         """Join a fragment onto the wake-word turn that just preceded it.
@@ -638,6 +671,7 @@ class ConversationController:
         self.stop_event.set()
         self.waiting_for_prompt = False
         self.followup_deadline = None
+        self.followup_started = None
         with self._pause_lock:
             self._pause_transcriptions.clear()
         self._recent_wake_turn = None
@@ -668,6 +702,11 @@ class ConversationController:
             # Commands only: a dictated sentence is never a wake-word command.
             return not self.keep_prompt and self._early_check(segment, epoch)
 
+        # Task vfix1c rule A: the segment stream reports when THIS clip's speech began
+        # and whether it was a continuation of a clip the max-segment limit cut; the
+        # follow-up window only counts onsets inside the open window.
+        voice_state: dict = {}
+
         for segment in segment_stream(
             self.queue,
             self.stop_event,
@@ -682,7 +721,10 @@ class ConversationController:
             endpoint_policy=self._endpoint_policy,
             pause_transcribe=self._pause_transcribe if early else None,
             on_partial=self._dictation_partial,
+            voice_state=voice_state,
         ):
+            self._last_segment_onset = voice_state.get("onset")
+            self._last_after_limit = bool(voice_state.get("after_limit"))
             return segment
         return None
 
@@ -1208,6 +1250,15 @@ class ConversationController:
                     if exit_kind == "goodbye":
                         break
                     continue
+                if is_pause_mishearing(text):
+                    # Task vfix1c case C: "Voxa, pause" mis-heard as a short rhyme shape
+                    # ("Box of paws."). Hand the heard text to the prompt path — the
+                    # window pauses on exactly this text. Checked BEFORE the wake path:
+                    # a fuzzy wake match would otherwise deliver only "of paws".
+                    if self.stop_event.is_set():
+                        break
+                    self.on_prompt(text)
+                    continue
 
             if not waiting_for_prompt:
                 remainder = strip_wake_word(text, self.wake_word)
@@ -1240,16 +1291,20 @@ class ConversationController:
                         remainder = strip_wake_word(text, self.wake_word)
                         self.last_heard = text
                 if remainder is None:
-                    # No wake word: accept it as a follow-up only while the
-                    # window is open and it is clearly addressed to Voxa (at
-                    # least two words and a routed call, continuation or
-                    # question). The first accepted follow-up clears the window.
+                    # No wake word: accept it as a follow-up only while the window is
+                    # open, its speech began INSIDE the window, it is clearly addressed
+                    # to Voxa (at least two words and a routed call, continuation or
+                    # question), and it is not a monologue or narration about her.
+                    # The first accepted follow-up clears the window.
                     if (
                         self._followup_open()
+                        and self._onset_in_followup_window()
                         and len(text.split()) >= 2
                         and is_followup(text)
+                        and not followup_needs_wake(text)
                     ):
                         self.followup_deadline = None
+                        self.followup_started = None
                         if self.stop_event.is_set():
                             break
                         self.on_prompt(text)

@@ -125,7 +125,10 @@ class VoicePipelineMixin:
         self._live_reset()
         self._note_reply_end()
         if kind == "goodbye":
-            # Exactly what pressing the red OFFLINE button does.
+            # Exactly what pressing the red OFFLINE button does. The re-activation timer
+            # start_conversation_mode sets while Whisper loads must not resurrect the
+            # conversation after the kill switch ran.
+            self._activate_when_ready = False
             self.stop_current_work()
             self._set_status("Goodbye!")
         else:
@@ -257,14 +260,20 @@ class VoicePipelineMixin:
         # already running must not silently turn conversational mode off for every ordinary reply.
         follow_up = self.settings.followup_seconds > 0 and not self._media_just_started
         if self.conversation is not None and follow_up and not self.assistant.is_paused:
-            # Listen for a follow-up straight away, without the wake word.
-            self.conversation.arm_prompt()
+            # Task vfix1c rule A: the window IS the only wake-word-free acceptance path.
+            # No prompt state is armed; the conversation controller checks each utterance's
+            # speech onset against the window and rejects monologues and narration.
             self.conversation.open_followup(self.settings.followup_seconds)
             self._follow_up_token = self.assistant.token()
             # One length for the whole window: the setting, not a second hard-coded timer.
+            # The deadline rides with the timer so a stale one cannot close a newer window.
             seconds = max(1, int(round(self.settings.followup_seconds)))
-            GLib.timeout_add_seconds(seconds, self._follow_up_expired, self._follow_up_token)
-        waiting = self.conversation is not None and self.conversation.waiting_for_prompt
+            GLib.timeout_add_seconds(seconds, self._follow_up_expired, self._follow_up_token,
+                                     self.conversation.followup_deadline)
+        # The window being open means the pipeline IS capturing: the face shows Listening,
+        # not a transient Ready that would contradict the open window.
+        waiting = self.conversation is not None and (
+            self.conversation.waiting_for_prompt or self.conversation._followup_open())
         self.own_speech.finished()
         if self.conversation is not None:
             self.conversation.unmute()
@@ -273,12 +282,24 @@ class VoicePipelineMixin:
         self._set_status("Listening for a follow-up…" if waiting else self._conversation_idle_status())
         return False
 
-    def _follow_up_expired(self, token: int) -> bool:
-        if token != self._follow_up_token or self.conversation is None:
+    def _follow_up_expired(self, token: int, deadline: float | None = None) -> bool:
+        """The follow-up window's time ran out (task vfix1c rule B).
+
+        The window's deadline rides with the timer: when a newer reply opened a newer
+        window, this stale timer sees a different deadline and leaves it alone. Whatever
+        the state, neither the window nor a pending prompt turn survives it: the window
+        closes, and listening simply ends when nothing is in flight.
+        """
+        conversation = self.conversation
+        if token != self._follow_up_token or conversation is None:
             return False
+        if deadline is not None and conversation.followup_deadline != deadline:
+            return False  # a newer window is open; this timer belongs to an older one
         self._follow_up_token = None
-        if self.conversation.waiting_for_prompt and self.assistant.model.state is AssistantState.LISTENING:
-            self.conversation.waiting_for_prompt = False
+        conversation.open_followup(0)
+        conversation.waiting_for_prompt = False
+        if self.assistant.model.state is AssistantState.LISTENING:
+            # Nothing is in flight: listening ends here and the face goes back to Ready.
             self.assistant.abandon(token)
             self._set_status(self._conversation_idle_status())
         return False

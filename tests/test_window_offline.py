@@ -389,7 +389,7 @@ def test_a_hands_free_turn_flows_through_the_states_and_the_task_list(window, mo
     window.speech.callbacks["done"]()
     # after the reply Voxa keeps listening for a follow-up without the wake word
     assert _wait_for(lambda: _state(window) is AssistantState.LISTENING)
-    assert window.conversation.waiting_for_prompt
+    assert window.conversation._followup_open()
     assert window.shell.exchange_panel.get_visible()
     window._follow_up_expired(window._follow_up_token)
     assert _state(window) is AssistantState.READY
