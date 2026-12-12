@@ -1,0 +1,21 @@
+{
+  "timestamp": "2026-12-01T12:00:00",
+  "complete": true,
+  "summary": {
+    "total": 4,
+    "passed": 3,
+    "failed": 1,
+    "errors": 0,
+    "average_score": 0.75,
+    "by_category": {
+      "desktop_apps": {"total": 3, "passed": 2, "failed": 1},
+      "web_searches": {"total": 1, "passed": 1, "failed": 0}
+    }
+  },
+  "results": [
+    {"case_id": "desktop-01", "category": "desktop_apps", "prompt": "Open the calculator", "transcript": "", "score": 1, "passed": true, "notes": "", "method": "action_log", "error": "", "duration_seconds": 12.4},
+    {"case_id": "desktop-02", "category": "desktop_apps", "prompt": "Close the calculator", "transcript": "", "score": 0, "passed": false, "notes": "Expected action close_app was not logged.", "method": "action_log", "error": "", "duration_seconds": 30.1},
+    {"case_id": "desktop-03", "category": "desktop_apps", "prompt": "Open Pluma", "transcript": "", "score": 1, "passed": true, "notes": "", "method": "action_log", "error": "", "duration_seconds": 14.7},
+    {"case_id": "web-01", "category": "web_searches", "prompt": "Search for the weather in Berlin", "transcript": "", "score": 1, "passed": true, "notes": "", "method": "action_log", "error": "", "duration_seconds": 22.3}
+  ]
+}
