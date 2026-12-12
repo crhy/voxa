@@ -357,8 +357,6 @@ class EchoCanceller:
         self._delay = delay
         self.weights = None
         self.history = None
-        self._mic_rem = np.zeros(0)
-        self._ref_rem = np.zeros(0)
         self._ref_hist = np.zeros(0)
         self._ref_base = 0  # global SAMPLE index of _ref_hist[0] (the reference stream, bounded)
         self._pos = 0  # global SAMPLE index of the next microphone sample process() will see
@@ -554,17 +552,27 @@ class EchoCanceller:
         return cleaned
 
     def process(self, mic, ref) -> np.ndarray:
+        """Clean one chunk and return EXACTLY len(mic) samples, the contract Aec3Canceller
+        keeps: a chunk that is not a multiple of BLOCK still owes its caller its own length.
+        Nothing is swallowed here and re-emitted, shortened, in the next call - the capture
+        path pairs the cleaned chunk with the full-length raw chunk it came from."""
         mic = np.asarray(mic, dtype=np.float64)
         ref = np.asarray(ref, dtype=np.float64)
-        mic_all = np.concatenate([self._mic_rem, mic])
-        ref_all = np.concatenate([self._ref_rem, ref])
         outs = []
         i = 0
-        while i + self.BLOCK <= len(mic_all):
-            outs.append(self._block(mic_all[i:i + self.BLOCK], ref_all[i:i + self.BLOCK]))
+        while i + self.BLOCK <= len(mic):
+            outs.append(self._block(mic[i:i + self.BLOCK], ref[i:i + self.BLOCK]))
             i += self.BLOCK
-        self._mic_rem = mic_all[i:]
-        self._ref_rem = ref_all[i:]
+        if i < len(mic):
+            # The tail below one BLOCK goes through the same block filter, so it is cleaned
+            # like the rest of the stream and handed on as the microphone delivered it: the
+            # filter is sample by sample, so the output is exactly what whole-stream
+            # processing gives (test_chunk_invariance), and the reference history and the
+            # stream position stay aligned over it. A raw flush (Aec3's own rule, needed
+            # there because its backend only takes whole 10 ms frames) would hand the tail
+            # on UNCLEANED and break that invariance - measured 0.24 of diff on a 137-sample
+            # chunk stream where the tolerance is 1e-5.
+            outs.append(self._block(mic[i:], ref[i:]))
         if not outs:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(outs).astype(np.float32)
