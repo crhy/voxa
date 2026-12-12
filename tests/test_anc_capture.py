@@ -63,7 +63,10 @@ def test_mix_chunk_pads_when_reference_missing():
     assert np.array_equal(fake.seen_ref, np.array([0, 1, 2, 0, 0, 0], dtype=np.float32))
 
 
-def test_exception_disables_and_returns_raw():
+def test_exception_returns_raw_and_the_canceller_stays_alive():
+    # vfix4: rc6 disabled echo cancelling for the WHOLE session on the first failed chunk.
+    # One bad chunk now passes through raw and the next chunk retries the canceller; the
+    # give-up (many consecutive failures) is tested in tests/test_vfix4_canceller_bounds.py.
     cap = AudioCapture()
     cap.canceller = FakeCanceller(raise_it=True)
     cap._ref_ring = ReferenceRing(100)
@@ -72,7 +75,8 @@ def test_exception_disables_and_returns_raw():
     raw = _mic_bytes(8)
     out = cap._mix_or_passthrough(raw)
     assert out == raw
-    assert cap._canceller_enabled is False
+    assert cap._canceller_enabled is True
+    assert cap._canceller_failures == 1
 
 
 def test_settings_echo_cancel_false_maps_to_off():
