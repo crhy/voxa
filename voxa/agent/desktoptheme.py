@@ -2,18 +2,44 @@ from __future__ import annotations
 
 import configparser
 import re
+from difflib import SequenceMatcher
 
 _DROP = {"spaced", "theme", "the", "desktop"}
-_MAP = {"win": "windows", "seven": "7", "eleven": "11"}
+# Number words Whisper writes for digits ("three eleven" for 3.11), plus "win".
+_MAP = {
+    "win": "windows",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "thirteen": "13",
+    "fourteen": "14",
+    "fifteen": "15",
+    "sixteen": "16",
+    "seventeen": "17",
+    "eighteen": "18",
+    "nineteen": "19",
+    "twenty": "20",
+}
 
 # split glued words: a space between a letter and a digit (either order), and
 # before "aero" when it is not at the start of a word.
 _LETTER_DIGIT = re.compile(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])")
 _BEFORE_AERO = re.compile(r"(?<=.)(?=aero)")
+# Any other punctuation is a word boundary: "3-11" is heard as "3 eleven".
+_NOT_WORD = re.compile(r"[^a-z0-9]+")
 
 
 def theme_words(name: str) -> list[str]:
-    lowered = name.lower().replace(".", " ")
+    lowered = _NOT_WORD.sub(" ", name.lower())
     words: list[str] = []
     for raw in lowered.split():
         for piece in _BEFORE_AERO.sub(" ", _LETTER_DIGIT.sub(" ", raw)).split():
@@ -42,7 +68,21 @@ def find_theme(spoken: str, themes: list[dict]) -> dict | None:
         if best is None or extra < best_extra:
             best = theme
             best_extra = extra
-    return best
+    if best is not None:
+        return best
+    # Close spellings of the whole name ("hyperland" for Hyprland): the words come
+    # from the runtime catalog, never a hard-coded list, so a mishearing of any
+    # theme is matched the same way. Only when no theme's words are all present.
+    spoken_text = " ".join(spoken_words)
+    best = None
+    best_score = 0.0
+    for theme in themes:
+        name_text = " ".join(theme_words(theme["name"]))
+        score = SequenceMatcher(None, spoken_text, name_text).ratio()
+        if score > best_score:
+            best = theme
+            best_score = score
+    return best if best_score >= 0.8 else None
 
 
 def metatheme_keys(index_theme_text: str) -> dict[str, str]:

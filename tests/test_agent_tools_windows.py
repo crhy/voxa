@@ -90,7 +90,27 @@ def test_close_app_reports_when_nothing_is_open(monkeypatch) -> None:
     monkeypatch.setattr(apps, "list_apps", lambda: [])
     result = close_app({"name": "Brutal Chess"})
     assert not result.ok
-    assert result.speech == "Brutal Chess doesn't seem to be open."
+    assert result.speech == "I couldn't find an app called Brutal Chess."
+
+
+def test_close_app_names_the_matched_app_when_it_is_closed(monkeypatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        if argv[:2] == ["flatpak", "kill"]:
+            return subprocess.CompletedProcess(argv, 1, "", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(
+        apps,
+        "list_apps",
+        lambda: [apps.DesktopApp("VLC media player", "/usr/share/applications/org.videolan.vlc.desktop")],
+    )
+    result = close_app({"name": "VLC media player"})
+    assert not result.ok
+    assert result.speech == "VLC media player doesn't seem to be open."
 
 
 def test_close_cairo_dock_when_it_has_no_normal_window(monkeypatch) -> None:

@@ -3303,6 +3303,123 @@
       "say": "is noise cancellation on",
       "tool": "get_noise_cancellation",
       "args": {}
+    },
+    {
+      "id": "theme-1",
+      "category": "settings",
+      "say": "Change to Windows 3-11 theme",
+      "tool": "change_theme",
+      "args": {
+        "name": "Windows 3-11"
+      }
+    },
+    {
+      "id": "theme-2",
+      "category": "settings",
+      "say": "Change the desktop theme to hyperland",
+      "tool": "change_theme",
+      "args": {
+        "name": "hyperland"
+      }
+    },
+    {
+      "id": "theme-3",
+      "category": "settings",
+      "say": "Change to Windows 3 11 theme",
+      "tool": "change_theme",
+      "args": {
+        "name": "Windows 3 11"
+      }
+    },
+    {
+      "id": "theme-4",
+      "category": "settings",
+      "say": "Change to Windows three eleven theme",
+      "tool": "change_theme",
+      "args": {
+        "name": "Windows three eleven"
+      }
+    },
+    {
+      "id": "btc-1",
+      "category": "settings",
+      "say": "what's the price of Bitcoin",
+      "tool": "bitcoin_price",
+      "args": {
+        "currency": ""
+      }
+    },
+    {
+      "id": "dic-7",
+      "category": "dictation",
+      "say": "Start the dictation",
+      "tool": null
+    },
+    {
+      "id": "dic-8",
+      "category": "dictation",
+      "say": "start to take",
+      "tool": null
+    },
+    {
+      "id": "dic-9",
+      "category": "dictation",
+      "say": "start to take dictation",
+      "tool": null
+    },
+    {
+      "id": "q-23",
+      "category": "question",
+      "say": "Would you run faster if you were in Rust",
+      "tool": null
+    },
+    {
+      "id": "q-24",
+      "category": "question",
+      "say": "Would you run better if you are programmed in the Rust language",
+      "tool": null
+    },
+    {
+      "id": "q-25",
+      "category": "question",
+      "say": "Run music, comment. Commitment",
+      "tool": null
+    },
+    {
+      "id": "app-9",
+      "category": "apps",
+      "say": "open firebox",
+      "tool": "open_app",
+      "args": {
+        "name": "firebox"
+      }
+    },
+    {
+      "id": "win-19",
+      "category": "windows",
+      "say": "close VLT",
+      "tool": "close_app",
+      "args": {
+        "name": "VLT"
+      }
+    },
+    {
+      "id": "win-20",
+      "category": "windows",
+      "say": "Close space to monitor",
+      "tool": "close_app",
+      "args": {
+        "name": "space to monitor"
+      }
+    },
+    {
+      "id": "win-21",
+      "category": "windows",
+      "say": "close off him",
+      "tool": "close_app",
+      "args": {
+        "name": "off him"
+      }
     }
   ],
   "wishlist": []

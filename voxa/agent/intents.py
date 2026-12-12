@@ -20,7 +20,7 @@ from voxa.agent.reservations import missing_details, parse_reservation
 from voxa.agent.rides import parse_ride_request
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
-from voxa.apps import clean_spoken_app_name
+from voxa.apps import clean_spoken_app_name, plausible_app_name
 from voxa.ui.avatars import find_character
 
 __all__ = [
@@ -74,6 +74,12 @@ _GLUED_LEADING = _LazyPattern(
     re.IGNORECASE,
 )
 _QUESTION = _LazyPattern(r"(?:how|what|why|when|where|who)\b", re.IGNORECASE)
+# "Would you run faster if you were in Rust" is a question about the assistant, not a
+# "run"/"open" command. _prepare strips the polite lead ("would you"), so this checks
+# the raw utterance; "can you" stays a command ("can you open spotify").
+_QUESTION_OPEN = _LazyPattern(
+    r"(?:would|could|should|will|shall|might|may|do|does|did)\s+you\b", re.IGNORECASE
+)
 
 _OPEN_MAIL = _LazyPattern(
     r"(?:open|check|go to|show|look at)\s+(?:my\s+)?(?:gmail|google mail|e-?mail|mail|inbox)",
@@ -1937,9 +1943,12 @@ _DICTATION_STARTS = frozenset(
     {
         "start dictating",
         "start dictation",
+        "start the dictation",
         "begin dictation",
         "take dictation",
         "take a dictation",
+        "start to take",
+        "start to take dictation",
         "dictate",
         "dictate this",
         "dictation mode",
@@ -3528,7 +3537,11 @@ def _route_command(text: str) -> ToolCall | None:
                     claim=fact_match.group("claim") or fact_match.group("claim2") or fact_match.group("claim3"))
     app_match = _OPEN_APP.fullmatch(s)
     if app_match:
-        return call("open_app", name=clean_spoken_app_name(app_match.group(1)))
+        name = clean_spoken_app_name(app_match.group(1))
+        # A question about the assistant is never open_app, and open_app needs a name
+        # that could be an app at all; the tool still checks the real menu.
+        if not _QUESTION_OPEN.match(text) and plausible_app_name(name):
+            return call("open_app", name=name)
     return None
 
 

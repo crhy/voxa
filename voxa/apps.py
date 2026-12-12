@@ -76,6 +76,26 @@ def clean_spoken_app_name(name: str) -> str:
     return _GENERIC_APP_NAMES.get(_normalize(cleaned), cleaned)
 
 
+_NAME_PUNCTUATION = re.compile(r"[.,;:?!]")
+_YOU_WORD = re.compile(r"\b(?:you|your|yours)\b", re.I)
+
+
+def plausible_app_name(name: str) -> bool:
+    """True when a spoken name could be an app at all: short, plain, not a question.
+
+    The router cannot read the app menu (it must stay fast and pure), so it only
+    checks the shape of the name; the tools still match it against the real menu
+    with match_app. A question about the assistant ("would you run faster if you
+    were in Rust") never names an app, and words picked up mid-conversation
+    ("music, comment. Commitment") are not an app name either.
+    """
+    if not name or len(name.split()) > 5:
+        return False
+    if _NAME_PUNCTUATION.search(name):
+        return False
+    return not _YOU_WORD.search(name)
+
+
 def parse_desktop_dump(dump: str) -> list[DesktopApp]:
     apps: dict[str, DesktopApp] = {}
     for chunk in dump.split("@@@")[1:]:
@@ -209,7 +229,28 @@ def match_app(query: str, apps: list[DesktopApp]) -> DesktopApp | None:
                 score = SequenceMatcher(None, qkey, phonetic_key(candidate)).ratio()
                 if score >= 0.82 and (best is None or score > best[0] or (score == best[0] and len(app.name) < len(best[1].name))):
                     best = (score, app)
-        return best[1] if best else None
+        if best is not None:
+            return best[1]
+        # Mishearings of very short names ("VLT" for "vlc"): a letter-swap
+        # mishearing keeps the shape of the sound key ("flt"/"flk"), so for a
+        # short query a candidate that is itself spelled close enough is accepted
+        # at a lower sound score. The opening sound stays ("flt"/"flk" both start
+        # "f"), which keeps noise like "bmc" out. Longer names are covered by the
+        # passes above.
+        if len(wanted) <= 4:
+            best = None
+            for app in apps:
+                for candidate in (app.name, *app.aliases):
+                    if not sound_spelling_ok(candidate):
+                        continue
+                    key = phonetic_key(candidate)
+                    if len(key) != len(qkey) or key[0] != qkey[0]:
+                        continue
+                    score = SequenceMatcher(None, qkey, key).ratio()
+                    if score >= 0.65 and (best is None or score > best[0] or (score == best[0] and len(app.name) < len(best[1].name))):
+                        best = (score, app)
+            return best[1] if best else None
+        return None
     return None
 
 

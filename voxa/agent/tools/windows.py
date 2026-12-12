@@ -313,14 +313,18 @@ def close_app(args: dict[str, str]) -> ToolResult:
         return windowless
 
     app = apps.match_app(name, apps.list_apps())
-    app_id = flatpak_app_id(app.path) if app is not None else None
+    if app is None:
+        # No window and no app in the menu: say so plainly, without guessing or
+        # implying the app exists but is merely closed.
+        return ToolResult.failure(f"I couldn't find an app called {name}.")
+    app_id = flatpak_app_id(app.path)
     if app_id is not None:
         # No window at all: a background program, which only a kill can stop.
         result = _run(["flatpak", "kill", app_id], check=False)
         if result.returncode == 0:
             return ToolResult.success(f"Closing {app.name}.")
 
-    return ToolResult.failure(f"{name} doesn't seem to be open.")
+    return ToolResult.failure(f"{app.name} doesn't seem to be open.")
 
 
 def close_window(args: dict[str, str]) -> ToolResult:

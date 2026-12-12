@@ -4168,7 +4168,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             self._run_tool(call, hearing.normalize(said) or said)
             return
         app_name = apps.parse_open_command(prompt)
-        if app_name and len(app_name.split()) <= 5:
+        # The same shape check the router uses: a question or a sentence picked up
+        # mid-conversation is not an app name, and goes to the model instead.
+        if app_name and apps.plausible_app_name(app_name):
             self._log_action(prompt, "legacy")
             self._open_app(app_name, prompt)
             return

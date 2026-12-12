@@ -10,12 +10,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import urllib.error
 import urllib.parse
 from contextlib import contextmanager
 from unittest.mock import patch
 
 from voxa.agent import exchange
+from voxa.agent.tools.exchange import bitcoin_price
 from voxa.config import Settings
 
 SECRET = base64.b64encode(b"topsecret").decode()
@@ -275,6 +277,46 @@ def test_a_malformed_answer_returns_none() -> None:
 def test_a_non_dict_answer_is_ignored() -> None:
     with fake_server({"/0/private/Balance": []}), configured("kraken"):
         assert exchange.balance() is None
+
+
+def test_a_half_read_answer_falls_through_to_the_next_ticker() -> None:
+    # The http.client half-reads are not OSError: without catching HTTPException
+    # the walk would crash here instead of trying the next ticker.
+    def half_read(url: str, request: dict) -> dict:
+        if "kraken" in url:
+            raise http.client.IncompleteRead(b"134.5", 40)
+        if "coinbase" in url:
+            return COINBASE_SPOT
+        raise AssertionError(f"unexpected url: {url}")
+
+    with patch("voxa.agent.exchange.fetch_json", half_read), unconfigured():
+        quote = exchange.public_price()
+    assert quote is not None
+    assert quote.exchange == "coinbase"
+    assert quote.price == 134.56
+    assert quote.currency == "USD"
+
+
+def test_every_ticker_down_with_a_broken_connection_is_not_a_crash() -> None:
+    def broken(url: str, request: dict) -> dict:
+        raise http.client.BadStatusLine("")
+
+    with patch("voxa.agent.exchange.fetch_json", broken), unconfigured():
+        assert exchange.public_price() is None
+        result = bitcoin_price({"currency": ""})
+    assert not result.ok
+    assert result.speech == exchange.OFFLINE_PRICE
+
+
+def test_a_disconnected_socket_is_not_a_crash() -> None:
+    def disconnected(url: str, request: dict) -> dict:
+        raise http.client.RemoteDisconnected("Connection reset without waiting")
+
+    with patch("voxa.agent.exchange.fetch_json", disconnected), unconfigured():
+        assert exchange.public_price() is None
+        result = bitcoin_price({"currency": "EUR"})
+    assert not result.ok
+    assert result.speech == exchange.OFFLINE_PRICE
 
 
 # --- spoken forms ---

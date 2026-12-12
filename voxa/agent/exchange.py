@@ -66,10 +66,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import logging
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -151,15 +151,19 @@ _CURRENCY_WORDS_ONE = {
 CURRENCIES = frozenset({"AUD", "CAD", "CHF", "EUR", "GBP", "JPY", "USD"})
 
 # Injectable exactly like tools/lookups.py's ``fetch``: tests point it at a fake
-# server, and the same exception set as homeassistant.py is swallowed around it.
+# server, and ``_fetch`` swallows the network-error set below around it.
 fetch_json: Callable[[str, dict], dict] | None = None
 
+# Everything a dead or broken exchange connection raises: urllib's own errors and
+# socket timeouts (OSError), the http.client half-reads that are not OSError
+# (IncompleteRead, BadStatusLine, RemoteDisconnected), and bad payloads
+# (JSONDecodeError is a ValueError). A source that raises any of these is a down
+# source, never a crash: the walk falls through to the next ticker and, when all
+# are down, the spoken OFFLINE_PRICE.
 _NETWORK_ERRORS = (
-    urllib.error.URLError,
-    urllib.error.HTTPError,
-    TimeoutError,
+    OSError,
+    http.client.HTTPException,
     ValueError,
-    json.JSONDecodeError,
 )
 
 

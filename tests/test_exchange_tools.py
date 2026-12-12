@@ -268,7 +268,7 @@ def test_the_slice_imports_nothing_outside_the_exchange_client() -> None:
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     assert alias.name in {"base64", "binascii", "hashlib", "hmac",
-                                          "json", "logging", "time",
+                                          "http.client", "json", "logging", "time",
                                           "urllib.error", "urllib.parse",
                                           "urllib.request"}, alias.name
 

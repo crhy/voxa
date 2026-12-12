@@ -93,3 +93,35 @@ def test_build_aliases_gimp():
     gimp = next(app for app in APPS if app.name == "GNU Image Manipulation Program")
     assert gimp.aliases == ("gimp",)
     assert build_aliases("GNU Image Manipulation Program", "org.gimp.GIMP.desktop", {"Exec": "gimp-3.0 %U"}) == ("gimp",)
+
+
+MEDIA_DUMP = """@@@/usr/share/applications/org.videolan.vlc.desktop
+[Desktop Entry]
+Type=Application
+Name=VLC media player
+@@@/usr/share/applications/org.mozilla.firefox.desktop
+[Desktop Entry]
+Type=Application
+Name=Firefox
+@@@/usr/share/applications/io.github.crhy.SpacedMonitor.desktop
+[Desktop Entry]
+Type=Application
+Name=Spaced Monitor
+"""
+
+MEDIA_APPS = parse_desktop_dump(MEDIA_DUMP)
+
+
+def _media_name(query: str) -> str | None:
+    app = match_app(query, MEDIA_APPS)
+    return app.name if app else None
+
+
+def test_fuzzy_match_misheard_app_names():
+    assert _media_name("VLT") == "VLC media player"
+    assert _media_name("firebox") == "Firefox"
+    assert _media_name("space to monitor") == "Spaced Monitor"
+    assert _media_name("vlc") == "VLC media player"
+    assert _media_name("firefox") == "Firefox"
+    # No installed app is close enough: say so plainly rather than guessing.
+    assert _media_name("off him") is None

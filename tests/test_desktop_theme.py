@@ -21,6 +21,7 @@ THEMES = [
     {"id": "win11-dark", "name": "Windows 11 Dark", "gtk_theme": "Win11-Dark"},
     {"id": "geoworks", "name": "GeoWorks", "gtk_theme": "GeoWorks"},
     {"id": "android", "name": "Android", "gtk_theme": "Android"},
+    {"id": "hyprland", "name": "Hyprland", "gtk_theme": "Hyprland"},
 ]
 
 _INDEX = """[X-GNOME-Metatheme]
@@ -46,6 +47,12 @@ def test_find_theme():
     assert find_theme("mac", THEMES)["id"] == "macos"
     assert find_theme("dark", THEMES)["id"] == "linux-dark"
     assert find_theme("windows 3.11", THEMES)["id"] == "win311"
+    assert find_theme("windows 3-11", THEMES)["id"] == "win311"
+    assert find_theme("windows 3 11", THEMES)["id"] == "win311"
+    assert find_theme("windows three eleven", THEMES)["id"] == "win311"
+    assert find_theme("three eleven", THEMES)["id"] == "win311"
+    assert find_theme("hyperland", THEMES)["id"] == "hyprland"
+    assert find_theme("hyprland", THEMES)["id"] == "hyprland"
     assert find_theme("purple", THEMES) is None
     assert find_theme("", THEMES) is None
 
@@ -68,6 +75,14 @@ def test_route_change_theme():
     result = route("switch the desktop theme to mac")
     assert result is not None and result.tool == "change_theme"
     assert result.args["name"] == "mac"
+
+    result = route("Change to Windows 3-11 theme")
+    assert result is not None and result.tool == "change_theme"
+    assert result.args["name"] == "Windows 3-11"
+
+    result = route("Change the desktop theme to hyperland")
+    assert result is not None and result.tool == "change_theme"
+    assert result.args["name"] == "hyperland"
 
     other = route("switch to firefox")
     assert other is None or other.tool != "change_theme"
