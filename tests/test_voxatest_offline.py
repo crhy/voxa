@@ -572,6 +572,26 @@ def test_the_cli_runs_offline_and_writes_the_report(monkeypatch, voice, tmp_path
     assert payload["results"][0]["heard"] == PROMPT
 
 
+def test_the_cli_offline_flag_runs_the_offline_audio_path(monkeypatch, voice, tmp_path):
+    """vfix5: ``--offline`` was a dead call into the removed harness (TypeError); it aliases
+    ``--offline-audio`` - same code path, same report files."""
+    monkeypatch.setattr(offline, "PinnedASR", lambda model_name="": StubASR())
+    cases_path = tmp_path / "cases.json"
+    cases_path.write_text(json.dumps({"cases": [
+        {"id": "1", "category": "web", "prompt": "open gmail", "expected_tool": "open_site",
+         "expected_args": {"name": "gmail"}}]}))
+    json_report = tmp_path / "run.json"
+    code = voxatest_main.main([
+        "run", "--offline", "--cases", str(cases_path), "--json-report", str(json_report),
+        "--reports", str(tmp_path / "reports"), "--failure-report", str(tmp_path / "failures.md"),
+        "--bench-data", str(tmp_path / "bench"),
+    ])
+    assert code == 0
+    payload = json.loads(json_report.read_text())
+    assert payload["offline"]["mode"] == "offline-audio"
+    assert payload["comprehension"]["layer_counts"]["ok"] == 1
+
+
 def test_the_cli_offline_run_exits_zero_when_the_measurement_ran(monkeypatch, voice, tmp_path):
     monkeypatch.setattr(offline, "PinnedASR", lambda model_name="": StubASR(prompt_text="open google"))
     cases_path = tmp_path / "cases.json"
