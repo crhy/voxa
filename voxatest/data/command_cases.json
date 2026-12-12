@@ -3420,6 +3420,48 @@
       "args": {
         "name": "off him"
       }
+    },
+    {
+      "id": "rhymusic-1",
+      "category": "web",
+      "say": "tell me about rhymusic.com",
+      "tool": "summarize_site",
+      "args": {
+        "url": "rhymusic.com"
+      }
+    },
+    {
+      "id": "rhymusic-2",
+      "category": "web",
+      "say": "tell me about rhymusic dot com",
+      "tool": "summarize_site",
+      "args": {
+        "url": "rhymusic.com"
+      }
+    },
+    {
+      "id": "voice-1",
+      "category": "settings",
+      "say": "go back to my original voice",
+      "tool": "change_character",
+      "args": {
+        "name": "original voice"
+      }
+    },
+    {
+      "id": "voice-2",
+      "category": "settings",
+      "say": "change to the default voice",
+      "tool": "change_character",
+      "args": {
+        "name": "original voice"
+      }
+    },
+    {
+      "id": "muddle-1",
+      "category": "question",
+      "say": "Set, mate 5, interesting facts, the ocean",
+      "tool": null
     }
   ],
   "wishlist": []

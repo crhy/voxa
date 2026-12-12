@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -390,11 +391,35 @@ def model_is_downloaded(avatar: AvatarDescriptor) -> bool:
     return Path(avatar.model_path).exists()
 
 
+_DEFAULT_VOICE_WORDS = {"original", "default", "normal", "usual"}
+_DEFAULT_VOICE_FILLERS = {
+    "my", "the", "your", "her", "his", "own", "a", "an", "please", "voice",
+    "character", "avatar", "go", "back", "to", "switch", "change", "be", "use",
+    "get", "come", "return",
+}
+
+
+def is_default_voice_name(name: str) -> bool:
+    """True when the words ask for the original/default voice, not a roster character.
+
+    vfix6: "go back to my original voice" is not a character name; it is the
+    default character (Grace). Only filler and key words count, so "jack" or a
+    real name never matches.
+    """
+    words = re.findall(r"[a-z]+", name.casefold())
+    if not words or not any(word in _DEFAULT_VOICE_WORDS for word in words):
+        return False
+    return all(word in _DEFAULT_VOICE_FILLERS or word in _DEFAULT_VOICE_WORDS for word in words)
+
+
 def find_character(name: str) -> str | None:
     """Roster id for a spoken character name, matched case-insensitively.
 
+    The original/default/normal/usual voice is the default character (vfix6).
     Returns None when the name matches no roster character.
     """
+    if is_default_voice_name(name):
+        return default_avatar().id
     target = name.strip().casefold()
     for avatar in AVATARS:
         if avatar.display_name.casefold() == target or avatar.id.casefold() == target:

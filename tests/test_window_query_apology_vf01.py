@@ -190,6 +190,9 @@ class StubServer:
         self.started = True
         return True
 
+    def restart(self) -> bool:
+        return self.start()
+
 
 @pytest.fixture(scope="module")
 def application():

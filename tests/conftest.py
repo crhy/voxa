@@ -115,7 +115,7 @@ def _hermetic_state_dir(monkeypatch, tmp_path):
 
 # Every attribute MainWindow wires on a tool module when it is built.
 _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT")),
+    ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT", "ON_CHARACTER")),
     ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard")),
     ("voxa.agent.tools.browser", ("ask_model",)),
     ("voxa.agent.tools.media", ("get_my_channel", "set_my_channel")),

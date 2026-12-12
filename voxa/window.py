@@ -82,6 +82,7 @@ from .agent.tools import (  # noqa: E402
     default_registry,
     events,
     extract,
+    filemanage,
     github,
     media,
     meeting_notes,
@@ -165,7 +166,7 @@ from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
 from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
-from .ui.avatars import describe_characters, find_character, get_avatar  # noqa: E402
+from .ui.avatars import describe_characters, find_character, get_avatar, is_default_voice_name  # noqa: E402
 from .ui.focus_window import overlay_supported  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
@@ -517,7 +518,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 web_unavailable=self._on_web_unavailable,
                 ticker_start=lambda callback: GLib.timeout_add(1000, callback),
                 ticker_stop=lambda source: GLib.source_remove(source),
-                restart_backend=lambda: self.ai_server.start(),
+                restart_backend=lambda: self.ai_server.restart(),
                 managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp"),
                 # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the
                 # full card to the one chosen, and the question asked again.
@@ -579,6 +580,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         self.tools = default_registry()
         windows.ON_LOCK = self._pause_now
         windows.QUIT = lambda: self.get_application().quit()
+        windows.ON_CHARACTER = self._on_shell_character_selected
         textedit.ask_model = lambda messages: self._ai_client().generate_stream(model=self._chat_model(), prompt=messages[-1]["content"], cancel_event=threading.Event(), on_chunk=lambda chunk: None, messages=messages)
         media.get_my_channel = lambda: self.settings.youtube_channel
         media.set_my_channel = self._save_youtube_channel
@@ -2868,6 +2870,8 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             if character_id is None:
                 return ToolResult.failure("I don't know that character.")
             self._on_shell_character_selected(character_id)
+            if is_default_voice_name(call.args.get("name", "")):
+                return ToolResult.success("Back to my usual voice.")
             return ToolResult.success(f"{character_id.title()} here!")
         if call.tool == "list_characters":
             lines = describe_characters()
@@ -4337,6 +4341,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         path = documents.unique_path(title or request.title or request.kind)
         documents.write_odt(path, title, body)
         documents.open_in_libreoffice(path)
+        filemanage.remember_opened(str(path))
         return f"I've written “{title}” and opened it in LibreOffice — it's saved in Voxa Drafts."
 
     def _plan_and_run(self, prompt: str) -> None:
