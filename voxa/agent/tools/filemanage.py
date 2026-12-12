@@ -24,6 +24,18 @@ from voxa.agent.result import ToolResult
 log = logging.getLogger(__name__)
 
 LAST_UNDO: tuple[str, list[list[str]]] | None = None
+# vfix6: files Voxa opened with "gio open", most recent last, so a nameless
+# "read the document" can find the document she just opened.
+OPENED_FILES: list[str] = []
+
+
+def remember_opened(path: str) -> None:
+    """Remember a file Voxa opened; the last few are kept for "read the document"."""
+    path = path.strip()
+    if not path or path in OPENED_FILES:
+        return
+    OPENED_FILES.append(path)
+    del OPENED_FILES[:-8]
 
 
 def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -277,7 +289,9 @@ def open_file(args: dict[str, str]) -> ToolResult:
             match = best_match(name, _names(path))
             if match is None:
                 return ToolResult.failure(f"I could not find {name} in {folder}.")
-            _run(["gio", "open", os.path.join(path, match)])
+            target = os.path.join(path, match)
+            _run(["gio", "open", target])
+            remember_opened(target)
             return ToolResult.success(f"Opening {match}.")
         for spoken in ("desktop", "documents", "downloads"):
             path = _folder(spoken)
@@ -285,7 +299,9 @@ def open_file(args: dict[str, str]) -> ToolResult:
                 continue
             match = best_match(name, _names(path))
             if match is not None:
-                _run(["gio", "open", os.path.join(path, match)])
+                target = os.path.join(path, match)
+                _run(["gio", "open", target])
+                remember_opened(target)
                 return ToolResult.success(f"Opening {match}.")
         return ToolResult.failure(
             f"I could not find a file called {name} on the Desktop, in Documents or in Downloads."

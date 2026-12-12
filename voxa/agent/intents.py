@@ -21,7 +21,7 @@ from voxa.agent.rides import parse_ride_request
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
 from voxa.apps import clean_spoken_app_name
-from voxa.ui.avatars import find_character
+from voxa.ui.avatars import find_character, is_default_voice_name
 
 __all__ = [
     "ROUTED_TOOLS",
@@ -556,7 +556,8 @@ _SUMMARIZE_SITE = _LazyPattern(
     r"(?:summari[sz]e|sum up|explain|describe) (?:the|this|that|my|your)? ?(?:whole )?(?:web ?site|web ?page|website|site|page)(?: (?:about|of|for) (?P<site>\S.*))?"
     r"|tell me (?:something|anything|more) about (?:the|this|that|my|your)? ?(?:web ?site|web ?page|website|site|page)(?: (?P<site2>\S.*))?"
     r"|tell me about (?:the |this |that )?(?:web ?site|website|site|page) (?P<site3>\S.*)"
-    r"|tell me about (?P<site4>[a-z0-9-]+(?:\.[a-z0-9-]+)+)",
+    r"|tell me about (?P<site4>[a-z0-9-]+(?:\.[a-z0-9-]+)+)"
+    r"|tell me about (?P<site5>[a-z0-9-]+(?:\s+dot\s+[a-z0-9-]+)+)",
     re.IGNORECASE,
 )
 _SITE = _LazyPattern(r"(?:open|go to|visit)\s+(.+)", re.IGNORECASE)
@@ -3232,8 +3233,9 @@ def _route_command(text: str) -> ToolCall | None:
         return call("open_site", name=spaced_tld.group(1).casefold().strip() + " " + spaced_tld.group(2).casefold())
     site_summary = _SUMMARIZE_SITE.fullmatch(s)
     if site_summary:
-        site = next((g for g in (site_summary.group(n) for n in ("site", "site2", "site3", "site4")) if g), "")
-        return call("summarize_site", url=site.strip())
+        names = ("site", "site2", "site3", "site4", "site5")
+        site = next((g for g in (site_summary.group(n) for n in names) if g), "")
+        return call("summarize_site", url=re.sub(r"\s+dot\s+", ".", site).strip())
 
     if _PLAY_PAUSE.fullmatch(s) and s.casefold() != "pause":
         # A bare "pause" is for Voxa herself (handled by the window); media needs to be named.
@@ -3368,6 +3370,9 @@ def _route_command(text: str) -> ToolCall | None:
     close_match = _CLOSE_APP.fullmatch(s)
     if close_match:
         return call("close_app", name=close_match.group(1))
+    if is_default_voice_name(s):
+        # vfix6: "go back to my original voice" is not a character name.
+        return call("change_character", name="original voice")
     switch_match = _SWITCH_TO.fullmatch(s)
     if switch_match:
         name = switch_match.group(1) or switch_match.group(2)

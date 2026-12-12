@@ -28,7 +28,7 @@ from .agent.result import ToolResult
 from .agent.tools.browser import remember_domain
 from .agent.tools.web import get_session
 from .agent.turnlog import BIG_BRAIN, LITTLE_BRAIN, TurnLog, TurnRecord
-from .backend import OUT_OF_MEMORY, BackendError
+from .backend import DOWN, OUT_OF_MEMORY, SERVER_ERROR, BackendError, BrainRestartError
 from .conversation import ConversationHistory
 from .ollama import OllamaError, strip_reasoning
 from .spellings import quote as spelling_quote
@@ -804,19 +804,38 @@ class QueryController:
         card with no room left. The engine is moved to the chosen card and the
         question asked again, so a full card is fixed instead of only blamed; when
         there is nothing to move, the failure stands and is reported as it was.
+
+        vfix6: a dead engine answers HTTP 500 ("llama-server process has
+        terminated") before a single chunk. When Voxa owns the engine, restart it
+        once and ask again; a retry that still fails says the brain restarted and
+        failed, not just that the server did.
         """
+        streamed: list[str] = []
+
+        def track(chunk: str) -> None:
+            streamed.append(chunk)
+            on_chunk(chunk)
+
+        def ask() -> str:
+            return client.generate_stream(
+                model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=track, messages=messages
+            )
+
         try:
-            return client.generate_stream(
-                model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=on_chunk, messages=messages
-            )
+            return ask()
         except BackendError as exc:
-            if exc.kind != OUT_OF_MEMORY or not self._ui.managed_backend():
-                raise
-            if not self._recover_memory_error(generation, cancel_event):
-                raise
-            return client.generate_stream(
-                model=model, prompt=prompt, cancel_event=cancel_event, on_chunk=on_chunk, messages=messages
-            )
+            if exc.kind == OUT_OF_MEMORY and self._ui.managed_backend():
+                if not self._recover_memory_error(generation, cancel_event):
+                    raise
+                return ask()
+            if exc.kind in (SERVER_ERROR, DOWN) and not streamed and self._ui.managed_backend():
+                if not self._restart_engine(client, model, generation, cancel_event):
+                    raise BrainRestartError(exc.detail, kind=exc.kind) from exc
+                try:
+                    return ask()
+                except BackendError as retry_exc:
+                    raise BrainRestartError(retry_exc.detail, kind=retry_exc.kind) from retry_exc
+            raise
 
     def _recover_memory_error(self, generation: int, cancel_event: threading.Event) -> str:
         """Move the brain off a full card, and say so in words the user hears."""
@@ -832,6 +851,40 @@ class QueryController:
     def _on_memory_recovery(self, note: str, generation: int, cancel_event: threading.Event) -> bool:
         if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
             return False
+        self._ui.status_busy(note)
+        self._ui.toast(note)
+        self._ui.assistant_state(AssistantState.WORKING, note)
+        if self._ui.conversation_active():
+            self._ui.speak(note)
+        return False
+
+    def _restart_engine(self, client: object, model: str, generation: int,
+                        cancel_event: threading.Event) -> bool:
+        """Restart the engine Voxa owns and wait briefly for it to answer again.
+
+        True when the engine is reachable afterwards; False when the request has
+        to stand failed (stale generation, cancel, or it never comes back).
+        """
+        if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
+            return False
+        self._ui.schedule(self._on_brain_restarting, generation, cancel_event)
+        self._ui.restart_backend()
+        deadline = self._clock() + AI_SERVER_WAIT_SECONDS
+        while (
+            self._clock() < deadline
+            and self._ui.current(generation, cancel_event)
+            and not cancel_event.is_set()
+        ):
+            loaded = client.is_model_loaded(model) if hasattr(client, "is_model_loaded") else None
+            if loaded is not None:
+                return True
+            time.sleep(AI_SERVER_WAIT_DELAY)
+        return False
+
+    def _on_brain_restarting(self, generation: int, cancel_event: threading.Event) -> bool:
+        if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
+            return False
+        note = "My AI server failed, so I'm restarting it…"
         self._ui.status_busy(note)
         self._ui.toast(note)
         self._ui.assistant_state(AssistantState.WORKING, note)

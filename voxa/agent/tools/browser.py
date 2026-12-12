@@ -99,14 +99,42 @@ def site_url(name: str) -> str | None:
     return SITES.get(key)
 
 
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+# A trailing label that is really a file extension makes a name, not a site:
+# "notes.txt" is a document, never "https://notes.txt". The ccTLD "pl" stays
+# out of this list on purpose.
+_FILE_EXTENSIONS = frozenset(
+    {
+        "txt", "md", "pdf", "doc", "docx", "odt", "ods", "odp", "rtf", "csv",
+        "json", "xml", "png", "jpg", "jpeg", "gif", "bmp", "svg", "mp3", "wav",
+        "ogg", "flac", "m4a", "mp4", "mkv", "avi", "mov", "wmv", "zip", "tar",
+        "gz", "7z", "rar", "exe", "msi", "deb", "rpm", "apk", "py", "js",
+        "html", "css", "sh", "ini", "cfg", "log", "dat", "db", "sqlite", "iso",
+        "bin", "epub", "mobi",
+    }
+)
+
+
 def normalize_url(text: str) -> str | None:
-    """Return an http(s) URL, or None for anything unsafe or malformed."""
-    url = text.strip()
+    """Return an http(s) URL, or None for anything unsafe or malformed.
+
+    vfix6: a bare domain ("rhymusic.com") and the spoken form ("rhymusic dot
+    com") are web addresses; a file name ("notes.txt") never is one.
+    """
+    url = re.sub(r"\s+dot\s+", ".", text.strip(), flags=re.IGNORECASE)
     if not url or " " in url or "." not in url:
         return None
     if url.startswith(("http://", "https://")):
         return url
-    return f"https://{url}"
+    cut = min((url.find(c) for c in "/?#" if url.find(c) != -1), default=len(url))
+    host, rest = url[:cut].casefold().rstrip("."), url[cut:]
+    labels = host.split(".")
+    if len(labels) < 2 or any(not _HOST_LABEL.fullmatch(label) for label in labels):
+        return None
+    tld = labels[-1]
+    if tld in _FILE_EXTENSIONS or not tld.isalpha() or not 2 <= len(tld) <= 24:
+        return None
+    return f"https://{host}{rest}"
 
 
 def youtube_search_url(query: str, music: bool = False) -> str:

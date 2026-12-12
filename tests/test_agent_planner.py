@@ -158,11 +158,17 @@ def test_parse_plan_rejects_missing_required_argument() -> None:
         parse_plan('{"steps": [{"tool": "open_site", "args": {}}]}', registry)
 
 
-def test_parse_plan_rejects_too_many_steps() -> None:
-    registry = make_registry([])
+def test_parse_plan_truncates_too_many_steps_and_says_what_was_left() -> None:
+    # vfix6: over the limit is not a failure: the first steps run and the cut is said.
+    calls: list[tuple[str, dict[str, str]]] = []
+    registry = make_registry(calls)
     steps = ", ".join('{"tool": "press_key", "args": {"key": "a"}}' for _ in range(7))
-    with pytest.raises(PlanError, match="too many steps"):
-        parse_plan(f'{{"steps": [{steps}], "say": "ok"}}', registry)
+    plan = parse_plan(f'{{"steps": [{steps}], "say": "ok"}}', registry)
+    assert len(plan.steps) == 6
+    assert plan.cut_steps == 1
+    sentence = run_plan(plan, registry, pause_seconds=0.0, sleep=lambda seconds: None)
+    assert len(calls) == 6
+    assert sentence == "ok I left out the last 1 step."
 
 
 def test_parse_plan_rejects_not_json() -> None:

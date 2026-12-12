@@ -48,6 +48,27 @@ _LEADING = re.compile(
     re.IGNORECASE,
 )
 
+_FRAGMENT_SPLIT = re.compile(r"[,;]")
+
+
+def _looks_fragmented(text: str) -> bool:
+    """True when commas break the utterance into pieces, none of them an action.
+
+    vfix6: "Set, mate 5, interesting facts, the ocean" is a muddled question,
+    not a plan. A piece led by an action verb ("copy the text, paste it, then
+    save it") is still a command; fewer than three pieces are too short to judge.
+    """
+    parts = [part.strip().strip("\"'.,!?") for part in _FRAGMENT_SPLIT.split(text)]
+    parts = [part for part in parts if part]
+    if len(parts) < 3:
+        return False
+    for part in parts:
+        led = _LEADING.sub("", part, count=1).strip()
+        words = led.split()
+        if len(words) >= 2 and words[0].casefold() in COMMAND_VERBS:
+            return False
+    return True
+
 
 def looks_like_command(text: str) -> bool:
     """True when the request starts with an action verb, not a question."""
@@ -58,6 +79,8 @@ def looks_like_command(text: str) -> bool:
             break
         text = text[match.end():]
     text = text.strip().strip("\"'.,!?")
+    if _looks_fragmented(text):
+        return False
     first = re.match(r"[a-z]+", text.casefold())
     if first is not None and first.group(0) in COMMAND_VERBS:
         return True
@@ -121,6 +144,7 @@ def system_prompt(registry: ToolRegistry, context: str = "") -> str:
 class Plan:
     steps: tuple[ToolCall, ...]
     say: str
+    cut_steps: int = 0
 
 
 class PlanError(Exception):
@@ -178,8 +202,10 @@ def parse_plan(reply: str, registry: ToolRegistry, max_steps: int = 6) -> Plan:
     raw_steps = data.get("steps")
     if not isinstance(raw_steps, list):
         raise PlanError('"steps" is not a list')
-    if len(raw_steps) > max_steps:
-        raise PlanError(f"too many steps: {len(raw_steps)}")
+    # vfix6: a plan longer than the limit runs its first steps and says what was
+    # left out, instead of failing the whole request outright.
+    cut_steps = max(0, len(raw_steps) - max_steps)
+    raw_steps = raw_steps[:max_steps]
     steps: list[ToolCall] = []
     for step in raw_steps:
         if not isinstance(step, dict) or not isinstance(step.get("tool"), str):
@@ -195,7 +221,7 @@ def parse_plan(reply: str, registry: ToolRegistry, max_steps: int = 6) -> Plan:
     say = data.get("say", "")
     if not isinstance(say, str):
         say = str(say)
-    return Plan(tuple(steps), say)
+    return Plan(tuple(steps), say, cut_steps)
 
 
 def run_plan(
@@ -219,7 +245,11 @@ def run_plan(
             return result.speech
         if result.speech:
             last_speech = result.speech
-    return plan.say or last_speech or "Done."
+    sentence = plan.say or last_speech or "Done."
+    if plan.cut_steps:
+        word = "step" if plan.cut_steps == 1 else "steps"
+        sentence = f"{sentence} I left out the last {plan.cut_steps} {word}."
+    return sentence
 
 
 BROWSER_TOOLS = (

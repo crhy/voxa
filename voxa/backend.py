@@ -62,6 +62,21 @@ class BackendError(Exception):
         return SPOKEN_MESSAGES[self.kind]
 
 
+# vfix6: the engine Voxa owns died under a request, was restarted once, and the
+# retry still failed: the spoken apology names the restart, not just the server.
+BRAIN_RESTART_FAILED = "I restarted my brain and it still could not answer."
+
+
+class BrainRestartError(BackendError):
+    """A dead-engine answer whose one restart-and-retry also failed.
+
+    ``message`` is the class attribute above (it shadows the kind's property),
+    so the user hears what happened instead of the generic server sentence.
+    """
+
+    message = BRAIN_RESTART_FAILED
+
+
 _OOM_MARKERS = (
     "out of memory",
     "unable to allocate",

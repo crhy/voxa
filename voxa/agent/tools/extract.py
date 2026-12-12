@@ -102,13 +102,43 @@ def _parse_names(answer: str) -> list[str]:
     return out
 
 
+_DOC_NAME_RE = re.compile(
+    r"[\w][\w .()-]*\.(?:odt|docx|doc|rtf|pdf|txt|md|csv|ods|odp|xlsx|xls|pptx|ppt)\b",
+    re.IGNORECASE,
+)
+
+
+def _focused_document() -> str | None:
+    """The document in the window in front, or the last file Voxa opened, or None."""
+    from voxa.agent import ui
+
+    title = ui.active_window_title()
+    if title:
+        if os.path.isfile(title):
+            return title
+        match = _DOC_NAME_RE.search(title)
+        if match:
+            found = _locate(match.group(0))
+            if found:
+                return found
+    for path in reversed(filemanage.OPENED_FILES):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def _doc_extract_handler(args: dict[str, str]) -> ToolResult:
     name = (args.get("name") or "").strip()
-    if not name:
-        return ToolResult.failure("Which file should I read?")
-    path = _locate(name)
-    if path is None:
-        return ToolResult.failure(f"I couldn't find {name}.")
+    if name:
+        path = _locate(name)
+        if path is None:
+            return ToolResult.failure(f"I couldn't find {name}.")
+    else:
+        # vfix6: "read the document back to me" names no file: read the document
+        # in front, or the last file Voxa opened.
+        path = _focused_document()
+        if path is None:
+            return ToolResult.failure("I don't see a document open - tell me which file to read.")
     try:
         text = _read_text(path)
     except (subprocess.SubprocessError, OSError) as error:
@@ -135,9 +165,8 @@ def extract_tools() -> list[Tool]:
         Tool(
             name="doc_extract",
             description="Read a document and report the dates, money amounts and names it contains.",
-            parameters={"name": "the file to read, e.g. invoice.pdf or my lease"},
+            parameters={"name": "the file to read; omit to read the document in front"},
             risk=RiskLevel.READ_ONLY,
             handler=_doc_extract_handler,
-            required=("name",),
         ),
     ]

@@ -13,7 +13,7 @@ from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.applications import open_app
-from voxa.ui.avatars import describe_characters, find_character
+from voxa.ui.avatars import describe_characters, find_character, is_default_voice_name
 
 log = logging.getLogger("voxa.agent.tools.windows")
 
@@ -22,6 +22,9 @@ _WINDOW_SUFFIX = re.compile(r"\s+window$", re.IGNORECASE)
 
 ON_LOCK: Callable | None = None
 QUIT: Callable | None = None
+# vfix6: the UI switch for a chosen character; planned steps go through this
+# hook, so a plan can switch voices too, not only a routed command.
+ON_CHARACTER: Callable[[str], None] | None = None
 
 _LOCKERS = (
     ("mate-screensaver-command", "--lock"),
@@ -580,9 +583,14 @@ def list_characters(args: dict[str, str]) -> ToolResult:
 
 def change_character(args: dict[str, str]) -> ToolResult:
     name = (args.get("name") or "").strip()
-    if find_character(name) is None:
+    character = find_character(name)
+    if character is None:
         return ToolResult.failure("I don't know that character.")
-    return ToolResult.success(f"{name.title()} here!")
+    if ON_CHARACTER is not None:
+        ON_CHARACTER(character)
+    if is_default_voice_name(name):
+        return ToolResult.success("Back to my usual voice.")
+    return ToolResult.success(f"{character.title()} here!")
 
 
 def lock_screen(args: dict[str, str]) -> ToolResult:
