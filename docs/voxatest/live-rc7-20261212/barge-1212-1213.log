@@ -1,0 +1,1472 @@
+12:12:11.301 reply-end calls=584 ticks=554 max_level=0.162 baseline=0.014 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:12:15.456 user-end turn_ms=0
+12:12:15.456 stt-done turn_ms=0
+12:12:18.158 user-end turn_ms=0
+12:12:18.582 stt-done turn_ms=423
+12:12:18.582 request heard turn_ms=424 heard='What is half of 50?' text='What is half of 50?'
+12:12:18.611 speak-start path='whole-reply' conversation=True turn_ms=453 muted=True level_timer=True text='half of 50 is 25.'
+12:12:18.619 speak-start path='whole-reply' conversation=True turn_ms=461 muted=True level_timer=True text='You often do take note then take note. Want me to '
+12:12:24.383 gate-open level=0.182 baseline=0.075 settled=True ratio=5.850 echo=0.000 gain=0.067
+12:12:24.551 render-tap attached=True pieces=1 samples=85248 peak=0.410 silent=False error=''
+12:12:24.551 echo-health reference_db=0.000 explained_db=-100.200 residual_db=-44.100 frames=118 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:12:26.098 reply-end calls=148 ticks=118 max_level=0.605 baseline=0.075 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:12:27.088 user-end turn_ms=0
+12:12:34.384 user-end turn_ms=0
+12:12:34.384 stt-done turn_ms=0
+12:12:35.831 user-end turn_ms=0
+12:12:35.831 stt-done turn_ms=0
+12:12:36.682 no-wake heard='Set a timer for five minutes.' seconds=1.450 clip=1
+12:12:57.791 user-end turn_ms=0
+12:13:05.834 user-end turn_ms=0
+12:13:05.834 stt-done turn_ms=0
+12:13:09.009 user-end turn_ms=0
+12:13:09.438 stt-done turn_ms=429
+12:13:09.438 request heard turn_ms=429 heard='Remind me to drink water in 20 minutes.' text='Remind me to drink water in 20 minutes.'
+12:13:09.466 speak-start path='whole-reply' conversation=True turn_ms=457 muted=True level_timer=True text="I'll remind you at 12:33 PM to drink water."
+12:13:16.726 render-tap attached=True pieces=1 samples=57600 peak=0.530 silent=False error=''
+12:13:16.726 echo-health reference_db=0.000 explained_db=-112.700 residual_db=-41.800 frames=143 travel_ms=-40.100 lock_ms=-270.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:13:18.233 reply-end calls=173 ticks=143 max_level=0.129 baseline=0.014 ref=0.000 echo=0.000 not_muted_ticks=30
+12:13:22.271 user-end turn_ms=0
+12:13:22.271 stt-done turn_ms=0
+12:13:25.072 user-end turn_ms=0
+12:13:25.534 stt-done turn_ms=461
+12:13:25.534 request heard turn_ms=462 heard='Take a note to buy milk.' text='Take a note to buy milk.'
+12:13:25.578 speak-start path='whole-reply' conversation=True turn_ms=506 muted=True level_timer=True text='I made a note: buy milk.'
+12:13:28.927 render-tap attached=True pieces=1 samples=41088 peak=0.406 silent=False error=''
+12:13:28.927 echo-health reference_db=0.000 explained_db=-95.500 residual_db=-52.000 frames=66 travel_ms=-40.100 lock_ms=-270.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:13:30.476 reply-end calls=96 ticks=66 max_level=0.056 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:13:36.721 user-end turn_ms=0
+12:13:36.721 stt-done turn_ms=0
+12:13:37.414 user-end turn_ms=0
+12:13:37.414 stt-done turn_ms=0
+12:13:37.414 request heard turn_ms=0 heard='Open the Cal.' text='Open the Cal.'
+12:13:37.542 speak-start path='whole-reply' conversation=True turn_ms=128 muted=True level_timer=True text='Opening MATE Calculator.'
+12:13:40.325 render-tap attached=True pieces=1 samples=36480 peak=0.561 silent=False error=''
+12:13:40.325 echo-health reference_db=0.000 explained_db=-95.700 residual_db=-51.300 frames=55 travel_ms=-40.100 lock_ms=-270.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:13:41.873 reply-end calls=85 ticks=55 max_level=0.036 baseline=0.012 ref=0.000 echo=0.000 not_muted_ticks=30
+12:13:53.705 user-end turn_ms=0
+12:13:55.914 user-end turn_ms=0
+12:14:01.701 user-end turn_ms=0
+12:14:01.701 stt-done turn_ms=0
+12:14:02.593 user-end turn_ms=0
+12:14:02.593 stt-done turn_ms=0
+12:14:02.595 request heard turn_ms=4 heard='Turn the volume up.' text='Turn the volume up.'
+12:14:02.639 speak-start path='whole-reply' conversation=True turn_ms=47 muted=True level_timer=True text='Volume up.'
+12:14:03.448 gate-open level=0.058 baseline=0.022 settled=True ratio=2.590 echo=0.000 gain=0.105
+12:14:04.353 words heard='' raw='' source='echo' confidence=0.500 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -13.5 dB at or under the echo path's baseline; speech in the cleaned signal p=0.93; explained -0.50" seconds=0.003 speaking='Volume up.'
+12:14:04.354 hallucination heard='' raw='' vad_prob=0.931 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Volume up.'
+12:14:04.354 HOLD source='' confidence=0.000
+12:14:04.751 gate-open level=0.060 baseline=0.024 settled=True ratio=2.530 echo=0.001 gain=0.097
+12:14:05.460 render-tap attached=True pieces=1 samples=29952 peak=0.418 silent=False error=''
+12:14:05.460 echo-health reference_db=0.000 explained_db=-106.200 residual_db=-47.300 frames=56 travel_ms=-40.100 lock_ms=-270.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:14:07.013 reply-end calls=86 ticks=56 max_level=0.087 baseline=0.024 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+12:14:09.983 user-end turn_ms=0
+12:14:15.992 face-state frm='LISTENING' to='READY'
+12:14:21.043 user-end turn_ms=0
+12:14:21.106 stt-done turn_ms=41
+12:14:21.530 request heard turn_ms=487 heard='Boxa, add milk to my shopping list.' text='add milk to my shopping list'
+12:14:21.583 speak-start path='whole-reply' conversation=True turn_ms=539 muted=True level_timer=True text='I added Milk to your shopping list.'
+12:14:24.473 gate-open level=0.216 baseline=0.036 settled=True ratio=5.950 echo=0.072 gain=0.061
+12:14:25.775 render-tap attached=True pieces=1 samples=43392 peak=0.410 silent=False error=''
+12:14:25.775 echo-health reference_db=0.000 explained_db=-74.100 residual_db=-48.200 frames=83 travel_ms=-40.100 lock_ms=-270.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:14:25.801 words heard='Thank you.' raw='Thank you.' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.428 speaking='I added Milk to your shopping list.'
+12:14:25.802 hallucination heard='Thank you.' raw='Thank you.' vad_prob=0.305 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='I added Milk to your shopping list.'
+12:14:25.802 HOLD source='' confidence=0.000
+12:14:27.326 reply-end calls=113 ticks=83 max_level=0.216 baseline=0.036 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:14:34.273 user-end turn_ms=0
+12:14:34.273 stt-done turn_ms=0
+12:14:34.711 request heard turn_ms=442 heard='Boxer, read my notes.' text='read my notes'
+12:14:34.747 speak-start path='whole-reply' conversation=True turn_ms=479 muted=True level_timer=True text='You have 5 notes. The latest are: Buy milk. Call t'
+12:14:47.068 render-tap attached=True pieces=1 samples=167808 peak=0.394 silent=False error=''
+12:14:47.068 echo-health reference_db=0.000 explained_db=-87.200 residual_db=-49.100 frames=245 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:14:48.612 reply-end calls=275 ticks=245 max_level=0.300 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:14:50.934 user-end turn_ms=0
+12:15:08.448 user-end turn_ms=0
+12:15:17.174 user-end turn_ms=0
+12:15:17.246 stt-done turn_ms=71
+12:15:17.332 face-state frm='LISTENING' to='READY'
+12:15:17.688 request heard turn_ms=514 heard='Voxa, cancel my timer.' text='cancel my timer'
+12:15:17.719 speak-start path='whole-reply' conversation=True turn_ms=544 muted=True level_timer=True text='Cancelled 1 reminders.'
+12:15:20.922 gate-open level=0.084 baseline=0.016 settled=True ratio=4.210 echo=0.011 gain=0.128
+12:15:21.833 words heard='' raw='' source='echo' confidence=0.500 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -28.5 dB at or under the echo path's baseline; speech in the cleaned signal p=0.98; explained -0.50" seconds=0.004 speaking='Cancelled 1 reminders.'
+12:15:21.834 hallucination heard='' raw='' vad_prob=0.981 no_speech_prob=0.000 avg_logprob=-0.507 compression_ratio=0.556 speaking='Cancelled 1 reminders.'
+12:15:21.835 HOLD source='' confidence=0.000
+12:15:23.019 render-tap attached=True pieces=1 samples=37632 peak=0.362 silent=False error=''
+12:15:23.019 echo-health reference_db=0.000 explained_db=-60.800 residual_db=-42.300 frames=104 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:15:24.528 reply-end calls=134 ticks=104 max_level=0.105 baseline=0.022 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:15:27.302 user-end turn_ms=0
+12:15:30.970 user-end turn_ms=0
+12:15:34.262 user-end turn_ms=0
+12:15:34.317 stt-done turn_ms=52
+12:15:34.345 face-state frm='LISTENING' to='READY'
+12:15:34.753 request heard turn_ms=492 heard='Voxa, close the calculator.' text='close the calculator'
+12:15:34.810 speak-start path='whole-reply' conversation=True turn_ms=548 muted=True level_timer=True text='Closing calculator.'
+12:15:38.197 gate-open level=0.044 baseline=0.018 settled=True ratio=2.190 echo=0.000 gain=0.128
+12:15:38.419 render-tap attached=True pieces=1 samples=32640 peak=0.445 silent=False error=''
+12:15:38.419 echo-health reference_db=0.000 explained_db=-106.800 residual_db=-52.600 frames=71 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:15:39.951 reply-end calls=101 ticks=71 max_level=0.096 baseline=0.018 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:15:41.407 user-end turn_ms=0
+12:15:43.766 user-end turn_ms=0
+12:15:49.106 face-state frm='LISTENING' to='READY'
+12:15:50.014 user-end turn_ms=0
+12:15:50.014 stt-done turn_ms=0
+12:15:50.119 face-state frm='LISTENING' to='READY'
+12:15:50.464 request heard turn_ms=454 heard='Voxa, what reminders do I have?' text='what reminders do I have'
+12:15:50.495 speak-start path='whole-reply' conversation=True turn_ms=486 muted=True level_timer=True text='You have no reminders.'
+12:15:51.470 gate-open level=0.093 baseline=0.019 settled=True ratio=4.630 echo=0.000 gain=0.128
+12:15:52.375 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking='You have no reminders.'
+12:15:52.375 hallucination heard='' raw='' vad_prob=0.377 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='You have no reminders.'
+12:15:52.376 HOLD source='' confidence=0.000
+12:15:52.577 user-end turn_ms=0
+12:15:52.622 gate-open level=0.451 baseline=0.025 settled=True ratio=17.990 echo=0.000 gain=0.128
+12:15:53.529 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.006 speaking='You have no reminders.'
+12:15:53.529 hallucination heard='' raw='' vad_prob=0.377 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='You have no reminders.'
+12:15:53.529 HOLD source='' confidence=0.000
+12:15:53.876 gate-open level=0.639 baseline=0.061 settled=True ratio=10.450 echo=0.233 gain=0.142
+12:15:54.785 words heard='' raw='' source='uncertain' confidence=0.000 degraded=False reasons="microphone at the echo path's floor (-120.0 dB) with no speech: abstain" seconds=0.010 speaking='You have no reminders.'
+12:15:54.785 hallucination heard='' raw='' vad_prob=0.377 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='You have no reminders.'
+12:15:54.788 HOLD source='' confidence=0.000
+12:15:55.475 render-tap attached=True pieces=1 samples=35712 peak=0.386 silent=False error=''
+12:15:55.476 echo-health reference_db=0.000 explained_db=-38.600 residual_db=-47.800 frames=98 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:15:56.978 reply-end calls=128 ticks=98 max_level=0.639 baseline=0.061 ref=0.000 echo=0.000 gate_opened=3 not_muted_ticks=30
+12:15:57.857 user-end turn_ms=0
+12:16:13.097 user-end turn_ms=0
+12:16:13.133 stt-done turn_ms=36
+12:16:13.383 face-state frm='LISTENING' to='READY'
+12:16:13.562 request heard turn_ms=464 heard='Voxa, hello.' text='hello'
+12:16:14.066 reply-text t=83108.572 chars=16
+12:16:14.067 speak-start path='whole-reply' conversation=True turn_ms=969 muted=True level_timer=True text="Hello. I'm Voxa."
+12:16:16.949 gate-open level=0.118 baseline=0.026 settled=True ratio=4.450 echo=0.000 gain=0.214
+12:16:18.324 words heard='Voxa, hello.' raw='Voxa, hello.' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.474 speaking="Hello. I'm Voxa."
+12:16:18.325 HOLD source='uncertain' confidence=0.000
+12:16:18.326 promote-hold frames=148 span_seconds=1.907
+12:16:20.438 user-end turn_ms=0
+12:16:20.463 render-tap attached=True pieces=1 samples=45312 peak=0.459 silent=False error=''
+12:16:20.464 echo-health reference_db=0.000 explained_db=-59.100 residual_db=-38.600 frames=127 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:16:20.521 stt-done turn_ms=83
+12:16:22.020 reply-end calls=157 ticks=127 max_level=0.368 baseline=0.018 ref=1.423 echo=0.349 gate_opened=1 not_muted_ticks=30
+12:16:30.267 user-end turn_ms=0
+12:16:38.246 user-end turn_ms=0
+12:16:38.293 stt-done turn_ms=47
+12:16:38.734 request heard turn_ms=487 heard='Bazaar, how are you doing?' text='how are you doing'
+12:16:39.221 reply-text t=83133.727 chars=17
+12:16:39.243 reply-text t=83133.749 chars=12
+12:16:39.243 speak-start path='piece' t=83133.750 conversation=True muted=False level_timer=True live=False text="I'm Voxa, and I'm doing well."
+12:16:40.991 user-end turn_ms=0
+12:16:41.021 gate-open level=0.041 baseline=0.019 settled=True ratio=2.070 echo=0.000 gain=0.245
+12:16:41.927 words heard='' raw='' source='uncertain' confidence=0.000 degraded=False reasons="microphone at the echo path's floor (-120.0 dB) with no speech: abstain" seconds=0.004 speaking="I'm Voxa, and I'm doing well."
+12:16:41.927 hallucination heard='' raw='' vad_prob=0.062 no_speech_prob=0.000 avg_logprob=-0.559 compression_ratio=0.600 speaking="I'm Voxa, and I'm doing well."
+12:16:41.927 HOLD source='' confidence=0.000
+12:16:41.927 promote-hold frames=123 span_seconds=1.396
+12:16:44.227 gate-open level=0.081 baseline=0.035 settled=True ratio=2.300 echo=0.000 gain=0.249
+12:16:44.267 speak-end t=83138.773 queued=0 next_ready=False
+12:16:44.267 render-tap attached=True pieces=1 samples=44160 peak=0.448 silent=False error=''
+12:16:44.267 echo-health reference_db=0.000 explained_db=-108.100 residual_db=-48.700 frames=99 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:16:45.530 user-end turn_ms=0
+12:16:45.786 reply-end calls=129 ticks=99 max_level=0.126 baseline=0.035 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+12:16:45.801 stt-done turn_ms=270
+12:16:46.675 no-wake heard='24' seconds=2.070 clip=2
+12:16:49.059 user-end turn_ms=0
+12:16:50.574 user-end turn_ms=0
+12:17:01.348 user-end turn_ms=0
+12:17:01.673 stt-done turn_ms=325
+12:17:02.112 request heard turn_ms=763 heard='Boxer, tell me a joke.' text='tell me a joke'
+12:17:02.614 user-end turn_ms=0
+12:17:03.039 reply-text t=83157.545 chars=41
+12:17:03.039 speak-start path='piece' t=83157.546 conversation=True muted=False level_timer=True live=False text="Why don't scientists trust stars?"
+12:17:03.710 user-end turn_ms=0
+12:17:06.830 gate-open level=0.186 baseline=0.033 settled=True ratio=5.610 echo=0.000 gain=0.249
+12:17:07.736 words heard='' raw='' source='uncertain' confidence=0.000 degraded=False reasons="microphone at the echo path's floor (-120.0 dB) with no speech: abstain" seconds=0.004 speaking="Why don't scientists trust stars?"
+12:17:07.738 hallucination heard='' raw='' vad_prob=0.126 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="Why don't scientists trust stars?"
+12:17:07.739 HOLD source='' confidence=0.000
+12:17:07.739 promote-hold frames=110 span_seconds=1.409
+12:17:09.806 user-end turn_ms=0
+12:17:09.961 speak-end t=83164.467 queued=0 next_ready=True
+12:17:09.961 speak-start path='piece' t=83164.467 conversation=True muted=True level_timer=True live=False text="Because they don't lie."
+12:17:11.987 speak-end t=83166.494 queued=0 next_ready=False
+12:17:11.988 render-tap attached=True pieces=2 samples=75648 peak=0.436 silent=False error=''
+12:17:11.988 echo-health reference_db=0.000 explained_db=-104.000 residual_db=-43.300 frames=177 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:17:13.494 reply-end calls=207 ticks=177 max_level=0.206 baseline=0.049 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:17:14.554 user-end turn_ms=0
+12:17:21.559 user-end turn_ms=0
+12:17:21.559 stt-done turn_ms=0
+12:17:23.963 user-end turn_ms=0
+12:17:23.994 stt-done turn_ms=28
+12:17:24.863 no-wake heard='What is your name?' seconds=2.550 clip=3
+12:17:28.220 user-end turn_ms=0
+12:17:32.298 user-end turn_ms=0
+12:17:32.298 stt-done turn_ms=0
+12:17:36.983 user-end turn_ms=0
+12:17:37.408 stt-done turn_ms=425
+12:17:37.408 request heard turn_ms=425 heard='What is your name?' text='What is your name?'
+12:17:37.923 reply-text t=83192.429 chars=16
+12:17:37.924 speak-start path='whole-reply' conversation=True turn_ms=941 muted=True level_timer=True text='My name is Voxa.'
+12:17:41.991 render-tap attached=True pieces=1 samples=32640 peak=0.402 silent=False error=''
+12:17:41.991 echo-health reference_db=0.000 explained_db=-55.900 residual_db=-45.100 frames=80 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:17:43.506 reply-end calls=110 ticks=80 max_level=0.180 baseline=0.030 ref=0.000 echo=0.000 not_muted_ticks=30
+12:18:05.881 user-end turn_ms=0
+12:18:06.183 stt-done turn_ms=302
+12:18:06.240 face-state frm='LISTENING' to='READY'
+12:18:06.614 request heard turn_ms=733 heard='Voxa, who are you?' text='who are you'
+12:18:07.037 reply-text t=83221.543 chars=22
+12:18:07.054 reply-text t=83221.560 chars=11
+12:18:07.054 speak-start path='piece' t=83221.560 conversation=True muted=False level_timer=True live=False text="I'm Voxa, a hands-free assistant."
+12:18:11.347 speak-end t=83225.853 queued=0 next_ready=False
+12:18:11.347 render-tap attached=True pieces=1 samples=49920 peak=0.395 silent=False error=''
+12:18:11.349 echo-health reference_db=0.000 explained_db=-85.800 residual_db=-49.900 frames=84 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:18:12.866 reply-end calls=114 ticks=84 max_level=0.206 baseline=0.023 ref=0.000 echo=0.000 not_muted_ticks=30
+12:18:24.263 user-end turn_ms=0
+12:18:24.295 stt-done turn_ms=31
+12:18:24.726 request heard turn_ms=462 heard='Voxa, nice to meet you.' text='nice to meet you'
+12:18:25.219 reply-text t=83239.725 chars=17
+12:18:25.219 speak-start path='whole-reply' conversation=True turn_ms=955 muted=True level_timer=True text='Nice to meet you.'
+12:18:28.963 gate-open level=0.036 baseline=0.011 settled=True ratio=1.890 echo=0.000 gain=0.156
+12:18:29.247 render-tap attached=True pieces=1 samples=29952 peak=0.425 silent=False error=''
+12:18:29.247 echo-health reference_db=0.000 explained_db=-64.000 residual_db=-52.600 frames=79 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:18:30.766 reply-end calls=109 ticks=79 max_level=0.038 baseline=0.011 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:18:37.401 user-end turn_ms=0
+12:18:37.401 stt-done turn_ms=0
+12:18:39.589 user-end turn_ms=0
+12:18:39.615 stt-done turn_ms=25
+12:18:40.432 no-wake heard='Thank you.' seconds=2.270 clip=4
+12:18:48.339 user-end turn_ms=0
+12:19:03.771 user-end turn_ms=0
+12:19:03.801 stt-done turn_ms=29
+12:19:04.224 request heard turn_ms=453 heard='Boxa, thank you.' text='thank you'
+12:19:04.693 reply-text t=83279.199 chars=7
+12:19:04.694 speak-start path='whole-reply' conversation=True turn_ms=923 muted=True level_timer=True text='Thanks.'
+12:19:07.662 gate-open level=0.046 baseline=0.021 settled=True ratio=2.160 echo=0.000 gain=0.156
+12:19:07.716 render-tap attached=True pieces=1 samples=29952 peak=0.315 silent=False error=''
+12:19:07.716 echo-health reference_db=0.000 explained_db=-87.700 residual_db=-55.400 frames=60 travel_ms=-40.100 lock_ms=30.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:19:09.265 reply-end calls=90 ticks=60 max_level=0.048 baseline=0.021 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:19:17.959 user-end turn_ms=0
+12:19:17.993 stt-done turn_ms=34
+12:19:18.841 no-wake heard="We're going to try to find the other one." seconds=2.700 clip=5
+12:19:28.708 user-end turn_ms=0
+12:19:28.745 stt-done turn_ms=35
+12:19:29.173 request heard turn_ms=464 heard='Boxa, do you like music?' text='do you like music'
+12:19:29.664 reply-text t=83304.170 chars=19
+12:19:29.708 reply-text t=83304.214 chars=37
+12:19:29.708 speak-start path='piece' t=83304.214 conversation=True muted=False level_timer=True live=False text="I'm Voxa, and I can help you with writing, plannin"
+12:19:36.478 speak-end t=83310.984 queued=0 next_ready=True
+12:19:36.478 speak-start path='piece' t=83310.984 conversation=True muted=True level_timer=True live=False text='and speaking.'
+12:19:38.171 gate-open level=0.048 baseline=0.020 settled=True ratio=2.390 echo=0.000 gain=0.189
+12:19:38.439 speak-end t=83312.945 queued=0 next_ready=False
+12:19:38.439 render-tap attached=True pieces=2 samples=88704 peak=0.408 silent=False error=''
+12:19:38.440 echo-health reference_db=0.000 explained_db=-76.500 residual_db=-51.900 frames=173 travel_ms=-40.100 lock_ms=130.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:19:39.973 reply-end calls=203 ticks=173 max_level=0.100 baseline=0.020 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:19:46.585 user-end turn_ms=0
+12:19:49.098 face-state frm='LISTENING' to='READY'
+12:20:01.077 user-end turn_ms=0
+12:20:01.138 stt-done turn_ms=60
+12:20:01.572 request heard turn_ms=496 heard='Boxa, are you a real person?' text='are you a real person'
+12:20:01.625 speak-start path='whole-reply' conversation=True turn_ms=549 muted=True level_timer=True text='Your notes say: The holocaust is not real. Your no'
+12:20:02.212 reply-text t=83336.718 chars=22
+12:20:02.229 reply-text t=83336.735 chars=11
+12:20:02.229 speak-start path='piece' t=83336.736 conversation=True muted=True level_timer=True live=False text="I'm Voxa, a hands-free assistant."
+12:20:05.909 speak-end t=83340.416 queued=0 next_ready=False
+12:20:05.910 render-tap attached=True pieces=1 samples=49920 peak=0.395 silent=False error=''
+12:20:05.910 echo-health reference_db=0.000 explained_db=-106.500 residual_db=-49.500 frames=74 travel_ms=-40.100 lock_ms=130.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:20:07.450 reply-end calls=115 ticks=85 max_level=0.231 baseline=0.033 ref=0.000 echo=0.000 not_muted_ticks=30
+12:20:08.480 user-end turn_ms=0
+12:20:17.710 user-end turn_ms=0
+12:20:24.163 user-end turn_ms=0
+12:20:24.163 stt-done turn_ms=0
+12:20:26.597 user-end turn_ms=0
+12:20:27.030 stt-done turn_ms=431
+12:20:27.030 request heard turn_ms=432 heard='What can I call you?' text='What can I call you?'
+12:20:27.634 reply-text t=83362.140 chars=21
+12:20:27.635 speak-start path='piece' t=83362.141 conversation=True muted=False level_timer=True live=False text='You can call me Voxa.'
+12:20:30.783 speak-end t=83365.290 queued=0 next_ready=False
+12:20:30.784 render-tap attached=True pieces=1 samples=33408 peak=0.374 silent=False error=''
+12:20:30.784 echo-health reference_db=0.000 explained_db=-91.400 residual_db=-54.000 frames=62 travel_ms=-40.100 lock_ms=20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:20:32.335 reply-end calls=92 ticks=62 max_level=0.322 baseline=0.024 ref=0.000 echo=0.000 not_muted_ticks=30
+12:20:40.505 user-end turn_ms=0
+12:20:40.505 stt-done turn_ms=0
+12:20:44.010 user-end turn_ms=0
+12:20:44.044 stt-done turn_ms=34
+12:20:44.890 no-wake heard='You give me directions from Portland to Seattle.' seconds=3.620 clip=6
+12:21:06.349 user-end turn_ms=0
+12:21:06.350 stt-done turn_ms=0
+12:21:07.357 user-end turn_ms=0
+12:21:07.357 stt-done turn_ms=0
+12:21:07.357 request heard turn_ms=0 heard='Show me the way to the airport.' text='Show me the way to the airport.'
+12:21:07.438 speak-start path='whole-reply' conversation=True turn_ms=81 muted=True level_timer=True text='Here are directions to airport.'
+12:21:12.423 render-tap attached=True pieces=1 samples=42240 peak=0.349 silent=False error=''
+12:21:12.423 echo-health reference_db=0.000 explained_db=-57.700 residual_db=-54.200 frames=98 travel_ms=-40.100 lock_ms=20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:21:13.953 reply-end calls=128 ticks=98 max_level=0.033 baseline=0.008 ref=0.000 echo=0.000 not_muted_ticks=30
+12:21:22.976 face-state frm='LISTENING' to='READY'
+12:21:24.922 user-end turn_ms=0
+12:21:27.336 stt-done turn_ms=2413
+12:21:27.478 face-state frm='LISTENING' to='READY'
+12:21:27.760 request heard turn_ms=2837 heard='Boxa, route to Denver.' text='route to Denver'
+12:21:27.801 speak-start path='whole-reply' conversation=True turn_ms=2878 muted=True level_timer=True text='Here are directions to Denver.'
+12:21:31.591 render-tap attached=True pieces=1 samples=40704 peak=0.358 silent=False error=''
+12:21:31.591 echo-health reference_db=0.000 explained_db=-104.900 residual_db=-50.700 frames=74 travel_ms=-40.100 lock_ms=20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:21:33.102 reply-end calls=104 ticks=74 max_level=0.022 baseline=0.009 ref=0.000 echo=0.000 not_muted_ticks=30
+12:21:42.969 user-end turn_ms=0
+12:21:42.970 stt-done turn_ms=0
+12:21:43.405 request heard turn_ms=435 heard='Voxa, show the local weather.' text='show the local weather'
+12:21:44.764 speak-start path='whole-reply' conversation=True turn_ms=1794 muted=True level_timer=True text='In San Diego it is 67 degrees and partly cloudy. T'
+12:21:46.693 gate-open level=0.032 baseline=0.011 settled=True ratio=1.590 echo=0.000 gain=0.147
+12:21:47.598 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking='In San Diego it is 67 degrees and partly cloudy. Today a hig'
+12:21:47.598 hallucination heard='' raw='' vad_prob=0.984 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='In San Diego it is 67 degrees and partly cloudy. Today a hig'
+12:21:47.599 HOLD source='' confidence=0.000
+12:22:01.690 render-tap attached=True pieces=1 samples=192768 peak=0.527 silent=False error=''
+12:22:01.690 echo-health reference_db=0.000 explained_db=-103.100 residual_db=-47.000 frames=337 travel_ms=-40.100 lock_ms=300.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:22:03.241 reply-end calls=367 ticks=337 max_level=0.151 baseline=0.030 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:22:05.516 user-end turn_ms=0
+12:22:05.516 stt-done turn_ms=0
+12:22:26.475 user-end turn_ms=0
+12:22:26.525 stt-done turn_ms=47
+12:22:26.559 face-state frm='LISTENING' to='READY'
+12:22:26.964 request heard turn_ms=489 heard="Boxer, what's the weather in Tokyo?" text="what's the weather in Tokyo"
+12:22:28.036 speak-start path='whole-reply' conversation=True turn_ms=1561 muted=True level_timer=True text='In Tokyo it is 6 degrees and clear. Today a high o'
+12:22:40.310 render-tap attached=True pieces=1 samples=156672 peak=0.514 silent=False error=''
+12:22:40.310 echo-health reference_db=0.000 explained_db=-102.900 residual_db=-47.400 frames=244 travel_ms=-40.100 lock_ms=50.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:22:41.828 reply-end calls=274 ticks=244 max_level=0.354 baseline=0.017 ref=0.000 echo=0.000 not_muted_ticks=30
+12:23:03.102 user-end turn_ms=0
+12:23:03.102 stt-done turn_ms=0
+12:23:03.540 request heard turn_ms=438 heard='Voxa, play the local news.' text='play the local news'
+12:23:04.344 speak-start path='whole-reply' conversation=True turn_ms=1242 muted=True level_timer=True text='Here are the top local news headlines for San Dieg'
+12:23:09.830 gate-open level=0.039 baseline=0.015 settled=True ratio=1.940 echo=0.000 gain=0.208
+12:23:10.736 words heard='' raw='' source='echo' confidence=0.500 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -15.9 dB at or under the echo path's baseline; speech in the cleaned signal p=0.97; explained -0.50" seconds=0.003 speaking='Here are the top local news headlines for San Diego: Google '
+12:23:10.736 hallucination heard='' raw='' vad_prob=0.969 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Here are the top local news headlines for San Diego: Google '
+12:23:10.736 HOLD source='' confidence=0.000
+12:23:24.446 render-tap attached=True pieces=1 samples=237696 peak=0.452 silent=False error=''
+12:23:24.446 echo-health reference_db=0.000 explained_db=-100.100 residual_db=-45.500 frames=400 travel_ms=-40.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:23:25.979 reply-end calls=430 ticks=400 max_level=0.293 baseline=0.024 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:23:55.894 user-end turn_ms=0
+12:23:55.932 stt-done turn_ms=35
+12:23:56.172 face-state frm='LISTENING' to='READY'
+12:23:56.372 request heard turn_ms=478 heard='Voxa, light music tonight in my area.' text='light music tonight in my area'
+12:23:56.416 speak-start path='whole-reply' conversation=True turn_ms=522 muted=True level_timer=True text='Here is live music tonight near San Diego.'
+12:24:02.283 render-tap attached=True pieces=1 samples=51072 peak=0.402 silent=False error=''
+12:24:02.284 echo-health reference_db=0.000 explained_db=-107.500 residual_db=-48.300 frames=115 travel_ms=-40.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:24:03.807 reply-end calls=145 ticks=115 max_level=0.160 baseline=0.028 ref=0.000 echo=0.000 not_muted_ticks=30
+12:24:12.712 user-end turn_ms=0
+12:24:12.743 stt-done turn_ms=30
+12:24:13.170 request heard turn_ms=458 heard='Boxa, open live TV.' text='open live TV'
+12:24:13.199 speak-start path='whole-reply' conversation=True turn_ms=486 muted=True level_timer=True text='Which channel would you like?'
+12:24:18.903 render-tap attached=True pieces=1 samples=33408 peak=0.416 silent=False error=''
+12:24:18.903 echo-health reference_db=0.000 explained_db=-111.200 residual_db=-50.600 frames=112 travel_ms=-40.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:24:20.422 reply-end calls=142 ticks=112 max_level=0.118 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:24:34.634 user-end turn_ms=0
+12:24:34.666 stt-done turn_ms=32
+12:24:35.523 no-wake heard='Put on France 24.' seconds=4.940 clip=7
+12:24:54.451 user-end turn_ms=0
+12:24:54.489 stt-done turn_ms=35
+12:24:54.720 face-state frm='LISTENING' to='READY'
+12:24:54.918 request heard turn_ms=468 heard='Voxa, play DW News.' text='play DW News'
+12:24:54.946 speak-start path='whole-reply' conversation=True turn_ms=495 muted=True level_timer=True text='Playing DW News.'
+12:24:59.747 render-tap attached=True pieces=1 samples=37632 peak=0.371 silent=False error=''
+12:24:59.747 echo-health reference_db=0.000 explained_db=-100.100 residual_db=-51.700 frames=94 travel_ms=-40.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:25:01.255 reply-end calls=124 ticks=94 max_level=0.134 baseline=0.022 ref=0.000 echo=0.000 not_muted_ticks=30
+12:25:13.748 user-end turn_ms=0
+12:25:13.748 stt-done turn_ms=0
+12:25:13.981 face-state frm='LISTENING' to='READY'
+12:25:14.197 request heard turn_ms=449 heard='Boxer, play Illinois Street Lounge.' text='play Illinois Street Lounge'
+12:25:14.225 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='Playing Illinois Street Lounge.'
+12:25:18.451 render-tap attached=True pieces=1 samples=41856 peak=0.402 silent=False error=''
+12:25:18.451 echo-health reference_db=0.000 explained_db=-72.700 residual_db=-51.000 frames=82 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:25:19.957 reply-end calls=112 ticks=82 max_level=0.101 baseline=0.044 ref=0.000 echo=0.000 not_muted_ticks=30
+12:25:32.558 user-end turn_ms=0
+12:25:32.558 stt-done turn_ms=0
+12:25:33.009 request heard turn_ms=451 heard='Voxa, what radio stations do you have?' text='what radio stations do you have'
+12:25:33.042 speak-start path='whole-reply' conversation=True turn_ms=484 muted=True level_timer=True text='I have 15 stations. Which one would you like?'
+12:25:37.995 render-tap attached=True pieces=1 samples=69120 peak=0.440 silent=False error=''
+12:25:37.995 echo-health reference_db=0.000 explained_db=-105.800 residual_db=-48.500 frames=98 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:25:39.524 reply-end calls=128 ticks=98 max_level=0.195 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:25:50.810 user-end turn_ms=0
+12:25:50.843 stt-done turn_ms=32
+12:25:51.006 face-state frm='LISTENING' to='READY'
+12:25:51.269 request heard turn_ms=458 heard='Voxa, number two.' text='number two'
+12:25:51.296 speak-start path='whole-reply' conversation=True turn_ms=486 muted=True level_timer=True text='Playing Christmas Lounge.'
+12:25:54.066 render-tap attached=True pieces=1 samples=34944 peak=0.381 silent=False error=''
+12:25:54.067 echo-health reference_db=0.000 explained_db=-89.700 residual_db=-51.500 frames=54 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:25:55.577 reply-end calls=84 ticks=54 max_level=0.148 baseline=0.035 ref=0.000 echo=0.000 not_muted_ticks=30
+12:25:57.238 user-end turn_ms=0
+12:26:29.725 user-end turn_ms=0
+12:26:29.802 stt-done turn_ms=67
+12:26:30.742 no-wake heard="What's happening, party people? Right from space clinics here, and I want to share some of the new features." seconds=8.510 clip=0
+12:26:44.698 user-end turn_ms=0
+12:26:44.698 stt-done turn_ms=0
+12:26:45.581 user-end turn_ms=0
+12:26:45.581 stt-done turn_ms=0
+12:26:45.582 request heard turn_ms=0 heard='What time is it?' text='What time is it?'
+12:26:45.611 speak-start path='whole-reply' conversation=True turn_ms=30 muted=True level_timer=True text="It's 12:26 in the afternoon."
+12:26:50.359 render-tap attached=True pieces=1 samples=44544 peak=0.420 silent=False error=''
+12:26:50.359 echo-health reference_db=0.000 explained_db=-92.700 residual_db=-51.400 frames=93 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:26:51.873 reply-end calls=123 ticks=93 max_level=0.326 baseline=0.043 ref=0.000 echo=0.000 not_muted_ticks=30
+12:27:09.784 user-end turn_ms=0
+12:27:09.864 stt-done turn_ms=72
+12:27:10.849 no-wake heard='And it also matched the skybox to each theme as well. So that is a new thing. And this app can do almost anything on the' seconds=9.670 clip=1
+12:27:32.835 user-end turn_ms=0
+12:27:32.915 stt-done turn_ms=67
+12:27:33.880 no-wake heard='Okay, I have to pause for manually. Anyway, I have been doing a lot of work on her and she has come a long way.' seconds=10.110 clip=2
+12:27:48.188 user-end turn_ms=0
+12:27:48.188 stt-done turn_ms=0
+12:27:51.004 user-end turn_ms=0
+12:27:51.428 stt-done turn_ms=423
+12:27:51.428 request heard turn_ms=423 heard='What is the day today?' text='What is the day today?'
+12:27:51.895 reply-text t=83806.401 chars=22
+12:27:51.922 reply-text t=83806.429 chars=4
+12:27:51.923 speak-start path='whole-reply' conversation=True turn_ms=919 muted=True level_timer=True text='Today is 12 December 2026.'
+12:27:57.618 render-tap attached=True pieces=1 samples=54528 peak=0.401 silent=False error=''
+12:27:57.619 echo-health reference_db=0.000 explained_db=-107.600 residual_db=-51.200 frames=113 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:27:59.148 reply-end calls=143 ticks=113 max_level=0.159 baseline=0.039 ref=0.000 echo=0.000 not_muted_ticks=30
+12:28:06.309 user-end turn_ms=0
+12:28:06.341 stt-done turn_ms=31
+12:28:07.180 request heard turn_ms=871 heard='And what time is it?' text='And what time is it?'
+12:28:07.211 speak-start path='whole-reply' conversation=True turn_ms=902 muted=True level_timer=True text='Your notes say: Europeans generally have superior '
+12:28:07.715 reply-text t=83822.221 chars=22
+12:28:07.742 reply-text t=83822.248 chars=4
+12:28:07.743 speak-start path='whole-reply' conversation=True turn_ms=1433 muted=True level_timer=True text='Today is 12 December 2026.'
+12:28:11.786 render-tap attached=True pieces=1 samples=54528 peak=0.401 silent=False error=''
+12:28:11.787 echo-health reference_db=0.000 explained_db=-98.300 residual_db=-50.000 frames=81 travel_ms=-40.100 lock_ms=-20.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:28:13.335 reply-end calls=121 ticks=91 max_level=0.180 baseline=0.042 ref=0.000 echo=0.000 not_muted_ticks=30
+12:28:21.731 user-end turn_ms=0
+12:28:21.731 stt-done turn_ms=0
+12:28:22.569 user-end turn_ms=0
+12:28:22.570 stt-done turn_ms=0
+12:29:51.139 user-end turn_ms=0
+12:29:51.139 stt-done turn_ms=0
+12:29:51.579 request heard turn_ms=441 heard='Boxa, what time is it?' text='what time is it'
+12:29:51.611 speak-start path='whole-reply' conversation=True turn_ms=473 muted=True level_timer=True text="It's 12:29 in the afternoon."
+12:29:52.463 gate-open level=0.021 baseline=0.007 settled=True ratio=1.260 echo=0.000 gain=0.000
+12:29:53.368 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='alignment unhealthy: audio unqualified, no decision' seconds=0.004 speaking="It's 12:29 in the afternoon."
+12:29:53.369 HOLD source='uncertain' confidence=0.000
+12:29:54.916 gate-open level=0.097 baseline=0.012 settled=True ratio=6.980 echo=0.000 gain=0.000
+12:29:55.651 render-tap attached=True pieces=1 samples=45696 peak=0.397 silent=False error=''
+12:29:55.651 echo-health reference_db=0.000 explained_db=-94.100 residual_db=-47.100 frames=79 travel_ms=-39.100 lock_ms=36.700 lock_confident=False lock_degraded=True pilot_prom=None
+12:29:57.169 reply-end calls=109 ticks=79 max_level=0.140 baseline=0.012 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+12:30:13.936 user-end turn_ms=0
+12:30:13.936 stt-done turn_ms=0
+12:30:14.377 request heard turn_ms=441 heard='Voxa, open the calculator.' text='open the calculator'
+12:30:14.491 speak-start path='whole-reply' conversation=True turn_ms=555 muted=True level_timer=True text='Opening MATE Calculator.'
+12:30:16.314 gate-open level=0.045 baseline=0.014 settled=True ratio=2.260 echo=0.000 gain=0.000
+12:30:17.219 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking='Opening MATE Calculator.'
+12:30:17.219 hallucination heard='' raw='' vad_prob=0.977 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Opening MATE Calculator.'
+12:30:17.220 HOLD source='' confidence=0.000
+12:30:17.307 render-tap attached=True pieces=1 samples=36480 peak=0.561 silent=False error=''
+12:30:17.307 echo-health reference_db=0.000 explained_db=-87.900 residual_db=-48.600 frames=55 travel_ms=-39.100 lock_ms=-4.600 lock_confident=False lock_degraded=True pilot_prom=None
+12:30:18.817 reply-end calls=85 ticks=55 max_level=0.100 baseline=0.014 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:30:26.052 user-end turn_ms=0
+12:30:26.053 stt-done turn_ms=0
+12:30:26.501 request heard turn_ms=449 heard='Voxa, open the file manager.' text='open the file manager'
+12:30:26.624 speak-start path='whole-reply' conversation=True turn_ms=572 muted=True level_timer=True text='Opening Caja.'
+12:30:29.575 render-tap attached=True pieces=1 samples=29952 peak=0.497 silent=False error=''
+12:30:29.575 echo-health reference_db=0.000 explained_db=-104.600 residual_db=-50.600 frames=58 travel_ms=-39.100 lock_ms=36.500 lock_confident=False lock_degraded=True pilot_prom=None
+12:30:31.106 reply-end calls=88 ticks=58 max_level=0.031 baseline=0.010 ref=0.000 echo=0.000 not_muted_ticks=30
+12:30:38.321 user-end turn_ms=0
+12:30:38.321 stt-done turn_ms=0
+12:30:38.758 request heard turn_ms=437 heard='Voxa, open the terminal.' text='open the terminal'
+12:30:38.864 speak-start path='whole-reply' conversation=True turn_ms=544 muted=True level_timer=True text='Opening MATE Terminal.'
+12:30:43.034 render-tap attached=True pieces=1 samples=34944 peak=0.500 silent=False error=''
+12:30:43.035 echo-health reference_db=0.000 explained_db=-95.100 residual_db=-52.100 frames=82 travel_ms=-39.100 lock_ms=8.900 lock_confident=False lock_degraded=True pilot_prom=None
+12:30:44.540 reply-end calls=112 ticks=82 max_level=0.022 baseline=0.010 ref=0.000 echo=0.000 not_muted_ticks=30
+12:30:51.653 user-end turn_ms=0
+12:30:51.653 stt-done turn_ms=0
+12:30:52.096 request heard turn_ms=442 heard='Voxa, show the desktop.' text='show the desktop'
+12:30:52.178 speak-start path='whole-reply' conversation=True turn_ms=524 muted=True level_timer=True text='Minimized everything.'
+12:30:53.377 gate-open level=0.026 baseline=0.012 settled=True ratio=1.310 echo=0.000 gain=0.000
+12:30:54.281 words heard='' raw='' source='user' confidence=0.450 degraded=False reasons='microphone holds -30.9 dB beyond the reference (delay unproven: capped); speech in the cleaned signal p=0.97; explained +0.15; vad +0.30' seconds=0.003 speaking='Minimized everything.'
+12:30:54.281 hallucination heard='' raw='' vad_prob=0.973 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Minimized everything.'
+12:30:54.281 HOLD source='' confidence=0.000
+12:30:54.799 render-tap attached=True pieces=1 samples=31488 peak=0.402 silent=False error=''
+12:30:54.799 echo-health reference_db=0.000 explained_db=-54.900 residual_db=-49.700 frames=51 travel_ms=-39.100 lock_ms=-11.200 lock_confident=False lock_degraded=True pilot_prom=None
+12:30:56.330 reply-end calls=81 ticks=51 max_level=0.124 baseline=0.013 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:31:03.952 user-end turn_ms=0
+12:31:03.952 stt-done turn_ms=0
+12:31:04.394 request heard turn_ms=442 heard='Voxa, what windows do I have open?' text='what windows do I have open'
+12:31:04.504 speak-start path='whole-reply' conversation=True turn_ms=552 muted=True level_timer=True text='You have 10 windows open: four Terminal windows, t'
+12:31:14.059 gate-open level=0.020 baseline=0.010 settled=True ratio=1.280 echo=0.000 gain=0.000
+12:31:14.964 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='alignment unhealthy: audio unqualified, no decision' seconds=0.003 speaking='You have 10 windows open: four Terminal windows, three Caja '
+12:31:14.964 hallucination heard='' raw='' vad_prob=0.980 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='You have 10 windows open: four Terminal windows, three Caja '
+12:31:14.965 HOLD source='' confidence=0.000
+12:31:17.734 render-tap attached=True pieces=1 samples=108672 peak=0.383 silent=False error=''
+12:31:17.734 echo-health reference_db=0.000 explained_db=-53.800 residual_db=-51.200 frames=263 travel_ms=-39.100 lock_ms=-0.100 lock_confident=False lock_degraded=True pilot_prom=None
+12:31:19.267 reply-end calls=293 ticks=263 max_level=0.064 baseline=0.012 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:31:26.195 user-end turn_ms=0
+12:31:26.196 stt-done turn_ms=0
+12:31:26.637 request heard turn_ms=441 heard='Boxer, open Gmail.' text='open Gmail'
+12:31:26.699 speak-start path='whole-reply' conversation=True turn_ms=503 muted=True level_timer=True text='Opening gmail.'
+12:31:29.124 render-tap attached=True pieces=1 samples=29952 peak=0.412 silent=False error=''
+12:31:29.124 echo-health reference_db=0.000 explained_db=-103.100 residual_db=-48.500 frames=47 travel_ms=-39.100 lock_ms=-5.300 lock_confident=False lock_degraded=False pilot_prom=None
+12:31:30.639 reply-end calls=77 ticks=47 max_level=0.018 baseline=0.010 ref=0.000 echo=0.000 not_muted_ticks=30
+12:31:37.579 user-end turn_ms=0
+12:31:37.579 stt-done turn_ms=0
+12:31:38.008 request heard turn_ms=429 heard='Boxer open GitHub.' text='open GitHub'
+12:31:38.049 speak-start path='whole-reply' conversation=True turn_ms=470 muted=True level_timer=True text='Opening GitHub.'
+12:31:40.523 render-tap attached=True pieces=1 samples=29952 peak=0.450 silent=False error=''
+12:31:40.523 echo-health reference_db=0.000 explained_db=-100.400 residual_db=-50.000 frames=49 travel_ms=-39.100 lock_ms=-3.200 lock_confident=False lock_degraded=False pilot_prom=None
+12:31:42.057 reply-end calls=79 ticks=49 max_level=0.061 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:31:49.844 user-end turn_ms=0
+12:31:49.844 stt-done turn_ms=0
+12:31:50.297 request heard turn_ms=453 heard='Voxa, get directions to the public library.' text='get directions to the public library'
+12:31:50.338 speak-start path='whole-reply' conversation=True turn_ms=493 muted=True level_timer=True text='Here are directions to the public library.'
+12:31:53.759 render-tap attached=True pieces=1 samples=45696 peak=0.356 silent=False error=''
+12:31:53.759 echo-health reference_db=0.000 explained_db=-77.700 residual_db=-46.600 frames=67 travel_ms=-39.100 lock_ms=-18.100 lock_confident=False lock_degraded=True pilot_prom=None
+12:31:55.307 reply-end calls=97 ticks=67 max_level=0.082 baseline=0.012 ref=0.000 echo=0.000 not_muted_ticks=30
+12:32:03.017 user-end turn_ms=0
+12:32:03.017 stt-done turn_ms=0
+12:32:03.468 request heard turn_ms=452 heard='Voxa, how do I get to the public library?' text='how do I get to the public library'
+12:32:03.510 speak-start path='whole-reply' conversation=True turn_ms=494 muted=True level_timer=True text='Here are directions to public library.'
+12:32:05.771 gate-open level=0.030 baseline=0.014 settled=True ratio=1.790 echo=0.000 gain=0.148
+12:32:06.676 words heard='' raw='' source='uncertain' confidence=0.150 degraded=False reasons="microphone holds -7.7 dB beyond the reference (delay unproven: capped); residual -46.9 dB at or under the echo path's baseline; speech in the cleaned signal p=0.96; explained +0.15; residual -0.30; va" seconds=0.004 speaking='Here are directions to public library.'
+12:32:06.676 hallucination heard='' raw='' vad_prob=0.964 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Here are directions to public library.'
+12:32:06.676 HOLD source='' confidence=0.000
+12:32:08.419 render-tap attached=True pieces=1 samples=45696 peak=0.391 silent=False error=''
+12:32:08.419 echo-health reference_db=0.000 explained_db=-55.200 residual_db=-48.600 frames=96 travel_ms=-39.100 lock_ms=-3.500 lock_confident=False lock_degraded=True pilot_prom=None
+12:32:09.926 reply-end calls=126 ticks=96 max_level=0.127 baseline=0.019 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:32:17.943 user-end turn_ms=0
+12:32:17.943 stt-done turn_ms=0
+12:32:18.390 request heard turn_ms=447 heard='Voxa, please give me directions to the library.' text='please give me directions to the library'
+12:32:18.431 speak-start path='whole-reply' conversation=True turn_ms=488 muted=True level_timer=True text='Here are directions to the library.'
+12:32:21.622 gate-open level=0.321 baseline=0.025 settled=True ratio=13.040 echo=0.000 gain=0.110
+12:32:21.627 render-tap attached=True pieces=1 samples=42240 peak=0.362 silent=False error=''
+12:32:21.627 echo-health reference_db=0.000 explained_db=-60.500 residual_db=-45.600 frames=63 travel_ms=-39.100 lock_ms=-1.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:32:23.174 reply-end calls=93 ticks=63 max_level=0.321 baseline=0.025 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:32:23.725 user-end turn_ms=0
+12:32:32.170 user-end turn_ms=0
+12:32:32.170 stt-done turn_ms=0
+12:32:32.603 request heard turn_ms=435 heard='Voxa, find the nearest pharmacy.' text='find the nearest pharmacy'
+12:32:32.666 speak-start path='whole-reply' conversation=True turn_ms=498 muted=True level_timer=True text='Here is the nearest pharmacy.'
+12:32:35.548 gate-open level=0.039 baseline=0.012 settled=True ratio=1.960 echo=0.000 gain=0.110
+12:32:35.635 render-tap attached=True pieces=1 samples=38784 peak=0.397 silent=False error=''
+12:32:35.635 echo-health reference_db=0.000 explained_db=-54.800 residual_db=-46.400 frames=58 travel_ms=-39.100 lock_ms=20.100 lock_confident=False lock_degraded=True pilot_prom=None
+12:32:37.150 reply-end calls=88 ticks=58 max_level=0.041 baseline=0.012 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:32:43.307 user-end turn_ms=0
+12:32:43.307 stt-done turn_ms=0
+12:32:46.515 user-end turn_ms=0
+12:32:46.549 stt-done turn_ms=34
+12:32:47.393 no-wake heard='The search for images of the northern lights.' seconds=3.290 clip=1
+12:32:57 mainloop_stall duration=0.271s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 62, in _with_display | display = lib.XOpenDisplay(None)
+12:32:58 mainloop_stall duration=0.214s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:32:58 mainloop_stall duration=0.264s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:32:59 mainloop_stall duration=0.248s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:32:59 mainloop_stall duration=0.249s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 62, in _with_display | display = lib.XOpenDisplay(None)
+12:33:00 mainloop_stall duration=0.233s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:00 mainloop_stall duration=0.250s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:01 mainloop_stall duration=0.234s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:01 mainloop_stall duration=0.251s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:02 mainloop_stall duration=0.252s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:02 mainloop_stall duration=0.253s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:03 mainloop_stall duration=0.253s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:03 mainloop_stall duration=0.254s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:04 mainloop_stall duration=0.255s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:04 mainloop_stall duration=0.255s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:05 mainloop_stall duration=0.256s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:05 mainloop_stall duration=0.259s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:06 mainloop_stall duration=0.258s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:06 mainloop_stall duration=0.258s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:07 mainloop_stall duration=0.259s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 69, in _with_display | lib.XSync(display, 0)
+12:33:08 mainloop_stall duration=0.260s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/idle_mixin.py", line 33, in _sync_window_focus | self.shell.set_window_focus(focused) | File "/app/lib/voxa/voxa/ui/shell.py", line 254, in set_window_focus | self.focus_window.keep_on_top() | File "/app/lib/voxa/voxa/ui/focus_window.py", line 146, in keep_on_top | x11hints.raise_at(self._xid, *self._position) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 101, in raise_at | return _with_display(action) | File "/app/lib/voxa/voxa/ui/x11hints.py", line 72, in _with_display | lib.XCloseDisplay(display)
+12:33:11.252 user-end turn_ms=0
+12:33:11.288 stt-done turn_ms=36
+12:33:11.458 face-state frm='LISTENING' to='READY'
+12:33:11.723 request heard turn_ms=471 heard='Voxa, list the radio stations.' text='list the radio stations'
+12:33:11.925 speak-start path='whole-reply' conversation=True turn_ms=673 muted=True level_timer=True text='I have 15 stations. Which one would you like?'
+12:33:16.834 render-tap attached=True pieces=1 samples=69120 peak=0.440 silent=False error=''
+12:33:16.834 echo-health reference_db=0.000 explained_db=-68.000 residual_db=-49.200 frames=97 travel_ms=-39.100 lock_ms=16.700 lock_confident=False lock_degraded=False pilot_prom=None
+12:33:18.383 reply-end calls=127 ticks=97 max_level=0.040 baseline=0.013 ref=0.000 echo=0.000 not_muted_ticks=30
+12:33:28.315 user-end turn_ms=0
+12:33:28.316 stt-done turn_ms=0
+12:33:28.468 face-state frm='LISTENING' to='READY'
+12:33:28.766 request heard turn_ms=451 heard='Voxa, PlayScoT Radio.' text='PlayScoT Radio'
+12:33:28.803 speak-start path='whole-reply' conversation=True turn_ms=489 muted=True level_timer=True text='I do not have a station for playscot. Which statio'
+12:33:34.854 render-tap attached=True pieces=1 samples=76800 peak=0.435 silent=False error=''
+12:33:34.855 echo-health reference_db=0.000 explained_db=-76.400 residual_db=-50.300 frames=120 travel_ms=-39.100 lock_ms=9.200 lock_confident=False lock_degraded=False pilot_prom=None
+12:33:36.370 reply-end calls=150 ticks=120 max_level=0.035 baseline=0.011 ref=0.000 echo=0.000 not_muted_ticks=30
+12:33:52.497 user-end turn_ms=0
+12:33:52.497 stt-done turn_ms=0
+12:33:52.953 request heard turn_ms=457 heard='Voxa, play classical radio.' text='play classical radio'
+12:33:52.984 speak-start path='whole-reply' conversation=True turn_ms=489 muted=True level_timer=True text='Playing HPR-2 Classical.'
+12:33:56.250 render-tap attached=True pieces=1 samples=43392 peak=0.394 silent=False error=''
+12:33:56.250 echo-health reference_db=0.000 explained_db=-50.000 residual_db=-49.600 frames=64 travel_ms=-39.100 lock_ms=1.100 lock_confident=False lock_degraded=False pilot_prom=None
+12:33:57.790 reply-end calls=94 ticks=64 max_level=0.046 baseline=0.011 ref=0.000 echo=0.000 not_muted_ticks=30
+12:34:11.723 user-end turn_ms=0
+12:34:11.723 stt-done turn_ms=0
+12:34:12.163 request heard turn_ms=451 heard='Voxa, what TV channels do you have?' text='what TV channels do you have'
+12:34:12.195 speak-start path='whole-reply' conversation=True turn_ms=483 muted=True level_timer=True text='I have 8 live channels. Which one would you like?'
+12:34:16.958 render-tap attached=True pieces=1 samples=67584 peak=0.445 silent=False error=''
+12:34:16.959 echo-health reference_db=0.000 explained_db=-60.800 residual_db=-49.400 frames=94 travel_ms=-39.100 lock_ms=2.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:34:18.470 reply-end calls=124 ticks=94 max_level=0.028 baseline=0.013 ref=0.000 echo=0.000 not_muted_ticks=30
+12:34:28.379 user-end turn_ms=0
+12:34:28.379 stt-done turn_ms=0
+12:34:28.524 face-state frm='LISTENING' to='READY'
+12:34:28.824 request heard turn_ms=445 heard='Voxa, watch NASA TV.' text='watch NASA TV'
+12:34:28.852 speak-start path='whole-reply' conversation=True turn_ms=473 muted=True level_timer=True text='Playing NASA TV.'
+12:34:32.315 render-tap attached=True pieces=1 samples=32640 peak=0.406 silent=False error=''
+12:34:32.315 echo-health reference_db=0.000 explained_db=-62.500 residual_db=-51.300 frames=68 travel_ms=-39.100 lock_ms=1.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:34:33.831 reply-end calls=98 ticks=68 max_level=0.070 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:34:45.946 user-end turn_ms=0
+12:34:45.946 stt-done turn_ms=0
+12:34:46.397 request heard turn_ms=451 heard='Voxa, what time is it?' text='what time is it'
+12:34:46.427 speak-start path='whole-reply' conversation=True turn_ms=481 muted=True level_timer=True text="It's 12:34 in the afternoon."
+12:34:50.559 render-tap attached=True pieces=1 samples=44928 peak=0.394 silent=False error=''
+12:34:50.560 echo-health reference_db=0.000 explained_db=-99.800 residual_db=-48.200 frames=81 travel_ms=-39.100 lock_ms=-11.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:34:52.080 reply-end calls=111 ticks=81 max_level=0.052 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:34:59.411 user-end turn_ms=0
+12:34:59.411 stt-done turn_ms=0
+12:34:59.854 request heard turn_ms=442 heard="Boxa, what is today's date?" text="what is today's date"
+12:34:59.884 speak-start path='whole-reply' conversation=True turn_ms=473 muted=True level_timer=True text="It's Saturday, the 12th of December 2026."
+12:35:04.270 render-tap attached=True pieces=1 samples=61056 peak=0.456 silent=False error=''
+12:35:04.270 echo-health reference_db=0.000 explained_db=-85.100 residual_db=-50.000 frames=87 travel_ms=-39.100 lock_ms=-11.600 lock_confident=False lock_degraded=True pilot_prom=None
+12:35:05.803 reply-end calls=117 ticks=87 max_level=0.041 baseline=0.011 ref=0.000 echo=0.000 not_muted_ticks=30
+12:35:13.265 user-end turn_ms=0
+12:35:13.265 stt-done turn_ms=0
+12:35:13.708 request heard turn_ms=444 heard='Boxa, how much disk space is free?' text='how much disk space is free'
+12:35:13.741 speak-start path='whole-reply' conversation=True turn_ms=476 muted=True level_timer=True text='You have 7.8 gigabytes free of 468 gigabytes, 2 pe'
+12:35:26.070 render-tap attached=True pieces=1 samples=87168 peak=0.414 silent=False error=''
+12:35:26.071 echo-health reference_db=0.000 explained_db=-104.700 residual_db=-52.000 frames=245 travel_ms=-39.100 lock_ms=-7.800 lock_confident=False lock_degraded=False pilot_prom=None
+12:35:27.605 reply-end calls=275 ticks=245 max_level=0.523 baseline=0.018 ref=0.000 echo=0.000 not_muted_ticks=30
+12:35:38.833 user-end turn_ms=0
+12:35:38.833 stt-done turn_ms=0
+12:35:39.278 request heard turn_ms=446 heard='Boxer, how much memory is free?' text='how much memory is free'
+12:35:39.311 speak-start path='whole-reply' conversation=True turn_ms=479 muted=True level_timer=True text='22 gigabytes of memory are free, out of 93 gigabyt'
+12:35:45.966 render-tap attached=True pieces=1 samples=76800 peak=0.439 silent=False error=''
+12:35:45.966 echo-health reference_db=0.000 explained_db=-102.900 residual_db=-46.800 frames=132 travel_ms=-39.100 lock_ms=6.200 lock_confident=False lock_degraded=False pilot_prom=None
+12:35:47.517 reply-end calls=162 ticks=132 max_level=0.203 baseline=0.016 ref=0.000 echo=0.000 not_muted_ticks=30
+12:35:55.073 user-end turn_ms=0
+12:35:55.074 stt-done turn_ms=0
+12:35:55.510 request heard turn_ms=437 heard='Voxa, take a screenshot.' text='take a screenshot'
+12:35:56.513 speak-start path='whole-reply' conversation=True turn_ms=1439 muted=True level_timer=True text='Screenshot saved to Pictures.'
+12:35:59.731 render-tap attached=True pieces=1 samples=42240 peak=0.463 silent=False error=''
+12:35:59.731 echo-health reference_db=0.000 explained_db=-79.100 residual_db=-48.600 frames=63 travel_ms=-39.100 lock_ms=0.300 lock_confident=False lock_degraded=True pilot_prom=None
+12:36:01.268 reply-end calls=93 ticks=63 max_level=0.032 baseline=0.011 ref=0.000 echo=0.000 not_muted_ticks=30
+12:36:08.784 user-end turn_ms=0
+12:36:08.784 stt-done turn_ms=0
+12:36:09.228 request heard turn_ms=444 heard='Voxa, open my documents folder.' text='open my documents folder'
+12:36:09.269 speak-start path='whole-reply' conversation=True turn_ms=485 muted=True level_timer=True text='Opening documents.'
+12:36:11.835 render-tap attached=True pieces=1 samples=32256 peak=0.382 silent=False error=''
+12:36:11.835 echo-health reference_db=0.000 explained_db=-66.400 residual_db=-50.500 frames=50 travel_ms=-39.100 lock_ms=25.400 lock_confident=False lock_degraded=True pilot_prom=None
+12:36:13.360 reply-end calls=80 ticks=50 max_level=0.052 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:36:20.930 user-end turn_ms=0
+12:36:20.930 stt-done turn_ms=0
+12:36:21.371 request heard turn_ms=441 heard='Voxa, what is in the Downloads folder?' text='what is in the Downloads folder'
+12:36:21.407 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='51 items in Downloads, including 14184286602 5abef'
+12:36:27.806 gate-open level=0.026 baseline=0.012 settled=True ratio=1.300 echo=0.000 gain=0.110
+12:36:28.710 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.003 speaking='51 items in Downloads, including 14184286602 5abef5714c h1 a'
+12:36:28.710 hallucination heard='' raw='' vad_prob=0.938 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='51 items in Downloads, including 14184286602 5abef5714c h1 a'
+12:36:28.710 HOLD source='' confidence=0.000
+12:36:53.410 render-tap attached=True pieces=1 samples=353664 peak=0.411 silent=False error=''
+12:36:53.410 echo-health reference_db=0.000 explained_db=-91.300 residual_db=-47.700 frames=638 travel_ms=-39.100 lock_ms=-38.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:36:54.945 reply-end calls=668 ticks=638 max_level=0.253 baseline=0.014 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:37:03.970 face-state frm='LISTENING' to='READY'
+12:37:11.049 user-end turn_ms=0
+12:37:11.049 stt-done turn_ms=0
+12:37:11.224 face-state frm='LISTENING' to='READY'
+12:37:11.483 request heard turn_ms=434 heard='Boxer, show hidden files.' text='show hidden files'
+12:37:11.525 speak-start path='whole-reply' conversation=True turn_ms=476 muted=True level_timer=True text='Showing hidden files.'
+12:37:14.222 render-tap attached=True pieces=1 samples=34176 peak=0.404 silent=False error=''
+12:37:14.222 echo-health reference_db=0.000 explained_db=-83.600 residual_db=-50.100 frames=52 travel_ms=-39.100 lock_ms=-41.800 lock_confident=False lock_degraded=True pilot_prom=None
+12:37:15.727 reply-end calls=82 ticks=52 max_level=0.207 baseline=0.024 ref=0.000 echo=0.000 not_muted_ticks=30
+12:37:22.994 user-end turn_ms=0
+12:37:22.995 stt-done turn_ms=0
+12:37:23.443 request heard turn_ms=448 heard='Voxa, make a note to buy milk.' text='make a note to buy milk'
+12:37:23.489 speak-start path='whole-reply' conversation=True turn_ms=494 muted=True level_timer=True text='I made a note: buy milk.'
+12:37:26.606 render-tap attached=True pieces=1 samples=41088 peak=0.406 silent=False error=''
+12:37:26.606 echo-health reference_db=0.000 explained_db=-59.800 residual_db=-49.800 frames=61 travel_ms=-39.100 lock_ms=0.200 lock_confident=False lock_degraded=True pilot_prom=None
+12:37:28.129 reply-end calls=91 ticks=61 max_level=0.348 baseline=0.020 ref=0.000 echo=0.000 not_muted_ticks=30
+12:37:35.642 user-end turn_ms=0
+12:37:35.642 stt-done turn_ms=0
+12:37:36.086 request heard turn_ms=445 heard='Voxa, hey, make a note to buy milk.' text='hey, make a note to buy milk'
+12:37:36.123 speak-start path='whole-reply' conversation=True turn_ms=482 muted=True level_timer=True text='I made a note: buy milk.'
+12:37:39.235 render-tap attached=True pieces=1 samples=41088 peak=0.406 silent=False error=''
+12:37:39.235 echo-health reference_db=0.000 explained_db=-73.300 residual_db=-50.400 frames=61 travel_ms=-39.100 lock_ms=-5.900 lock_confident=False lock_degraded=True pilot_prom=None
+12:37:40.767 reply-end calls=91 ticks=61 max_level=0.523 baseline=0.029 ref=0.000 echo=0.000 not_muted_ticks=30
+12:37:48.294 user-end turn_ms=0
+12:37:48.294 stt-done turn_ms=0
+12:37:48.735 request heard turn_ms=441 heard='Voxa, can you take a note to buy milk?' text='can you take a note to buy milk'
+12:37:48.771 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='I made a note: buy milk.'
+12:37:51.987 render-tap attached=True pieces=1 samples=41088 peak=0.406 silent=False error=''
+12:37:51.987 echo-health reference_db=0.000 explained_db=-72.300 residual_db=-50.900 frames=63 travel_ms=-39.100 lock_ms=-1.700 lock_confident=False lock_degraded=True pilot_prom=None
+12:37:53.497 reply-end calls=93 ticks=63 max_level=0.160 baseline=0.016 ref=0.000 echo=0.000 not_muted_ticks=30
+12:38:00.722 user-end turn_ms=0
+12:38:00.722 stt-done turn_ms=0
+12:38:01.166 request heard turn_ms=445 heard='Voxa, compose a new email.' text='compose a new email'
+12:38:01.229 speak-start path='whole-reply' conversation=True turn_ms=508 muted=True level_timer=True text='Opening a new Gmail message.'
+12:38:04.416 render-tap attached=True pieces=1 samples=41856 peak=0.476 silent=False error=''
+12:38:04.416 echo-health reference_db=0.000 explained_db=-82.500 residual_db=-48.200 frames=62 travel_ms=-39.100 lock_ms=7.500 lock_confident=False lock_degraded=True pilot_prom=None
+12:38:05.931 reply-end calls=92 ticks=62 max_level=0.510 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:38:14.562 user-end turn_ms=0
+12:38:14.594 stt-done turn_ms=31
+12:38:15.025 request heard turn_ms=462 heard='Voxa, write a new email.' text='write a new email'
+12:38:15.067 speak-start path='whole-reply' conversation=True turn_ms=504 muted=True level_timer=True text='Opening a new Gmail message.'
+12:38:18.214 render-tap attached=True pieces=1 samples=41856 peak=0.476 silent=False error=''
+12:38:18.214 echo-health reference_db=0.000 explained_db=-84.400 residual_db=-46.100 frames=62 travel_ms=-39.100 lock_ms=-3.200 lock_confident=False lock_degraded=False pilot_prom=None
+12:38:19.727 reply-end calls=92 ticks=62 max_level=0.254 baseline=0.016 ref=0.000 echo=0.000 not_muted_ticks=30
+12:38:29.264 user-end turn_ms=0
+12:38:29.351 stt-done turn_ms=87
+12:38:29.820 request heard turn_ms=556 heard='Voxa, hey, can you write a new email, please?' text='hey, can you write a new email, please'
+12:38:29.872 speak-start path='whole-reply' conversation=True turn_ms=608 muted=True level_timer=True text='Opening a new Gmail message.'
+12:38:33.056 render-tap attached=True pieces=1 samples=41856 peak=0.476 silent=False error=''
+12:38:33.056 echo-health reference_db=0.000 explained_db=-73.800 residual_db=-48.000 frames=62 travel_ms=-39.100 lock_ms=25.400 lock_confident=False lock_degraded=False pilot_prom=None
+12:38:34.566 reply-end calls=92 ticks=62 max_level=0.073 baseline=0.012 ref=0.000 echo=0.000 not_muted_ticks=30
+12:38:41.925 user-end turn_ms=0
+12:38:41.925 stt-done turn_ms=0
+12:38:42.372 request heard turn_ms=449 heard='Voxa, what can you do?' text='what can you do'
+12:38:42.401 speak-start path='whole-reply' conversation=True turn_ms=479 muted=True level_timer=True text='I can open and control your programs, manage files'
+12:39:00.683 render-tap attached=True pieces=1 samples=216192 peak=0.484 silent=False error=''
+12:39:00.683 echo-health reference_db=0.000 explained_db=-88.700 residual_db=-49.500 frames=364 travel_ms=-39.100 lock_ms=3.200 lock_confident=False lock_degraded=True pilot_prom=None
+12:39:02.208 reply-end calls=394 ticks=364 max_level=0.396 baseline=0.025 ref=0.000 echo=0.000 not_muted_ticks=30
+12:39:05.743 user-end turn_ms=0
+12:39:17.557 user-end turn_ms=0
+12:39:17.557 stt-done turn_ms=0
+12:39:17.999 request heard turn_ms=446 heard='Boxa, help with music.' text='help with music'
+12:39:18.027 speak-start path='whole-reply' conversation=True turn_ms=475 muted=True level_timer=True text='I can play music and video without adverts and con'
+12:39:28.010 render-tap attached=True pieces=1 samples=149760 peak=0.530 silent=False error=''
+12:39:28.010 echo-health reference_db=0.000 explained_db=-80.500 residual_db=-45.500 frames=199 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:39:29.561 reply-end calls=229 ticks=199 max_level=0.311 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:39:44.059 user-end turn_ms=0
+12:39:44.060 stt-done turn_ms=0
+12:39:44.266 face-state frm='LISTENING' to='READY'
+12:39:44.525 request heard turn_ms=466 heard='Boxa, what version of Spaced Linux is this?' text='what version of Spaced Linux is this'
+12:39:44.760 speak-start path='whole-reply' conversation=True turn_ms=701 muted=True level_timer=True text='This computer is on Spaced Linux 12.26. The latest'
+12:39:55.434 render-tap attached=True pieces=1 samples=161664 peak=0.501 silent=False error=''
+12:39:55.434 echo-health reference_db=0.000 explained_db=-80.300 residual_db=-48.000 frames=212 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:39:56.976 reply-end calls=242 ticks=212 max_level=0.231 baseline=0.028 ref=0.000 echo=0.000 not_muted_ticks=30
+12:40:06.105 face-state frm='LISTENING' to='READY'
+12:40:11.245 user-end turn_ms=0
+12:40:11.245 stt-done turn_ms=0
+12:40:11.361 face-state frm='LISTENING' to='READY'
+12:40:11.697 request heard turn_ms=452 heard='Voxa, what is 7 x 8?' text='what is 7 x 8'
+12:40:11.724 speak-start path='whole-reply' conversation=True turn_ms=479 muted=True level_timer=True text='7 times 8 is 56.'
+12:40:15.059 render-tap attached=True pieces=1 samples=44544 peak=0.429 silent=False error=''
+12:40:15.059 echo-health reference_db=0.000 explained_db=-87.600 residual_db=-47.200 frames=65 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:40:16.580 reply-end calls=95 ticks=65 max_level=0.147 baseline=0.034 ref=0.000 echo=0.000 not_muted_ticks=30
+12:40:25.571 user-end turn_ms=0
+12:40:25.607 stt-done turn_ms=35
+12:40:26.049 request heard turn_ms=477 heard='Bazaar, what is the capital of France?' text='what is the capital of France'
+12:40:27.616 reply-text t=84562.122 chars=31
+12:40:27.617 speak-start path='piece' t=84562.123 conversation=True muted=False level_timer=True live=False text='The capital of France is Paris.'
+12:40:30.711 speak-end t=84565.217 queued=0 next_ready=False
+12:40:30.711 render-tap attached=True pieces=1 samples=41088 peak=0.389 silent=False error=''
+12:40:30.713 echo-health reference_db=0.000 explained_db=-102.800 residual_db=-48.100 frames=61 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:40:32.241 reply-end calls=91 ticks=61 max_level=0.178 baseline=0.025 ref=0.000 echo=0.000 not_muted_ticks=30
+12:40:39.010 user-end turn_ms=0
+12:40:39.010 stt-done turn_ms=0
+12:40:39.448 request heard turn_ms=438 heard='Voxa, launch the text editor.' text='launch the text editor'
+12:40:39.569 speak-start path='whole-reply' conversation=True turn_ms=559 muted=True level_timer=True text='Opening Pluma.'
+12:40:41.999 render-tap attached=True pieces=1 samples=29952 peak=0.491 silent=False error=''
+12:40:41.999 echo-health reference_db=0.000 explained_db=-72.500 residual_db=-44.500 frames=48 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:40:43.533 reply-end calls=78 ticks=48 max_level=0.433 baseline=0.056 ref=0.000 echo=0.000 not_muted_ticks=30
+12:40:49.707 user-end turn_ms=0
+12:40:49.707 stt-done turn_ms=0
+12:40:50.748 user-end turn_ms=0
+12:40:50.748 stt-done turn_ms=0
+12:40:50.748 request heard turn_ms=0 heard='Start the calculator.' text='Start the calculator.'
+12:40:50.855 speak-start path='whole-reply' conversation=True turn_ms=107 muted=True level_timer=True text='Opening MATE Calculator.'
+12:40:53.129 gate-open level=0.095 baseline=0.074 settled=True ratio=1.280 echo=0.084 gain=0.245
+12:40:53.129 onset evidence_ms=350.500 margin_db=25.990 onset_audio_ms=350.500 level=0.095 speaking='Opening MATE Calculator.'
+12:40:53.129 yield generation=1 onset_audio_ms=350.500 evidence_ms=350.500 margin_db=25.990 audible_seconds=1.894
+12:40:55.149 user-end turn_ms=0
+12:41:03.909 user-end turn_ms=0
+12:41:04.339 stt-done turn_ms=427
+12:41:04.339 request heard turn_ms=429 heard='Box up, close the calculator.' text='Box up, close the calculator.'
+12:41:06 mainloop_stall duration=0.235s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/ui/glib_idle.py", line 15, in run_once | callback(*args) | File "/app/lib/voxa/voxa/query_controller.py", line 605, in draft_finished | reply = finish(strip_reasoning(answer)) | File "/app/lib/voxa/voxa/window.py", line 4353, in <lambda> | lambda answer: self._finish_plan(prompt, answer), | File "/app/lib/voxa/voxa/window.py", line 4380, in _finish_plan | result = planner.run_plan( | File "/app/lib/voxa/voxa/agent/planner.py", line 238, in run_plan | sleep(pause_seconds)
+12:41:06.849 speak-start path='whole-reply' conversation=True turn_ms=2939 muted=True level_timer=True text='Turning the volume up and closing the calculator.'
+12:41:11.295 render-tap attached=True pieces=1 samples=49536 peak=0.383 silent=False error=''
+12:41:11.295 echo-health reference_db=0.000 explained_db=-78.400 residual_db=-47.600 frames=89 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:41:12.817 reply-end calls=420 ticks=134 max_level=0.464 baseline=0.037 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=286
+12:41:19.919 user-end turn_ms=0
+12:41:19.919 stt-done turn_ms=0
+12:41:20.358 request heard turn_ms=440 heard='Voxa, open the control center.' text='open the control center'
+12:41:20.468 speak-start path='whole-reply' conversation=True turn_ms=549 muted=True level_timer=True text='Opening Control Center.'
+12:41:23.567 render-tap attached=True pieces=1 samples=37632 peak=0.499 silent=False error=''
+12:41:23.567 echo-health reference_db=0.000 explained_db=-93.600 residual_db=-49.500 frames=61 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:41:25.104 reply-end calls=91 ticks=61 max_level=0.320 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:41:31.920 user-end turn_ms=0
+12:41:31.920 stt-done turn_ms=0
+12:41:32.358 request heard turn_ms=437 heard="Voxa, what's open?" text="what's open"
+12:41:32.469 speak-start path='whole-reply' conversation=True turn_ms=548 muted=True level_timer=True text='You have 13 windows open: four Terminal windows, f'
+12:41:45.966 render-tap attached=True pieces=1 samples=143616 peak=0.427 silent=False error=''
+12:41:45.966 echo-health reference_db=0.000 explained_db=-97.700 residual_db=-48.300 frames=269 travel_ms=-39.100 lock_ms=20.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:41:47.509 reply-end calls=299 ticks=269 max_level=0.529 baseline=0.054 ref=0.000 echo=0.000 not_muted_ticks=30
+12:41:58.926 user-end turn_ms=0
+12:41:58.959 stt-done turn_ms=32
+12:41:59.149 face-state frm='LISTENING' to='READY'
+12:41:59.384 request heard turn_ms=457 heard='Voxa, open YouTube.' text='open YouTube'
+12:41:59.446 speak-start path='whole-reply' conversation=True turn_ms=520 muted=True level_timer=True text='Opening YouTube.'
+12:42:01.963 render-tap attached=True pieces=1 samples=30336 peak=0.482 silent=False error=''
+12:42:01.963 echo-health reference_db=0.000 explained_db=-110.700 residual_db=-41.400 frames=49 travel_ms=-39.100 lock_ms=20.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:42:03.490 reply-end calls=79 ticks=49 max_level=0.463 baseline=0.053 ref=0.000 echo=0.000 not_muted_ticks=30
+12:42:10.610 user-end turn_ms=0
+12:42:10.610 stt-done turn_ms=0
+12:42:11.039 request heard turn_ms=428 heard='Boxer, open Wikipedia.' text='open Wikipedia'
+12:42:11.080 speak-start path='whole-reply' conversation=True turn_ms=470 muted=True level_timer=True text='Opening Wikipedia.'
+12:42:13.723 render-tap attached=True pieces=1 samples=33408 peak=0.510 silent=False error=''
+12:42:13.723 echo-health reference_db=0.000 explained_db=-95.100 residual_db=-45.900 frames=51 travel_ms=-39.100 lock_ms=20.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:42:15.274 reply-end calls=81 ticks=51 max_level=0.329 baseline=0.054 ref=0.000 echo=0.000 not_muted_ticks=30
+12:42:22.663 user-end turn_ms=0
+12:42:22.663 stt-done turn_ms=0
+12:42:23.108 request heard turn_ms=445 heard='Boxer, find the nearest coffee shop.' text='find the nearest coffee shop'
+12:42:23.151 speak-start path='whole-reply' conversation=True turn_ms=488 muted=True level_timer=True text='Here is the nearest coffee shop.'
+12:42:26.827 render-tap attached=True pieces=1 samples=40320 peak=0.363 silent=False error=''
+12:42:26.827 echo-health reference_db=0.000 explained_db=-93.300 residual_db=-50.700 frames=71 travel_ms=-39.100 lock_ms=49.100 lock_confident=False lock_degraded=False pilot_prom=None
+12:42:28.346 reply-end calls=101 ticks=71 max_level=0.214 baseline=0.038 ref=0.000 echo=0.000 not_muted_ticks=30
+12:42:35.790 user-end turn_ms=0
+12:42:35.790 stt-done turn_ms=0
+12:42:36.230 request heard turn_ms=439 heard='Voxa, get walking directions to the park.' text='get walking directions to the park'
+12:42:36.271 speak-start path='whole-reply' conversation=True turn_ms=481 muted=True level_timer=True text='Here are walking directions to the park.'
+12:42:39.591 render-tap attached=True pieces=1 samples=44544 peak=0.373 silent=False error=''
+12:42:39.591 echo-health reference_db=0.000 explained_db=-66.400 residual_db=-46.400 frames=64 travel_ms=-39.100 lock_ms=55.600 lock_confident=False lock_degraded=False pilot_prom=None
+12:42:41.107 reply-end calls=94 ticks=64 max_level=0.097 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:42:46.556 user-end turn_ms=0
+12:42:46.556 stt-done turn_ms=0
+12:42:47.913 user-end turn_ms=0
+12:42:47.913 stt-done turn_ms=0
+12:42:47.913 request heard turn_ms=0 heard='Can you show me the way to the park?' text='Can you show me the way to the park?'
+12:42:47.955 speak-start path='whole-reply' conversation=True turn_ms=42 muted=True level_timer=True text='Here are directions to park.'
+12:42:49.598 gate-open level=0.122 baseline=0.056 settled=True ratio=2.970 echo=0.203 gain=0.177
+12:42:49.598 onset evidence_ms=350.700 margin_db=17.170 onset_audio_ms=350.700 level=0.121 speaking='Here are directions to park.'
+12:42:49.599 that-one word='to' path='yield'
+12:42:49.599 yield generation=2 onset_audio_ms=350.700 evidence_ms=350.700 margin_db=17.170 audible_seconds=1.246
+12:42:51.633 user-end turn_ms=0
+12:42:57.060 stt-done turn_ms=5412
+12:42:57.061 self-command-held text='Any features that power Blizzardри можно to need to have over a new restaurant business? Any features that power Blizzard have complicated if nothing is gonna h' epoch=0 reason='unqualified-echo-at-playback'
+12:43:00.531 user-end turn_ms=0
+12:43:00.531 stt-done turn_ms=0
+12:43:00.532 self-command-held text='Hey, can you give me walking directions to the park?' epoch=0 reason='unqualified-echo-at-playback'
+12:43:06.624 user-end turn_ms=0
+12:43:25.630 user-end turn_ms=0
+12:43:25.631 stt-done turn_ms=0
+12:43:26.083 self-command-held text='show me pictures of golden retrievers' epoch=0 reason='unqualified-echo-at-playback'
+12:43:49.858 user-end turn_ms=0
+12:43:49.858 stt-done turn_ms=0
+12:43:49.858 self-command-held text='What day is it?' epoch=0 reason='unqualified-echo-at-playback'
+12:44:14.249 user-end turn_ms=0
+12:44:14.249 stt-done turn_ms=0
+12:44:14.249 self-command-held text='Tell me the time.' epoch=0 reason='unqualified-echo-at-playback'
+12:44:23.931 user-end turn_ms=0
+12:44:29.141 user-end turn_ms=0
+12:44:29.141 stt-done turn_ms=0
+12:44:29.141 request heard turn_ms=3 heard='Voxa, how much battery is left?' text='Voxa, how much battery is left?'
+12:44:29.176 speak-start path='whole-reply' conversation=True turn_ms=38 muted=True level_timer=True text='This computer has no battery.'
+12:44:32.202 render-tap attached=True pieces=1 samples=39936 peak=0.421 silent=False error=''
+12:44:32.203 echo-health reference_db=0.000 explained_db=-98.600 residual_db=-45.300 frames=60 travel_ms=-39.100 lock_ms=74.900 lock_confident=False lock_degraded=True pilot_prom=None
+12:44:33.728 reply-end calls=2109 ticks=92 max_level=0.303 baseline=0.046 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=2017
+12:44:37.927 user-end turn_ms=0
+12:44:41.255 user-end turn_ms=0
+12:44:41.255 stt-done turn_ms=0
+12:44:41.704 request heard turn_ms=449 heard='Voxa, how much storage space do I have?' text='how much storage space do I have'
+12:44:41.737 speak-start path='whole-reply' conversation=True turn_ms=482 muted=True level_timer=True text='You have 7.8 gigabytes free of 468 gigabytes, 2 pe'
+12:44:47.842 render-tap attached=True pieces=1 samples=87168 peak=0.414 silent=False error=''
+12:44:47.842 echo-health reference_db=0.000 explained_db=-89.100 residual_db=-46.100 frames=121 travel_ms=-39.100 lock_ms=40.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:44:49.358 reply-end calls=151 ticks=121 max_level=0.587 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:44:59.851 user-end turn_ms=0
+12:44:59.851 stt-done turn_ms=0
+12:44:59.853 face-state frm='LISTENING' to='READY'
+12:45:00.301 request heard turn_ms=452 heard='Voxa, what version of Spaced Linux is this?' text='what version of Spaced Linux is this'
+12:45:00.553 speak-start path='whole-reply' conversation=True turn_ms=705 muted=True level_timer=True text='This computer is on Spaced Linux 12.26. The latest'
+12:45:11.378 render-tap attached=True pieces=1 samples=161664 peak=0.501 silent=False error=''
+12:45:11.378 echo-health reference_db=0.000 explained_db=-82.200 residual_db=-45.900 frames=215 travel_ms=-39.100 lock_ms=30.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:45:12.909 reply-end calls=245 ticks=215 max_level=0.516 baseline=0.034 ref=0.000 echo=0.000 not_muted_ticks=30
+12:45:18.442 user-end turn_ms=0
+12:45:22.113 face-state frm='LISTENING' to='READY'
+12:45:25.792 user-end turn_ms=0
+12:45:25.792 stt-done turn_ms=0
+12:45:26.250 request heard turn_ms=461 heard='Voxa, remind me to stretch in two hours.' text='remind me to stretch in two hours'
+12:45:26.278 speak-start path='whole-reply' conversation=True turn_ms=488 muted=True level_timer=True text="I'll remind you at 2:45 PM to stretch."
+12:45:32.290 render-tap attached=True pieces=1 samples=54144 peak=0.522 silent=False error=''
+12:45:32.290 echo-health reference_db=0.000 explained_db=-98.400 residual_db=-50.200 frames=119 travel_ms=-39.100 lock_ms=29.700 lock_confident=False lock_degraded=False pilot_prom=None
+12:45:33.820 reply-end calls=149 ticks=119 max_level=0.162 baseline=0.021 ref=0.000 echo=0.000 not_muted_ticks=30
+12:45:41.049 user-end turn_ms=0
+12:45:41.049 stt-done turn_ms=0
+12:45:41.505 request heard turn_ms=455 heard='Voxa, hey, remind me to stretch in two hours.' text='hey, remind me to stretch in two hours'
+12:45:41.532 speak-start path='whole-reply' conversation=True turn_ms=482 muted=True level_timer=True text="I'll remind you at 2:45 PM to stretch."
+12:45:45.531 render-tap attached=True pieces=1 samples=54144 peak=0.522 silent=False error=''
+12:45:45.531 echo-health reference_db=0.000 explained_db=-83.800 residual_db=-45.000 frames=79 travel_ms=-39.100 lock_ms=29.700 lock_confident=False lock_degraded=False pilot_prom=None
+12:45:47.058 reply-end calls=109 ticks=79 max_level=0.058 baseline=0.014 ref=0.000 echo=0.000 not_muted_ticks=30
+12:45:54.595 user-end turn_ms=0
+12:45:54.596 stt-done turn_ms=0
+12:45:55.056 request heard turn_ms=460 heard='Voxa, can you remind me to stretch in two hours?' text='can you remind me to stretch in two hours'
+12:45:55.083 speak-start path='whole-reply' conversation=True turn_ms=487 muted=True level_timer=True text="I'll remind you at 2:45 PM to stretch."
+12:45:59.030 render-tap attached=True pieces=1 samples=54144 peak=0.522 silent=False error=''
+12:45:59.030 echo-health reference_db=0.000 explained_db=-101.400 residual_db=-44.500 frames=77 travel_ms=-39.100 lock_ms=29.700 lock_confident=False lock_degraded=False pilot_prom=None
+12:46:00.544 reply-end calls=107 ticks=77 max_level=0.040 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+12:46:07.293 user-end turn_ms=0
+12:46:07.293 stt-done turn_ms=0
+12:46:07.731 request heard turn_ms=438 heard='Voxa, what are my reminders?' text='what are my reminders'
+12:46:07.758 speak-start path='whole-reply' conversation=True turn_ms=465 muted=True level_timer=True text='You have 3 reminders: stretch at 2:45 PM, stretch '
+12:46:22.738 gate-open level=0.075 baseline=0.033 settled=True ratio=3.610 echo=0.029 gain=0.074
+12:46:24.068 words heard='Thank you.' raw='Thank you.' source='echo' confidence=0.420 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -45.5 dB at or under the echo path's baseline; speech in the cleaned signal p=0.97; microphone 3.6x" seconds=0.430 speaking='You have 3 reminders: stretch at 2:45 PM, stretch at 2:45 PM'
+12:46:24.068 hallucination heard='Thank you.' raw='Thank you.' vad_prob=0.974 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='You have 3 reminders: stretch at 2:45 PM, stretch at 2:45 PM'
+12:46:24.069 HOLD source='' confidence=0.000
+12:46:26.243 gate-open level=0.109 baseline=0.037 settled=True ratio=4.120 echo=0.033 gain=0.081
+12:46:26.818 render-tap attached=True pieces=1 samples=119040 peak=0.411 silent=False error=''
+12:46:26.818 echo-health reference_db=0.000 explained_db=-111.400 residual_db=-49.300 frames=380 travel_ms=-39.100 lock_ms=129.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:46:28.345 reply-end calls=410 ticks=380 max_level=0.251 baseline=0.037 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+12:46:35.772 user-end turn_ms=0
+12:46:35.772 stt-done turn_ms=0
+12:46:36.222 request heard turn_ms=450 heard='Voxa, hey, what are my reminders?' text='hey, what are my reminders'
+12:46:36.249 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='You have 3 reminders: stretch at 2:45 PM, stretch '
+12:46:37.067 gate-open level=0.015 baseline=0.034 settled=True ratio=2.000 echo=0.044 gain=0.081
+12:46:41.668 words heard='All right.' raw='All right.' source='echo' confidence=0.330 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -43.7 dB at or under the echo path's baseline; speech in the cleaned signal p=0.99; microphone 2.0x" seconds=3.700 speaking='You have 3 reminders: stretch at 2:45 PM, stretch at 2:45 PM'
+12:46:44.270 render-tap attached=True pieces=1 samples=119040 peak=0.418 silent=False error=''
+12:46:44.270 echo-health reference_db=0.000 explained_db=-90.300 residual_db=-42.300 frames=159 travel_ms=-39.100 lock_ms=120.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:46:45.782 reply-end calls=189 ticks=159 max_level=0.627 baseline=0.052 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:46:53.425 user-end turn_ms=0
+12:46:53.425 stt-done turn_ms=0
+12:46:53.866 request heard turn_ms=441 heard='Voxa, show me my reminders.' text='show me my reminders'
+12:46:53.893 speak-start path='whole-reply' conversation=True turn_ms=468 muted=True level_timer=True text='You have 3 reminders: stretch at 2:45 PM, stretch '
+12:47:01.902 render-tap attached=True pieces=1 samples=119040 peak=0.411 silent=False error=''
+12:47:01.903 echo-health reference_db=0.000 explained_db=-76.200 residual_db=-44.500 frames=159 travel_ms=-39.100 lock_ms=75.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:47:03.419 reply-end calls=189 ticks=159 max_level=0.284 baseline=0.029 ref=0.000 echo=0.000 not_muted_ticks=30
+12:47:10.964 user-end turn_ms=0
+12:47:10.964 stt-done turn_ms=0
+12:47:11.407 request heard turn_ms=443 heard='Voxa, cancel my reminders.' text='cancel my reminders'
+12:47:11.433 speak-start path='whole-reply' conversation=True turn_ms=469 muted=True level_timer=True text='Cancelled 3 reminders.'
+12:47:14.450 render-tap attached=True pieces=1 samples=38784 peak=0.370 silent=False error=''
+12:47:14.450 echo-health reference_db=0.000 explained_db=-84.100 residual_db=-45.600 frames=60 travel_ms=-39.100 lock_ms=75.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:47:15.998 reply-end calls=90 ticks=60 max_level=0.586 baseline=0.055 ref=0.000 echo=0.000 not_muted_ticks=30
+12:47:23.208 user-end turn_ms=0
+12:47:23.208 stt-done turn_ms=0
+12:47:23.651 request heard turn_ms=443 heard='Boxa, hey, cancel my reminders.' text='hey, cancel my reminders'
+12:47:23.679 speak-start path='whole-reply' conversation=True turn_ms=471 muted=True level_timer=True text='There was nothing to cancel.'
+12:47:26.407 render-tap attached=True pieces=1 samples=34176 peak=0.412 silent=False error=''
+12:47:26.407 echo-health reference_db=0.000 explained_db=-92.000 residual_db=-47.800 frames=53 travel_ms=-39.100 lock_ms=75.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:47:27.934 reply-end calls=83 ticks=53 max_level=0.297 baseline=0.042 ref=0.000 echo=0.000 not_muted_ticks=30
+12:47:35.334 user-end turn_ms=0
+12:47:35.335 stt-done turn_ms=0
+12:47:35.778 request heard turn_ms=444 heard='Voxa, cancel all reminders.' text='cancel all reminders'
+12:47:35.804 speak-start path='whole-reply' conversation=True turn_ms=469 muted=True level_timer=True text='There was nothing to cancel.'
+12:47:38.439 render-tap attached=True pieces=1 samples=34176 peak=0.412 silent=False error=''
+12:47:38.439 echo-health reference_db=0.000 explained_db=-65.200 residual_db=-47.900 frames=51 travel_ms=-39.100 lock_ms=75.500 lock_confident=False lock_degraded=False pilot_prom=None
+12:47:39.961 reply-end calls=81 ticks=51 max_level=0.391 baseline=0.047 ref=0.000 echo=0.000 not_muted_ticks=30
+12:47:47.135 user-end turn_ms=0
+12:47:47.136 stt-done turn_ms=0
+12:47:47.589 request heard turn_ms=454 heard='Boxer, take a note to call the vet.' text='take a note to call the vet'
+12:47:47.627 speak-start path='whole-reply' conversation=True turn_ms=492 muted=True level_timer=True text='I made a note: call the vet.'
+12:47:50.855 render-tap attached=True pieces=1 samples=42624 peak=0.401 silent=False error=''
+12:47:50.855 echo-health reference_db=0.000 explained_db=-64.800 residual_db=-49.000 frames=64 travel_ms=-39.100 lock_ms=0.500 lock_confident=False lock_degraded=True pilot_prom=None
+12:47:52.389 reply-end calls=94 ticks=64 max_level=0.332 baseline=0.028 ref=0.000 echo=0.000 not_muted_ticks=30
+12:48:01.481 user-end turn_ms=0
+12:48:01.520 stt-done turn_ms=38
+12:48:01.981 request heard turn_ms=499 heard='Voxa, hey, take a note to call the vet.' text='hey, take a note to call the vet'
+12:48:02.023 speak-start path='whole-reply' conversation=True turn_ms=541 muted=True level_timer=True text='I made a note: call the vet.'
+12:48:05.307 render-tap attached=True pieces=1 samples=42624 peak=0.401 silent=False error=''
+12:48:05.307 echo-health reference_db=0.000 explained_db=-61.400 residual_db=-48.500 frames=64 travel_ms=-39.100 lock_ms=0.500 lock_confident=False lock_degraded=True pilot_prom=None
+12:48:06.820 reply-end calls=94 ticks=64 max_level=0.297 baseline=0.022 ref=0.000 echo=0.000 not_muted_ticks=30
+12:48:14.382 user-end turn_ms=0
+12:48:14.382 stt-done turn_ms=0
+12:48:14.838 request heard turn_ms=456 heard='Voxa, can you make a note to call the vet?' text='can you make a note to call the vet'
+12:48:14.879 speak-start path='whole-reply' conversation=True turn_ms=498 muted=True level_timer=True text='I made a note: call the vet.'
+12:48:18.114 render-tap attached=True pieces=1 samples=42624 peak=0.401 silent=False error=''
+12:48:18.114 echo-health reference_db=0.000 explained_db=-86.700 residual_db=-48.800 frames=63 travel_ms=-39.100 lock_ms=29.300 lock_confident=False lock_degraded=True pilot_prom=None
+12:48:19.623 reply-end calls=93 ticks=63 max_level=0.311 baseline=0.020 ref=0.000 echo=0.000 not_muted_ticks=30
+12:48:26.420 user-end turn_ms=0
+12:48:26.420 stt-done turn_ms=0
+12:48:26.856 request heard turn_ms=436 heard='Box up, read my notes.' text='up, read my notes'
+12:48:27.440 speak-start path='whole-reply' conversation=True turn_ms=1020 muted=True level_timer=True text="I couldn't work out how to do that."
+12:48:30.562 render-tap attached=True pieces=1 samples=39168 peak=0.483 silent=False error=''
+12:48:30.563 echo-health reference_db=0.000 explained_db=-104.500 residual_db=-48.700 frames=60 travel_ms=-39.100 lock_ms=28.100 lock_confident=False lock_degraded=True pilot_prom=None
+12:48:32.070 reply-end calls=90 ticks=60 max_level=0.194 baseline=0.021 ref=0.000 echo=0.000 not_muted_ticks=30
+12:48:43.339 user-end turn_ms=0
+12:48:43.404 stt-done turn_ms=64
+12:48:43.835 request heard turn_ms=496 heard='Voxa, hey, read my notes.' text='hey, read my notes'
+12:48:43.872 speak-start path='whole-reply' conversation=True turn_ms=532 muted=True level_timer=True text='You have 11 notes. The latest are: Call the vet. C'
+12:48:50.626 gate-open level=0.141 baseline=0.017 settled=True ratio=7.070 echo=0.000 gain=0.195
+12:48:54.693 words heard='Commands.' raw='Commands.' source='echo' confidence=0.330 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -59.5 dB at or under the echo path's baseline; speech in the cleaned signal p=0.97; microphone 7.1x" seconds=3.164 speaking='You have 11 notes. The latest are: Call the vet. Call the ve'
+12:48:54.694 hallucination heard='Commands.' raw='Commands.' vad_prob=0.973 no_speech_prob=0.000 avg_logprob=-2.026 compression_ratio=0.556 speaking='You have 11 notes. The latest are: Call the vet. Call the ve'
+12:48:54.694 HOLD source='' confidence=0.000
+12:48:54.703 gate-open level=0.105 baseline=0.038 settled=True ratio=3.730 echo=0.011 gain=0.129
+12:48:55.505 words heard='Call to bed.' raw='Call to bed.' source='echo' confidence=0.550 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -18.3 dB at or under the echo path's baseline; speech in the cleaned signal p=0.97; microphone 3.7x" seconds=0.420 speaking='You have 11 notes. The latest are: Call the vet. Call the ve'
+12:48:55.505 hallucination heard='Call to bed.' raw='Call to bed.' vad_prob=0.973 no_speech_prob=0.000 avg_logprob=-1.395 compression_ratio=0.529 speaking='You have 11 notes. The latest are: Call the vet. Call the ve'
+12:48:55.506 HOLD source='' confidence=0.000
+12:48:57.866 render-tap attached=True pieces=1 samples=170496 peak=0.400 silent=False error=''
+12:48:57.867 echo-health reference_db=0.000 explained_db=-97.100 residual_db=-48.100 frames=278 travel_ms=-39.100 lock_ms=27.900 lock_confident=False lock_degraded=True pilot_prom=None
+12:48:59.391 reply-end calls=308 ticks=278 max_level=0.274 baseline=0.033 ref=1.115 echo=0.155 gate_opened=2 not_muted_ticks=30
+12:49:20.104 user-end turn_ms=0
+12:49:20.104 stt-done turn_ms=0
+12:49:20.556 request heard turn_ms=452 heard='Voxa, can you show me my notes?' text='can you show me my notes'
+12:49:20.603 speak-start path='whole-reply' conversation=True turn_ms=499 muted=True level_timer=True text='You have 11 notes. The latest are: Call the vet. C'
+12:49:31.894 render-tap attached=True pieces=1 samples=170496 peak=0.400 silent=False error=''
+12:49:31.894 echo-health reference_db=0.000 explained_db=-95.000 residual_db=-47.400 frames=224 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:49:33.408 reply-end calls=254 ticks=224 max_level=0.529 baseline=0.030 ref=0.000 echo=0.000 not_muted_ticks=30
+12:49:56.572 user-end turn_ms=0
+12:49:56.573 stt-done turn_ms=0
+12:49:56.981 request heard turn_ms=440 heard='Boxer, delete my last note.' text='delete my last note'
+12:49:57.023 speak-start path='whole-reply' conversation=True turn_ms=482 muted=True level_timer=True text='Deleted the note: Call the vet.'
+12:50:00.414 render-tap attached=True pieces=1 samples=44544 peak=0.376 silent=False error=''
+12:50:00.414 echo-health reference_db=0.000 explained_db=-105.100 residual_db=-51.200 frames=67 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:50:01.965 reply-end calls=97 ticks=67 max_level=0.211 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:50:09.172 user-end turn_ms=0
+12:50:09.173 stt-done turn_ms=0
+12:50:09.617 request heard turn_ms=444 heard='Voxa, hey, delete my last note.' text='hey, delete my last note'
+12:50:09.656 speak-start path='whole-reply' conversation=True turn_ms=483 muted=True level_timer=True text='Deleted the note: Call the vet.'
+12:50:13.015 render-tap attached=True pieces=1 samples=44544 peak=0.376 silent=False error=''
+12:50:13.015 echo-health reference_db=0.000 explained_db=-106.000 residual_db=-37.200 frames=66 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:50:14.551 reply-end calls=96 ticks=66 max_level=0.397 baseline=0.053 ref=0.000 echo=0.000 not_muted_ticks=30
+12:50:21.867 user-end turn_ms=0
+12:50:21.867 stt-done turn_ms=0
+12:50:22.316 request heard turn_ms=449 heard='Boxer, please remove my last note.' text='please remove my last note'
+12:50:22.356 speak-start path='whole-reply' conversation=True turn_ms=489 muted=True level_timer=True text='Deleted the note: Call the vet.'
+12:50:25.795 render-tap attached=True pieces=1 samples=44544 peak=0.376 silent=False error=''
+12:50:25.795 echo-health reference_db=0.000 explained_db=-105.300 residual_db=-37.000 frames=67 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:50:27.313 reply-end calls=97 ticks=67 max_level=0.407 baseline=0.059 ref=0.000 echo=0.000 not_muted_ticks=30
+12:50:34.776 user-end turn_ms=0
+12:50:34.776 stt-done turn_ms=0
+12:50:35.214 request heard turn_ms=438 heard='Voxa, open my pictures folder.' text='open my pictures folder'
+12:50:35.255 speak-start path='whole-reply' conversation=True turn_ms=478 muted=True level_timer=True text='Opening pictures.'
+12:50:40.511 render-tap attached=True pieces=1 samples=30720 peak=0.450 silent=False error=''
+12:50:40.511 echo-health reference_db=0.000 explained_db=-101.800 residual_db=-51.400 frames=104 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:50:42.056 reply-end calls=134 ticks=104 max_level=0.290 baseline=0.042 ref=0.000 echo=0.000 not_muted_ticks=30
+12:50:49.376 user-end turn_ms=0
+12:50:49.376 stt-done turn_ms=0
+12:50:49.820 request heard turn_ms=444 heard='Voxa, what is in my documents folder?' text='what is in my documents folder'
+12:50:49.856 speak-start path='whole-reply' conversation=True turn_ms=480 muted=True level_timer=True text='33 items in documents, including 1026invoices, 112'
+12:51:05.378 render-tap attached=True pieces=1 samples=144768 peak=0.398 silent=False error=''
+12:51:05.378 echo-health reference_db=0.000 explained_db=-102.400 residual_db=-48.600 frames=309 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:51:06.924 reply-end calls=339 ticks=309 max_level=0.361 baseline=0.051 ref=0.000 echo=0.000 not_muted_ticks=30
+12:51:16.100 face-state frm='LISTENING' to='READY'
+12:51:20.880 user-end turn_ms=0
+12:51:20.917 stt-done turn_ms=36
+12:51:21.101 face-state frm='LISTENING' to='READY'
+12:51:21.347 request heard turn_ms=467 heard='Voxa, hide hidden files.' text='hide hidden files'
+12:51:21.382 speak-start path='whole-reply' conversation=True turn_ms=502 muted=True level_timer=True text='Hiding hidden files.'
+12:51:24.022 render-tap attached=True pieces=1 samples=33792 peak=0.396 silent=False error=''
+12:51:24.023 echo-health reference_db=0.000 explained_db=-105.300 residual_db=-47.100 frames=51 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:51:25.539 reply-end calls=81 ticks=51 max_level=0.208 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:51:34.654 user-end turn_ms=0
+12:51:34.693 stt-done turn_ms=36
+12:51:35.131 request heard turn_ms=477 heard='Voxa, what is 15% of 80?' text='what is 15% of 80'
+12:51:35.159 speak-start path='whole-reply' conversation=True turn_ms=505 muted=True level_timer=True text='15 percent of 80 is 12.'
+12:51:41.255 render-tap attached=True pieces=1 samples=46080 peak=0.412 silent=False error=''
+12:51:41.255 echo-health reference_db=0.000 explained_db=-109.000 residual_db=-51.000 frames=121 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:51:42.777 reply-end calls=151 ticks=121 max_level=0.119 baseline=0.018 ref=0.000 echo=0.000 not_muted_ticks=30
+12:51:50.996 user-end turn_ms=0
+12:51:50.997 stt-done turn_ms=0
+12:51:51.442 request heard turn_ms=446 heard='Voxa, what is 144 divided by 12?' text='what is 144 divided by 12'
+12:51:51.468 speak-start path='whole-reply' conversation=True turn_ms=473 muted=True level_timer=True text='144 divided by 12 is 12.'
+12:51:56.478 gate-open level=0.127 baseline=0.054 settled=True ratio=3.130 echo=0.203 gain=0.233
+12:51:56.478 onset evidence_ms=350.600 margin_db=15.360 onset_audio_ms=350.600 level=0.127 speaking='144 divided by 12 is 12.'
+12:51:56.479 that-one word='divided' path='yield'
+12:51:56.479 yield generation=3 onset_audio_ms=350.600 evidence_ms=350.600 margin_db=15.360 audible_seconds=1.102
+12:51:58.572 user-end turn_ms=0
+12:52:08.743 user-end turn_ms=0
+12:52:09.180 stt-done turn_ms=435
+12:52:09.180 request heard turn_ms=437 heard='Voxa, convert 100 kilometers to miles.' text='Voxa, convert 100 kilometers to miles.'
+12:52:09.207 speak-start path='whole-reply' conversation=True turn_ms=463 muted=True level_timer=True text='62.14 miles.'
+12:52:12.560 render-tap attached=True pieces=1 samples=44928 peak=0.404 silent=False error=''
+12:52:12.560 echo-health reference_db=0.000 explained_db=-108.200 residual_db=-43.600 frames=67 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:52:14.074 reply-end calls=449 ticks=166 max_level=0.169 baseline=0.030 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=283
+12:52:23.161 user-end turn_ms=0
+12:52:23.201 stt-done turn_ms=36
+12:52:23.640 request heard turn_ms=478 heard='Voxa, what is the square root of 81?' text='what is the square root of 81'
+12:52:23.667 speak-start path='whole-reply' conversation=True turn_ms=505 muted=True level_timer=True text='square root of 81 is 9.'
+12:52:28.606 render-tap attached=True pieces=1 samples=44544 peak=0.399 silent=False error=''
+12:52:28.606 echo-health reference_db=0.000 explained_db=-110.900 residual_db=-43.200 frames=97 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:52:30.127 reply-end calls=127 ticks=97 max_level=0.215 baseline=0.038 ref=0.000 echo=0.000 not_muted_ticks=30
+12:52:37.447 user-end turn_ms=0
+12:52:37.447 stt-done turn_ms=0
+12:52:37.890 request heard turn_ms=443 heard='Voxa, help with reminders.' text='help with reminders'
+12:52:37.917 speak-start path='whole-reply' conversation=True turn_ms=469 muted=True level_timer=True text='I can set timers and reminders and run routines yo'
+12:52:43.327 gate-open level=0.113 baseline=0.039 settled=True ratio=2.920 echo=0.047 gain=0.111
+12:52:44.231 words heard='' raw='' source='echo' confidence=0.500 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -49.0 dB at or under the echo path's baseline; speech in the cleaned signal p=0.97; explained -0.50" seconds=0.003 speaking='I can set timers and reminders and run routines you teach me'
+12:52:44.231 hallucination heard='' raw='' vad_prob=0.975 no_speech_prob=0.000 avg_logprob=-0.855 compression_ratio=0.600 speaking='I can set timers and reminders and run routines you teach me'
+12:52:44.232 HOLD source='' confidence=0.000
+12:52:48.814 render-tap attached=True pieces=1 samples=165120 peak=0.506 silent=False error=''
+12:52:48.814 echo-health reference_db=0.000 explained_db=-93.100 residual_db=-42.200 frames=216 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:52:50.340 reply-end calls=246 ticks=216 max_level=0.387 baseline=0.031 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:53:01.694 user-end turn_ms=0
+12:53:01.694 stt-done turn_ms=0
+12:53:05.322 user-end turn_ms=0
+12:53:05.756 stt-done turn_ms=434
+12:53:05.757 request heard turn_ms=435 heard='What is the largest planet in the solar system?' text='What is the largest planet in the solar system?'
+12:53:08.636 reply-text t=85323.142 chars=41
+12:53:08.653 reply-text t=85323.159 chars=9
+12:53:08.653 speak-start path='piece' t=85323.159 conversation=True muted=False level_timer=True live=False text='The largest planet in the solar system is Jupiter.'
+12:53:14.479 speak-end t=85328.985 queued=0 next_ready=False
+12:53:14.479 render-tap attached=True pieces=1 samples=52992 peak=0.382 silent=False error=''
+12:53:14.479 echo-health reference_db=0.000 explained_db=-51.800 residual_db=-51.100 frames=115 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:53:16.008 reply-end calls=145 ticks=115 max_level=0.241 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:53:24.940 user-end turn_ms=0
+12:53:24.975 stt-done turn_ms=34
+12:53:25.417 request heard turn_ms=476 heard='Bazaar, what is the capital of France?' text='what is the capital of France'
+12:53:26.493 reply-text t=85340.999 chars=31
+12:53:26.493 speak-start path='piece' t=85340.999 conversation=True muted=False level_timer=True live=False text='The capital of France is Paris.'
+12:53:29.698 speak-end t=85344.205 queued=0 next_ready=False
+12:53:29.699 render-tap attached=True pieces=1 samples=41088 peak=0.389 silent=False error=''
+12:53:29.699 echo-health reference_db=0.000 explained_db=-86.000 residual_db=-47.000 frames=63 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:53:31.210 reply-end calls=93 ticks=63 max_level=0.194 baseline=0.029 ref=0.000 echo=0.000 not_muted_ticks=30
+12:53:38.320 user-end turn_ms=0
+12:53:38.320 stt-done turn_ms=0
+12:53:38.763 request heard turn_ms=443 heard='Voxa, what is 12 times 12?' text='what is 12 times 12'
+12:53:38.790 speak-start path='whole-reply' conversation=True turn_ms=470 muted=True level_timer=True text='12 times 12 is 144.'
+12:53:42.619 render-tap attached=True pieces=1 samples=52224 peak=0.386 silent=False error=''
+12:53:42.619 echo-health reference_db=0.000 explained_db=-85.100 residual_db=-44.200 frames=75 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:53:44.151 reply-end calls=105 ticks=75 max_level=0.192 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:53:54.019 user-end turn_ms=0
+12:53:54.061 stt-done turn_ms=41
+12:53:54.506 request heard turn_ms=487 heard='Boxa, how many days are in the leap year 2024?' text='how many days are in the leap year 2024'
+12:53:54.541 speak-start path='whole-reply' conversation=True turn_ms=521 muted=True level_timer=True text='Your notes say: There have been many global extinc'
+12:53:57.671 reply-text t=85372.177 chars=18
+12:53:57.714 reply-text t=85372.220 chars=14
+12:53:57.714 speak-start path='piece' t=85372.221 conversation=True muted=True level_timer=True live=False text='The leap year 2024 has 366 days.'
+12:54:04.950 speak-end t=85379.457 queued=0 next_ready=False
+12:54:04.951 render-tap attached=True pieces=1 samples=71808 peak=0.401 silent=False error=''
+12:54:04.951 echo-health reference_db=0.000 explained_db=-57.400 residual_db=-43.500 frames=144 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:54:06.465 reply-end calls=237 ticks=207 max_level=0.450 baseline=0.036 ref=0.000 echo=0.000 not_muted_ticks=30
+12:54:18.175 user-end turn_ms=0
+12:54:18.209 stt-done turn_ms=34
+12:54:18.643 request heard turn_ms=469 heard='Boxa, what is the capital of Japan?' text='what is the capital of Japan'
+12:54:19.911 reply-text t=85394.418 chars=30
+12:54:19.912 speak-start path='piece' t=85394.418 conversation=True muted=False level_timer=True live=False text='The capital of Japan is Tokyo.'
+12:54:23.087 speak-end t=85397.593 queued=0 next_ready=False
+12:54:23.087 render-tap attached=True pieces=1 samples=42240 peak=0.407 silent=False error=''
+12:54:23.087 echo-health reference_db=0.000 explained_db=-85.900 residual_db=-43.200 frames=63 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:54:24.633 reply-end calls=93 ticks=63 max_level=0.145 baseline=0.034 ref=0.000 echo=0.000 not_muted_ticks=30
+12:54:32.395 user-end turn_ms=0
+12:54:32.395 stt-done turn_ms=0
+12:54:32.845 request heard turn_ms=450 heard='Boxa, what is 20 divided by 4?' text='what is 20 divided by 4'
+12:54:32.871 speak-start path='whole-reply' conversation=True turn_ms=475 muted=True level_timer=True text='20 divided by 4 is 5.'
+12:54:37.091 render-tap attached=True pieces=1 samples=44928 peak=0.404 silent=False error=''
+12:54:37.091 echo-health reference_db=0.000 explained_db=-98.700 residual_db=-45.400 frames=83 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:54:38.631 reply-end calls=113 ticks=83 max_level=0.099 baseline=0.018 ref=0.000 echo=0.000 not_muted_ticks=30
+12:54:48.067 user-end turn_ms=0
+12:54:48.106 stt-done turn_ms=36
+12:54:48.546 request heard turn_ms=479 heard='Voxa, what is the square root of 144?' text='what is the square root of 144'
+12:54:48.574 speak-start path='whole-reply' conversation=True turn_ms=507 muted=True level_timer=True text='square root of 144 is 12.'
+12:54:52.574 render-tap attached=True pieces=1 samples=55296 peak=0.407 silent=False error=''
+12:54:52.574 echo-health reference_db=0.000 explained_db=-84.800 residual_db=-45.500 frames=78 travel_ms=-39.100 lock_ms=80.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:54:54.083 reply-end calls=108 ticks=78 max_level=0.156 baseline=0.024 ref=0.000 echo=0.000 not_muted_ticks=30
+12:55:03.097 user-end turn_ms=0
+12:55:03.133 stt-done turn_ms=35
+12:55:03.573 request heard turn_ms=475 heard='Voxa, what is the capital of Spain?' text='what is the capital of Spain'
+12:55:04.708 reply-text t=85439.214 chars=31
+12:55:04.709 speak-start path='piece' t=85439.215 conversation=True muted=False level_timer=True live=False text='The capital of Spain is Madrid.'
+12:55:09.026 speak-end t=85443.533 queued=0 next_ready=False
+12:55:09.026 render-tap attached=True pieces=1 samples=40704 peak=0.394 silent=False error=''
+12:55:09.027 echo-health reference_db=0.000 explained_db=-52.900 residual_db=-48.300 frames=86 travel_ms=-39.100 lock_ms=79.800 lock_confident=False lock_degraded=False pilot_prom=None
+12:55:10.575 reply-end calls=116 ticks=86 max_level=0.353 baseline=0.048 ref=0.000 echo=0.000 not_muted_ticks=30
+12:55:19.594 user-end turn_ms=0
+12:55:19.634 stt-done turn_ms=39
+12:55:20.072 request heard turn_ms=478 heard='Voxa, what is the capital of Germany?' text='what is the capital of Germany'
+12:55:21.271 reply-text t=85455.777 chars=33
+12:55:21.271 speak-start path='piece' t=85455.778 conversation=True muted=False level_timer=True live=False text='The capital of Germany is Berlin.'
+12:55:25.747 speak-end t=85460.253 queued=0 next_ready=False
+12:55:25.747 render-tap attached=True pieces=1 samples=41856 peak=0.376 silent=False error=''
+12:55:25.747 echo-health reference_db=0.000 explained_db=-47.200 residual_db=-46.200 frames=88 travel_ms=-39.100 lock_ms=79.800 lock_confident=False lock_degraded=False pilot_prom=None
+12:55:27.266 reply-end calls=118 ticks=88 max_level=0.211 baseline=0.037 ref=0.000 echo=0.000 not_muted_ticks=30
+12:55:36.384 user-end turn_ms=0
+12:55:36.422 stt-done turn_ms=35
+12:55:36.863 request heard turn_ms=479 heard='Voxa, how many minutes are in an hour?' text='how many minutes are in an hour'
+12:55:36.892 speak-start path='whole-reply' conversation=True turn_ms=508 muted=True level_timer=True text='Your notes say: There have been many global extinc'
+12:55:38.795 reply-text t=85473.301 chars=25
+12:55:38.795 speak-start path='piece' t=85473.301 conversation=True muted=True level_timer=True live=False text='One minute is in an hour.'
+12:55:45.215 speak-end t=85479.721 queued=0 next_ready=False
+12:55:45.215 render-tap attached=True pieces=1 samples=36480 peak=0.454 silent=False error=''
+12:55:45.215 echo-health reference_db=0.000 explained_db=-41.800 residual_db=-46.500 frames=129 travel_ms=-39.100 lock_ms=10.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:55:46.762 reply-end calls=196 ticks=166 max_level=0.296 baseline=0.052 ref=0.000 echo=0.000 not_muted_ticks=30
+12:55:55.572 user-end turn_ms=0
+12:55:55.606 stt-done turn_ms=34
+12:55:56.044 request heard turn_ms=472 heard='Voxa, what is half of 50?' text='what is half of 50'
+12:55:56.071 speak-start path='whole-reply' conversation=True turn_ms=499 muted=True level_timer=True text='half of 50 is 25.'
+12:56:02.310 render-tap attached=True pieces=1 samples=41472 peak=0.443 silent=False error=''
+12:56:02.311 echo-health reference_db=0.000 explained_db=-103.000 residual_db=-47.800 frames=124 travel_ms=-39.100 lock_ms=70.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:56:03.846 reply-end calls=154 ticks=124 max_level=0.030 baseline=0.012 ref=0.000 echo=0.000 not_muted_ticks=30
+12:56:11.155 user-end turn_ms=0
+12:56:11.155 stt-done turn_ms=0
+12:56:11.609 request heard turn_ms=454 heard='Voxa, set a timer for 5 minutes.' text='set a timer for 5 minutes'
+12:56:11.637 speak-start path='whole-reply' conversation=True turn_ms=482 muted=True level_timer=True text='Timer set for 5 minutes.'
+12:56:15.639 render-tap attached=True pieces=1 samples=39168 peak=0.370 silent=False error=''
+12:56:15.639 echo-health reference_db=0.000 explained_db=-66.700 residual_db=-50.300 frames=78 travel_ms=-39.100 lock_ms=70.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:56:17.146 reply-end calls=108 ticks=78 max_level=0.066 baseline=0.013 ref=0.000 echo=0.000 not_muted_ticks=30
+12:56:25.178 user-end turn_ms=0
+12:56:25.178 stt-done turn_ms=0
+12:56:25.635 request heard turn_ms=458 heard='Voxa, remind me to drink water in 20 minutes.' text='remind me to drink water in 20 minutes'
+12:56:25.662 speak-start path='whole-reply' conversation=True turn_ms=485 muted=True level_timer=True text="I'll remind you at 1:16 PM to drink water."
+12:56:26.868 gate-open level=0.031 baseline=0.014 settled=True ratio=1.530 echo=0.000 gain=0.205
+12:56:27.773 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking="I'll remind you at 1:16 PM to drink water."
+12:56:27.773 hallucination heard='' raw='' vad_prob=0.979 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I'll remind you at 1:16 PM to drink water."
+12:56:27.774 HOLD source='' confidence=0.000
+12:56:32.626 render-tap attached=True pieces=1 samples=57984 peak=0.542 silent=False error=''
+12:56:32.626 echo-health reference_db=0.000 explained_db=-96.800 residual_db=-48.800 frames=138 travel_ms=-39.100 lock_ms=70.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:56:34.130 reply-end calls=168 ticks=138 max_level=0.184 baseline=0.022 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+12:56:41.257 user-end turn_ms=0
+12:56:41.257 stt-done turn_ms=0
+12:56:41.701 request heard turn_ms=444 heard='Boxa, take a note to buy milk.' text='take a note to buy milk'
+12:56:41.743 speak-start path='whole-reply' conversation=True turn_ms=486 muted=True level_timer=True text='I made a note: buy milk.'
+12:56:44.871 render-tap attached=True pieces=1 samples=41088 peak=0.406 silent=False error=''
+12:56:44.872 echo-health reference_db=0.000 explained_db=-86.300 residual_db=-47.900 frames=62 travel_ms=-39.100 lock_ms=70.000 lock_confident=False lock_degraded=True pilot_prom=None
+12:56:46.409 reply-end calls=92 ticks=62 max_level=0.402 baseline=0.026 ref=0.000 echo=0.000 not_muted_ticks=30
+12:56:53.531 user-end turn_ms=0
+12:56:53.531 stt-done turn_ms=0
+12:56:53.967 request heard turn_ms=436 heard='Voxa, open the calculator.' text='open the calculator'
+12:56:54.080 speak-start path='whole-reply' conversation=True turn_ms=549 muted=True level_timer=True text='Opening MATE Calculator.'
+12:56:56.098 gate-open level=0.164 baseline=0.032 settled=True ratio=5.150 echo=0.068 gain=0.084
+12:56:56.298 onset evidence_ms=350.700 margin_db=23.740 onset_audio_ms=350.700 level=0.066 speaking='Opening MATE Calculator.'
+12:56:56.298 yield generation=4 onset_audio_ms=350.700 evidence_ms=350.700 margin_db=23.740 audible_seconds=1.846
+12:56:58.314 user-end turn_ms=0
+12:57:05.292 user-end turn_ms=0
+12:57:05.292 stt-done turn_ms=0
+12:57:05.292 request heard turn_ms=1 heard='Turn the volume up.' text='Turn the volume up.'
+12:57:05.328 speak-start path='whole-reply' conversation=True turn_ms=37 muted=True level_timer=True text='Volume up.'
+12:57:07.744 render-tap attached=True pieces=1 samples=29952 peak=0.418 silent=False error=''
+12:57:07.744 echo-health reference_db=0.000 explained_db=-89.700 residual_db=-52.200 frames=48 travel_ms=-39.100 lock_ms=40.100 lock_confident=False lock_degraded=False pilot_prom=None
+12:57:09.280 reply-end calls=302 ticks=92 max_level=0.164 baseline=0.017 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=210
+12:57:16.401 user-end turn_ms=0
+12:57:16.401 stt-done turn_ms=0
+12:57:16.851 request heard turn_ms=450 heard='Voxa, add milk to my shopping list.' text='add milk to my shopping list'
+12:57:16.898 speak-start path='whole-reply' conversation=True turn_ms=497 muted=True level_timer=True text='I added Milk to your shopping list.'
+12:57:18.049 gate-open level=0.232 baseline=0.032 settled=True ratio=7.350 echo=0.113 gain=0.081
+12:57:20.195 render-tap attached=True pieces=1 samples=43392 peak=0.410 silent=False error=''
+12:57:20.195 echo-health reference_db=0.000 explained_db=-102.300 residual_db=-46.100 frames=64 travel_ms=-39.100 lock_ms=40.100 lock_confident=False lock_degraded=False pilot_prom=None
+12:57:20.914 words heard='All right.' raw='All right.' source='echo' confidence=0.330 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -44.3 dB at or under the echo path's baseline; speech in the cleaned signal p=0.93; microphone 7.4x" seconds=1.963 speaking='I added Milk to your shopping list.'
+12:57:22.458 reply-end calls=109 ticks=64 max_level=0.441 baseline=0.042 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=45
+12:57:28.493 user-end turn_ms=0
+12:57:28.493 stt-done turn_ms=0
+12:57:28.925 request heard turn_ms=432 heard='Box up, read my notes.' text='up, read my notes'
+12:57:29.542 speak-start path='whole-reply' conversation=True turn_ms=1049 muted=True level_timer=True text="I couldn't work out how to do that."
+12:57:32.642 render-tap attached=True pieces=1 samples=39168 peak=0.483 silent=False error=''
+12:57:32.643 echo-health reference_db=0.000 explained_db=-101.400 residual_db=-46.600 frames=61 travel_ms=-39.100 lock_ms=44.300 lock_confident=False lock_degraded=False pilot_prom=None
+12:57:34.159 reply-end calls=91 ticks=61 max_level=0.234 baseline=0.045 ref=0.000 echo=0.000 not_muted_ticks=30
+12:57:41.312 user-end turn_ms=0
+12:57:41.312 stt-done turn_ms=0
+12:57:41.744 request heard turn_ms=432 heard='Voxa, cancel my timer.' text='cancel my timer'
+12:57:41.772 speak-start path='whole-reply' conversation=True turn_ms=460 muted=True level_timer=True text='Cancelled 2 reminders.'
+12:57:45.991 render-tap attached=True pieces=1 samples=38016 peak=0.399 silent=False error=''
+12:57:45.991 echo-health reference_db=0.000 explained_db=-106.500 residual_db=-50.900 frames=84 travel_ms=-39.100 lock_ms=44.700 lock_confident=False lock_degraded=False pilot_prom=None
+12:57:47.541 reply-end calls=114 ticks=84 max_level=0.288 baseline=0.053 ref=0.000 echo=0.000 not_muted_ticks=30
+12:57:56.411 user-end turn_ms=0
+12:57:56.447 stt-done turn_ms=35
+12:57:56.616 face-state frm='LISTENING' to='READY'
+12:57:56.879 request heard turn_ms=468 heard='Voxa, close the calculator.' text='close the calculator'
+12:57:56.916 speak-start path='whole-reply' conversation=True turn_ms=505 muted=True level_timer=True text='Closing calculator.'
+12:57:59.543 render-tap attached=True pieces=1 samples=32640 peak=0.445 silent=False error=''
+12:57:59.543 echo-health reference_db=0.000 explained_db=-102.300 residual_db=-46.000 frames=52 travel_ms=-39.100 lock_ms=90.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:58:01.079 reply-end calls=82 ticks=52 max_level=0.256 baseline=0.065 ref=0.000 echo=0.000 not_muted_ticks=30
+12:58:08.514 user-end turn_ms=0
+12:58:08.514 stt-done turn_ms=0
+12:58:08.965 request heard turn_ms=451 heard='Voxa, what reminders do I have?' text='what reminders do I have'
+12:58:08.991 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='You have no reminders.'
+12:58:12.031 render-tap attached=True pieces=1 samples=35712 peak=0.386 silent=False error=''
+12:58:12.031 echo-health reference_db=0.000 explained_db=-102.500 residual_db=-46.400 frames=60 travel_ms=-39.100 lock_ms=90.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:58:13.564 reply-end calls=90 ticks=60 max_level=0.405 baseline=0.040 ref=0.000 echo=0.000 not_muted_ticks=30
+12:58:21.763 user-end turn_ms=0
+12:58:21.792 stt-done turn_ms=29
+12:58:22.218 request heard turn_ms=455 heard='Voxa, hello.' text='hello'
+12:58:22.643 reply-text t=85637.150 chars=16
+12:58:22.644 speak-start path='whole-reply' conversation=True turn_ms=881 muted=True level_timer=True text="Hello. I'm Voxa."
+12:58:26.002 render-tap attached=True pieces=1 samples=45312 peak=0.459 silent=False error=''
+12:58:26.002 echo-health reference_db=0.000 explained_db=-97.800 residual_db=-48.500 frames=66 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:58:27.506 reply-end calls=96 ticks=66 max_level=0.360 baseline=0.046 ref=0.000 echo=0.000 not_muted_ticks=30
+12:58:38.849 user-end turn_ms=0
+12:58:38.880 stt-done turn_ms=31
+12:58:39.313 request heard turn_ms=463 heard='Voxa, how are you doing?' text='how are you doing'
+12:58:39.652 reply-text t=85654.158 chars=19
+12:58:39.668 reply-text t=85654.174 chars=6
+12:58:39.668 speak-start path='piece' t=85654.175 conversation=True muted=False level_timer=True live=False text="I'm Voxa. I'm doing well."
+12:58:43.952 gate-open level=0.305 baseline=0.110 settled=True ratio=2.770 echo=0.371 gain=0.220
+12:58:43.952 onset evidence_ms=351.200 margin_db=18.110 onset_audio_ms=351.200 level=0.305 speaking="I'm Voxa. I'm doing well."
+12:58:43.952 yield generation=5 onset_audio_ms=351.200 evidence_ms=351.200 margin_db=18.110 audible_seconds=2.374
+12:58:46.130 user-end turn_ms=0
+12:58:57.738 user-end turn_ms=0
+12:58:58.172 stt-done turn_ms=432
+12:58:58.172 request heard turn_ms=434 heard='Voxa, tell me a joke.' text='Voxa, tell me a joke.'
+12:58:58.503 reply-text t=85673.009 chars=41
+12:58:58.504 speak-start path='piece' t=85673.010 conversation=True muted=False level_timer=True live=False text="Why don't scientists trust stars?"
+12:59:02.067 speak-end t=85676.573 queued=0 next_ready=True
+12:59:02.067 speak-start path='piece' t=85676.573 conversation=True muted=True level_timer=True live=False text="Because they don't lie."
+12:59:04.087 speak-end t=85678.593 queued=0 next_ready=False
+12:59:04.087 render-tap attached=True pieces=2 samples=75648 peak=0.436 silent=False error=''
+12:59:04.087 echo-health reference_db=0.000 explained_db=-78.000 residual_db=-47.900 frames=111 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:59:05.619 reply-end calls=516 ticks=196 max_level=0.497 baseline=0.065 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=320
+12:59:16.891 user-end turn_ms=0
+12:59:16.922 stt-done turn_ms=31
+12:59:17.354 request heard turn_ms=463 heard='Voxa, what is your name?' text='what is your name'
+12:59:17.694 reply-text t=85692.201 chars=16
+12:59:17.695 speak-start path='whole-reply' conversation=True turn_ms=804 muted=True level_timer=True text='My name is Voxa.'
+12:59:20.335 render-tap attached=True pieces=1 samples=32640 peak=0.402 silent=False error=''
+12:59:20.335 echo-health reference_db=0.000 explained_db=-84.400 residual_db=-47.100 frames=51 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:59:21.845 reply-end calls=81 ticks=51 max_level=0.721 baseline=0.096 ref=0.000 echo=0.000 not_muted_ticks=30
+12:59:30.238 user-end turn_ms=0
+12:59:30.272 stt-done turn_ms=33
+12:59:30.670 face-state frm='LISTENING' to='READY'
+12:59:30.700 request heard turn_ms=462 heard='Voxa, who are you?' text='who are you'
+12:59:31.128 reply-text t=85705.635 chars=22
+12:59:31.150 reply-text t=85705.656 chars=17
+12:59:31.150 speak-start path='piece' t=85705.656 conversation=True muted=False level_timer=True live=False text="I'm Voxa, a hands-free voice assistant."
+12:59:37.286 speak-end t=85711.792 queued=0 next_ready=False
+12:59:37.286 render-tap attached=True pieces=1 samples=54528 peak=0.388 silent=False error=''
+12:59:37.287 echo-health reference_db=0.000 explained_db=-70.400 residual_db=-48.600 frames=121 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:59:38.796 reply-end calls=151 ticks=121 max_level=0.271 baseline=0.076 ref=0.000 echo=0.000 not_muted_ticks=30
+12:59:47.670 user-end turn_ms=0
+12:59:47.701 stt-done turn_ms=31
+12:59:48.134 request heard turn_ms=464 heard='Voxa, nice to meet you.' text='nice to meet you'
+12:59:48.565 reply-text t=85723.071 chars=17
+12:59:48.565 speak-start path='whole-reply' conversation=True turn_ms=896 muted=True level_timer=True text='Nice to meet you.'
+12:59:51.032 render-tap attached=True pieces=1 samples=29952 peak=0.425 silent=False error=''
+12:59:51.032 echo-health reference_db=0.000 explained_db=-82.900 residual_db=-47.100 frames=49 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+12:59:52.584 reply-end calls=79 ticks=49 max_level=0.371 baseline=0.055 ref=0.000 echo=0.000 not_muted_ticks=30
+12:59:57.235 user-end turn_ms=0
+13:00:01.086 user-end turn_ms=0
+13:00:01.114 stt-done turn_ms=28
+13:00:01.540 request heard turn_ms=454 heard='Boxa, thank you.' text='thank you'
+13:00:01.954 reply-text t=85736.460 chars=7
+13:00:01.955 speak-start path='whole-reply' conversation=True turn_ms=869 muted=True level_timer=True text='Thanks.'
+13:00:04.683 render-tap attached=True pieces=1 samples=29952 peak=0.315 silent=False error=''
+13:00:04.683 echo-health reference_db=0.000 explained_db=-69.300 residual_db=-52.500 frames=54 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:00:06.229 reply-end calls=84 ticks=54 max_level=0.164 baseline=0.025 ref=0.000 echo=0.000 not_muted_ticks=30
+13:00:14.376 user-end turn_ms=0
+13:00:14.408 stt-done turn_ms=32
+13:00:14.840 request heard turn_ms=464 heard='Voxa, do you like music?' text='do you like music'
+13:00:15.270 reply-text t=85749.776 chars=40
+13:00:15.270 speak-start path='piece' t=85749.776 conversation=True muted=False level_timer=True live=False text='I can help with music-related questions.'
+13:00:22.147 speak-end t=85756.653 queued=0 next_ready=False
+13:00:22.147 render-tap attached=True pieces=1 samples=47232 peak=0.494 silent=False error=''
+13:00:22.147 echo-health reference_db=0.000 explained_db=-65.100 residual_db=-49.300 frames=137 travel_ms=-39.100 lock_ms=-10.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:00:23.688 reply-end calls=167 ticks=137 max_level=0.402 baseline=0.091 ref=0.000 echo=0.000 not_muted_ticks=30
+13:00:32.526 user-end turn_ms=0
+13:00:32.560 stt-done turn_ms=33
+13:00:32.995 request heard turn_ms=469 heard='Voxa, are you a real person?' text='are you a real person'
+13:00:33.023 speak-start path='whole-reply' conversation=True turn_ms=497 muted=True level_timer=True text='Your notes say: The holocaust is not real. Your no'
+13:00:33.473 reply-text t=85767.980 chars=31
+13:00:33.474 speak-start path='piece' t=85767.980 conversation=True muted=True level_timer=True live=False text="I'm a text-based assistant,"
+13:00:37.162 speak-end t=85771.668 queued=0 next_ready=True
+13:00:37.162 speak-start path='piece' t=85771.669 conversation=True muted=True level_timer=True live=False text='not a person.'
+13:00:39.123 speak-end t=85773.629 queued=0 next_ready=False
+13:00:39.123 render-tap attached=True pieces=2 samples=66432 peak=0.405 silent=False error=''
+13:00:39.123 echo-health reference_db=0.000 explained_db=-77.800 residual_db=-49.200 frames=113 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:00:40.647 reply-end calls=151 ticks=121 max_level=0.554 baseline=0.035 ref=0.000 echo=0.000 not_muted_ticks=30
+13:00:52.025 user-end turn_ms=0
+13:00:52.058 stt-done turn_ms=32
+13:00:52.492 request heard turn_ms=466 heard='Boxa, what can I call you?' text='what can I call you'
+13:00:52.927 reply-text t=85787.434 chars=9
+13:00:52.928 speak-start path='whole-reply' conversation=True turn_ms=902 muted=True level_timer=True text="I'm Voxa."
+13:00:58.355 render-tap attached=True pieces=1 samples=29952 peak=0.423 silent=False error=''
+13:00:58.355 echo-health reference_db=0.000 explained_db=-113.000 residual_db=-52.400 frames=108 travel_ms=-39.100 lock_ms=50.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:00:59.897 reply-end calls=138 ticks=108 max_level=0.272 baseline=0.039 ref=0.000 echo=0.000 not_muted_ticks=30
+13:01:07.750 user-end turn_ms=0
+13:01:07.750 stt-done turn_ms=0
+13:01:08.195 request heard turn_ms=448 heard='Boxa, give me directions from Portland to Seattle.' text='give me directions from Portland to Seattle'
+13:01:08.276 speak-start path='whole-reply' conversation=True turn_ms=528 muted=True level_timer=True text='Here are directions from Portland to Seattle.'
+13:01:13.330 render-tap attached=True pieces=1 samples=50304 peak=0.368 silent=False error=''
+13:01:13.331 echo-health reference_db=0.000 explained_db=-49.100 residual_db=-49.200 frames=99 travel_ms=-39.100 lock_ms=19.900 lock_confident=False lock_degraded=False pilot_prom=None
+13:01:14.835 reply-end calls=129 ticks=99 max_level=0.196 baseline=0.042 ref=0.000 echo=0.000 not_muted_ticks=30
+13:01:22.260 user-end turn_ms=0
+13:01:22.260 stt-done turn_ms=0
+13:01:22.710 request heard turn_ms=450 heard='Voxa, show me the way to the airport.' text='show me the way to the airport'
+13:01:22.750 speak-start path='whole-reply' conversation=True turn_ms=490 muted=True level_timer=True text='Here are directions to airport.'
+13:01:25.950 render-tap attached=True pieces=1 samples=42240 peak=0.349 silent=False error=''
+13:01:25.950 echo-health reference_db=0.000 explained_db=-85.900 residual_db=-47.300 frames=63 travel_ms=-39.100 lock_ms=13.900 lock_confident=False lock_degraded=False pilot_prom=None
+13:01:27.494 reply-end calls=93 ticks=63 max_level=0.173 baseline=0.035 ref=0.000 echo=0.000 not_muted_ticks=30
+13:01:35.936 user-end turn_ms=0
+13:01:35.936 stt-done turn_ms=0
+13:01:59.053 user-end turn_ms=0
+13:01:59.054 stt-done turn_ms=0
+13:01:59.501 request heard turn_ms=447 heard='Voxa, show the local weather.' text='show the local weather'
+13:02:00.814 speak-start path='whole-reply' conversation=True turn_ms=1760 muted=True level_timer=True text='In San Diego it is 67 degrees and clear. Today a h'
+13:02:09.095 gate-open level=0.278 baseline=0.068 settled=True ratio=5.890 echo=0.134 gain=0.140
+13:02:10.424 words heard='Thank you.' raw='Thank you.' source='echo' confidence=0.370 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -47.8 dB at or under the echo path's baseline; speech in the cleaned signal p=0.98; microphone 5.9x" seconds=0.428 speaking='In San Diego it is 67 degrees and clear. Today a high of 67 '
+13:02:10.424 hallucination heard='Thank you.' raw='Thank you.' vad_prob=0.984 no_speech_prob=0.000 avg_logprob=-1.023 compression_ratio=0.556 speaking='In San Diego it is 67 degrees and clear. Today a high of 67 '
+13:02:10.424 HOLD source='' confidence=0.000
+13:02:16.620 gate-open level=0.022 baseline=0.011 settled=True ratio=1.120 echo=0.000 gain=0.125
+13:02:17.956 words heard='Thank you.' raw='Thank you.' source='echo' confidence=0.590 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -53.4 dB at or under the echo path's baseline; speech in the cleaned signal p=0.98; microphone 1.1x" seconds=0.434 speaking='In San Diego it is 67 degrees and clear. Today a high of 67 '
+13:02:17.956 hallucination heard='Thank you.' raw='Thank you.' vad_prob=0.984 no_speech_prob=0.000 avg_logprob=-0.925 compression_ratio=0.556 speaking='In San Diego it is 67 degrees and clear. Today a high of 67 '
+13:02:17.956 HOLD source='' confidence=0.000
+13:02:18.562 render-tap attached=True pieces=1 samples=186624 peak=0.500 silent=False error=''
+13:02:18.563 echo-health reference_db=0.000 explained_db=-107.400 residual_db=-46.100 frames=353 travel_ms=-39.100 lock_ms=0.500 lock_confident=False lock_degraded=False pilot_prom=None
+13:02:20.080 reply-end calls=383 ticks=353 max_level=0.402 baseline=0.012 ref=0.171 echo=0.106 gate_opened=2 not_muted_ticks=30
+13:02:21.563 user-end turn_ms=0
+13:02:21.598 stt-done turn_ms=31
+13:02:22.441 no-wake heard="I'm going to be here." seconds=4.130 clip=2
+13:02:29.087 face-state frm='LISTENING' to='READY'
+13:02:44.351 user-end turn_ms=0
+13:02:44.351 stt-done turn_ms=0
+13:02:44.792 request heard turn_ms=441 heard='Voxa, play the local news.' text='play the local news'
+13:02:45.591 speak-start path='whole-reply' conversation=True turn_ms=1240 muted=True level_timer=True text='Here are the top local news headlines for San Dieg'
+13:02:48.950 gate-open level=0.078 baseline=0.116 settled=True ratio=1.230 echo=0.067 gain=0.175
+13:02:48.950 onset evidence_ms=353.100 margin_db=12.650 onset_audio_ms=353.100 level=0.078 speaking='Here are the top local news headlines for San Diego: Google '
+13:02:48.951 that-one word='google' path='yield'
+13:02:48.951 yield generation=6 onset_audio_ms=353.100 evidence_ms=353.100 margin_db=12.650 audible_seconds=2.878
+13:03:00.432 user-end turn_ms=0
+13:03:00.877 stt-done turn_ms=436
+13:03:00.879 request heard turn_ms=447 heard='Voxa, light music tonight in my area.' text='Voxa, light music tonight in my area.'
+13:03:00.921 speak-start path='whole-reply' conversation=True turn_ms=489 muted=True level_timer=True text='Here is live music tonight near San Diego.'
+13:03:04.699 render-tap attached=True pieces=1 samples=51072 peak=0.402 silent=False error=''
+13:03:04.699 echo-health reference_db=0.000 explained_db=-82.700 residual_db=-43.000 frames=75 travel_ms=-39.100 lock_ms=-26.100 lock_confident=False lock_degraded=False pilot_prom=None
+13:03:06.213 reply-end calls=409 ticks=141 max_level=0.470 baseline=0.015 ref=0.000 echo=0.000 gate_opened=1 onset=1 not_muted_ticks=268
+13:03:15.110 user-end turn_ms=0
+13:03:15.142 stt-done turn_ms=31
+13:03:15.574 request heard turn_ms=464 heard='Voxa, open live TV.' text='open live TV'
+13:03:15.602 speak-start path='whole-reply' conversation=True turn_ms=492 muted=True level_timer=True text='Which channel would you like?'
+13:03:18.271 render-tap attached=True pieces=1 samples=33408 peak=0.416 silent=False error=''
+13:03:18.271 echo-health reference_db=0.000 explained_db=-58.300 residual_db=-43.300 frames=52 travel_ms=-39.100 lock_ms=-26.100 lock_confident=False lock_degraded=False pilot_prom=None
+13:03:19.774 reply-end calls=82 ticks=52 max_level=0.022 baseline=0.006 ref=0.000 echo=0.000 not_muted_ticks=30
+13:03:32.246 user-end turn_ms=0
+13:03:32.246 stt-done turn_ms=0
+13:03:32.692 request heard turn_ms=447 heard='Voxa, put on France 24.' text='put on France 24'
+13:03:32.723 speak-start path='whole-reply' conversation=True turn_ms=477 muted=True level_timer=True text='Playing France 24.'
+13:03:38.135 gate-open level=0.038 baseline=0.011 settled=True ratio=2.050 echo=0.000 gain=0.175
+13:03:38.381 render-tap attached=True pieces=1 samples=35712 peak=0.406 silent=False error=''
+13:03:38.382 echo-health reference_db=0.000 explained_db=-41.800 residual_db=-53.800 frames=111 travel_ms=-39.100 lock_ms=40.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:03:39.889 reply-end calls=141 ticks=111 max_level=0.041 baseline=0.011 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+13:03:52.245 user-end turn_ms=0
+13:03:52.245 stt-done turn_ms=0
+13:03:52.689 request heard turn_ms=444 heard='Voxa, play DW News.' text='play DW News'
+13:03:52.717 speak-start path='whole-reply' conversation=True turn_ms=472 muted=True level_timer=True text='Playing DW News.'
+13:03:55.646 render-tap attached=True pieces=1 samples=37632 peak=0.371 silent=False error=''
+13:03:55.646 echo-health reference_db=0.000 explained_db=-84.000 residual_db=-44.100 frames=57 travel_ms=-39.100 lock_ms=40.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:03:57.174 reply-end calls=87 ticks=57 max_level=0.030 baseline=0.011 ref=0.000 echo=0.000 not_muted_ticks=30
+13:04:09.427 user-end turn_ms=0
+13:04:09.427 stt-done turn_ms=0
+13:04:09.631 face-state frm='LISTENING' to='READY'
+13:04:09.876 request heard turn_ms=449 heard='Boxer, play Illinois Street Lounge.' text='play Illinois Street Lounge'
+13:04:09.906 speak-start path='whole-reply' conversation=True turn_ms=478 muted=True level_timer=True text='Playing Illinois Street Lounge.'
+13:04:13.011 gate-open level=0.060 baseline=0.012 settled=True ratio=3.390 echo=0.000 gain=0.193
+13:04:13.143 render-tap attached=True pieces=1 samples=41856 peak=0.402 silent=False error=''
+13:04:13.143 echo-health reference_db=0.000 explained_db=-76.300 residual_db=-47.700 frames=63 travel_ms=-39.100 lock_ms=40.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:04:14.664 reply-end calls=93 ticks=63 max_level=0.091 baseline=0.012 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+13:04:17.430 user-end turn_ms=0
+13:04:30.847 user-end turn_ms=0
+13:04:30.847 stt-done turn_ms=0
+13:04:31.300 request heard turn_ms=453 heard='Voxa, what radio stations do you have?' text='what radio stations do you have'
+13:04:31.333 speak-start path='whole-reply' conversation=True turn_ms=486 muted=True level_timer=True text='I have 15 stations. Which one would you like?'
+13:04:36.206 render-tap attached=True pieces=1 samples=69120 peak=0.440 silent=False error=''
+13:04:36.206 echo-health reference_db=0.000 explained_db=-89.500 residual_db=-47.900 frames=96 travel_ms=-39.100 lock_ms=40.000 lock_confident=False lock_degraded=False pilot_prom=None
+13:04:37.742 reply-end calls=126 ticks=96 max_level=0.028 baseline=0.012 ref=0.000 echo=0.000 not_muted_ticks=30
+13:04:48.771 user-end turn_ms=0
+13:04:48.802 stt-done turn_ms=30
+13:04:49.229 request heard turn_ms=457 heard='Voxa number two.' text='number two'
+13:04:49.259 speak-start path='whole-reply' conversation=True turn_ms=487 muted=True level_timer=True text='Playing Christmas Lounge.'
+13:04:51.987 render-tap attached=True pieces=1 samples=34944 peak=0.381 silent=False error=''
+13:04:51.987 echo-health reference_db=0.000 explained_db=-102.100 residual_db=-46.600 frames=54 travel_ms=-39.100 lock_ms=40.100 lock_confident=False lock_degraded=False pilot_prom=None
+13:04:53.538 reply-end calls=84 ticks=54 max_level=0.030 baseline=0.015 ref=0.000 echo=0.000 not_muted_ticks=30
+13:04:54.388 user-end turn_ms=0
+13:05:36.764 user-end turn_ms=0
+13:05:36.829 stt-done turn_ms=62
+13:05:37.779 no-wake heard="What's happening party people? Right from space clinics here, and I want to share some of the new features." seconds=8.530 clip=3
+13:05:52.662 user-end turn_ms=0
+13:05:52.662 stt-done turn_ms=0
+13:05:52.737 face-state frm='LISTENING' to='READY'
+13:05:53.103 request heard turn_ms=441 heard='Voxa, what time is it?' text='what time is it'
+13:05:53.136 speak-start path='whole-reply' conversation=True turn_ms=474 muted=True level_timer=True text="It's 1:05 in the afternoon."
+13:05:56.389 gate-open level=0.798 baseline=0.138 settled=True ratio=5.790 echo=0.314 gain=0.193
+13:05:57.183 render-tap attached=True pieces=1 samples=41088 peak=0.392 silent=False error=''
+13:05:57.183 echo-health reference_db=0.000 explained_db=-98.400 residual_db=-45.900 frames=79 travel_ms=-39.100 lock_ms=40.100 lock_confident=False lock_degraded=False pilot_prom=None
+13:05:58.693 reply-end calls=109 ticks=79 max_level=1.000 baseline=0.138 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+13:06:16.419 user-end turn_ms=0
+13:06:16.509 stt-done turn_ms=89
+13:06:17.493 no-wake heard='And it also matched the skybox to each theme as well. So that is a new thing. And this app can do almost anything on the' seconds=9.940 clip=4
+13:06:39.131 user-end turn_ms=0
+13:06:39.198 stt-done turn_ms=65
+13:06:40.179 no-wake heard='Okay, I have to pause for manually. Anyway, I have been doing a lot of work on her and she has come a long way.' seconds=9.760 clip=5
+13:06:55.272 user-end turn_ms=0
+13:06:55.273 stt-done turn_ms=0
+13:06:55.708 request heard turn_ms=435 heard='Boxa, what is the day today?' text='what is the day today'
+13:06:56.126 reply-text t=86150.632 chars=22
+13:06:56.153 reply-text t=86150.659 chars=4
+13:06:56.153 speak-start path='whole-reply' conversation=True turn_ms=881 muted=True level_timer=True text='Today is 12 December 2026.'
+13:07:00.078 render-tap attached=True pieces=1 samples=54528 peak=0.401 silent=False error=''
+13:07:00.079 echo-health reference_db=0.000 explained_db=-98.900 residual_db=-40.000 frames=77 travel_ms=-39.100 lock_ms=40.100 lock_confident=False lock_degraded=False pilot_prom=None
+13:07:01.600 reply-end calls=107 ticks=77 max_level=0.284 baseline=0.053 ref=0.000 echo=0.000 not_muted_ticks=30
+13:07:11.941 user-end turn_ms=0
+13:07:11.974 stt-done turn_ms=32
+13:07:12.814 no-wake heard='And what time is it?' seconds=4.380 clip=6
+13:07:26.818 user-end turn_ms=0
+13:07:26.818 stt-done turn_ms=0
+13:07:27.732 user-end turn_ms=0
+13:07:27.733 stt-done turn_ms=0
