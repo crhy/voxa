@@ -55,10 +55,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     run.add_argument("--json", help="Write the run's JSON report to this exact path (offline runs).")
     run.add_argument("--text-report")
     run.add_argument(
-        "--offline",
+        "--offline", "--offline-audio",
+        dest="offline_audio",
         action="store_true",
-        help="Grade real answers offline: TTS the prompts into WAVs, feed them through Voxa's real "
-        "hearing path and request pipeline, no speakers or microphone.",
+        help="No speakers and no microphone: render each prompt with the test voice, push the audio "
+             "through the hearing bench's pipeline and Voxa's command router, and score comprehension.",
     )
     run.add_argument(
         "--failure-report",
@@ -96,12 +97,6 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--max-silent",
         type=int,
         help="Stop the run after this many consecutive cases with no reply (0 disables).",
-    )
-    run.add_argument(
-        "--offline-audio",
-        action="store_true",
-        help="No speakers and no microphone: render each prompt with the test voice, push the audio "
-             "through the hearing bench's pipeline and Voxa's command router, and score comprehension.",
     )
     run.add_argument("--variants", default="clean",
                      help="offline audio: clean,quiet,noisy,music,fast,slow,voice2 (comma separated)")
@@ -280,7 +275,7 @@ def _run_case_safely(case, settings, client, whisper, capture, speech, log) -> R
 
 
 def _run_offline(settings, args: argparse.Namespace) -> int:
-    """``voxatest run --offline-audio``: comprehension with no speakers and no microphone.
+    """``voxatest run --offline`` / ``--offline-audio``: comprehension with no speakers and no microphone.
 
     The exit code says the measurement ran. It is not the verdict on the numbers: the cases' own
     pass/fail is a comprehension measurement, not a gate, and thresholds are asserted with
@@ -802,18 +797,6 @@ def main(argv: list[str] | None = None) -> int:
         if not cases:
             print(f"No test cases found in {args.cases}. Generate cases first.", file=sys.stderr)
             return 1
-        if getattr(args, "offline", False):
-            from .offline import run_offline
-
-            return run_offline(
-                settings,
-                cases,
-                reports_dir=args.reports or str(settings.reports_dir),
-                json_path=args.json,
-                text_path=args.text_report,
-                failure_path=args.failure_report,
-                config=str(settings.voxa_config_path) if settings.voxa_config_path else None,
-            )
         # Live runs never start deaf (issue #130): send start-listening, watch listening.json,
         # recheck before every case, and take listening back down only if we were the starter.
         from .listening import ListeningPreflight
