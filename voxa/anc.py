@@ -426,19 +426,28 @@ class EchoCanceller:
         """The reference samples the same span as this block, read at the tracked offset.
 
         Fractional reads interpolate two neighbouring samples; positions before the stream
-        began read as silence (what the old pending buffer was zero-initialised to).
+        began read as silence (what the old pending buffer was zero-initialised to). A read
+        past the END of the history is silence too: a signed delay (the exact lock's negative
+        travel - the v11d chirp measured -33.6..-34.6 ms) or a lag at the window edge points
+        the read past what the history holds yet, and there is no reference there to fit.
         """
         hist = self._ref_hist
         pos = self._pos + np.arange(length)
         times_s = pos / float(self._sample_rate)
         idx = pos - self._offset_at(times_s) - self._ref_base
-        idx = np.clip(idx, -1.0, float(hist.size))
         lo = np.floor(idx).astype(np.int64)
         frac = idx - lo
         padded = np.concatenate(([0.0], hist, [0.0]))
+        # padded holds hist.size + 2 entries ([silence] + hist + [silence]); the interpolation
+        # is defined while lo stays in [-1, hist.size - 1]. vfix4 (rc6's "index 4162 is out of
+        # bounds for axis 0 with size 4162"): a negative offset drove lo to hist.size and
+        # padded[lo + 2] indexed one past the end. Outside the defined range the read is
+        # silence, and lo is clamped so neither neighbour can index past the padded end.
+        inside = (lo >= -1) & (lo < hist.size)
+        lo = np.clip(lo, -1, max(hist.size - 1, -1))
         a = padded[lo + 1]
         b = padded[lo + 2]
-        return a + (b - a) * frac
+        return np.where(inside, a + (b - a) * frac, 0.0)
 
     def _delayed_ref(self, length: int) -> np.ndarray:
         """The delayed reference for this block (the offset the filter is fitted with)."""

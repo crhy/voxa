@@ -56,6 +56,9 @@ REFERENCE_RATE = 16000
 # The capture thread only STORES the frames (the canceller/mask already ran); the model (Silero)
 # and the coherence run on the hearing worker, which drains this bounded ring. 100 x 20 ms = 2 s.
 JOINT_FRAMES = 100
+# vfix4: consecutive failed chunks before the canceller is given up for the session. rc6 disabled
+# echo cancelling for the WHOLE session on the first failure; a bad chunk now retries on later ones.
+CANCELLER_FAILURE_LIMIT = 50
 
 
 def webrtc_available() -> bool:
@@ -249,6 +252,7 @@ class AudioCapture:
         self._ref_anchor: int | None = None
         self._canceller_enabled = True
         self._canceller_logged = False
+        self._canceller_failures = 0
         self._delay_done = True
         self._delay_mic: list = []
         self._delay_ref: list = []
@@ -426,6 +430,7 @@ class AudioCapture:
         self._ref_anchor = None
         self._canceller_enabled = True
         self._canceller_logged = False
+        self._canceller_failures = 0
         # Start from the hearing profile saved for this speaker and microphone, when there is one.
         self.apply_hearing_profile(self.reference_source, device_id)
         self._delay_done = self.canceller is None
@@ -682,6 +687,7 @@ class AudioCapture:
             self.canceller = None
         self._canceller_enabled = self.canceller is not None
         self._canceller_logged = False
+        self._canceller_failures = 0
         self.apply_clock_drift()
         log.info("echo canceller reborn (epoch %d, mode %s): %s", self.epoch, mode,
                  type(self.canceller).__name__)
@@ -885,6 +891,7 @@ class AudioCapture:
         self._ref_anchor = None
         self._canceller_enabled = False
         self._canceller_logged = False
+        self._canceller_failures = 0
         self._delay_done = True
         self._delay_mic = []
         self._delay_ref = []
@@ -1017,12 +1024,20 @@ class AudioCapture:
                 cleaned = mix_chunk(pcm, self._ref_ring, self._mic_counter, self.canceller,
                                     self._ref_anchor or 0)
         except Exception as exc:  # noqa: BLE001 - recording must never break
+            # vfix4: one bad chunk is not a dead canceller. Count consecutive failures and keep
+            # the canceller alive so later chunks retry it; give up for the session only after
+            # many in a row (rc6 killed echo cancelling for the whole session on one IndexError).
+            self._canceller_failures += 1
             if not self._canceller_logged:
                 log.warning("echo canceller failed; using raw microphone: %s", exc)
                 self._canceller_logged = True
-            self._canceller_enabled = False
+            if self._canceller_failures >= CANCELLER_FAILURE_LIMIT:
+                log.warning("echo canceller failed %d chunks in a row; echo cancelling is off "
+                            "for this session", self._canceller_failures)
+                self._canceller_enabled = False
             self._mic_counter += len(pcm) // 2
             return pcm
+        self._canceller_failures = 0
         cleaned = self._residual_stage(cleaned, pcm, window)
         # f173: stage the frame the joint double-talk gate will read on the hearing worker. No
         # model runs here: the bytes plus the delay/margin/ERLE the canceller and mask measured.
@@ -1722,6 +1737,7 @@ class AudioCapture:
             self.canceller = None
             self._canceller_enabled = False
             self._canceller_logged = False
+            self._canceller_failures = 0
             self._delay_done = True
             self._delay_mic = []
             self._delay_ref = []
@@ -1781,6 +1797,7 @@ class AudioCapture:
                                if mode == "voxa" else None)
         self._canceller_enabled = True
         self._canceller_logged = False
+        self._canceller_failures = 0
         self.apply_clock_drift()
         if not self.is_active:
             self._delay_done = False
