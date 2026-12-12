@@ -1,0 +1,21 @@
+{
+  "timestamp": "2026-12-10T08:00:00",
+  "complete": true,
+  "summary": {
+    "total": 4,
+    "passed": 3,
+    "failed": 1,
+    "errors": 0,
+    "average_score": 0.75,
+    "by_category": {
+      "tools": {"total": 2, "passed": 2, "failed": 0},
+      "questions": {"total": 2, "passed": 1, "failed": 1}
+    }
+  },
+  "results": [
+    {"case_id": "tool-open", "category": "tools", "passed": true, "score": 1.0, "prompt": "open the calculator"},
+    {"case_id": "tool-spin", "category": "tools", "passed": true, "score": 0.9, "prompt": "spin the cube"},
+    {"case_id": "quest-capital", "category": "questions", "passed": true, "score": 0.8, "prompt": "what is the capital of France"},
+    {"case_id": "quest-weather", "category": "questions", "passed": false, "score": 0.3, "prompt": "what is the weather"}
+  ]
+}
