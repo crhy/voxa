@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import queue
+import re
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -10,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from voxa.agent.actionlog import ActionLog
+from voxa.agent.host import host_command
 from voxa.dictation import segment_stream
 
 from .cases import TestCase
@@ -53,6 +56,131 @@ def stop_media(log: Callable[[str], None] = print) -> int:
     except Exception as exc:  # noqa: BLE001 - clean-up must never fail a case
         log(f"Could not stop playback: {exc}")
         return 0
+
+
+# Browsers that can autoplay once a case opened a site (rc7 live run, 2026-12-12: the
+# "open YouTube" case left a video playing and every later case was held as an unqualified
+# echo at playback). Matched against a stream's application name and process binary.
+BROWSER_STREAM_WORDS = ("brave", "chromium", "chrome", "firefox", "epiphany")
+
+_SINK_INPUT_HEADER = re.compile(r"^Sink Input #(\d+)\s*$")
+_SINK_INPUT_PROPERTY = re.compile(r"^\s*([A-Za-z0-9_.\-]+)\s*=\s*(.+?)\s*$")
+_SINK_INPUT_FIELD = re.compile(r"^\s*(State|Corked)\s*:\s*(.+?)\s*$", re.IGNORECASE)
+
+
+def parse_playback_streams(listing: str) -> list[dict]:
+    """``pactl list sink-inputs`` rows with the fields the playback check reads: index,
+    application_name, binary, state, corked. Unreadable lines are skipped; a listing with
+    no sink inputs gives []."""
+    rows: list[dict] = []
+    current: dict | None = None
+    for line in listing.splitlines():
+        header = _SINK_INPUT_HEADER.match(line.strip())
+        if header:
+            current = {"index": int(header.group(1)), "application_name": "", "binary": "",
+                       "state": "", "corked": ""}
+            rows.append(current)
+            continue
+        if current is None:
+            continue
+        prop = _SINK_INPUT_PROPERTY.match(line)
+        if prop:
+            key, value = prop.group(1), prop.group(2).strip().strip('"')
+            if key == "application.name":
+                current["application_name"] = value
+            elif key == "application.process.binary":
+                current["binary"] = value
+            continue
+        kv = _SINK_INPUT_FIELD.match(line)
+        if kv:
+            current[kv.group(1).lower()] = kv.group(2).strip()
+    return rows
+
+
+def browser_streams_playing(runner: Callable[..., Any] = subprocess.run) -> list[dict]:
+    """Browser sink inputs that are RUNNING and uncorked - audio still flowing after a case.
+    A suspended or corked browser stream is silent, so it does not count."""
+    try:
+        proc = runner(host_command(["pactl", "list", "sink-inputs"]), capture_output=True,
+                      text=True, check=False, timeout=6)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    playing = []
+    for row in parse_playback_streams(proc.stdout or ""):
+        names = f"{row['application_name']} {row['binary']}".casefold()
+        if not any(word in names for word in BROWSER_STREAM_WORDS):
+            continue
+        if row["state"].casefold() == "running" and row["corked"].casefold() != "yes":
+            playing.append(row)
+    return playing
+
+
+def stop_media_players(bus: Any, gio: Any, glib: Any) -> int:
+    """Stop every MPRIS player that is currently "playing"; returns how many were told to stop.
+    Paused players are left alone - their place is not ours to reset. Browsers expose
+    org.mpris.MediaPlayer2.brave.instance* / chromium / firefox on the session bus."""
+    names = bus.call_sync(
+        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames",
+        None, glib.VariantType("(as)"), gio.DBusCallFlags.NONE, 2000, None,
+    ).unpack()[0]
+    stopped = 0
+    for name in names:
+        if not name.startswith("org.mpris.MediaPlayer2."):
+            continue
+        status = bus.call_sync(
+            name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties", "Get",
+            glib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", "PlaybackStatus")),
+            glib.VariantType("(v)"), gio.DBusCallFlags.NONE, 2000, None,
+        ).unpack()[0]
+        if str(status.unpack()).casefold() != "playing":
+            continue
+        bus.call_sync(
+            name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Stop",
+            None, None, gio.DBusCallFlags.NONE, 2000, None,
+        )
+        stopped += 1
+    return stopped
+
+
+def stop_playback_after_case(
+    case_id: str,
+    log: Callable[[str], None] = print,
+    *,
+    bus: Any = None,
+    gio: Any = None,
+    glib: Any = None,
+    runner: Callable[..., Any] = subprocess.run,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """After one case: stop the audio it started, then check no browser stream is still playing.
+
+    rc7 live run (2026-12-12): "open YouTube" left a video autoplaying and every later case
+    was held as an unqualified echo at playback. Every case ends here, whether it meant to
+    start audio or not: MPRIS stops every player that is playing, then pactl checks that no
+    browser sink input is still running and uncorked. Returns how many players were stopped.
+    """
+    stopped = 0
+    try:
+        if bus is None:
+            from gi.repository import Gio, GLib
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            gio, glib = Gio, GLib
+        stopped = stop_media_players(bus, gio, glib)
+    except Exception as exc:  # noqa: BLE001 - clean-up must never fail a case
+        log(f"Could not check playback after {case_id}: {exc}")
+    if stopped:
+        # The stream's last buffered seconds still come out of the speakers after "Stop".
+        sleep(STOP_SETTLE_SECONDS)
+    playing = browser_streams_playing(runner)
+    if stopped or playing:
+        log(
+            f"Stopped playback after {case_id} ({stopped} player(s) stopped"
+            + (f"; {len(playing)} browser stream(s) still playing" if playing else "")
+            + ")."
+        )
+    return stopped
 
 
 @dataclass(slots=True)
@@ -257,6 +385,9 @@ def run_case(
             # Also when playback was not expected (a misheard prompt started a video): left on,
             # it would talk over every later case.
             stop_media(log)
+        # Every case, not only media cases: a case that opened a site (rc7: "open YouTube")
+        # leaves a browser autoplaying otherwise, and the next case gets held as an echo.
+        stop_playback_after_case(case.id, log)
 
     transcript_parts: list[str] = []
     for segment in segments:

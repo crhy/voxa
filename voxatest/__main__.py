@@ -35,7 +35,7 @@ from .generate_cases import generate_cases
 from .grader import GradeResult
 from .latency import format_latency, latency_report, load_records
 from .report import emit_event, format_results, report_paths, write_reports
-from .runner import RunResult, run_case
+from .runner import RunResult, run_case, stop_playback_after_case
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -516,6 +516,8 @@ def _run(
     finally:
         if speech is not None:
             speech.stop()
+        # Whatever audio the last case (or an interrupt) left playing is stopped before the run ends.
+        stop_playback_after_case("end-of-run", log)
         main_loop.quit()
         main_loop_thread.join(timeout=2.0)
         signal.signal(signal.SIGTERM, previous_sigterm)
