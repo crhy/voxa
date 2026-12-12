@@ -14,6 +14,7 @@ and the sound server are replaced by fakes with the shapes of the real rc7 sessi
 import types
 
 from voxa.agent import intents
+from voxa.agent.calc import answer
 from voxatest import runner as runner_module
 from voxatest.cases import TestCase
 from voxatest.config import HarnessSettings
@@ -172,6 +173,33 @@ def test_filler_retry_never_changes_a_command_that_already_routed():
     assert intents.route("open youtube") == intents.ToolCall("open_site", {"name": "youtube"})
     assert intents.route("up") is None
     assert intents.route("uh") is None
+
+
+def test_rc7_item_two_heard_texts_route_to_their_tools():
+    # The words reached her at both volumes; live they never ran because the open_site case
+    # left YouTube playing (item 4) and the mic clipped (16 dB over the room). Offline, the
+    # heard texts themselves route - these pin that path.
+    assert intents.route("Search for images of the northern lights") == intents.ToolCall(
+        "image_search", {"query": "the northern lights"})
+    assert intents.route("Show me pictures of golden retrievers") == intents.ToolCall(
+        "image_search", {"query": "golden retrievers"})
+    assert intents.route("Hey, can you give me walking directions to the park") == intents.ToolCall(
+        "directions", {"destination": "the park", "mode": "walking"})
+    assert intents.route("Get walking directions to the park") == intents.ToolCall(
+        "directions", {"destination": "the park", "mode": "walking"})
+    assert intents.route("Can you show me the way to the park") == intents.ToolCall(
+        "directions", {"destination": "park"})
+    assert intents.route("Route to Denver") == intents.ToolCall(
+        "directions", {"destination": "Denver"})
+
+
+def test_junk_prefix_routes_help_and_calculate_too():
+    # 50% run: help-01 heard "up, what can you do" and everyday-question-divide heard
+    # "up, what is 20 divided by 4"; both fell to the planner instead of their tool.
+    assert intents.route("up, what can you do") == intents.ToolCall("voxa_help", {})
+    call = intents.route("up, what is 20 divided by 4")
+    assert call is not None and call.tool == "calculate"
+    assert "5" in answer(call.args["expression"])
 
 
 # ------------------------------------------------- playback stop (voxatest/runner.py)
