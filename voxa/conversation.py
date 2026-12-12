@@ -24,7 +24,7 @@ from .endpoint import (
     is_followup,
     smart_turn_model_path,
 )
-from .pausewords import is_pause_mishearing
+from .pausewords import is_pause_mishearing, is_pause_request
 from .transcription import WhisperService
 from .vocabulary import build_hint, refresh_app_names
 
@@ -233,6 +233,113 @@ def detect_addressed_exit_phrase(text: str, wake_word: str) -> str | None:
     if remainder is None:
         return None
     return detect_exit_phrase(remainder)
+
+
+# --------------------------------------------------------------------------- task vfix3
+# rhY (2026-12-11): she must hear nothing unless her name is spoken, AND answer when it is.
+# Whisper writes "Voxa" as "Vloksa", "Voxel", "Vox a", "Fox" and "Box" - but the same sounds
+# occur in ordinary narration ("Fox News said...", "Voxel art is fun.", "Box the leftovers
+# before the party."). A near-name only counts when what follows reads as a request: a
+# question to her, a known command phrase, or an imperative. A statement or a noun phrase is
+# narration and never wakes her. The exact name always counts: it was spoken.
+
+# Words that open a question to her: an interrogative or an auxiliary.
+_QUESTION_STARTS = frozenset(
+    {
+        "who", "what", "when", "where", "why", "how",
+        "is", "are", "was", "were", "am",
+        "can", "could", "do", "does", "did",
+        "will", "would", "shall", "should", "may", "might",
+        "has", "have", "had",
+    }
+)
+# A finite verb right after the first word makes the utterance a statement, not a request
+# ("art is fun", "News said the box is here").
+_FINITE_VERBS = frozenset(
+    {
+        "is", "are", "was", "were", "am",
+        "has", "have", "had",
+        "do", "does", "did",
+        "can", "could", "will", "would", "shall", "should", "may", "might",
+    }
+)
+# Irregular past tenses that are never an imperative ("News said...", "Fox went home").
+# Words whose base and past are alike ("set", "put", "read", "cut") stay out: they are valid
+# commands.
+_PAST_TENSES = frozenset(
+    {
+        "said", "went", "made", "gave", "took", "came", "saw", "told", "kept", "left",
+        "built", "bought", "brought", "caught", "thought", "found", "held", "heard",
+        "met", "ran", "sang", "sat", "sent", "spoke", "wrote", "grew", "flew", "knew",
+        "drew", "ate", "fell", "hung", "rode", "rose", "became", "forgot", "meant",
+        "slept", "stood", "understood", "began", "drank", "drove", "wore", "tore",
+        "chose", "froze",
+    }
+)
+# Words a request never starts with: determiners, pronouns, prepositions, conjunctions.
+_NON_REQUEST_STARTS = frozenset(
+    {
+        "the", "a", "an", "this", "that", "these", "those",
+        "my", "your", "his", "her", "its", "our", "their",
+        "i", "you", "he", "she", "it", "we", "they", "there",
+        "i'm", "you're", "he's", "she's", "it's", "we're", "they're", "that's", "there's",
+        "of", "in", "on", "at", "to", "for", "with", "without", "into", "onto", "from",
+        "and", "but", "or", "so", "because", "if", "when", "while", "after", "before",
+        "until", "unless", "since", "as", "than", "then",
+    }
+)
+
+
+def reads_as_request(text: str) -> bool:
+    """True when what follows the name reads as a request to her (task vfix3).
+
+    A question (an interrogative or auxiliary opener, or a "?"), a known command phrase (a
+    routed tool call, a stop/exit phrase, a pause request), or an imperative. A bare
+    remainder - the name alone - counts: she wakes and waits for the request. A statement (a
+    determiner or pronoun opener, a past tense or gerund, a finite verb after the first word)
+    or a noun phrase is narration and never counts.
+    """
+    if not text.strip():
+        return True
+    bare = " ".join(re.sub(r"[^a-z0-9'\s]", " ", text.casefold()).split())
+    words = bare.split()
+    if not words:
+        return True
+    opener = words[0].split("'")[0]
+    if opener in _QUESTION_STARTS or bare.endswith("?"):
+        return True
+    if route(text) is not None:
+        return True
+    if bare in _STOP_PHRASES or bare in _GOODBYE_PHRASES or bare in _CANCEL_PHRASES:
+        return True
+    if is_pause_request(bare, media_playing=False):
+        return True
+    if words[0] in _NON_REQUEST_STARTS or words[0] in _PAST_TENSES or words[0].endswith(("ed", "ing")):
+        return False
+    if len(words) > 1 and (words[1] in _FINITE_VERBS or words[1] in _PAST_TENSES
+                           or words[1].endswith("ed")):
+        return False
+    return True
+
+
+def strip_addressed_wake(text: str, wake_word: str) -> str | None:
+    """The request this utterance addresses to her, or ``None`` when it does not (task vfix3).
+
+    :func:`strip_wake_word` finds the name - exactly, or as a real mishearing at the start of
+    the utterance. This adds rhY's rule for the mishearings: a near-name only counts when what
+    follows reads as a request (:func:`reads_as_request`). The exact name (after an optional
+    polite opener) always counts, and the vfix1c pause-mishearing shape ("Box of paws." =
+    "Voxa, pause") counts as the known command phrase it is.
+    """
+    remainder = strip_wake_word(text, wake_word)
+    if remainder is None:
+        return None
+    wake = wake_word.casefold().strip()
+    lowered = text.casefold()
+    exact = lowered.startswith(wake) or _OPENER_PREFIX.sub("", lowered).startswith(wake)
+    if exact or is_pause_mishearing(text) or reads_as_request(remainder):
+        return remainder
+    return None
 
 
 class ConversationHistory:
@@ -1002,7 +1109,7 @@ class ConversationController:
         if not refined:
             return wake_text, wake_remainder
 
-        refined_remainder = strip_wake_word(refined, self.wake_word)
+        refined_remainder = strip_addressed_wake(refined, self.wake_word)
         if wake_remainder is None:
             # Neither model found the wake word: preserve the original text so
             # follow-up handling and missed-wake diagnostics remain unchanged.
@@ -1017,7 +1124,7 @@ class ConversationController:
                     plain = self._transcribe(segment, self.prompt_whisper, hint="")
                     plain = self._filter_own_speech(plain) if plain else None
                     if plain:
-                        plain_remainder = strip_wake_word(plain, self.wake_word)
+                        plain_remainder = strip_addressed_wake(plain, self.wake_word)
                         if plain_remainder is not None:
                             return plain, plain_remainder
             if refined_remainder is None:
@@ -1261,7 +1368,9 @@ class ConversationController:
                     continue
 
             if not waiting_for_prompt:
-                remainder = strip_wake_word(text, self.wake_word)
+                # Task vfix3: a near-name only wakes her when what follows reads as a
+                # request; narration that merely sounds like her name is ignored.
+                remainder = strip_addressed_wake(text, self.wake_word)
                 # The fast model has already proved this request is addressed to
                 # Voxa. Acknowledge it before the slower accuracy pass so the UI
                 # reacts immediately instead of appearing stuck in transcription.

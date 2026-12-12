@@ -46,9 +46,9 @@ NARRATION = [
 ]
 
 
-@pytest.mark.parametrize("heard, request", ADDRESSED)
-def test_real_mishearings_with_a_request_wake_her(heard: str, request: str) -> None:
-    assert strip_addressed_wake(heard, WAKE) == request
+@pytest.mark.parametrize("heard, want", ADDRESSED)
+def test_real_mishearings_with_a_request_wake_her(heard: str, want: str) -> None:
+    assert strip_addressed_wake(heard, WAKE) == want
 
 
 @pytest.mark.parametrize("heard", NARRATION)
