@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from voxa.agent import calc, dates, interpreter, livetv, lookups, radio, worldtime
+from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radio, worldtime
 from voxa.agent.calendar_local import parse_time, split_when, spoken_time
 from voxa.agent.convert import target_extension
 from voxa.agent.deals import parse_request
@@ -169,6 +169,14 @@ _TIME_DIFF = _LazyPattern(
 _TELL_DATE = _LazyPattern(
     r"(?:what(?:'s| is) (?:the|today'?s) date(?: today)?|what day is it(?: today)?"
     r"|what(?:'s| is) today(?:'?s date)?|what day of the week is it)",
+    re.IGNORECASE,
+)
+# vfix9: identity questions are answered without the model - she never claims to be a person.
+_IDENTITY = _LazyPattern(
+    r"(?:are|were) you (?:a |an )?(?:real person|real human|real|alive|human|person|robot|machine)"
+    r"|who are you"
+    r"|what(?:'s| is) your name"
+    r"|what (?:can|should) i call you",
     re.IGNORECASE,
 )
 _DISK_SPACE = _LazyPattern(
@@ -1702,6 +1710,7 @@ ROUTED_TOOLS = frozenset(
         "play_latest",
         "set_youtube_channel",
         "voxa_help",
+        "identity",
         "set_github_owner",
         "set_noise_cancellation",
         "get_noise_cancellation",
@@ -1914,6 +1923,7 @@ ROUTED_TOOLS = frozenset(
         "meeting_note_from_recording",
         "meeting_note_recall",
         "tell_date",
+        "date_math",
         "world_time",
         "time_difference",
         "calculate",
@@ -2206,6 +2216,8 @@ def _route_command(text: str) -> ToolCall | None:
 
     if is_start_dictation(s):
         return None
+    if _IDENTITY.fullmatch(s):
+        return call("identity")
     if _BRIEFING.fullmatch(s):
         return call("daily_briefing")
     # Before is_compound: "yes, send the form" chains a confirm word and a command verb, so the
@@ -3007,6 +3019,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("tell_time")
     if _TELL_DATE.fullmatch(s):
         return call("tell_date")
+    if datemath.answer(s) is not None:
+        return call("date_math", question=s)
     if calc.answer(s) is not None:
         return call("calculate", expression=s)
     if _DISK_SPACE.fullmatch(s):

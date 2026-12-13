@@ -17,6 +17,7 @@ from voxa.agent.tools.contacts import contact_tools
 from voxa.agent.tools.convert import convert_tools
 from voxa.agent.tools.convosummary import convosummary_tools
 from voxa.agent.tools.databackup import databackup_tools
+from voxa.agent.tools.datemath import datemath_tools
 from voxa.agent.tools.dates import date_tools
 from voxa.agent.tools.deals import deal_tools
 from voxa.agent.tools.desktoptheme import desktoptheme_tools
@@ -37,6 +38,7 @@ from voxa.agent.tools.help import help_tools
 from voxa.agent.tools.hidden_files import hidden_files_tools
 from voxa.agent.tools.home import home_tools
 from voxa.agent.tools.hotel import hotel_tools
+from voxa.agent.tools.identity import identity_tools
 from voxa.agent.tools.interpreter import interpreter_tools
 from voxa.agent.tools.invoices import invoice_tools
 from voxa.agent.tools.lists import list_tools
@@ -102,6 +104,7 @@ def default_registry() -> ToolRegistry:
         *media_tools(),
         *github_tools(),
         *help_tools(),
+        *identity_tools(),
         *typing_tools(),
         *window_tools(),
         *web_tools(),
@@ -138,6 +141,7 @@ def default_registry() -> ToolRegistry:
         *bills_tools(),
         *receipt_tools(),
         *statement_tools(),
+        *datemath_tools(),
         *date_tools(),
         *screenshot_tools(),
         *camera_tools(),

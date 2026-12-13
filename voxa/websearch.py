@@ -826,7 +826,9 @@ def format_for_prompt(
     """Instruction first, then numbered results, today's date, question last."""
     current_date = today or date.today()
     lines = [
-        "Answer ONLY from these search results. Do not add facts from memory."
+        "Answer ONLY from these search results. Do not add facts from memory. "
+        "Lead with one direct sentence that answers the question — at most 25 words — "
+        "then name the source if useful."
     ]
     for number, item in enumerate(results[:MAX_RESULTS], 1):
         lines.append(f"{number}. {item.title} — {item.snippet[:300]} ({item.url})")
@@ -843,7 +845,7 @@ def source_line(results: list[SearchResult]) -> str:
 
 
 _GROUNDED_OVERLAP = 0.3
-_GROUNDED_MAX_WORDS = 40
+_GROUNDED_LEAD_WORDS = 25
 _GROUNDED_KEEP_SENTENCES = 2
 _GROUNDED_KEEP_WORDS = 45
 # Grounding uses the same common words, but keeps the meaningful phrase "bubble sort".
@@ -887,8 +889,10 @@ def grounded_answer(reply: str, results: list[SearchResult], query: str) -> str:
             score = len(_content_words(sentence) & query_words)
             scored.append((score, sentence, site))
     scored.sort(key=lambda entry: -entry[0])
-    chosen = [entry for entry in scored if entry[0] > 0][:2] or scored[:1]
-    text = _trim_words(" ".join(sentence for _, sentence, _ in chosen), _GROUNDED_MAX_WORDS)
+    # vfix9: the lead is one direct sentence (rc9 read a 40-word snippet that never
+    # answered the question); the source follows it.
+    chosen = [entry for entry in scored if entry[0] > 0][:1] or scored[:1]
+    text = _trim_words(chosen[0][1], _GROUNDED_LEAD_WORDS)
     return f"{text} — from {chosen[0][2]}"
 
 
