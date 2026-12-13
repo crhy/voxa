@@ -12,8 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     # The suite exercises GTK, GStreamer, PulseAudio tools, ffmpeg and speexdsp for real, so it runs
     # in the same Fedora container as the UI job (Ubuntu's libadwaita is too old) with those installed.
+    # Fedora 44 = Python 3.14 like the developer machines; Fedora 45's 3.15 has no onnxruntime wheel yet.
     container:
-      image: fedora:latest
+      image: fedora:44
     outputs:
       artifact: ${{ steps.meta.outputs.artifact }}
     steps:
