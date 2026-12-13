@@ -3573,7 +3573,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             # own-speech memory and the barge turn stayed open, ``speaking_now()`` never ended and
             # her echo kept serving as the attribution reference - rc8 2026-12-12 16:21:34.914
             # yielded to her own echo at 70% and then held every request until the next protected
-            # word (~100 s of ``self-command-held``), the follow-up window expiring with it.
+            # word: ~100 s of ``self-command-held`` (barge-rc8-run.log:537-551).
             self.own_speech.finished()
             self.speech.stop()
             self._discard_prefetched_reply()
