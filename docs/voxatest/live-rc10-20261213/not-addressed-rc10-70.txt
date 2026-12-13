@@ -1,0 +1,13 @@
+start 2026-12-13 01:09:57
+PASS  1 cold narration, no wake word  (new action-log entries: 0, wanted none)
+PASS  2a command (setup)  (new action-log entries: 1, wanted some)
+{"time":"2026-12-13T01:10:23","heard":"what time is it","route":"tool","tool":"tell_time","args":{},"ok":true,"speech":"It's 1:10 in the morning.","detail":"","ms":7,"timings":{"hear_ms":0,"route_ms":
+PASS  2b long narration inside the follow-up window  (new action-log entries: 0, wanted none)
+PASS  3 third-person narration  (new action-log entries: 0, wanted none)
+PASS  4a command (setup)  (new action-log entries: 2, wanted some)
+{"time":"2026-12-13T01:11:26","heard":"What is the day today","route":"search","tool":"","args":{"query":"What is the day today"},"ok":null,"speech":"","detail":"1 results: Current time","ms":0,"timin
+{"time":"2026-12-13T01:11:27","heard":"What is the day today","route":"search","tool":"","args":{},"ok":true,"speech":"Today is 13 December 2026, as per local-clock.","detail":"","ms":496,"timings":{"
+FAIL  4b short follow-up without the wake word (must answer)  (new action-log entries: 0, wanted some)
+PASS  5a go offline stopped listening (voxa mic streams: 0)
+PASS  5b screen not locked (The screensaver is inactive)
+end 2026-12-13 01:12:04: 7 passed, 1 failed
