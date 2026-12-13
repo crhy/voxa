@@ -202,6 +202,55 @@ def keyword_grade(case: TestCase, transcript: str) -> GradeResult:
     return GradeResult(100, True, "The reply contained every expected word.", "keywords")
 
 
+# vfix9: the microphone only has to prove Voxa was audible; her own action log
+# holds her exact words, and the content is graded there (rc9: "Voxa" heard as
+# "Voxer" failed "I'm Voxa", and a correct answer failed on a low heard share).
+AUDIBLE_SHARE = 0.3
+
+
+def logged_speech(records: list[dict[str, Any]], prompt: str) -> str:
+    """What Voxa's action log says she said for this turn.
+
+    A record belongs to the turn when its heard text covers the prompt's words;
+    the last such record with speech wins. '' when the log holds no matching
+    turn (nothing was heard or acted on), so the caller falls back to the mic.
+    """
+    wanted = spoken_words(prompt)
+    if not wanted:
+        return ""
+    speech = ""
+    for record in records:
+        heard = str(record.get("heard", ""))
+        said = str(record.get("speech", ""))
+        if not heard or not said:
+            continue
+        heard_words = spoken_words(heard)
+        if all(any(_same_word(word, other) for other in heard_words) for word in wanted):
+            speech = said
+    return speech
+
+
+def grade_logged_reply(case: TestCase, spoken: str, transcript: str) -> GradeResult:
+    """Grade the reply's content on her logged speech; the microphone only decides
+    whether she was audible (at least AUDIBLE_SHARE of it heard). Both are reported."""
+    content = keyword_grade(case, spoken)
+    share = reply_match(spoken, transcript) if transcript.strip() else 0.0
+    if not content.passed:
+        unheard = "" if share >= AUDIBLE_SHARE else f" Only {share:.0%} of her words reached the microphone."
+        return GradeResult(content.score, False, f"{content.notes} Graded on her logged speech.{unheard}", "keywords")
+    if share < AUDIBLE_SHARE:
+        return GradeResult(
+            int(share * 100), False,
+            f"Voxa said \"{spoken}\" but only {share:.0%} of it was heard through the microphone.",
+            "reply_match",
+        )
+    return GradeResult(
+        100, True,
+        f"The reply contained every expected word; {share:.0%} of it was heard through the microphone.",
+        "keywords",
+    )
+
+
 def _fallback_grade(case: TestCase, transcript: str) -> GradeResult:
     lowered = transcript.casefold()
     contains_hits = sum(1 for phrase in case.expected_contains if phrase.casefold() in lowered)

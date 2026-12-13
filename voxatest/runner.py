@@ -17,7 +17,17 @@ from voxa.dictation import segment_stream
 
 from .cases import TestCase
 from .config import HarnessSettings
-from .grader import REPLY_MATCH, GradeResult, grade_reply, keyword_grade, reply_match, spoken_words
+from .grader import (
+    AUDIBLE_SHARE,
+    REPLY_MATCH,
+    GradeResult,
+    grade_logged_reply,
+    grade_reply,
+    keyword_grade,
+    logged_speech,
+    reply_match,
+    spoken_words,
+)
 from .setup import run_setup
 
 
@@ -400,15 +410,21 @@ def run_case(
             transcript_parts.append(text)
 
     transcript = " ".join(transcript_parts).strip()
-    if case.expected_tool and transcript and not (case.expected_contains or case.expected_keywords):
+    new_records = action_log.read()[action_offset:]
+    heard = " / ".join(str(record.get("heard", "")) for record in new_records if record.get("heard"))
+    heard_records = [str(record.get("heard", "")) for record in new_records if record.get("heard")]
+    logged = logged_speech(new_records, case.prompt)
+    if logged and (case.expected_contains or case.expected_keywords):
+        # vfix9: her own action log holds her exact words; the microphone only proves she
+        # was audible. rc9 graded "You were noticing. according to the search results."
+        # and "Yes, I'm Voxer" instead of what she actually said.
+        grade = grade_logged_reply(case, logged, transcript)
+    elif case.expected_tool and transcript and not (case.expected_contains or case.expected_keywords):
         # Nothing to look for in the words themselves: the action log decides below.
         grade = GradeResult(100, True, "Checked against Voxa's action log and spoken reply.", "action_log")
     else:
         grade = grade_reply(case, transcript, client, settings.model)
     action_record = None
-    new_records = action_log.read()[action_offset:]
-    heard = " / ".join(str(record.get("heard", "")) for record in new_records if record.get("heard"))
-    heard_records = [str(record.get("heard", "")) for record in new_records if record.get("heard")]
     if case.expected_tool:
         grade, action_record = _require_action(case, grade, new_records, transcript)
     if grade.passed and case.verify:
@@ -554,11 +570,13 @@ def _require_action(
             grade = GradeResult(100, True, f"Heard the reply; the expected words are in what Voxa said: \"{spoken}\"", "keywords")
     if not spoken and not transcript:
         return GradeResult(100, True, "Voxa did it without speaking, as that command is meant to.", "action_log"), record
-    if spoken and transcript and not case.verify.get("reply_in_other_language"):
+    if grade.passed and spoken and transcript and not case.verify.get("reply_in_other_language"):
         # (a reply spoken in another language cannot be compared through an English transcript)
         share = reply_match(spoken, transcript)
-        # A station that starts at once plays over the end of "Playing …": half the words is enough there.
-        needed = PLAYBACK_REPLY_MATCH if case.after == "stop_media" else REPLY_MATCH
+        # vfix9: the mic only has to prove she was audible - the expected words were
+        # graded on her logged speech above. A station that starts at once plays over
+        # the end of "Playing …": half the words is enough there.
+        needed = PLAYBACK_REPLY_MATCH if case.after == "stop_media" else AUDIBLE_SHARE
         if share < needed:
             return GradeResult(
                 int(share * 100), False,
