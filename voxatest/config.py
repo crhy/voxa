@@ -187,6 +187,14 @@ class HarnessSettings:
     max_reply_seconds: float = 90.0
     # Issue #72, task v11 step 6: next prompt starts <= 1.0 s after her reply ends (was 1.5).
     settle_seconds: float = 1.0
+    # vfix10 item 2 (rc10): a slow tool logs its record after the capture ends on trailing
+    # silence ("Show the local weather" logged 1.2 s late, graded as never run). Wait this
+    # long for the expected tool's record before grading the case as missing.
+    action_grace_seconds: float = 6.0
+    # vfix10 item 2 (rc10): the next prompt must not land while her reply is still playing
+    # ("cancel my timer" was spoken over the notes reply and never heard). Wait for her
+    # reply-end line in barge.log up to this cap before the case ends.
+    reply_settle_cap_seconds: float = 30.0
     # Issue #72, task v11 step 6: `--talk-over` (on for live runs) speaks the next question
     # over her reply instead of waiting for it to finish, on replies longer than
     # talk_over_min_reply_seconds, this many seconds in (the task's "2-4 s in").
@@ -257,6 +265,8 @@ def load_settings() -> HarnessSettings:
     settings.run_deadline_seconds = _env_number("VOXATEST_RUN_DEADLINE", settings.run_deadline_seconds, float)
     settings.end_silence_seconds = _env_number("VOXATEST_END_SILENCE", settings.end_silence_seconds, float)
     settings.reply_wait_seconds = _env_number("VOXATEST_REPLY_WAIT", settings.reply_wait_seconds, float)
+    settings.action_grace_seconds = _env_number("VOXATEST_ACTION_GRACE", settings.action_grace_seconds, float)
+    settings.reply_settle_cap_seconds = _env_number("VOXATEST_REPLY_SETTLE_CAP", settings.reply_settle_cap_seconds, float)
     settings.retries = _env_number("VOXATEST_RETRIES", settings.retries, int)
     settings.max_consecutive_no_reply = _env_number("VOXATEST_MAX_SILENT", settings.max_consecutive_no_reply, int)
     settings.reports_dir = default_reports_dir()

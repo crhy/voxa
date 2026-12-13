@@ -7,6 +7,8 @@ import json
 import re
 from dataclasses import dataclass
 
+from voxa.apps import phonetic_key
+
 SOMA_URL = "https://somafm.com/channels.json"
 SOMA_STREAM = "https://ice1.somafm.com/{id}-128-mp3"
 
@@ -115,6 +117,22 @@ def find(spoken: str, stations: list[Station]) -> Station | None:
         genre = norm(station.genre)
         if all(word in genre.split() or word in genre for word in words):
             return station
+    # vfix10: a short genre word survives a bad transcript by sound ("scot" for "ska",
+    # rc10). Only GENRE words are compared: a mangled name word can sound like another
+    # station's name word ("scot" vs "Secret"), a genre word cannot. One short word,
+    # a unique best only, so "polka" still matches nothing.
+    if wanted and len(wanted) <= 5 and " " not in wanted:
+        wanted_sound = phonetic_key(wanted)
+        best_sound, best_ratio, runner_up = None, 0.0, 0.0
+        for station in stations:
+            for word in norm(station.genre).split():
+                ratio = difflib.SequenceMatcher(None, wanted_sound, phonetic_key(word)).ratio()
+                if ratio > best_ratio:
+                    runner_up, best_ratio, best_sound = best_ratio, ratio, station
+                elif ratio > runner_up:
+                    runner_up = ratio
+        if best_ratio >= 0.75 and best_ratio - runner_up > 0.05:
+            return best_sound
     wanted_key = squash(wanted)
     for station in stations:
         if wanted_key and wanted_key == squash(station.name):

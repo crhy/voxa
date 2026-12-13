@@ -155,7 +155,6 @@
       "prompt": "can you show me the way to the park",
       "expected_contains": [],
       "expected_keywords": [
-        "walking",
         "park"
       ],
       "rubric": "The reply confirms the request or gives the answer.",

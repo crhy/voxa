@@ -218,6 +218,10 @@ class RunResult:
     # V3 hearing suite (voxatest/hearing.py): the five hearing measures of this case. Filled by the
     # offline hearing path (inside ``offline`` as well) and by the live hearing run.
     hearing: dict[str, Any] | None = None
+    # vfix10 item 4 (rc10): whether she spoke at all, from the render-tap playback evidence
+    # (else the microphone); and the mic coverage of her logged reply as its own metric.
+    audible: bool | None = None
+    mic_share: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -238,6 +242,8 @@ class RunResult:
             "heard_records": list(self.heard_records),
             "offline": dict(self.offline) if isinstance(self.offline, dict) else None,
             "hearing": dict(self.hearing) if isinstance(self.hearing, dict) else None,
+            "audible": self.audible,
+            "mic_share": round(self.mic_share, 2) if self.mic_share is not None else None,
             "action_record": self.action_record,
         }
 
@@ -245,6 +251,76 @@ class RunResult:
 def _case_barges(case: TestCase) -> bool:
     """True when a case already names where the user barges into her reply."""
     return case.barge_at is not None and str(case.barge_at).strip() != ""
+
+
+BARGE_POLL_SECONDS = 0.25
+
+
+def _barge_lines(path: Path) -> list[str]:
+    """barge.log's lines; [] when it does not exist yet (nothing was traced)."""
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+
+
+def _line_event(line: str) -> str:
+    """The event name of one barge.log line ("HH:MM:SS.mmm event fields..."), "" when malformed."""
+    parts = line.split(" ", 2)
+    return parts[1] if len(parts) > 1 else ""
+
+
+def _wait_for_action(action_log: ActionLog, offset: int, tool: str, grace: float,
+                     sleep: Callable[[float], None] = time.sleep) -> list[dict[str, Any]]:
+    """vfix10 item 2: a slow tool logs its record just after the capture ends on trailing
+    silence (rc10: local weather logged 1.2 s late, graded as never run). Poll the action
+    log up to ``grace`` seconds for a record of ``tool`` after ``offset``."""
+    records: list[dict[str, Any]] = []
+    for _ in range(int(max(0.0, grace) / BARGE_POLL_SECONDS) + 1):
+        records = action_log.read()[offset:]
+        if any(str(record.get("tool", "")) == tool for record in records):
+            return records
+        sleep(BARGE_POLL_SECONDS)
+    return records
+
+
+def _wait_for_reply_end(path: Path, snapshot: int, cap: float,
+                        sleep: Callable[[float], None] = time.sleep) -> bool:
+    """vfix10 item 2: wait until a ``reply-end`` line appears after ``snapshot`` - her reply's
+    audio finished. The next prompt must not land while she is still replying (rc10: the
+    cancel-timer prompt was spoken over the notes reply and never heard). ``cap`` bounds it;
+    False when no reply-end shows up in time."""
+    for _ in range(int(max(0.0, cap) / BARGE_POLL_SECONDS) + 1):
+        lines = _barge_lines(path)
+        window = lines[snapshot:] if snapshot <= len(lines) else lines
+        if any(_line_event(line) == "reply-end" for line in window):
+            return True
+        sleep(BARGE_POLL_SECONDS)
+    return False
+
+
+def _render_tap_evidence(lines: list[str]) -> bool | None:
+    """Playback evidence from the window's ``render-tap`` lines: True when she rendered
+    audible audio, False when a tap attached but rendered nothing, None when the tap never
+    attached (no measurement to judge). vfix10 item 4: "audible" is whether she spoke at all."""
+    attached = False
+    spoken = False
+    for line in lines:
+        if _line_event(line) != "render-tap":
+            continue
+        fields = dict(re.findall(r"(\w+)=('(?:[^']*)'|\S+)", line))
+        if fields.get("attached") != "True":
+            continue
+        attached = True
+        try:
+            samples = int(fields.get("samples", "-1"))
+        except ValueError:
+            samples = -1
+        if samples > 0 and fields.get("silent") != "True":
+            spoken = True
+    if not attached:
+        return None
+    return spoken
 
 
 def run_case(
@@ -357,6 +433,10 @@ def run_case(
         capture_errors.append(message)
         stop_event.set()
 
+    # barge.log sits beside the action log; its lines are this case's reply-end and render-tap
+    # evidence (vfix10 item 2/4). Snapshot it before the capture so only new lines count.
+    barge_path = Path(settings.action_log_path).with_name("barge.log")
+    barge_snapshot = len(_barge_lines(barge_path))
     try:
         capture.start(settings.input_device, feed_audio, level_callback, capture_error)
     except Exception as exc:  # noqa: BLE001 - hardware boundary
@@ -399,6 +479,15 @@ def run_case(
         # leaves a browser autoplaying otherwise, and the next case gets held as an echo.
         stop_playback_after_case(case.id, log)
 
+    # vfix10 item 2: a slow tool logs its record just after the capture ends on trailing
+    # silence (rc10: "Show the local weather" logged 1.2 s late, graded as never run).
+    # Poll the action log for the expected tool's record before grading it as missing.
+    if case.expected_tool:
+        new_records = _wait_for_action(action_log, action_offset, case.expected_tool,
+                                       settings.action_grace_seconds)
+    else:
+        new_records = action_log.read()[action_offset:]
+
     transcript_parts: list[str] = []
     for segment in segments:
         try:
@@ -410,15 +499,27 @@ def run_case(
             transcript_parts.append(text)
 
     transcript = " ".join(transcript_parts).strip()
-    new_records = action_log.read()[action_offset:]
     heard = " / ".join(str(record.get("heard", "")) for record in new_records if record.get("heard"))
     heard_records = [str(record.get("heard", "")) for record in new_records if record.get("heard")]
+    # vfix10 item 2: the next prompt must not land while her reply is still playing (rc10:
+    # the cancel-timer prompt was spoken over the notes reply and never heard). Wait for
+    # this reply's reply-end line in barge.log, capped so a stuck reply cannot stall the run.
+    if any(str(record.get("speech", "")) for record in new_records):
+        _wait_for_reply_end(barge_path, barge_snapshot, settings.reply_settle_cap_seconds)
+    barge_lines = _barge_lines(barge_path)
+    # A snapshot past the end means the log was truncated mid-case: everything in it is new.
+    barge_window = barge_lines[barge_snapshot:] if barge_snapshot <= len(barge_lines) else barge_lines
+    played = _render_tap_evidence(barge_window)
     logged = logged_speech(new_records, case.prompt)
+    mic_share = reply_match(logged, transcript) if logged and transcript.strip() else 0.0
+    # vfix10 item 4: "audible" is whether she spoke at all - the render-tap playback
+    # evidence decides; the microphone is the fallback when the tap measured nothing.
+    audible = played if played is not None else bool(transcript.strip() and mic_share > 0)
     if logged and (case.expected_contains or case.expected_keywords):
         # vfix9: her own action log holds her exact words; the microphone only proves she
         # was audible. rc9 graded "You were noticing. according to the search results."
         # and "Yes, I'm Voxer" instead of what she actually said.
-        grade = grade_logged_reply(case, logged, transcript)
+        grade = grade_logged_reply(case, logged, transcript, played=played)
     elif case.expected_tool and transcript and not (case.expected_contains or case.expected_keywords):
         # Nothing to look for in the words themselves: the action log decides below.
         grade = GradeResult(100, True, "Checked against Voxa's action log and spoken reply.", "action_log")
@@ -426,7 +527,7 @@ def run_case(
         grade = grade_reply(case, transcript, client, settings.model)
     action_record = None
     if case.expected_tool:
-        grade, action_record = _require_action(case, grade, new_records, transcript)
+        grade, action_record = _require_action(case, grade, new_records, transcript, played=played)
     if grade.passed and case.verify:
         grade = verify_outcome(case, grade, settings, whisper, capture, log)
     error = capture_errors[-1] if capture_errors else ""
@@ -450,7 +551,7 @@ def run_case(
     return RunResult(
         case.id, case.category, case.prompt, transcript, grade, error,
         time.monotonic() - started, action_record, case.expected_tool, heard, case.capability,
-        observed_tools, heard_records, None, hearing_block,
+        observed_tools, heard_records, None, hearing_block, audible, mic_share,
     )
 
 
@@ -542,6 +643,7 @@ def verify_outcome(
 
 def _require_action(
     case: TestCase, grade: GradeResult, records: list[dict[str, Any]], transcript: str = "",
+    played: bool | None = None,
 ) -> tuple[GradeResult, dict[str, Any] | None]:
     """Fail a spoken case unless its matching tool really ran and its reply was heard."""
     matching = [record for record in records if str(record.get("tool", "")) == case.expected_tool]
@@ -576,8 +678,10 @@ def _require_action(
         # vfix9: the mic only has to prove she was audible - the expected words were
         # graded on her logged speech above. A station that starts at once plays over
         # the end of "Playing …": half the words is enough there.
+        # vfix10 item 4 (rc10): playback evidence decides audibility - a reply the render
+        # tap proved audible passes even when the microphone caught little of it.
         needed = PLAYBACK_REPLY_MATCH if case.after == "stop_media" else AUDIBLE_SHARE
-        if share < needed:
+        if share < needed and played is not True:
             return GradeResult(
                 int(share * 100), False,
                 f"Voxa said \"{spoken}\" but only {share:.0%} of it was heard through the microphone.",

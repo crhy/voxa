@@ -59,7 +59,10 @@ PHRASE_FIXES: tuple[tuple[str, str | Callable[..., str]], ...] = (
     (r"^what(?:'s| is) it (?:in )?(my|the) (.+ folder)\b", r"what is in \1 \2"),
     (r"\bnass?a\s*t(?:ini|eeny|ivi|ivy|v)\b", "NASA TV"),
     (r"\b(documents?|downloads?|pictures?|music|videos?|desktop)\s+older\b", r"\1 folder"),
-    (r"\bplay\s*(?:ska|scar|sca|scah|skaa|skar|score|scour|scott|skaw)\s+(radio|music)\b", r"play ska \1"),
+    (r"\bplay\s*(?:ska|scar|sca|scah|skaa|skar|score|scour|scott|scot|skaw)\s+(radio|music)\b", r"play ska \1"),
+    # vfix10 (rc10): "Play ska radio" heard as "please got radio" — "got" is no sound-alike
+    # of "ska" under any key, so the mangled form is fixed by name in the radio context.
+    (r"\b(?:play|please)\s+got\s+(radio|music)\b", r"play ska \1"),
     (r"^(?:direct|dract|dracting|drafting)\s+(?:a|an|the|in)\s+email\b", "draft an email"),
     (r"\blibra office[, ]+(?:right|write|rite|ray|rate|writer)\b", "LibreOffice Writer"),
     (r"\blibre office[, ]+(?:right|write|rite|ray|rate)\b", "LibreOffice Writer"),

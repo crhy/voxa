@@ -230,18 +230,25 @@ def logged_speech(records: list[dict[str, Any]], prompt: str) -> str:
     return speech
 
 
-def grade_logged_reply(case: TestCase, spoken: str, transcript: str) -> GradeResult:
-    """Grade the reply's content on her logged speech; the microphone only decides
-    whether she was audible (at least AUDIBLE_SHARE of it heard). Both are reported."""
+def grade_logged_reply(case: TestCase, spoken: str, transcript: str, played: bool | None = None) -> GradeResult:
+    """Grade the reply's content on her logged speech.
+
+    vfix10 item 4 (rc10): a correct reply failed because the microphone caught only
+    21% / 0% of it. "Audible" is judged on whether she spoke at all - ``played`` is
+    the render-tap playback evidence (True: audio rendered and audible, overriding
+    low mic coverage; False/None: fall back to the microphone, at least AUDIBLE_SHARE
+    of it heard). The mic coverage stays a reported metric, not the verdict.
+    """
     content = keyword_grade(case, spoken)
     share = reply_match(spoken, transcript) if transcript.strip() else 0.0
     if not content.passed:
         unheard = "" if share >= AUDIBLE_SHARE else f" Only {share:.0%} of her words reached the microphone."
         return GradeResult(content.score, False, f"{content.notes} Graded on her logged speech.{unheard}", "keywords")
-    if share < AUDIBLE_SHARE:
+    if share < AUDIBLE_SHARE and played is not True:
         return GradeResult(
             int(share * 100), False,
-            f"Voxa said \"{spoken}\" but only {share:.0%} of it was heard through the microphone.",
+            f"Voxa said \"{spoken}\" but only {share:.0%} of it was heard through the microphone "
+            "and no playback evidence proves she spoke.",
             "reply_match",
         )
     return GradeResult(

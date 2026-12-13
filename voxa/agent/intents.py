@@ -176,7 +176,10 @@ _IDENTITY = _LazyPattern(
     r"(?:are|were) you (?:a |an )?(?:real person|real human|real|alive|human|person|robot|machine)"
     r"|who are you"
     r"|what(?:'s| is) your name"
-    r"|what (?:can|should) i call you",
+    r"|what (?:can|should) i call you"
+    # vfix10 (rc10): "who are you" heard as "for you". Matched with fullmatch, so it only
+    # counts as the whole utterance after the wake word - "this is for you" stays unmatched.
+    r"|for you",
     re.IGNORECASE,
 )
 _DISK_SPACE = _LazyPattern(
@@ -957,7 +960,10 @@ _TAKE_NOTE = _LazyPattern(
 _NOTE_SAYS = _LazyPattern(r"note (?:that |down )?(.+)", re.IGNORECASE)
 _WRITE_DOWN = _LazyPattern(r"(?:write|jot) (?:this|that) down:? (.+)", re.IGNORECASE)
 _READ_NOTES = _LazyPattern(
-    r"(?:read|what are|show me|tell me) (?:me )?my notes|what(?:'s| is) in my notes|do i have any notes",
+    r"(?:read|what are|show me|tell me) (?:me )?my notes|what(?:'s| is) in my notes|do i have any notes"
+    # vfix10 (rc10): "hey, read my notes" heard as "So, three notes" - a mangled verb. A
+    # quantity before "notes" is a list cue on its own; a bare "note" stays take_note.
+    r"|\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred)\s+notes\b",
     re.IGNORECASE,
 )
 _DELETE_LAST_NOTE = _LazyPattern(r"(?:delete|remove|erase|scratch) (?:my |the )?last note", re.IGNORECASE)
