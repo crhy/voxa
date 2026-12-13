@@ -420,3 +420,18 @@ def test_the_word_window_flag_reaches_the_runner_and_the_report(tmp_path: Path) 
     assert args.word_window_ms == 200.0
     r = ClipRunner(asr=StubASR(), echo_mode="off", word_window_ms=200.0)
     assert r._word_window_ms == 200.0
+
+
+def test_a_plain_reference_mask_answers_the_gates_questions_with_no_evidence() -> None:
+    # CI 2026-12-13: the webrtc mode runs a plain ReferenceMask, and the bench read
+    # residual_margin_db / band_margin_db / set_running_erle that only ResidualMask had.
+    import math
+
+    from voxa.refmask import ReferenceMask
+
+    mask = ReferenceMask()
+    assert math.isinf(mask.residual_margin_db) and mask.residual_margin_db < 0
+    assert math.isinf(mask.band_margin_db) and mask.band_margin_db < 0
+    mask.set_running_erle(12.0)
+    mask.reset()
+    assert math.isinf(mask.band_margin_db)

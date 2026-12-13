@@ -68,6 +68,11 @@ class ReferenceMask:
         # "near-end exceeds prediction by 6 dB" and protects the echo. ResidualMask raises the
         # percentile instead.
         self.ratio_quantile = 0.5
+        # A plain mask predicts no residual of its own: it reports "no evidence" for the margins
+        # the double-talk gate reads (ResidualMask measures them), so every mask answers the same
+        # questions - the bench's webrtc mode runs a plain one (CI 2026-12-13).
+        self.residual_margin_db = float("-inf")
+        self.band_margin_db = float("-inf")
         # A second coupling at a higher quantile: the most residue this band has RECENTLY been
         # seen to leave. Roadmap task 4's protection margin is measured against THAT, so a band
         # only counts as near-end when it holds clearly more than the loudest echo this band ever
@@ -266,8 +271,13 @@ class ReferenceMask:
     def echo_active(self) -> bool:
         return self.last_echo_active
 
+    def set_running_erle(self, erle_db: float) -> None:
+        """Only ResidualMask subtracts deeper on a weak canceller; a plain mask ignores it."""
+
     def reset(self) -> None:
         self.coupling = np.zeros(self.nbands)
+        self.residual_margin_db = float("-inf")
+        self.band_margin_db = float("-inf")
         self.ratios = [deque(maxlen=self.mem_frames) for _ in range(self.nbands)]
         self._ratio_skip = np.zeros(self.nbands, dtype=bool)
         self.lag = 0

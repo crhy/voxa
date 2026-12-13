@@ -848,10 +848,8 @@ class ClipRunner:
         self._clean_vad.feed(cleaned_bytes)
         prob = float(self._clean_vad.last_prob) if self._clean_vad.probs else None
         ref_power = float(np.mean(np.asarray(ref, dtype=np.float64) ** 2))
-        # A plain ReferenceMask (the webrtc mode's) predicts no residual; only ResidualMask has the margin.
-        mask_margin = getattr(self.mask, "residual_margin_db", float("-inf"))
-        margin = (float(mask_margin)
-                  if self.mask is not None and np.isfinite(mask_margin)
+        margin = (float(self.mask.residual_margin_db)
+                  if self.mask is not None and np.isfinite(self.mask.residual_margin_db)
                   else None)
         self._mask_margin = margin
         # f172: the gate's margin half is the mask's PER-BAND output-vs-prediction ratio (the
