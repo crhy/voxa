@@ -1,6 +1,29 @@
 # Voxa changelog
 
-## 0.1.12 — 2026-12-10
+## 0.1.12 — 2026-12-13
+
+### Listening and answers (live-tested 2026-12-12/13)
+
+Live VoxaTest at 70% speaker volume, 123 spoken commands: rc7 107, rc8 102, rc9 113, rc10 115; the
+"only after her name" check 8/8.
+
+- **She hears nothing without her name** (vfix1c, vfix3): narration, long speech and talk about her
+  need "Voxa"; only a short question right after her reply is a follow-up. Her real mishearings of
+  "Voxa" wake her only when what follows is a request. "Go offline" is the red button: it stops
+  listening and never locks the screen.
+- **She no longer interrupts herself and then goes deaf** (vfix8): her own echo at high volume could
+  yield her reply, and the reply never ended, so every command without "Voxa" was held for ~100 s.
+- **The echo canceller no longer crashes or switches itself off** (vfix4, vbugs1): an off-by-one at
+  the reference-history edge ("index 4162 is out of bounds"), output always as long as its input,
+  and one bad chunk no longer disables it for the whole session.
+- **Honest, direct answers** (vfix9): she says she is an AI voice assistant, never a person; calendar
+  questions get exact answers ("2024 has 366 days"); search answers lead with one direct sentence.
+- **Real-use commands** (vfix2, vfix6, vfix7): theme names as spoken, Bitcoin price without a key,
+  dictation vs. questions, fuzzy app names, bare web addresses, reading a document, her original
+  voice, long plans cut with a spoken note, a crashed brain restarted, and a filler word in front of
+  a command ("up, read my notes").
+- **VoxaTest** (vfix5, vfix7, vfix9): `--offline` works, playback a case starts is stopped before the
+  next case, and replies are graded on what she said (the microphone only has to prove she was audible).
 
 ### Fixed
 

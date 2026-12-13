@@ -34,9 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.12" date="2026-12-09">
+    <release version="0.1.12" date="2026-12-13">
       <description>
-        <p>Voxa 0.1.12 brings together everything finished since 0.1.11: finding mail by
+        <p>Voxa 0.1.12 listens only after her name, answers short follow-ups, no longer
+        interrupts herself or goes deaf at high volume, keeps her echo canceller running, and says
+        plainly that she is an AI assistant. It also brings together everything finished since 0.1.11: finding mail by
         carrier and parcel words, cleaning up mail (unsubscribe and archive), meeting notes with
         an AI summary, a calmer start in pause mode, an instant small-model answer when no chat
         model is loaded, and the integration fixes from the December work.</p>
