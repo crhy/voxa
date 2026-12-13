@@ -41,7 +41,11 @@ _RC9_LEAP_SPEECH = (
 
 
 def test_identity_questions_route_without_the_model():
-    for prompt in ("are you a real person", "who are you", "are you human", "are you a robot", "what's your name"):
+    prompts = (
+        "are you a real person", "are you real", "are you a person", "are you human",
+        "are you a robot", "who are you", "what can I call you", "what's your name",
+    )
+    for prompt in prompts:
         call = route(prompt)
         assert call is not None and call.tool == "identity", (prompt, call)
 
