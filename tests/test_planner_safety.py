@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+import pytest
+
 from voxa.agent.cdp import CdpError
 from voxa.agent.intents import ToolCall
 from voxa.agent.planner import Plan, plan_supported, run_browser_task
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.browser import host as browser_host
 from voxa.agent.tools.browser import open_site
+
+
+@pytest.fixture(autouse=True)
+def _a_browser_is_installed(monkeypatch):
+    """These tests fake the browser launch; whether the machine running them has a browser is not their input."""
+    from voxa.agent import browsercheck
+    monkeypatch.setattr(browsercheck, "has_web_browser", lambda run: True)
+
 
 
 def _one_step_plan(tool: str, args: dict[str, str]) -> Plan:

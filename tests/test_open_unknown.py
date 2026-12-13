@@ -26,6 +26,13 @@ Name=LibreOffice Writer
 
 APPS = apps.parse_desktop_dump(DUMP)
 
+@pytest.fixture(autouse=True)
+def _a_browser_is_installed(monkeypatch):
+    """These tests fake the browser launch; whether the machine running them has a browser is not their input."""
+    from voxa.agent import browsercheck
+    monkeypatch.setattr(browsercheck, "has_web_browser", lambda run: True)
+
+
 
 def _name(query: str) -> str | None:
     app = apps.match_app(query, APPS)

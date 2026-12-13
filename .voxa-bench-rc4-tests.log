@@ -1,0 +1,326 @@
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.2' (uid=1001 pid=23423 comm="/media/rhy/data/voxa-testvenv/bin/python -m pytest" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=1001 pid=23423 comm="/media/rhy/data/voxa-testvenv/bin/python -m pytest" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.186: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23591): Gtk-WARNING **: 08:17:07.195: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.196: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23595): Gtk-WARNING **: 08:17:07.203: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.211: Failed to create RealtimeKit proxy: GDBus.Error:org.freedesktop.DBus.Error.LimitsExceeded: The maximum number of active connections for UID 1001 has been reached
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.211: Choosing gtk.portal for org.freedesktop.impl.portal.Settings as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23603): Gtk-WARNING **: 08:17:07.220: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.221: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.221: Not providing Settings portal: No working backend
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.222: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23607): Gtk-WARNING **: 08:17:07.228: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.229: Failed to create file chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.229: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23610): Gtk-WARNING **: 08:17:07.235: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.236: Failed to create app chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.236: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23613): Gtk-WARNING **: 08:17:07.243: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.244: Failed to create print proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.244: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23617): Gtk-WARNING **: 08:17:07.251: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.252: Failed to create notification proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.252: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23621): Gtk-WARNING **: 08:17:07.258: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.259: Failed to create inhibit proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.259: The location portal requires an access impl
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.259: The camera portal requires an access impl
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.259: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23625): Gtk-WARNING **: 08:17:07.266: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.267: Failed to create account proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.267: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23628): Gtk-WARNING **: 08:17:07.273: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.274: Failed to create email proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.274: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.4' (uid=1001 pid=23565 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+
+(xdg-desktop-portal-gtk:23632): Gtk-WARNING **: 08:17:07.281: cannot open display: 
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+(/usr/libexec/xdg-desktop-portal:23565): xdg-desktop-portal-WARNING **: 08:17:07.282: Failed to create dynamic_launcher proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+...................Fsssssss.s.s....sss.................................. [  1%]
+........................................................................ [  2%]
+........................................................................ [  3%]
+........................................................................ [  4%]
+........................................................................ [  5%]
+........................................................................ [  6%]
+........................................................................ [  7%]
+........................................................................ [  8%]
+........................................................................ [ 10%]
+........................................................................ [ 11%]
+........................................................................ [ 12%]
+........................................................................ [ 13%]
+........................................................................ [ 14%]
+.................................................F...................... [ 15%]
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.2' (uid=1001 pid=23423 comm="/media/rhy/data/voxa-testvenv/bin/python -m pytest" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.a11y.Bus'
+........................................................................ [ 16%]
+..................dbus-daemon[24839]: Activating service name='org.a11y.atspi.Registry' requested by ':1.1' (uid=1001 pid=23423 comm="/media/rhy/data/voxa-testvenv/bin/python -m pytest" label="unconfined")
+dbus-daemon[24839]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+...................................................... [ 17%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 21%]
+........................................................................ [ 22%]
+........................................................................ [ 23%]
+........................................................................ [ 24%]
+........................................................................ [ 25%]
+........................................................................ [ 26%]
+........................................................................ [ 27%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 31%]
+........................................................................ [ 32%]
+........................................................................ [ 33%]
+........................................................................ [ 34%]
+........................................................................ [ 35%]
+........................................................................ [ 36%]
+......................s..s....s......................................... [ 37%]
+........................................................................ [ 38%]
+........................................................................ [ 40%]
+........................................................................ [ 41%]
+........................................................................ [ 42%]
+........................................................................ [ 43%]
+........................................................................ [ 44%]
+........................................................................ [ 45%]
+........................................................................ [ 46%]
+........................................................................ [ 47%]
+........................................................................ [ 48%]
+........................................................................ [ 50%]
+........................................................................ [ 51%]
+........................................................................ [ 52%]
+........................................................................ [ 53%]
+........................................................................ [ 54%]
+........................................................................ [ 55%]
+........................................................................ [ 56%]
+........................................................................ [ 57%]
+........................................................................ [ 58%]
+........................................................................ [ 60%]
+........................................................................ [ 61%]
+........................................................................ [ 62%]
+........................................................................ [ 63%]
+........................................................................ [ 64%]
+........................................................................ [ 65%]
+..............................................................dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.17' (uid=1001 pid=18910 comm="/media/rhy/data/voxa-testvenv/bin/python -c ?impor" label="unconfined")
+dbus-daemon[23407]: [session uid=1001 pid=23407 pidfd=5] Successfully activated service 'org.gtk.vfs.Daemon'
+.......... [ 66%]
+........................................................................ [ 67%]
+........................................................................ [ 68%]
+........................................................................ [ 70%]
+........................................................................ [ 71%]
+........................................................................ [ 72%]
+........................................................................ [ 73%]
+........................................................................ [ 74%]
+........................................................................ [ 75%]
+........................................................................ [ 76%]
+........................................................................ [ 77%]
+........................................................................ [ 78%]
+..................................s...................s................. [ 80%]
+........................................................................ [ 81%]
+........................................................................ [ 82%]
+........................................................................ [ 83%]
+........................................................................ [ 84%]
+........................................................................ [ 85%]
+........................................................................ [ 86%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 90%]
+........................................................................ [ 91%]
+...............................................................ss....... [ 92%]
+........................................................................ [ 93%]
+........................................................................ [ 94%]
+........................................................................ [ 95%]
+........................................................................ [ 96%]
+........................................................................ [ 97%]
+......................................................F................. [ 99%]
+...............................................................          [100%]
+=================================== FAILURES ===================================
+____________________ test_the_binding_reports_what_it_links ____________________
+
+    def test_the_binding_reports_what_it_links():
+        info = aec3_build_info()
+        assert info["package"] == "pywebrtc-audio"
+>       assert info["version"] and info["version"].startswith("0.2")
+E       assert (None)
+
+tests/test_aec3_canceller.py:46: AssertionError
+______________________ test_js_runtimes_reach_the_factory ______________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa1503e2510>
+
+    def test_js_runtimes_reach_the_factory(monkeypatch):
+        seen = {}
+    
+        class FakeYdl:
+            def __init__(self, options):
+                seen["options"] = options
+    
+            def __enter__(self):
+                return self
+    
+            def __exit__(self, *exc):
+                return False
+    
+            def extract_info(self, _target, download=True):  # noqa: A002 - yt-dlp's signature
+                return _info([{"format_id": "18", "url": "comb", "vcodec": "h264", "acodec": "mp4a", "height": 480, "abr": 500}])
+    
+>       monkeypatch.setattr("yt_dlp.YoutubeDL", FakeYdl)
+
+tests/test_agent_ytdlp.py:142: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/home/rhy/.local/lib/python3.14/site-packages/_pytest/monkeypatch.py:107: in derive_importpath
+    target = resolve(module)
+             ^^^^^^^^^^^^^^^
+/home/rhy/.local/lib/python3.14/site-packages/_pytest/monkeypatch.py:70: in resolve
+    found: object = importlib.import_module(used)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.14/importlib/__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+<frozen importlib._bootstrap>:1406: in _gcd_import
+    ???
+<frozen importlib._bootstrap>:1371: in _find_and_load
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'yt_dlp', import_ = <function _gcd_import at 0x7fa1ba593e20>
+
+>   ???
+E   ModuleNotFoundError: No module named 'yt_dlp'
+
+<frozen importlib._bootstrap>:1335: ModuleNotFoundError
+_________________ test_window_py_stays_within_its_line_budget __________________
+
+    def test_window_py_stays_within_its_line_budget() -> None:
+        lines = len(_window_source().read_text(encoding="utf-8").splitlines())
+>       assert lines <= WINDOW_LINE_BUDGET, (
+            f"voxa/window.py grew to {lines} lines; the pipeline belongs in the "
+            f"controller (budget {WINDOW_LINE_BUDGET})."
+        )
+E       AssertionError: voxa/window.py grew to 5029 lines; the pipeline belongs in the controller (budget 4800).
+E       assert 5029 <= 4800
+
+tests/test_window_size_budget.py:30: AssertionError
+=============================== warnings summary ===============================
+tests/test_anc_preference.py::test_switch_row_exists_in_preferences
+  /usr/lib/python3/dist-packages/gi/overrides/Gtk.py:1801: DeprecationWarning: Gtk.CssProvider.load_from_data is deprecated
+    super().load_from_data(text, length)
+
+tests/test_anc_preference.py::test_switch_row_exists_in_preferences
+  /usr/lib/python3/dist-packages/gi/events.py:803: DeprecationWarning: 'asyncio.AbstractEventLoopPolicy' is deprecated and slated for removal in Python 3.16
+    AbstractEventLoopPolicy = getattr(asyncio, "AbstractEventLoopPolicy", object)
+
+tests/test_anc_preference.py: 470 warnings
+tests/test_apology_mutes_vf04.py: 91 warnings
+tests/test_brain_pickers_vx02.py: 4448 warnings
+tests/test_focus_popup.py: 220 warnings
+tests/test_focus_window.py: 120 warnings
+tests/test_focus_window_wiring.py: 1200 warnings
+tests/test_model_picker_placeholders_vf04.py: 1007 warnings
+tests/test_model_sizes_vx03.py: 2759 warnings
+tests/test_no_real_home_writes.py: 210 warnings
+tests/test_popup_click_activates.py: 440 warnings
+tests/test_task_panel_139.py: 1304 warnings
+tests/test_transient_probe_vf04.py: 88 warnings
+tests/test_ui_assistant_view.py: 100 warnings
+tests/test_ui_avatar_3d.py: 109 warnings
+tests/test_ui_face_quality.py: 345 warnings
+tests/test_ui_photo_face.py: 148584 warnings
+tests/test_ui_shell.py: 3960 warnings
+tests/test_ui_task_panel.py: 413 warnings
+tests/test_vx12_one_voice_window.py: 1020 warnings
+tests/test_vx13_offline_instant.py: 1186 warnings
+tests/test_vx20_search_status.py: 510 warnings
+tests/test_vx27_notification_placement.py: 1564 warnings
+tests/test_vx32_gpu_choice.py: 620 warnings
+tests/test_window_offline.py: 2028 warnings
+tests/test_window_query_apology_vf01.py: 272 warnings
+tests/test_window_regression.py: 3140 warnings
+tests/test_window_scripted_listening.py: 680 warnings
+tests/test_window_shell.py: 3355 warnings
+tests/test_window_size_stable.py: 810 warnings
+tests/test_window_tools.py: 5369 warnings
+  /usr/lib/python3/dist-packages/gi/events.py:890: DeprecationWarning: 'asyncio.get_event_loop_policy' is deprecated and slated for removal in Python 3.16
+    if not isinstance(_get_event_loop_policy(), GLibEventLoopPolicy):
+
+tests/test_focus_window.py::test_show_at_corner
+  /media/rhy/data/voxa-r12-wt/voxa/ui/focus_window.py:137: DeprecationWarning: GdkX11.X11Surface.get_xid is deprecated
+    self._xid = GdkX11.X11Surface.get_xid(self.get_surface())
+
+tests/test_ui_avatar_3d.py::test_3d_opt_in_enables_glarea_when_view_realizes
+  /media/rhy/data/voxa-r12-wt/tests/test_ui_avatar_3d.py:82: DeprecationWarning: Gtk.Widget.show is deprecated
+    window.show()
+
+tests/test_ui_photo_face.py::test_med_quality_face_renders_in_colour
+  /media/rhy/data/voxa-r12-wt/tests/test_ui_photo_face.py:275: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    pixels = list(rgb.getdata())
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_aec3_canceller.py::test_the_binding_reports_what_it_links
+FAILED tests/test_agent_ytdlp.py::test_js_runtimes_reach_the_factory - Module...
+FAILED tests/test_window_size_budget.py::test_window_py_stays_within_its_line_budget
+3 failed, 6449 passed, 22 skipped, 186427 warnings in 560.66s (0:09:20)
+A connection to the bus can't be made
+EXIT 1

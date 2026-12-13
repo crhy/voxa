@@ -39,6 +39,13 @@ ROUTES = [
     ("play classical radio", ToolCall("play_radio", {"name": "classical"})),
 ]
 
+@pytest.fixture(autouse=True)
+def _a_browser_is_installed(monkeypatch):
+    """These tests fake the browser launch; whether the machine running them has a browser is not their input."""
+    from voxa.agent import browsercheck
+    monkeypatch.setattr(browsercheck, "has_web_browser", lambda run: True)
+
+
 
 @pytest.mark.parametrize(("said", "expected"), ROUTES)
 def test_routes(said, expected):

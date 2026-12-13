@@ -25,7 +25,7 @@ jobs:
             python3-cairo cairo-gobject gobject-introspection gdk-pixbuf2 \
             /usr/lib64/girepository-1.0/cairo-1.0.typelib pulseaudio-utils ffmpeg-free speexdsp \
             xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers libglvnd-gles adwaita-icon-theme dbus-daemon \
-            appstream desktop-file-utils
+            appstream desktop-file-utils python3-pillow xdg-user-dirs espeak-ng util-linux
       - uses: actions/checkout@v4
       # voxa.APP_VERSION is the single source of the version. This fails the build if
       # pyproject, the AppStream release entry or a release tag disagree with it, and
@@ -54,7 +54,12 @@ jobs:
           GSK_RENDERER: cairo
           GDK_BACKEND: x11
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider
+        # As a normal user: tests of read-only folders cannot hold for root.
+        run: |
+          useradd -m tester
+          chown -R tester "$GITHUB_WORKSPACE"
+          runuser -u tester -- env GSK_RENDERER=cairo GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 HOME=/home/tester \
+            dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider
       - name: Validate AppStream, desktop file and Flatpak manifest
         run: |
           appstreamcli validate --no-net io.github.crhy.voxa.metainfo.xml
