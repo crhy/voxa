@@ -1,0 +1,6614 @@
+{
+  "timestamp": "2026-12-12T16:46:51.977292",
+  "complete": true,
+  "summary": {
+    "total": 123,
+    "passed": 102,
+    "failed": 21,
+    "errors": 0,
+    "average_score": 84.53,
+    "by_category": {
+      "desktop_apps": {
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      },
+      "web_and_maps": {
+        "total": 21,
+        "passed": 11,
+        "failed": 10
+      },
+      "media_controls": {
+        "total": 11,
+        "passed": 10,
+        "failed": 1
+      },
+      "system_status": {
+        "total": 10,
+        "passed": 8,
+        "failed": 2
+      },
+      "files_and_productivity": {
+        "total": 30,
+        "passed": 28,
+        "failed": 2
+      },
+      "software_help_and_knowledge": {
+        "total": 11,
+        "passed": 10,
+        "failed": 1
+      },
+      "question": {
+        "total": 10,
+        "passed": 7,
+        "failed": 3
+      },
+      "command": {
+        "total": 10,
+        "passed": 8,
+        "failed": 2
+      },
+      "chat": {
+        "total": 10,
+        "passed": 10,
+        "failed": 0
+      }
+    }
+  },
+  "comprehension": {
+    "hearing_word_accuracy": 0.7244,
+    "routed_tool_accuracy": 0.8812,
+    "layer_counts": {
+      "not_heard": 9,
+      "misheard": 30,
+      "misrouted": 0,
+      "misanswered": 5,
+      "ok": 79
+    },
+    "confusions": [
+      {
+        "said": "cancel",
+        "heard": "commencell",
+        "count": 1
+      },
+      {
+        "said": "get",
+        "heard": "give",
+        "count": 1
+      },
+      {
+        "said": "live",
+        "heard": "like",
+        "count": 1
+      },
+      {
+        "said": "ska",
+        "heard": "playscot",
+        "count": 1
+      },
+      {
+        "said": "times",
+        "heard": "x",
+        "count": 1
+      }
+    ],
+    "cases_scored": 123,
+    "routed_cases": 101,
+    "wake_word": "voxa",
+    "by_category": {
+      "chat": {
+        "cases": 10,
+        "hearing_word_accuracy": 0.0,
+        "routed_tool_accuracy": null,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 10,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 0
+        }
+      },
+      "command": {
+        "cases": 10,
+        "hearing_word_accuracy": 0.8667,
+        "routed_tool_accuracy": 0.9,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 2,
+          "misrouted": 0,
+          "misanswered": 1,
+          "ok": 7
+        }
+      },
+      "desktop_apps": {
+        "cases": 10,
+        "hearing_word_accuracy": 1.0,
+        "routed_tool_accuracy": 1.0,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 0,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 10
+        }
+      },
+      "files_and_productivity": {
+        "cases": 30,
+        "hearing_word_accuracy": 0.9583,
+        "routed_tool_accuracy": 1.0,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 2,
+          "misrouted": 0,
+          "misanswered": 2,
+          "ok": 26
+        }
+      },
+      "media_controls": {
+        "cases": 11,
+        "hearing_word_accuracy": 0.9394,
+        "routed_tool_accuracy": 1.0,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 1,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 10
+        }
+      },
+      "question": {
+        "cases": 10,
+        "hearing_word_accuracy": 0.3,
+        "routed_tool_accuracy": null,
+        "layer_counts": {
+          "not_heard": 0,
+          "misheard": 7,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 3
+        }
+      },
+      "software_help_and_knowledge": {
+        "cases": 11,
+        "hearing_word_accuracy": 0.6687,
+        "routed_tool_accuracy": 0.8889,
+        "layer_counts": {
+          "not_heard": 1,
+          "misheard": 6,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 4
+        }
+      },
+      "system_status": {
+        "cases": 10,
+        "hearing_word_accuracy": 0.8,
+        "routed_tool_accuracy": 0.8,
+        "layer_counts": {
+          "not_heard": 2,
+          "misheard": 0,
+          "misrouted": 0,
+          "misanswered": 0,
+          "ok": 8
+        }
+      },
+      "web_and_maps": {
+        "cases": 21,
+        "hearing_word_accuracy": 0.619,
+        "routed_tool_accuracy": 0.619,
+        "layer_counts": {
+          "not_heard": 6,
+          "misheard": 2,
+          "misrouted": 0,
+          "misanswered": 2,
+          "ok": 11
+        }
+      }
+    },
+    "cases": [
+      {
+        "case_id": "test_cases:desktop-01",
+        "category": "desktop_apps",
+        "prompt": "Open the calculator",
+        "heard": "open the calculator",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:desktop-02",
+        "category": "desktop_apps",
+        "prompt": "Open the file manager",
+        "heard": "open the file manager",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:desktop-03",
+        "category": "desktop_apps",
+        "prompt": "Open the terminal",
+        "heard": "open the terminal",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:desktop-04",
+        "category": "desktop_apps",
+        "prompt": "Show the desktop",
+        "heard": "show the desktop",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "minimize_all",
+        "tools_ran": [
+          "minimize_all"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:desktop-05",
+        "category": "desktop_apps",
+        "prompt": "What windows do I have open",
+        "heard": "what windows do I have open",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_open_windows",
+        "tools_ran": [
+          "list_open_windows"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-01",
+        "category": "web_and_maps",
+        "prompt": "Open Gmail",
+        "heard": "open Gmail",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_site",
+        "tools_ran": [
+          "open_site"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-02",
+        "category": "web_and_maps",
+        "prompt": "Open GitHub",
+        "heard": "open GitHub",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_site",
+        "tools_ran": [
+          "open_site"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-03",
+        "category": "web_and_maps",
+        "prompt": "Get directions to the public library",
+        "heard": "give directions to the public library / give directions to the public library",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 0.8333,
+        "layer": "misheard",
+        "expected_tool": "directions",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": [
+          [
+            "get",
+            "give"
+          ]
+        ]
+      },
+      {
+        "case_id": "test_cases:web-03-p1",
+        "category": "web_and_maps",
+        "prompt": "how do I get to the public library",
+        "heard": "how do I get to the public library",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "directions",
+        "tools_ran": [
+          "directions"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-03-p2",
+        "category": "web_and_maps",
+        "prompt": "please give me directions to the library",
+        "heard": "please give me directions to the library",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "directions",
+        "tools_ran": [
+          "directions"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-04",
+        "category": "web_and_maps",
+        "prompt": "Find the nearest pharmacy",
+        "heard": "find the nearest pharmacy",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "find_nearby",
+        "tools_ran": [
+          "find_nearby"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:web-05",
+        "category": "web_and_maps",
+        "prompt": "Search for images of the northern lights",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "image_search",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:media-01",
+        "category": "media_controls",
+        "prompt": "List the radio stations",
+        "heard": "list the radio stations",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_radio",
+        "tools_ran": [
+          "list_radio"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:media-02",
+        "category": "media_controls",
+        "prompt": "Play ska radio",
+        "heard": "PlayScoT Radio",
+        "hearing_word_accuracy": 0.3333,
+        "hearing_word_accuracy_best_record": 0.3333,
+        "layer": "misheard",
+        "expected_tool": "play_radio",
+        "tools_ran": [
+          "play_radio"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": [
+          [
+            "ska",
+            "playscot"
+          ]
+        ]
+      },
+      {
+        "case_id": "test_cases:media-03",
+        "category": "media_controls",
+        "prompt": "Play classical radio",
+        "heard": "play classical radio",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_radio",
+        "tools_ran": [
+          "play_radio"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:media-04",
+        "category": "media_controls",
+        "prompt": "What TV channels do you have",
+        "heard": "what TV channels do you have",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_tv",
+        "tools_ran": [
+          "list_tv"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:media-05",
+        "category": "media_controls",
+        "prompt": "Watch NASA TV",
+        "heard": "watch NASA TV",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_tv",
+        "tools_ran": [
+          "play_tv"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:system-01",
+        "category": "system_status",
+        "prompt": "What time is it",
+        "heard": "what time is it",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "tell_time",
+        "tools_ran": [
+          "tell_time"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:system-02",
+        "category": "system_status",
+        "prompt": "What is today's date",
+        "heard": "what is today's date",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "tell_date",
+        "tools_ran": [
+          "tell_date"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:system-03",
+        "category": "system_status",
+        "prompt": "How much disk space is free",
+        "heard": "how much disk space is free",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "disk_space",
+        "tools_ran": [
+          "disk_space"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:system-04",
+        "category": "system_status",
+        "prompt": "How much memory is free",
+        "heard": "how much memory is free",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "memory_free",
+        "tools_ran": [
+          "memory_free"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:system-05",
+        "category": "system_status",
+        "prompt": "Take a screenshot",
+        "heard": "take a screenshot",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_screenshot",
+        "tools_ran": [
+          "take_screenshot"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-01",
+        "category": "files_and_productivity",
+        "prompt": "Open my Documents folder",
+        "heard": "open my documents folder",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_folder",
+        "tools_ran": [
+          "open_folder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-02",
+        "category": "files_and_productivity",
+        "prompt": "What is in the Downloads folder",
+        "heard": "what is in the Downloads folder",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_folder",
+        "tools_ran": [
+          "list_folder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-03",
+        "category": "files_and_productivity",
+        "prompt": "Show hidden files",
+        "heard": "show hidden files",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "hidden_files",
+        "tools_ran": [
+          "hidden_files"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-04",
+        "category": "files_and_productivity",
+        "prompt": "Make a note to buy milk",
+        "heard": "make a note to buy milk",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-04-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey make a note to buy milk",
+        "heard": "hey, make a note to buy milk",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-04-p2",
+        "category": "files_and_productivity",
+        "prompt": "can you take a note to buy milk",
+        "heard": "can you take a note to buy milk",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-05",
+        "category": "files_and_productivity",
+        "prompt": "Compose a new email",
+        "heard": "compose a new email",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "compose_gmail",
+        "tools_ran": [
+          "compose_gmail"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-05-p1",
+        "category": "files_and_productivity",
+        "prompt": "write a new email",
+        "heard": "up, write a new email",
+        "hearing_word_accuracy": 0.75,
+        "hearing_word_accuracy_best_record": 0.75,
+        "layer": "misheard",
+        "expected_tool": "compose_gmail",
+        "tools_ran": [
+          "compose_gmail"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:files-05-p2",
+        "category": "files_and_productivity",
+        "prompt": "hey can you write a new email please",
+        "heard": "hey, can you write a new email, please",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "compose_gmail",
+        "tools_ran": [
+          "compose_gmail"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:help-01",
+        "category": "software_help_and_knowledge",
+        "prompt": "What can you do",
+        "heard": "what can you do",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "voxa_help",
+        "tools_ran": [
+          "voxa_help"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:help-02",
+        "category": "software_help_and_knowledge",
+        "prompt": "Help with music",
+        "heard": "help with music",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "voxa_help",
+        "tools_ran": [
+          "voxa_help"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:help-03",
+        "category": "software_help_and_knowledge",
+        "prompt": "What version of Spaced Linux is this",
+        "heard": "what version of Spaced Linux is this",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "check_system_version",
+        "tools_ran": [
+          "check_system_version"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases:help-04",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is seven times eight",
+        "heard": "what is 7 x 8",
+        "hearing_word_accuracy": 0.8,
+        "hearing_word_accuracy_best_record": 0.8,
+        "layer": "misheard",
+        "expected_tool": "calculate",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": [
+          [
+            "times",
+            "x"
+          ]
+        ]
+      },
+      {
+        "case_id": "test_cases:help-05",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is the capital of France",
+        "heard": "what is the capital of France / what is the capital of France",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:desktop2-01",
+        "category": "desktop_apps",
+        "prompt": "Launch the text editor",
+        "heard": "launch the text editor",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:desktop2-02",
+        "category": "desktop_apps",
+        "prompt": "Start the calculator",
+        "heard": "Start the calculator",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:desktop2-03",
+        "category": "desktop_apps",
+        "prompt": "Close the calculator",
+        "heard": "close the calculator",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "close_app",
+        "tools_ran": [
+          "close_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:desktop2-04",
+        "category": "desktop_apps",
+        "prompt": "Open the control center",
+        "heard": "open the control center",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:desktop2-05",
+        "category": "desktop_apps",
+        "prompt": "What's open",
+        "heard": "what's open",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_open_windows",
+        "tools_ran": [
+          "list_open_windows"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-01",
+        "category": "web_and_maps",
+        "prompt": "Open YouTube",
+        "heard": "open YouTube",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_site",
+        "tools_ran": [
+          "open_site"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-02",
+        "category": "web_and_maps",
+        "prompt": "Open Wikipedia",
+        "heard": "open Wikipedia",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_site",
+        "tools_ran": [
+          "open_site"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-03",
+        "category": "web_and_maps",
+        "prompt": "Find the nearest coffee shop",
+        "heard": "find the nearest coffee shop",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "find_nearby",
+        "tools_ran": [
+          "find_nearby"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-04",
+        "category": "web_and_maps",
+        "prompt": "Get walking directions to the park",
+        "heard": "get walking directions to the park",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misanswered",
+        "expected_tool": "directions",
+        "tools_ran": [
+          "directions"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-04-p1",
+        "category": "web_and_maps",
+        "prompt": "can you show me the way to the park",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "directions",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-04-p2",
+        "category": "web_and_maps",
+        "prompt": "hey can you give me walking directions to the park",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "directions",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:web2-05",
+        "category": "web_and_maps",
+        "prompt": "Show me pictures of golden retrievers",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "image_search",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:system2-01",
+        "category": "system_status",
+        "prompt": "What day is it",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "tell_date",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:system2-02",
+        "category": "system_status",
+        "prompt": "Tell me the time",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "tell_time",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:system2-03",
+        "category": "system_status",
+        "prompt": "How much battery is left",
+        "heard": "how much battery is left",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "battery_level",
+        "tools_ran": [
+          "battery_level"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:system2-04",
+        "category": "system_status",
+        "prompt": "How much storage space do I have",
+        "heard": "how much storage space do I have",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "disk_space",
+        "tools_ran": [
+          "disk_space"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:system2-05",
+        "category": "system_status",
+        "prompt": "What version of Spaced Linux is this",
+        "heard": "what version of Spaced Linux is this",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "check_system_version",
+        "tools_ran": [
+          "check_system_version"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-01",
+        "category": "files_and_productivity",
+        "prompt": "Remind me to stretch in two hours",
+        "heard": "remind me to stretch in two hours",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_reminder",
+        "tools_ran": [
+          "set_reminder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-01-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey remind me to stretch in two hours",
+        "heard": "hey, remind me to stretch in two hours",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_reminder",
+        "tools_ran": [
+          "set_reminder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-01-p2",
+        "category": "files_and_productivity",
+        "prompt": "can you remind me to stretch in two hours",
+        "heard": "can you remind me to stretch in two hours",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_reminder",
+        "tools_ran": [
+          "set_reminder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-02",
+        "category": "files_and_productivity",
+        "prompt": "What are my reminders",
+        "heard": "what are my reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_reminders",
+        "tools_ran": [
+          "list_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-02-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey what are my reminders",
+        "heard": "hey, what are my reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_reminders",
+        "tools_ran": [
+          "list_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-02-p2",
+        "category": "files_and_productivity",
+        "prompt": "show me my reminders",
+        "heard": "show me my reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_reminders",
+        "tools_ran": [
+          "list_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-03",
+        "category": "files_and_productivity",
+        "prompt": "Cancel my reminders",
+        "heard": "cancel my reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "cancel_reminders",
+        "tools_ran": [
+          "cancel_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-03-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey cancel my reminders",
+        "heard": "hey, cancel my reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "cancel_reminders",
+        "tools_ran": [
+          "cancel_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-03-p2",
+        "category": "files_and_productivity",
+        "prompt": "cancel all reminders",
+        "heard": "cancel all reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "cancel_reminders",
+        "tools_ran": [
+          "cancel_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-04",
+        "category": "files_and_productivity",
+        "prompt": "Take a note to call the vet",
+        "heard": "take a note to call the vet",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-04-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey take a note to call the vet",
+        "heard": "hey, take a note to call the vet",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-04-p2",
+        "category": "files_and_productivity",
+        "prompt": "can you make a note to call the vet",
+        "heard": "can you make a note to call the vet",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-05",
+        "category": "files_and_productivity",
+        "prompt": "Read my notes",
+        "heard": "read my notes / Bye-bye / Bye-bye",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "read_notes",
+        "tools_ran": [
+          "read_notes"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-05-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey read my notes",
+        "heard": "hey, read my notes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "read_notes",
+        "tools_ran": [
+          "read_notes"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-05-p2",
+        "category": "files_and_productivity",
+        "prompt": "can you show me my notes",
+        "heard": "can you show me my notes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "read_notes",
+        "tools_ran": [
+          "read_notes"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-06",
+        "category": "files_and_productivity",
+        "prompt": "Delete my last note",
+        "heard": "delete my last note",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "delete_last_note",
+        "tools_ran": [
+          "delete_last_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-06-p1",
+        "category": "files_and_productivity",
+        "prompt": "hey delete my last note",
+        "heard": "hey, delete my last note",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misanswered",
+        "expected_tool": "delete_last_note",
+        "tools_ran": [
+          "delete_last_note"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-06-p2",
+        "category": "files_and_productivity",
+        "prompt": "please remove my last note",
+        "heard": "please remove my last note",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misanswered",
+        "expected_tool": "delete_last_note",
+        "tools_ran": [
+          "delete_last_note"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-07",
+        "category": "files_and_productivity",
+        "prompt": "Open my Pictures folder",
+        "heard": "open my pictures folder",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "open_folder",
+        "tools_ran": [
+          "open_folder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-08",
+        "category": "files_and_productivity",
+        "prompt": "What is in my Documents folder",
+        "heard": "what is in my documents folder",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_folder",
+        "tools_ran": [
+          "list_folder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:files2-09",
+        "category": "files_and_productivity",
+        "prompt": "Hide hidden files",
+        "heard": "hide hidden files",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "hidden_files",
+        "tools_ran": [
+          "hidden_files"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-01",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is 15 percent of 80",
+        "heard": "what is 15% of 80",
+        "hearing_word_accuracy": 0.8333,
+        "hearing_word_accuracy_best_record": 0.8333,
+        "layer": "misheard",
+        "expected_tool": "calculate",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-02",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is 144 divided by 12",
+        "heard": "up, what is 144 divided by 12",
+        "hearing_word_accuracy": 0.8889,
+        "hearing_word_accuracy_best_record": 0.8889,
+        "layer": "misheard",
+        "expected_tool": "calculate",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-03",
+        "category": "software_help_and_knowledge",
+        "prompt": "Convert 100 kilometers to miles",
+        "heard": "up, convert 100 kilometers to miles",
+        "hearing_word_accuracy": 0.8333,
+        "hearing_word_accuracy_best_record": 0.8333,
+        "layer": "misheard",
+        "expected_tool": "calculate",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-04",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is the square root of 81",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "calculate",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-05",
+        "category": "software_help_and_knowledge",
+        "prompt": "Help with reminders",
+        "heard": "help with reminders",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "voxa_help",
+        "tools_ran": [
+          "voxa_help"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_2:help2-06",
+        "category": "software_help_and_knowledge",
+        "prompt": "What is the largest planet in the solar system",
+        "heard": "what is the largest planet in the solar system / what is the largest planet in the solar system",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-france-capital",
+        "category": "question",
+        "prompt": "what is the capital of France",
+        "heard": "what is the capital of France / what is the capital of France",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-twelve-times-twelve",
+        "category": "question",
+        "prompt": "what is twelve times twelve",
+        "heard": "what is 12 times 12",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-leap-year-days",
+        "category": "question",
+        "prompt": "how many days are in the leap year 2024",
+        "heard": "how many days are in the leap year 2024 / how many days are in the leap year 2024",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-japan-capital",
+        "category": "question",
+        "prompt": "what is the capital of Japan",
+        "heard": "what is the capital of Japan / what is the capital of Japan",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-divide",
+        "category": "question",
+        "prompt": "what is twenty divided by four",
+        "heard": "what is 20 divided by 4",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-square-root",
+        "category": "question",
+        "prompt": "what is the square root of 144",
+        "heard": "what is the square root of 144",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "",
+        "tools_ran": [
+          "calculate"
+        ],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-spain-capital",
+        "category": "question",
+        "prompt": "what is the capital of Spain",
+        "heard": "what is the capital of Spain / what is the capital of Spain",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-germany-capital",
+        "category": "question",
+        "prompt": "what is the capital of Germany",
+        "heard": "what is the capital of Germany / what is the capital of Germany",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-minutes-hour",
+        "category": "question",
+        "prompt": "how many minutes are in an hour",
+        "heard": "how many minutes are in an hour / how many minutes are in an hour",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-question-half-fifty",
+        "category": "question",
+        "prompt": "what is half of fifty",
+        "heard": "Vatsa, what is half of 50 / Vatsa, what is half of 50",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 0.8,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-set-timer",
+        "category": "command",
+        "prompt": "set a timer for five minutes",
+        "heard": "Set a timer for five minutes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_timer",
+        "tools_ran": [
+          "set_timer"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-set-reminder",
+        "category": "command",
+        "prompt": "remind me to drink water in twenty minutes",
+        "heard": "remind me to drink water in 20 minutes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "set_reminder",
+        "tools_ran": [
+          "set_reminder"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-take-note",
+        "category": "command",
+        "prompt": "take a note to buy milk",
+        "heard": "take a note to buy milk",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "take_note",
+        "tools_ran": [
+          "take_note"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-open-calculator",
+        "category": "command",
+        "prompt": "open the calculator",
+        "heard": "up, open the calculator",
+        "hearing_word_accuracy": 0.6667,
+        "hearing_word_accuracy_best_record": 0.6667,
+        "layer": "misheard",
+        "expected_tool": "open_app",
+        "tools_ran": [
+          "open_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-volume-up",
+        "category": "command",
+        "prompt": "turn the volume up",
+        "heard": "turn the volume up",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "system_volume",
+        "tools_ran": [
+          "system_volume"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-list-add-milk",
+        "category": "command",
+        "prompt": "add milk to my shopping list",
+        "heard": "add milk to my shopping list",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_add",
+        "tools_ran": [
+          "list_add"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-read-notes",
+        "category": "command",
+        "prompt": "read my notes",
+        "heard": "read my notes",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misanswered",
+        "expected_tool": "read_notes",
+        "tools_ran": [
+          "read_notes"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-cancel-timer",
+        "category": "command",
+        "prompt": "cancel my timer",
+        "heard": "Commencell my timer / Commencell my timer",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 0.6667,
+        "layer": "misheard",
+        "expected_tool": "cancel_reminders",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": [
+          [
+            "cancel",
+            "commencell"
+          ]
+        ]
+      },
+      {
+        "case_id": "everyday30:everyday-command-close-calculator",
+        "category": "command",
+        "prompt": "close the calculator",
+        "heard": "close the calculator",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "close_app",
+        "tools_ran": [
+          "close_app"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-command-list-reminders",
+        "category": "command",
+        "prompt": "what reminders do I have",
+        "heard": "what reminders do I have",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_reminders",
+        "tools_ran": [
+          "list_reminders"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-hello",
+        "category": "chat",
+        "prompt": "hello",
+        "heard": "hello / hello",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-how-are-you",
+        "category": "chat",
+        "prompt": "how are you doing",
+        "heard": "how are you doing / how are you doing",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-tell-joke",
+        "category": "chat",
+        "prompt": "tell me a joke",
+        "heard": "tell me a joke / tell me a joke",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-your-name",
+        "category": "chat",
+        "prompt": "what is your name",
+        "heard": "what is your name / what is your name",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-who-are-you",
+        "category": "chat",
+        "prompt": "who are you",
+        "heard": "who are you / who are you",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-nice-to-meet-you",
+        "category": "chat",
+        "prompt": "nice to meet you",
+        "heard": "nice to meet you / nice to meet you",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-thank-you",
+        "category": "chat",
+        "prompt": "thank you",
+        "heard": "thank you / thank you",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-do-you-like-music",
+        "category": "chat",
+        "prompt": "do you like music",
+        "heard": "do you like music / do you like music",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-real-person",
+        "category": "chat",
+        "prompt": "are you a real person",
+        "heard": "are you a real person / are you a real person",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "everyday30:everyday-chat-what-call-you",
+        "category": "chat",
+        "prompt": "what can I call you",
+        "heard": "what can I call you / what can I call you",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misheard",
+        "expected_tool": "",
+        "tools_ran": [],
+        "routed": null,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-directions-01",
+        "category": "web_and_maps",
+        "prompt": "Give me directions from Portland to Seattle",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "directions",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-directions-02",
+        "category": "web_and_maps",
+        "prompt": "Show me the way to the airport",
+        "heard": "show me the way to the airport",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "directions",
+        "tools_ran": [
+          "directions"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-directions-03",
+        "category": "web_and_maps",
+        "prompt": "Route to Denver",
+        "heard": "route to Denver",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "directions",
+        "tools_ran": [
+          "directions"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-local-01",
+        "category": "web_and_maps",
+        "prompt": "Show the local weather",
+        "heard": "",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": null,
+        "layer": "not_heard",
+        "expected_tool": "local_weather",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-local-02",
+        "category": "web_and_maps",
+        "prompt": "What's the weather in Tokyo",
+        "heard": "what's the weather in Tokyo",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "local_weather",
+        "tools_ran": [
+          "local_weather"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-local-03",
+        "category": "web_and_maps",
+        "prompt": "Play the local news",
+        "heard": "Play the local news",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "misanswered",
+        "expected_tool": "local_news",
+        "tools_ran": [
+          "local_news"
+        ],
+        "routed": true,
+        "passed": false,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-local-04",
+        "category": "web_and_maps",
+        "prompt": "Live music tonight in my area",
+        "heard": "like music tonight in my area / like music tonight in my area",
+        "hearing_word_accuracy": 0.0,
+        "hearing_word_accuracy_best_record": 0.8333,
+        "layer": "misheard",
+        "expected_tool": "local_events",
+        "tools_ran": [],
+        "routed": false,
+        "passed": false,
+        "error": "",
+        "confusions": [
+          [
+            "live",
+            "like"
+          ]
+        ]
+      },
+      {
+        "case_id": "test_cases_features:feat-tv-01",
+        "category": "media_controls",
+        "prompt": "Open live TV",
+        "heard": "open live TV",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_tv",
+        "tools_ran": [
+          "play_tv"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-tv-02",
+        "category": "media_controls",
+        "prompt": "Put on France 24",
+        "heard": "put on France 24",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_tv",
+        "tools_ran": [
+          "play_tv"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-tv-03",
+        "category": "media_controls",
+        "prompt": "Play DW News",
+        "heard": "play DW News",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_tv",
+        "tools_ran": [
+          "play_tv"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-radio-01",
+        "category": "media_controls",
+        "prompt": "Play Illinois Street Lounge",
+        "heard": "play Illinois Street Lounge",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_radio",
+        "tools_ran": [
+          "play_radio"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-radio-02",
+        "category": "media_controls",
+        "prompt": "What radio stations do you have",
+        "heard": "what radio stations do you have",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "list_radio",
+        "tools_ran": [
+          "list_radio"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      },
+      {
+        "case_id": "test_cases_features:feat-radio-03",
+        "category": "media_controls",
+        "prompt": "Number two",
+        "heard": "number two",
+        "hearing_word_accuracy": 1.0,
+        "hearing_word_accuracy_best_record": 1.0,
+        "layer": "ok",
+        "expected_tool": "play_radio",
+        "tools_ran": [
+          "play_radio"
+        ],
+        "routed": true,
+        "passed": true,
+        "error": "",
+        "confusions": []
+      }
+    ]
+  },
+  "results": [
+    {
+      "case_id": "test_cases:desktop-01",
+      "category": "desktop_apps",
+      "prompt": "Open the calculator",
+      "transcript": "Opening MACE calculator.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.01,
+      "expected_tool": "open_app",
+      "heard": "open the calculator",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "open the calculator"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:08:43",
+        "heard": "open the calculator",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "calculator"
+        },
+        "ok": true,
+        "speech": "Opening MATE Calculator.",
+        "detail": "/usr/share/applications/mate-calc.desktop",
+        "ms": 104,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 32,
+          "act_ms": 104
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:desktop-02",
+      "category": "desktop_apps",
+      "prompt": "Open the file manager",
+      "transcript": "Opening carder.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.64,
+      "expected_tool": "open_app",
+      "heard": "open the file manager",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "open the file manager"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:08:56",
+        "heard": "open the file manager",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "file browser"
+        },
+        "ok": true,
+        "speech": "Opening Caja.",
+        "detail": "/usr/share/applications/caja-browser.desktop",
+        "ms": 100,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 100
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:desktop-03",
+      "category": "desktop_apps",
+      "prompt": "Open the terminal",
+      "transcript": "Opening main terminal.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.61,
+      "expected_tool": "open_app",
+      "heard": "open the terminal",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "open the terminal"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:09:09",
+        "heard": "open the terminal",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "terminal"
+        },
+        "ok": true,
+        "speech": "Opening MATE Terminal.",
+        "detail": "/usr/share/applications/mate-terminal.desktop",
+        "ms": 101,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 101
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:desktop-04",
+      "category": "desktop_apps",
+      "prompt": "Show the desktop",
+      "transcript": "minimized everything.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 11.92,
+      "expected_tool": "minimize_all",
+      "heard": "show the desktop",
+      "capability": 82,
+      "observed_tools": [
+        "minimize_all"
+      ],
+      "heard_records": [
+        "show the desktop"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:09:21",
+        "heard": "show the desktop",
+        "route": "tool",
+        "tool": "minimize_all",
+        "args": {},
+        "ok": true,
+        "speech": "Minimized everything.",
+        "detail": "",
+        "ms": 63,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 64
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:desktop-05",
+      "category": "desktop_apps",
+      "prompt": "What windows do I have open",
+      "transcript": "You have 10 windows open, 5 terminal windows. Appearance, Two Brave Windows, Calculator and Carger.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 21.34,
+      "expected_tool": "list_open_windows",
+      "heard": "what windows do I have open",
+      "capability": 82,
+      "observed_tools": [
+        "list_open_windows"
+      ],
+      "heard_records": [
+        "what windows do I have open"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:09:34",
+        "heard": "what windows do I have open",
+        "route": "tool",
+        "tool": "list_open_windows",
+        "args": {},
+        "ok": true,
+        "speech": "You have 10 windows open: five Terminal windows, Appearance, two Brave windows, Calculator and Caja.",
+        "detail": "",
+        "ms": 90,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 90
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-01",
+      "category": "web_and_maps",
+      "prompt": "Open Gmail",
+      "transcript": "Opening Gmail.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 11.87,
+      "expected_tool": "open_site",
+      "heard": "open Gmail",
+      "capability": 88,
+      "observed_tools": [
+        "open_site"
+      ],
+      "heard_records": [
+        "open Gmail"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:09:55",
+        "heard": "open Gmail",
+        "route": "tool",
+        "tool": "open_site",
+        "args": {
+          "name": "gmail"
+        },
+        "ok": true,
+        "speech": "Opening gmail.",
+        "detail": "https://mail.google.com/mail/u/0/#inbox",
+        "ms": 35,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 35
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-02",
+      "category": "web_and_maps",
+      "prompt": "Open GitHub",
+      "transcript": "Opening GitHub.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 11.75,
+      "expected_tool": "open_site",
+      "heard": "open GitHub",
+      "capability": 88,
+      "observed_tools": [
+        "open_site"
+      ],
+      "heard_records": [
+        "open GitHub"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:10:06",
+        "heard": "open GitHub",
+        "route": "tool",
+        "tool": "open_site",
+        "args": {
+          "name": "GitHub"
+        },
+        "ok": true,
+        "speech": "Opening GitHub.",
+        "detail": "https://github.com/",
+        "ms": 32,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 30,
+          "act_ms": 32
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-03",
+      "category": "web_and_maps",
+      "prompt": "Get directions to the public library",
+      "transcript": "I don't know the library's address. so I can't give directions. I can search for it if you do. Tell me where you live.",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action directions was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 33.33,
+      "expected_tool": "directions",
+      "heard": "give directions to the public library / give directions to the public library",
+      "capability": 48,
+      "observed_tools": [],
+      "heard_records": [
+        "give directions to the public library",
+        "give directions to the public library"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases:web-03-p1",
+      "category": "web_and_maps",
+      "prompt": "how do I get to the public library",
+      "transcript": "Here are directions to Public Library.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.38,
+      "expected_tool": "directions",
+      "heard": "how do I get to the public library",
+      "capability": 48,
+      "observed_tools": [
+        "directions"
+      ],
+      "heard_records": [
+        "how do I get to the public library"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:10:52",
+        "heard": "how do I get to the public library",
+        "route": "tool",
+        "tool": "directions",
+        "args": {
+          "destination": "public library"
+        },
+        "ok": true,
+        "speech": "Here are directions to public library.",
+        "detail": "https://www.google.com/maps/dir/?api=1&destination=public%20library",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-03-p2",
+      "category": "web_and_maps",
+      "prompt": "please give me directions to the library",
+      "transcript": "Here are directions to the library.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.82,
+      "expected_tool": "directions",
+      "heard": "please give me directions to the library",
+      "capability": 48,
+      "observed_tools": [
+        "directions"
+      ],
+      "heard_records": [
+        "please give me directions to the library"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:11:07",
+        "heard": "please give me directions to the library",
+        "route": "tool",
+        "tool": "directions",
+        "args": {
+          "destination": "the library"
+        },
+        "ok": true,
+        "speech": "Here are directions to the library.",
+        "detail": "https://www.google.com/maps/dir/?api=1&destination=the%20library",
+        "ms": 38,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 38
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-04",
+      "category": "web_and_maps",
+      "prompt": "Find the nearest pharmacy",
+      "transcript": "Here is the nearest pharmacy.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.68,
+      "expected_tool": "find_nearby",
+      "heard": "find the nearest pharmacy",
+      "capability": 47,
+      "observed_tools": [
+        "find_nearby"
+      ],
+      "heard_records": [
+        "find the nearest pharmacy"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:11:20",
+        "heard": "find the nearest pharmacy",
+        "route": "tool",
+        "tool": "find_nearby",
+        "args": {
+          "what": "pharmacy"
+        },
+        "ok": true,
+        "speech": "Here is the nearest pharmacy.",
+        "detail": "https://www.google.com/maps/search/?api=1&query=pharmacy%20near%20me",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:web-05",
+      "category": "web_and_maps",
+      "prompt": "Search for images of the northern lights",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action image_search was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 25.0,
+      "expected_tool": "image_search",
+      "heard": "",
+      "capability": 88,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases:media-01",
+      "category": "media_controls",
+      "prompt": "List the radio stations",
+      "transcript": "I have 15 stations. Which one would you like?",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 19.73,
+      "expected_tool": "list_radio",
+      "heard": "list the radio stations",
+      "capability": 82,
+      "observed_tools": [
+        "list_radio"
+      ],
+      "heard_records": [
+        "list the radio stations"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:12:00",
+        "heard": "list the radio stations",
+        "route": "tool",
+        "tool": "list_radio",
+        "args": {},
+        "ok": true,
+        "speech": "I have 15 stations. Which one would you like?",
+        "detail": "ask-radio\n1. Groove Salad\n2. Drone Zone\n3. Christmas Lounge\n4. Department Store Christmas\n5. Deep Space One\n6. Space Station Soma\n7. Indie Pop Rocks!\n8. Groove Salad Classic\n9. Secret Agent\n10. Lush\n11. Illinois Street Lounge\n12. Bossa Beyond\n13. Bob's Ska Radio\n14. Cowpoke Radio\n15. HPR-2 Classical",
+        "ms": 185,
+        "timings": {
+          "hear_ms": 43,
+          "route_ms": 26,
+          "act_ms": 185
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:media-02",
+      "category": "media_controls",
+      "prompt": "Play ska radio",
+      "transcript": "I do not have a station for place cut. Which station would you like?",
+      "score": 0,
+      "passed": false,
+      "notes": "Action play_radio used the wrong arguments: {'name': {'expected': \"ska|Bob's Ska Radio\", 'actual': 'playscot'}}.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 23.13,
+      "expected_tool": "play_radio",
+      "heard": "PlayScoT Radio",
+      "capability": 82,
+      "observed_tools": [
+        "play_radio"
+      ],
+      "heard_records": [
+        "PlayScoT Radio"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:12:17",
+        "heard": "PlayScoT Radio",
+        "route": "tool",
+        "tool": "play_radio",
+        "args": {
+          "name": "playscot"
+        },
+        "ok": true,
+        "speech": "I do not have a station for playscot. Which station would you like?",
+        "detail": "ask-radio\n1. Groove Salad\n2. Drone Zone\n3. Christmas Lounge\n4. Department Store Christmas\n5. Deep Space One\n6. Space Station Soma\n7. Indie Pop Rocks!\n8. Groove Salad Classic\n9. Secret Agent\n10. Lush\n11. Illinois Street Lounge\n12. Bossa Beyond\n13. Bob's Ska Radio\n14. Cowpoke Radio\n15. HPR-2 Classical",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:media-03",
+      "category": "media_controls",
+      "prompt": "Play classical radio",
+      "transcript": "Playing HPR 2 Classical.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 17.8,
+      "expected_tool": "play_radio",
+      "heard": "play classical radio",
+      "capability": 82,
+      "observed_tools": [
+        "play_radio"
+      ],
+      "heard_records": [
+        "play classical radio"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:12:41",
+        "heard": "play classical radio",
+        "route": "tool",
+        "tool": "play_radio",
+        "args": {
+          "name": "HPR-2 Classical"
+        },
+        "ok": true,
+        "speech": "Playing HPR-2 Classical.",
+        "detail": "http://khpr-ice.streamguys1.com/kipo2",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:media-04",
+      "category": "media_controls",
+      "prompt": "What TV channels do you have",
+      "transcript": "I have 8 live channels. Which one would you like?",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 18.12,
+      "expected_tool": "list_tv",
+      "heard": "what TV channels do you have",
+      "capability": 82,
+      "observed_tools": [
+        "list_tv"
+      ],
+      "heard_records": [
+        "what TV channels do you have"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:12:59",
+        "heard": "what TV channels do you have",
+        "route": "tool",
+        "tool": "list_tv",
+        "args": {},
+        "ok": true,
+        "speech": "I have 8 live channels. Which one would you like?",
+        "detail": "ask-tv\n1. NASA TV\n2. DW News\n3. France 24\n4. Al Jazeera English\n5. RT News\n6. RetroStrange TV\n7. Bloomberg Television\n8. NHK World-Japan",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:media-05",
+      "category": "media_controls",
+      "prompt": "Watch NASA TV",
+      "transcript": "Playing NASA TV.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 17.8,
+      "expected_tool": "play_tv",
+      "heard": "watch NASA TV",
+      "capability": 82,
+      "observed_tools": [
+        "play_tv"
+      ],
+      "heard_records": [
+        "watch NASA TV"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:13:16",
+        "heard": "watch NASA TV",
+        "route": "tool",
+        "tool": "play_tv",
+        "args": {
+          "name": "NASA TV"
+        },
+        "ok": true,
+        "speech": "Playing NASA TV.",
+        "detail": "https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 29,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:system-01",
+      "category": "system_status",
+      "prompt": "What time is it",
+      "transcript": "It's 4.13 in the afternoon.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 14.59,
+      "expected_tool": "tell_time",
+      "heard": "what time is it",
+      "capability": 82,
+      "observed_tools": [
+        "tell_time"
+      ],
+      "heard_records": [
+        "what time is it"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:13:34",
+        "heard": "what time is it",
+        "route": "tool",
+        "tool": "tell_time",
+        "args": {},
+        "ok": true,
+        "speech": "It's 4:13 in the afternoon.",
+        "detail": "",
+        "ms": 4,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 32,
+          "act_ms": 4
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:system-02",
+      "category": "system_status",
+      "prompt": "What is today's date",
+      "transcript": "It's Saturday, the 12th of December, 2026.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.8,
+      "expected_tool": "tell_date",
+      "heard": "what is today's date",
+      "capability": 82,
+      "observed_tools": [
+        "tell_date"
+      ],
+      "heard_records": [
+        "what is today's date"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:13:49",
+        "heard": "what is today's date",
+        "route": "tool",
+        "tool": "tell_date",
+        "args": {},
+        "ok": true,
+        "speech": "It's Saturday, the 12th of December 2026.",
+        "detail": "",
+        "ms": 3,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 4
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:system-03",
+      "category": "system_status",
+      "prompt": "How much disk space is free",
+      "transcript": "You have 6.8 gigabytes free of 468 gigabytes. 1%.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 23.44,
+      "expected_tool": "disk_space",
+      "heard": "how much disk space is free",
+      "capability": 86,
+      "observed_tools": [
+        "disk_space"
+      ],
+      "heard_records": [
+        "how much disk space is free"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:14:03",
+        "heard": "how much disk space is free",
+        "route": "tool",
+        "tool": "disk_space",
+        "args": {},
+        "ok": true,
+        "speech": "You have 6.8 gigabytes free of 468 gigabytes, 1 percent.",
+        "detail": "",
+        "ms": 8,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 8
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:system-04",
+      "category": "system_status",
+      "prompt": "How much memory is free",
+      "transcript": "22 gigabytes of memory are free out of 93 gigabytes.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.21,
+      "expected_tool": "memory_free",
+      "heard": "how much memory is free",
+      "capability": 86,
+      "observed_tools": [
+        "memory_free"
+      ],
+      "heard_records": [
+        "how much memory is free"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:14:26",
+        "heard": "how much memory is free",
+        "route": "tool",
+        "tool": "memory_free",
+        "args": {},
+        "ok": true,
+        "speech": "22 gigabytes of memory are free, out of 93 gigabytes.",
+        "detail": "",
+        "ms": 4,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 4
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:system-05",
+      "category": "system_status",
+      "prompt": "Take a screenshot",
+      "transcript": "Screenshot saved to pictures.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.36,
+      "expected_tool": "take_screenshot",
+      "heard": "take a screenshot",
+      "capability": 82,
+      "observed_tools": [
+        "take_screenshot"
+      ],
+      "heard_records": [
+        "take a screenshot"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:14:42",
+        "heard": "take a screenshot",
+        "route": "tool",
+        "tool": "take_screenshot",
+        "args": {},
+        "ok": true,
+        "speech": "Screenshot saved to Pictures.",
+        "detail": "/home/rhy/Pictures/Screenshot 2026-12-12 16-14-41.png",
+        "ms": 541,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 542
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-01",
+      "category": "files_and_productivity",
+      "prompt": "Open my Documents folder",
+      "transcript": "Opening documents.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.35,
+      "expected_tool": "open_folder",
+      "heard": "open my documents folder",
+      "capability": 83,
+      "observed_tools": [
+        "open_folder"
+      ],
+      "heard_records": [
+        "open my documents folder"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:14:55",
+        "heard": "open my documents folder",
+        "route": "tool",
+        "tool": "open_folder",
+        "args": {
+          "folder": "documents"
+        },
+        "ok": true,
+        "speech": "Opening documents.",
+        "detail": "",
+        "ms": 13,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 14
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-02",
+      "category": "files_and_productivity",
+      "prompt": "What is in the Downloads folder",
+      "transcript": "51 items and downloads, including 141842866025 of F5714CH1AB4CA71. Airship family photos. Artist manager. agreement chat GPT image December 7th, 2026. 0846 4 o'clock pm and chat gpt image december 7 2026. 08 46 19 pm",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 42.83,
+      "expected_tool": "list_folder",
+      "heard": "what is in the Downloads folder",
+      "capability": 83,
+      "observed_tools": [
+        "list_folder"
+      ],
+      "heard_records": [
+        "what is in the Downloads folder"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:15:07",
+        "heard": "what is in the Downloads folder",
+        "route": "tool",
+        "tool": "list_folder",
+        "args": {
+          "folder": "Downloads"
+        },
+        "ok": true,
+        "speech": "51 items in Downloads, including 14184286602 5abef5714c h1 ab4ca71, AirShipFamilyPhotos, Artist Manager Agreement, ChatGPT Image Dec 7, 2026, 08 46 04 PM and ChatGPT Image Dec 7, 2026, 08 46 19 PM.",
+        "detail": "",
+        "ms": 12,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 13
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-03",
+      "category": "files_and_productivity",
+      "prompt": "Show hidden files",
+      "transcript": "Showing Hidden Files.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.53,
+      "expected_tool": "hidden_files",
+      "heard": "show hidden files",
+      "capability": 83,
+      "observed_tools": [
+        "hidden_files"
+      ],
+      "heard_records": [
+        "show hidden files"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:15:50",
+        "heard": "show hidden files",
+        "route": "tool",
+        "tool": "hidden_files",
+        "args": {
+          "show": "on"
+        },
+        "ok": true,
+        "speech": "Showing hidden files.",
+        "detail": "",
+        "ms": 21,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 21
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-04",
+      "category": "files_and_productivity",
+      "prompt": "Make a note to buy milk",
+      "transcript": "I made a note. Buy milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.33,
+      "expected_tool": "take_note",
+      "heard": "make a note to buy milk",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "make a note to buy milk"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:16:02",
+        "heard": "make a note to buy milk",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "buy milk"
+        },
+        "ok": true,
+        "speech": "I made a note: buy milk.",
+        "detail": "",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-04-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey make a note to buy milk",
+      "transcript": "I made a note. Buy milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.23,
+      "expected_tool": "take_note",
+      "heard": "hey, make a note to buy milk",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "hey, make a note to buy milk"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:16:16",
+        "heard": "hey, make a note to buy milk",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "buy milk"
+        },
+        "ok": true,
+        "speech": "I made a note: buy milk.",
+        "detail": "",
+        "ms": 16,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 17
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-04-p2",
+      "category": "files_and_productivity",
+      "prompt": "can you take a note to buy milk",
+      "transcript": "I made a note. Buy milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.53,
+      "expected_tool": "take_note",
+      "heard": "can you take a note to buy milk",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "can you take a note to buy milk"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:16:29",
+        "heard": "can you take a note to buy milk",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "buy milk"
+        },
+        "ok": true,
+        "speech": "I made a note: buy milk.",
+        "detail": "",
+        "ms": 16,
+        "timings": {
+          "hear_ms": 2,
+          "route_ms": 28,
+          "act_ms": 17
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-05",
+      "category": "files_and_productivity",
+      "prompt": "Compose a new email",
+      "transcript": "Opening a new Gmail message.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.75,
+      "expected_tool": "compose_gmail",
+      "heard": "compose a new email",
+      "capability": 2,
+      "observed_tools": [
+        "compose_gmail"
+      ],
+      "heard_records": [
+        "compose a new email"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:16:43",
+        "heard": "compose a new email",
+        "route": "tool",
+        "tool": "compose_gmail",
+        "args": {},
+        "ok": true,
+        "speech": "Opening a new Gmail message.",
+        "detail": "https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1",
+        "ms": 37,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 37
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-05-p1",
+      "category": "files_and_productivity",
+      "prompt": "write a new email",
+      "transcript": "Opening a new Gmail message.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.56,
+      "expected_tool": "compose_gmail",
+      "heard": "up, write a new email",
+      "capability": 2,
+      "observed_tools": [
+        "compose_gmail"
+      ],
+      "heard_records": [
+        "up, write a new email"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:16:57",
+        "heard": "up, write a new email",
+        "route": "tool",
+        "tool": "compose_gmail",
+        "args": {},
+        "ok": true,
+        "speech": "Opening a new Gmail message.",
+        "detail": "https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 65,
+          "route_ms": 29,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:files-05-p2",
+      "category": "files_and_productivity",
+      "prompt": "hey can you write a new email please",
+      "transcript": "Opening a new Gmail message.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.08,
+      "expected_tool": "compose_gmail",
+      "heard": "hey, can you write a new email, please",
+      "capability": 2,
+      "observed_tools": [
+        "compose_gmail"
+      ],
+      "heard_records": [
+        "hey, can you write a new email, please"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:17:12",
+        "heard": "hey, can you write a new email, please",
+        "route": "tool",
+        "tool": "compose_gmail",
+        "args": {},
+        "ok": true,
+        "speech": "Opening a new Gmail message.",
+        "detail": "https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 68,
+          "route_ms": 30,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:help-01",
+      "category": "software_help_and_knowledge",
+      "prompt": "What can you do",
+      "transcript": "I can open and control your programs. Manage files. play music and video search and shop on the web type and tidy what you write and keep timers and reminders Ask me, for example, what can you do with files?",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 30.33,
+      "expected_tool": "voxa_help",
+      "heard": "what can you do",
+      "capability": 82,
+      "observed_tools": [
+        "voxa_help"
+      ],
+      "heard_records": [
+        "what can you do"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:17:25",
+        "heard": "what can you do",
+        "route": "tool",
+        "tool": "voxa_help",
+        "args": {},
+        "ok": true,
+        "speech": "I can open and control your programs, manage files, play music and video, search and shop on the web, type and tidy what you write, and keep timers and reminders. Ask me, for example: what can you do with files?",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:help-02",
+      "category": "software_help_and_knowledge",
+      "prompt": "Help with music",
+      "transcript": "I can play music in video without adverts and control the volume. Try saying, play Dirty Old Town by the Pogues, or pause the music, or volume up.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 23.5,
+      "expected_tool": "voxa_help",
+      "heard": "help with music",
+      "capability": 82,
+      "observed_tools": [
+        "voxa_help"
+      ],
+      "heard_records": [
+        "help with music"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:17:55",
+        "heard": "help with music",
+        "route": "tool",
+        "tool": "voxa_help",
+        "args": {
+          "topic": "music"
+        },
+        "ok": true,
+        "speech": "I can play music and video without adverts and control the volume. Try saying: play Dirty Old Town by the Pogues, or pause the music, or volume up.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 29,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:help-03",
+      "category": "software_help_and_knowledge",
+      "prompt": "What version of Spaced Linux is this",
+      "transcript": "This computer is on Spaced Linux 12.26. The latest is 12.26.1. Say, update space Linux.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 32.52,
+      "expected_tool": "check_system_version",
+      "heard": "what version of Spaced Linux is this",
+      "capability": 84,
+      "observed_tools": [
+        "check_system_version"
+      ],
+      "heard_records": [
+        "what version of Spaced Linux is this"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:18:19",
+        "heard": "what version of Spaced Linux is this",
+        "route": "tool",
+        "tool": "check_system_version",
+        "args": {},
+        "ok": true,
+        "speech": "This computer is on Spaced Linux 12.26. The latest is 12.26.1. Say: update Spaced Linux.",
+        "detail": "",
+        "ms": 197,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 198
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:help-04",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is seven times eight",
+      "transcript": "7 times 8 is 56.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 16.29,
+      "expected_tool": "calculate",
+      "heard": "what is 7 x 8",
+      "capability": 32,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "what is 7 x 8"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:18:52",
+        "heard": "what is 7 x 8",
+        "route": "tool",
+        "tool": "calculate",
+        "args": {
+          "expression": "what is 7 x 8"
+        },
+        "ok": true,
+        "speech": "7 times 8 is 56.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases:help-05",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is the capital of France",
+      "transcript": "Paris is the capital of France. as the sources confirm.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 20.2,
+      "expected_tool": "",
+      "heard": "what is the capital of France / what is the capital of France",
+      "capability": 32,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the capital of France",
+        "what is the capital of France"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:desktop2-01",
+      "category": "desktop_apps",
+      "prompt": "Launch the text editor",
+      "transcript": "Opening bloomer.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.25,
+      "expected_tool": "open_app",
+      "heard": "launch the text editor",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "launch the text editor"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:19:28",
+        "heard": "launch the text editor",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "text editor"
+        },
+        "ok": true,
+        "speech": "Opening Pluma.",
+        "detail": "/usr/share/applications/pluma.desktop",
+        "ms": 101,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 29,
+          "act_ms": 101
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:desktop2-02",
+      "category": "desktop_apps",
+      "prompt": "Start the calculator",
+      "transcript": "Opening MACE calculator.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.42,
+      "expected_tool": "open_app",
+      "heard": "Start the calculator",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "Start the calculator"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:19:41",
+        "heard": "Start the calculator",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "calculator"
+        },
+        "ok": true,
+        "speech": "Opening MATE Calculator.",
+        "detail": "/usr/share/applications/mate-calc.desktop",
+        "ms": 102,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 33,
+          "act_ms": 102
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:desktop2-03",
+      "category": "desktop_apps",
+      "prompt": "Close the calculator",
+      "transcript": "Closing calculator.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 12.24,
+      "expected_tool": "close_app",
+      "heard": "close the calculator",
+      "capability": 81,
+      "observed_tools": [
+        "close_app"
+      ],
+      "heard_records": [
+        "close the calculator"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:19:53",
+        "heard": "close the calculator",
+        "route": "tool",
+        "tool": "close_app",
+        "args": {
+          "name": "calculator"
+        },
+        "ok": true,
+        "speech": "Closing calculator.",
+        "detail": "",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:desktop2-04",
+      "category": "desktop_apps",
+      "prompt": "Open the control center",
+      "transcript": "Opening control center.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.77,
+      "expected_tool": "open_app",
+      "heard": "open the control center",
+      "capability": 81,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "open the control center"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:20:06",
+        "heard": "open the control center",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "control center"
+        },
+        "ok": true,
+        "speech": "Opening Control Center.",
+        "detail": "/usr/share/applications/matecc.desktop",
+        "ms": 100,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 100
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:desktop2-05",
+      "category": "desktop_apps",
+      "prompt": "What's open",
+      "transcript": "You have 13 windows open, 5 terminal windows. Appearance, do you card your windows? two brave windows, VLC, Plumer, and one more.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 30.5,
+      "expected_tool": "list_open_windows",
+      "heard": "what's open",
+      "capability": 82,
+      "observed_tools": [
+        "list_open_windows"
+      ],
+      "heard_records": [
+        "what's open"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:20:19",
+        "heard": "what's open",
+        "route": "tool",
+        "tool": "list_open_windows",
+        "args": {},
+        "ok": true,
+        "speech": "You have 13 windows open: five Terminal windows, Appearance, two Caja windows, two Brave windows, Vlc, Pluma and 1 more.",
+        "detail": "",
+        "ms": 93,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 94
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:web2-01",
+      "category": "web_and_maps",
+      "prompt": "Open YouTube",
+      "transcript": "opening YouTube.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.28,
+      "expected_tool": "open_site",
+      "heard": "open YouTube",
+      "capability": 88,
+      "observed_tools": [
+        "open_site"
+      ],
+      "heard_records": [
+        "open YouTube"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:20:51",
+        "heard": "open YouTube",
+        "route": "tool",
+        "tool": "open_site",
+        "args": {
+          "name": "YouTube"
+        },
+        "ok": true,
+        "speech": "Opening YouTube.",
+        "detail": "https://www.youtube.com/",
+        "ms": 38,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 38
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:web2-02",
+      "category": "web_and_maps",
+      "prompt": "Open Wikipedia",
+      "transcript": "Opening Wikipedia.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.94,
+      "expected_tool": "open_site",
+      "heard": "open Wikipedia",
+      "capability": 88,
+      "observed_tools": [
+        "open_site"
+      ],
+      "heard_records": [
+        "open Wikipedia"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:21:04",
+        "heard": "open Wikipedia",
+        "route": "tool",
+        "tool": "open_site",
+        "args": {
+          "name": "Wikipedia"
+        },
+        "ok": true,
+        "speech": "Opening Wikipedia.",
+        "detail": "https://en.wikipedia.org/",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:web2-03",
+      "category": "web_and_maps",
+      "prompt": "Find the nearest coffee shop",
+      "transcript": "Here is the nearest coffee shop.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.57,
+      "expected_tool": "find_nearby",
+      "heard": "find the nearest coffee shop",
+      "capability": 47,
+      "observed_tools": [
+        "find_nearby"
+      ],
+      "heard_records": [
+        "find the nearest coffee shop"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:21:18",
+        "heard": "find the nearest coffee shop",
+        "route": "tool",
+        "tool": "find_nearby",
+        "args": {
+          "what": "coffee shop"
+        },
+        "ok": true,
+        "speech": "Here is the nearest coffee shop.",
+        "detail": "https://www.google.com/maps/search/?api=1&query=coffee%20shop%20near%20me",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:web2-04",
+      "category": "web_and_maps",
+      "prompt": "Get walking directions to the park",
+      "transcript": "Here I will",
+      "score": 28,
+      "passed": false,
+      "notes": "Voxa said \"Here are walking directions to the park.\" but only 29% of it was heard through the microphone.",
+      "method": "reply_match",
+      "error": "",
+      "duration_seconds": 15.29,
+      "expected_tool": "directions",
+      "heard": "get walking directions to the park",
+      "capability": 48,
+      "observed_tools": [
+        "directions"
+      ],
+      "heard_records": [
+        "get walking directions to the park"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:21:33",
+        "heard": "get walking directions to the park",
+        "route": "tool",
+        "tool": "directions",
+        "args": {
+          "destination": "the park",
+          "mode": "walking"
+        },
+        "ok": true,
+        "speech": "Here are walking directions to the park.",
+        "detail": "https://www.google.com/maps/dir/?api=1&destination=the%20park&travelmode=walking",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 83,
+          "route_ms": 28,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:web2-04-p1",
+      "category": "web_and_maps",
+      "prompt": "can you show me the way to the park",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action directions was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 24.93,
+      "expected_tool": "directions",
+      "heard": "",
+      "capability": 48,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:web2-04-p2",
+      "category": "web_and_maps",
+      "prompt": "hey can you give me walking directions to the park",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action directions was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 25.59,
+      "expected_tool": "directions",
+      "heard": "",
+      "capability": 48,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:web2-05",
+      "category": "web_and_maps",
+      "prompt": "Show me pictures of golden retrievers",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action image_search was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 25.15,
+      "expected_tool": "image_search",
+      "heard": "",
+      "capability": 88,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:system2-01",
+      "category": "system_status",
+      "prompt": "What day is it",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action tell_date was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 14.02,
+      "expected_tool": "tell_date",
+      "heard": "",
+      "capability": 82,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:system2-02",
+      "category": "system_status",
+      "prompt": "Tell me the time",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action tell_time was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 24.16,
+      "expected_tool": "tell_time",
+      "heard": "",
+      "capability": 82,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:system2-03",
+      "category": "system_status",
+      "prompt": "How much battery is left",
+      "transcript": "This computer has no battery.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.36,
+      "expected_tool": "battery_level",
+      "heard": "how much battery is left",
+      "capability": 86,
+      "observed_tools": [
+        "battery_level"
+      ],
+      "heard_records": [
+        "how much battery is left"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:23:40",
+        "heard": "how much battery is left",
+        "route": "tool",
+        "tool": "battery_level",
+        "args": {},
+        "ok": true,
+        "speech": "This computer has no battery.",
+        "detail": "",
+        "ms": 5,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 31,
+          "act_ms": 6
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:system2-04",
+      "category": "system_status",
+      "prompt": "How much storage space do I have",
+      "transcript": "You have 7.4 gigabytes free of 468 gigabytes, 2%. Yeah",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 26.59,
+      "expected_tool": "disk_space",
+      "heard": "how much storage space do I have",
+      "capability": 86,
+      "observed_tools": [
+        "disk_space"
+      ],
+      "heard_records": [
+        "how much storage space do I have"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:23:53",
+        "heard": "how much storage space do I have",
+        "route": "tool",
+        "tool": "disk_space",
+        "args": {},
+        "ok": true,
+        "speech": "You have 7.4 gigabytes free of 468 gigabytes, 2 percent.",
+        "detail": "",
+        "ms": 7,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 7
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:system2-05",
+      "category": "system_status",
+      "prompt": "What version of Spaced Linux is this",
+      "transcript": "This computer is on space Linux 12.2 The latest is 12.26.1. Say, update space Linux.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 27.85,
+      "expected_tool": "check_system_version",
+      "heard": "what version of Spaced Linux is this",
+      "capability": 84,
+      "observed_tools": [
+        "check_system_version"
+      ],
+      "heard_records": [
+        "what version of Spaced Linux is this"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:24:20",
+        "heard": "what version of Spaced Linux is this",
+        "route": "tool",
+        "tool": "check_system_version",
+        "args": {},
+        "ok": true,
+        "speech": "This computer is on Spaced Linux 12.26. The latest is 12.26.1. Say: update Spaced Linux.",
+        "detail": "",
+        "ms": 214,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 23,
+          "act_ms": 214
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-01",
+      "category": "files_and_productivity",
+      "prompt": "Remind me to stretch in two hours",
+      "transcript": "I'll remind you at 6.24 p.m. to stretch.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.46,
+      "expected_tool": "set_reminder",
+      "heard": "remind me to stretch in two hours",
+      "capability": 24,
+      "observed_tools": [
+        "set_reminder"
+      ],
+      "heard_records": [
+        "remind me to stretch in two hours"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:24:47",
+        "heard": "remind me to stretch in two hours",
+        "route": "tool",
+        "tool": "set_reminder",
+        "args": {
+          "when": "two hours",
+          "text": "stretch"
+        },
+        "ok": true,
+        "speech": "I'll remind you at 6:24 PM to stretch.",
+        "detail": "2026-12-12T18:24:47",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 30,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-01-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey remind me to stretch in two hours",
+      "transcript": "I'll remind you at 6.25pm to stretch.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 18.4,
+      "expected_tool": "set_reminder",
+      "heard": "hey, remind me to stretch in two hours",
+      "capability": 24,
+      "observed_tools": [
+        "set_reminder"
+      ],
+      "heard_records": [
+        "hey, remind me to stretch in two hours"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:25:03",
+        "heard": "hey, remind me to stretch in two hours",
+        "route": "tool",
+        "tool": "set_reminder",
+        "args": {
+          "when": "two hours",
+          "text": "stretch"
+        },
+        "ok": true,
+        "speech": "I'll remind you at 6:25 PM to stretch.",
+        "detail": "2026-12-12T18:25:03",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-01-p2",
+      "category": "files_and_productivity",
+      "prompt": "can you remind me to stretch in two hours",
+      "transcript": "I'll remind you at 6.25pm to stretch.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.24,
+      "expected_tool": "set_reminder",
+      "heard": "can you remind me to stretch in two hours",
+      "capability": 24,
+      "observed_tools": [
+        "set_reminder"
+      ],
+      "heard_records": [
+        "can you remind me to stretch in two hours"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:25:22",
+        "heard": "can you remind me to stretch in two hours",
+        "route": "tool",
+        "tool": "set_reminder",
+        "args": {
+          "when": "two hours",
+          "text": "stretch"
+        },
+        "ok": true,
+        "speech": "I'll remind you at 6:25 PM to stretch.",
+        "detail": "2026-12-12T18:25:22",
+        "ms": 1,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 41,
+          "act_ms": 2
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-02",
+      "category": "files_and_productivity",
+      "prompt": "What are my reminders",
+      "transcript": "You have three reminders. Stretch at 6.24 p.m. Stretch at 6.25 p.m. Stretch at 6.25 p.m.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 21.64,
+      "expected_tool": "list_reminders",
+      "heard": "what are my reminders",
+      "capability": 24,
+      "observed_tools": [
+        "list_reminders"
+      ],
+      "heard_records": [
+        "what are my reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:25:35",
+        "heard": "what are my reminders",
+        "route": "tool",
+        "tool": "list_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "You have 3 reminders: stretch at 6:24 PM, stretch at 6:25 PM, stretch at 6:25 PM.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-02-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey what are my reminders",
+      "transcript": "You have three reminders. Stretch at 6.24pm. Stretch at 6.25pm. Stretch at 6.25pm.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 20.67,
+      "expected_tool": "list_reminders",
+      "heard": "hey, what are my reminders",
+      "capability": 24,
+      "observed_tools": [
+        "list_reminders"
+      ],
+      "heard_records": [
+        "hey, what are my reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:25:57",
+        "heard": "hey, what are my reminders",
+        "route": "tool",
+        "tool": "list_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "You have 3 reminders: stretch at 6:24 PM, stretch at 6:25 PM, stretch at 6:25 PM.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-02-p2",
+      "category": "files_and_productivity",
+      "prompt": "show me my reminders",
+      "transcript": "You have three reminders. Stretch at 6.24 p.m. Stretch at 6.25 p.m. Stretch at 6.25 p.m.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 28.35,
+      "expected_tool": "list_reminders",
+      "heard": "show me my reminders",
+      "capability": 24,
+      "observed_tools": [
+        "list_reminders"
+      ],
+      "heard_records": [
+        "show me my reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:26:23",
+        "heard": "show me my reminders",
+        "route": "tool",
+        "tool": "list_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "You have 3 reminders: stretch at 6:24 PM, stretch at 6:25 PM, stretch at 6:25 PM.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 22,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-03",
+      "category": "files_and_productivity",
+      "prompt": "Cancel my reminders",
+      "transcript": "Cancelled three reminders.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.35,
+      "expected_tool": "cancel_reminders",
+      "heard": "cancel my reminders",
+      "capability": 24,
+      "observed_tools": [
+        "cancel_reminders"
+      ],
+      "heard_records": [
+        "cancel my reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:26:47",
+        "heard": "cancel my reminders",
+        "route": "tool",
+        "tool": "cancel_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "Cancelled 3 reminders.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 43,
+          "route_ms": 24,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-03-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey cancel my reminders",
+      "transcript": "There is nothing to cancel.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.31,
+      "expected_tool": "cancel_reminders",
+      "heard": "hey, cancel my reminders",
+      "capability": 24,
+      "observed_tools": [
+        "cancel_reminders"
+      ],
+      "heard_records": [
+        "hey, cancel my reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:27:00",
+        "heard": "hey, cancel my reminders",
+        "route": "tool",
+        "tool": "cancel_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "There was nothing to cancel.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-03-p2",
+      "category": "files_and_productivity",
+      "prompt": "cancel all reminders",
+      "transcript": "There was nothing to cancel.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 12.26,
+      "expected_tool": "cancel_reminders",
+      "heard": "cancel all reminders",
+      "capability": 24,
+      "observed_tools": [
+        "cancel_reminders"
+      ],
+      "heard_records": [
+        "cancel all reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:27:13",
+        "heard": "cancel all reminders",
+        "route": "tool",
+        "tool": "cancel_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "There was nothing to cancel.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 22,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-04",
+      "category": "files_and_productivity",
+      "prompt": "Take a note to call the vet",
+      "transcript": "I made notes. Call the vet.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.02,
+      "expected_tool": "take_note",
+      "heard": "take a note to call the vet",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "take a note to call the vet"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:27:25",
+        "heard": "take a note to call the vet",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "call the vet"
+        },
+        "ok": true,
+        "speech": "I made a note: call the vet.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-04-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey take a note to call the vet",
+      "transcript": "I made note, call the vet.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.0,
+      "expected_tool": "take_note",
+      "heard": "hey, take a note to call the vet",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "hey, take a note to call the vet"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:27:40",
+        "heard": "hey, take a note to call the vet",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "call the vet"
+        },
+        "ok": true,
+        "speech": "I made a note: call the vet.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 38,
+          "route_ms": 27,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-04-p2",
+      "category": "files_and_productivity",
+      "prompt": "can you make a note to call the vet",
+      "transcript": "I made note, call the vet.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.13,
+      "expected_tool": "take_note",
+      "heard": "can you make a note to call the vet",
+      "capability": 30,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "can you make a note to call the vet"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:27:53",
+        "heard": "can you make a note to call the vet",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "call the vet"
+        },
+        "ok": true,
+        "speech": "I made a note: call the vet.",
+        "detail": "",
+        "ms": 13,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 14
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-05",
+      "category": "files_and_productivity",
+      "prompt": "Read my notes",
+      "transcript": "You have 16 notes. The latest are... Call the vet. Call the vet. That. Bye now.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 36.53,
+      "expected_tool": "read_notes",
+      "heard": "read my notes / Bye-bye / Bye-bye",
+      "capability": 30,
+      "observed_tools": [
+        "read_notes"
+      ],
+      "heard_records": [
+        "read my notes",
+        "Bye-bye",
+        "Bye-bye"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:28:06",
+        "heard": "read my notes",
+        "route": "tool",
+        "tool": "read_notes",
+        "args": {},
+        "ok": true,
+        "speech": "You have 16 notes. The latest are: Call the vet. Call the vet. Call the vet. Buy milk. Buy milk.",
+        "detail": "",
+        "ms": 10,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 11
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-05-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey read my notes",
+      "transcript": "You have 16 notes. The latest are... Call the vet. Call the vet. Call the vet. Buy milk. Buy milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 40.33,
+      "expected_tool": "read_notes",
+      "heard": "hey, read my notes",
+      "capability": 30,
+      "observed_tools": [
+        "read_notes"
+      ],
+      "heard_records": [
+        "hey, read my notes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:28:44",
+        "heard": "hey, read my notes",
+        "route": "tool",
+        "tool": "read_notes",
+        "args": {},
+        "ok": true,
+        "speech": "You have 16 notes. The latest are: Call the vet. Call the vet. Call the vet. Buy milk. Buy milk.",
+        "detail": "",
+        "ms": 10,
+        "timings": {
+          "hear_ms": 34,
+          "route_ms": 22,
+          "act_ms": 10
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-05-p2",
+      "category": "files_and_productivity",
+      "prompt": "can you show me my notes",
+      "transcript": "You have 16 notes. The latest are Call the Bat. Call the Bat. Cool the bed. Buy milk. Bye, Milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "Heard the reply; the expected words are in what Voxa said: \"You have 16 notes. The latest are: Call the vet. Call the vet. Call the vet. Buy milk. Buy milk.\"",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 33.99,
+      "expected_tool": "read_notes",
+      "heard": "can you show me my notes",
+      "capability": 30,
+      "observed_tools": [
+        "read_notes"
+      ],
+      "heard_records": [
+        "can you show me my notes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:29:23",
+        "heard": "can you show me my notes",
+        "route": "tool",
+        "tool": "read_notes",
+        "args": {},
+        "ok": true,
+        "speech": "You have 16 notes. The latest are: Call the vet. Call the vet. Call the vet. Buy milk. Buy milk.",
+        "detail": "",
+        "ms": 10,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 11
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-06",
+      "category": "files_and_productivity",
+      "prompt": "Delete my last note",
+      "transcript": "Deleted the note. Call the vet.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.31,
+      "expected_tool": "delete_last_note",
+      "heard": "delete my last note",
+      "capability": 30,
+      "observed_tools": [
+        "delete_last_note"
+      ],
+      "heard_records": [
+        "delete my last note"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:29:57",
+        "heard": "delete my last note",
+        "route": "tool",
+        "tool": "delete_last_note",
+        "args": {},
+        "ok": true,
+        "speech": "Deleted the note: Call the vet.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-06-p1",
+      "category": "files_and_productivity",
+      "prompt": "hey delete my last note",
+      "transcript": "Thank you.",
+      "score": 25,
+      "passed": false,
+      "notes": "Voxa said \"Deleted the note: Call the vet.\" but only 25% of it was heard through the microphone.",
+      "method": "reply_match",
+      "error": "",
+      "duration_seconds": 14.58,
+      "expected_tool": "delete_last_note",
+      "heard": "hey, delete my last note",
+      "capability": 30,
+      "observed_tools": [
+        "delete_last_note"
+      ],
+      "heard_records": [
+        "hey, delete my last note"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:30:17",
+        "heard": "hey, delete my last note",
+        "route": "tool",
+        "tool": "delete_last_note",
+        "args": {},
+        "ok": true,
+        "speech": "Deleted the note: Call the vet.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 44,
+          "route_ms": 25,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-06-p2",
+      "category": "files_and_productivity",
+      "prompt": "please remove my last note",
+      "transcript": "So leave it to know, call the bat.",
+      "score": 57,
+      "passed": false,
+      "notes": "Voxa said \"Deleted the note: Call the vet.\" but only 57% of it was heard through the microphone.",
+      "method": "reply_match",
+      "error": "",
+      "duration_seconds": 13.52,
+      "expected_tool": "delete_last_note",
+      "heard": "please remove my last note",
+      "capability": 30,
+      "observed_tools": [
+        "delete_last_note"
+      ],
+      "heard_records": [
+        "please remove my last note"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:30:25",
+        "heard": "please remove my last note",
+        "route": "tool",
+        "tool": "delete_last_note",
+        "args": {},
+        "ok": true,
+        "speech": "Deleted the note: Call the vet.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-07",
+      "category": "files_and_productivity",
+      "prompt": "Open my Pictures folder",
+      "transcript": "Opening pictures.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.56,
+      "expected_tool": "open_folder",
+      "heard": "open my pictures folder",
+      "capability": 83,
+      "observed_tools": [
+        "open_folder"
+      ],
+      "heard_records": [
+        "open my pictures folder"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:30:40",
+        "heard": "open my pictures folder",
+        "route": "tool",
+        "tool": "open_folder",
+        "args": {
+          "folder": "pictures"
+        },
+        "ok": true,
+        "speech": "Opening pictures.",
+        "detail": "",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 71,
+          "route_ms": 28,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-08",
+      "category": "files_and_productivity",
+      "prompt": "What is in my Documents folder",
+      "transcript": "33 items and documents, including 1026 in-person. 1126 Inverses. Always on AI. Caribbean Blue and Document.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 25.81,
+      "expected_tool": "list_folder",
+      "heard": "what is in my documents folder",
+      "capability": 83,
+      "observed_tools": [
+        "list_folder"
+      ],
+      "heard_records": [
+        "what is in my documents folder"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:30:53",
+        "heard": "what is in my documents folder",
+        "route": "tool",
+        "tool": "list_folder",
+        "args": {
+          "folder": "documents"
+        },
+        "ok": true,
+        "speech": "33 items in documents, including 1026invoices, 1126invoices, AlwaysOnAI, Carribean Blue and Document.",
+        "detail": "",
+        "ms": 11,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 11
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:files2-09",
+      "category": "files_and_productivity",
+      "prompt": "Hide hidden files",
+      "transcript": "hiding hidden files",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.79,
+      "expected_tool": "hidden_files",
+      "heard": "hide hidden files",
+      "capability": 83,
+      "observed_tools": [
+        "hidden_files"
+      ],
+      "heard_records": [
+        "hide hidden files"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:31:20",
+        "heard": "hide hidden files",
+        "route": "tool",
+        "tool": "hidden_files",
+        "args": {
+          "show": "off"
+        },
+        "ok": true,
+        "speech": "Hiding hidden files.",
+        "detail": "",
+        "ms": 31,
+        "timings": {
+          "hear_ms": 34,
+          "route_ms": 26,
+          "act_ms": 32
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:help2-01",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is 15 percent of 80",
+      "transcript": "15% of 80 is 12.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 19.37,
+      "expected_tool": "calculate",
+      "heard": "what is 15% of 80",
+      "capability": 32,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "what is 15% of 80"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:31:37",
+        "heard": "what is 15% of 80",
+        "route": "tool",
+        "tool": "calculate",
+        "args": {
+          "expression": "what is 15% of 80"
+        },
+        "ok": true,
+        "speech": "15 percent of 80 is 12.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 45,
+          "route_ms": 26,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:help2-02",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is 144 divided by 12",
+      "transcript": "144 divided by 12 is 12.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.38,
+      "expected_tool": "calculate",
+      "heard": "up, what is 144 divided by 12",
+      "capability": 32,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "up, what is 144 divided by 12"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:31:53",
+        "heard": "up, what is 144 divided by 12",
+        "route": "tool",
+        "tool": "calculate",
+        "args": {
+          "expression": "what is 144 divided by 12"
+        },
+        "ok": true,
+        "speech": "144 divided by 12 is 12.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 27,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:help2-03",
+      "category": "software_help_and_knowledge",
+      "prompt": "Convert 100 kilometers to miles",
+      "transcript": "62.14 miles",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.52,
+      "expected_tool": "calculate",
+      "heard": "up, convert 100 kilometers to miles",
+      "capability": 32,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "up, convert 100 kilometers to miles"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:32:07",
+        "heard": "up, convert 100 kilometers to miles",
+        "route": "tool",
+        "tool": "calculate",
+        "args": {
+          "expression": "convert 100 kilometers to miles"
+        },
+        "ok": true,
+        "speech": "62.14 miles.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:help2-04",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is the square root of 81",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action calculate was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 24.79,
+      "expected_tool": "calculate",
+      "heard": "",
+      "capability": 32,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_2:help2-05",
+      "category": "software_help_and_knowledge",
+      "prompt": "Help with reminders",
+      "transcript": "I can set timers and reminders and run routines you teach me. Try saying, set a timer for 5 minutes or remind me at 3 to call Bob or... cancel my reminders.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 26.74,
+      "expected_tool": "voxa_help",
+      "heard": "help with reminders",
+      "capability": 82,
+      "observed_tools": [
+        "voxa_help"
+      ],
+      "heard_records": [
+        "help with reminders"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:32:45",
+        "heard": "help with reminders",
+        "route": "tool",
+        "tool": "voxa_help",
+        "args": {
+          "topic": "reminders"
+        },
+        "ok": true,
+        "speech": "I can set timers and reminders and run routines you teach me. Try saying: set a timer for five minutes, or remind me at three to call Bob, or cancel my reminders.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_2:help2-06",
+      "category": "software_help_and_knowledge",
+      "prompt": "What is the largest planet in the solar system",
+      "transcript": "The largest planet in the solar system is Jupiter.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 19.41,
+      "expected_tool": "",
+      "heard": "what is the largest planet in the solar system / what is the largest planet in the solar system",
+      "capability": 32,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the largest planet in the solar system",
+        "what is the largest planet in the solar system"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-france-capital",
+      "category": "question",
+      "prompt": "what is the capital of France",
+      "transcript": "The capital of France is Paris.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.85,
+      "expected_tool": "",
+      "heard": "what is the capital of France / what is the capital of France",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the capital of France",
+        "what is the capital of France"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-twelve-times-twelve",
+      "category": "question",
+      "prompt": "what is twelve times twelve",
+      "transcript": "12 times 12 is 144.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 27.63,
+      "expected_tool": "",
+      "heard": "what is 12 times 12",
+      "capability": 0,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "what is 12 times 12"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-leap-year-days",
+      "category": "question",
+      "prompt": "how many days are in the leap year 2024",
+      "transcript": "Your notes say there have been many. 2024 has 366 days.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 23.49,
+      "expected_tool": "",
+      "heard": "how many days are in the leap year 2024 / how many days are in the leap year 2024",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "how many days are in the leap year 2024",
+        "how many days are in the leap year 2024"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-japan-capital",
+      "category": "question",
+      "prompt": "what is the capital of Japan",
+      "transcript": "The capital of Japan is Tokyo.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 16.39,
+      "expected_tool": "",
+      "heard": "what is the capital of Japan / what is the capital of Japan",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the capital of Japan",
+        "what is the capital of Japan"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-divide",
+      "category": "question",
+      "prompt": "what is twenty divided by four",
+      "transcript": "20 divided by 4 is 5.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.43,
+      "expected_tool": "",
+      "heard": "what is 20 divided by 4",
+      "capability": 0,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "what is 20 divided by 4"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-square-root",
+      "category": "question",
+      "prompt": "what is the square root of 144",
+      "transcript": "Square root of 144 is 12.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 18.49,
+      "expected_tool": "",
+      "heard": "what is the square root of 144",
+      "capability": 0,
+      "observed_tools": [
+        "calculate"
+      ],
+      "heard_records": [
+        "what is the square root of 144"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-spain-capital",
+      "category": "question",
+      "prompt": "what is the capital of Spain",
+      "transcript": "The capital of Spain is Madrid.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.36,
+      "expected_tool": "",
+      "heard": "what is the capital of Spain / what is the capital of Spain",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the capital of Spain",
+        "what is the capital of Spain"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-germany-capital",
+      "category": "question",
+      "prompt": "what is the capital of Germany",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "No spoken reply was captured.",
+      "method": "empty",
+      "error": "",
+      "duration_seconds": 29.18,
+      "expected_tool": "",
+      "heard": "what is the capital of Germany / what is the capital of Germany",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what is the capital of Germany",
+        "what is the capital of Germany"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-minutes-hour",
+      "category": "question",
+      "prompt": "how many minutes are in an hour",
+      "transcript": "Your notes say they're happy. One minute is in an hour.",
+      "score": 0,
+      "passed": false,
+      "notes": "The reply did not contain: 60|sixty.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 26.58,
+      "expected_tool": "",
+      "heard": "how many minutes are in an hour / how many minutes are in an hour",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "how many minutes are in an hour",
+        "how many minutes are in an hour"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-question-half-fifty",
+      "category": "question",
+      "prompt": "what is half of fifty",
+      "transcript": "To the side of their kingdom is Watsang, which was governed by its capital, Kaisan. 960 candidates have merged into the major ones by time of course on the bootleg. From Ian, the Wikipedia does work.",
+      "score": 0,
+      "passed": false,
+      "notes": "The reply did not contain: 25|twenty five|twenty-five.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 41.96,
+      "expected_tool": "",
+      "heard": "Vatsa, what is half of 50 / Vatsa, what is half of 50",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "Vatsa, what is half of 50",
+        "Vatsa, what is half of 50"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-command-set-timer",
+      "category": "command",
+      "prompt": "set a timer for five minutes",
+      "transcript": "Timer set for five minutes.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 12.42,
+      "expected_tool": "set_timer",
+      "heard": "Set a timer for five minutes",
+      "capability": 0,
+      "observed_tools": [
+        "set_timer"
+      ],
+      "heard_records": [
+        "Set a timer for five minutes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:37:27",
+        "heard": "Set a timer for five minutes",
+        "route": "tool",
+        "tool": "set_timer",
+        "args": {
+          "duration": "five minutes"
+        },
+        "ok": true,
+        "speech": "Timer set for five minutes.",
+        "detail": "2026-12-12T16:42:27",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 29,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-set-reminder",
+      "category": "command",
+      "prompt": "remind me to drink water in twenty minutes",
+      "transcript": "I'll remind you at 4.57pm to drink water.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 15.93,
+      "expected_tool": "set_reminder",
+      "heard": "remind me to drink water in 20 minutes",
+      "capability": 0,
+      "observed_tools": [
+        "set_reminder"
+      ],
+      "heard_records": [
+        "remind me to drink water in 20 minutes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:37:41",
+        "heard": "remind me to drink water in 20 minutes",
+        "route": "tool",
+        "tool": "set_reminder",
+        "args": {
+          "when": "20 minutes",
+          "text": "drink water"
+        },
+        "ok": true,
+        "speech": "I'll remind you at 4:57 PM to drink water.",
+        "detail": "2026-12-12T16:57:41",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-take-note",
+      "category": "command",
+      "prompt": "take a note to buy milk",
+      "transcript": "I made a note. Buy milk.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 15.41,
+      "expected_tool": "take_note",
+      "heard": "take a note to buy milk",
+      "capability": 0,
+      "observed_tools": [
+        "take_note"
+      ],
+      "heard_records": [
+        "take a note to buy milk"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:37:56",
+        "heard": "take a note to buy milk",
+        "route": "tool",
+        "tool": "take_note",
+        "args": {
+          "text": "buy milk"
+        },
+        "ok": true,
+        "speech": "I made a note: buy milk.",
+        "detail": "",
+        "ms": 14,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 15
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-open-calculator",
+      "category": "command",
+      "prompt": "open the calculator",
+      "transcript": "Opening MACE calculator.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 12.62,
+      "expected_tool": "open_app",
+      "heard": "up, open the calculator",
+      "capability": 0,
+      "observed_tools": [
+        "open_app"
+      ],
+      "heard_records": [
+        "up, open the calculator"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:38:12",
+        "heard": "up, open the calculator",
+        "route": "tool",
+        "tool": "open_app",
+        "args": {
+          "name": "calculator"
+        },
+        "ok": true,
+        "speech": "Opening MATE Calculator.",
+        "detail": "/usr/share/applications/mate-calc.desktop",
+        "ms": 97,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 98
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-volume-up",
+      "category": "command",
+      "prompt": "turn the volume up",
+      "transcript": "Volume up.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 11.63,
+      "expected_tool": "system_volume",
+      "heard": "turn the volume up",
+      "capability": 0,
+      "observed_tools": [
+        "system_volume"
+      ],
+      "heard_records": [
+        "turn the volume up"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:38:24",
+        "heard": "turn the volume up",
+        "route": "tool",
+        "tool": "system_volume",
+        "args": {
+          "action": "louder"
+        },
+        "ok": true,
+        "speech": "Volume up.",
+        "detail": "",
+        "ms": 5,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 6
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-list-add-milk",
+      "category": "command",
+      "prompt": "add milk to my shopping list",
+      "transcript": "I added milk to your shopping list.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 14.82,
+      "expected_tool": "list_add",
+      "heard": "add milk to my shopping list",
+      "capability": 0,
+      "observed_tools": [
+        "list_add"
+      ],
+      "heard_records": [
+        "add milk to my shopping list"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:38:37",
+        "heard": "add milk to my shopping list",
+        "route": "tool",
+        "tool": "list_add",
+        "args": {
+          "item": "milk",
+          "list": "shopping"
+        },
+        "ok": true,
+        "speech": "I added Milk to your shopping list.",
+        "detail": "",
+        "ms": 24,
+        "timings": {
+          "hear_ms": 33,
+          "route_ms": 25,
+          "act_ms": 25
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-read-notes",
+      "category": "command",
+      "prompt": "read my notes",
+      "transcript": "You have 14 notes.",
+      "score": 37,
+      "passed": false,
+      "notes": "Voxa said \"You have 14 notes. The latest are: Buy milk. Buy milk. Buy milk. Buy milk. Buy milk.\" but only 37% of it was heard through the microphone.",
+      "method": "reply_match",
+      "error": "",
+      "duration_seconds": 15.76,
+      "expected_tool": "read_notes",
+      "heard": "read my notes",
+      "capability": 0,
+      "observed_tools": [
+        "read_notes"
+      ],
+      "heard_records": [
+        "read my notes"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:38:50",
+        "heard": "read my notes",
+        "route": "tool",
+        "tool": "read_notes",
+        "args": {},
+        "ok": true,
+        "speech": "You have 14 notes. The latest are: Buy milk. Buy milk. Buy milk. Buy milk. Buy milk.",
+        "detail": "",
+        "ms": 11,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 11
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-cancel-timer",
+      "category": "command",
+      "prompt": "cancel my timer",
+      "transcript": "Voxer, what is half of 50?",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action cancel_reminders was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 17.23,
+      "expected_tool": "cancel_reminders",
+      "heard": "Commencell my timer / Commencell my timer",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "Commencell my timer",
+        "Commencell my timer"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-command-close-calculator",
+      "category": "command",
+      "prompt": "close the calculator",
+      "transcript": "Closing calculator.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 14.39,
+      "expected_tool": "close_app",
+      "heard": "close the calculator",
+      "capability": 0,
+      "observed_tools": [
+        "close_app"
+      ],
+      "heard_records": [
+        "close the calculator"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:39:23",
+        "heard": "close the calculator",
+        "route": "tool",
+        "tool": "close_app",
+        "args": {
+          "name": "calculator"
+        },
+        "ok": true,
+        "speech": "Closing calculator.",
+        "detail": "",
+        "ms": 12,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 14
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-command-list-reminders",
+      "category": "command",
+      "prompt": "what reminders do I have",
+      "transcript": "You have two reminders. Your five-minute timer is done. Drink water at 4.57pm.",
+      "score": 100,
+      "passed": true,
+      "notes": "Checked against Voxa's action log and spoken reply.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 21.35,
+      "expected_tool": "list_reminders",
+      "heard": "what reminders do I have",
+      "capability": 0,
+      "observed_tools": [
+        "list_reminders"
+      ],
+      "heard_records": [
+        "what reminders do I have"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:39:38",
+        "heard": "what reminders do I have",
+        "route": "tool",
+        "tool": "list_reminders",
+        "args": {},
+        "ok": true,
+        "speech": "You have 2 reminders: Your five minute timer is done., drink water at 4:57 PM.",
+        "detail": "",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 26,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "everyday30:everyday-chat-hello",
+      "category": "chat",
+      "prompt": "hello",
+      "transcript": "Hello!",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.73,
+      "expected_tool": "",
+      "heard": "hello / hello",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "hello",
+        "hello"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-how-are-you",
+      "category": "chat",
+      "prompt": "how are you doing",
+      "transcript": "I'm doing well.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.36,
+      "expected_tool": "",
+      "heard": "how are you doing / how are you doing",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "how are you doing",
+        "how are you doing"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-tell-joke",
+      "category": "chat",
+      "prompt": "tell me a joke",
+      "transcript": "Why don't scientists trust stars? Because they burn up in the sun.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 20.16,
+      "expected_tool": "",
+      "heard": "tell me a joke / tell me a joke",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "tell me a joke",
+        "tell me a joke"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-your-name",
+      "category": "chat",
+      "prompt": "what is your name",
+      "transcript": "My name is Voxer.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.04,
+      "expected_tool": "",
+      "heard": "what is your name / what is your name",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what is your name",
+        "what is your name"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-who-are-you",
+      "category": "chat",
+      "prompt": "who are you",
+      "transcript": "I'm Boxer, a hands-free assistant.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 15.09,
+      "expected_tool": "",
+      "heard": "who are you / who are you",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "who are you",
+        "who are you"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-nice-to-meet-you",
+      "category": "chat",
+      "prompt": "nice to meet you",
+      "transcript": "Nice to meet you.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.9,
+      "expected_tool": "",
+      "heard": "nice to meet you / nice to meet you",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "nice to meet you",
+        "nice to meet you"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-thank-you",
+      "category": "chat",
+      "prompt": "thank you",
+      "transcript": "Thanks.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.06,
+      "expected_tool": "",
+      "heard": "thank you / thank you",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "thank you",
+        "thank you"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-do-you-like-music",
+      "category": "chat",
+      "prompt": "do you like music",
+      "transcript": "I can play music.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 16.85,
+      "expected_tool": "",
+      "heard": "do you like music / do you like music",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "do you like music",
+        "do you like music"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-real-person",
+      "category": "chat",
+      "prompt": "are you a real person",
+      "transcript": "I'm Voxer. A voice assistant.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 20.97,
+      "expected_tool": "",
+      "heard": "are you a real person / are you a real person",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "are you a real person",
+        "are you a real person"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "everyday30:everyday-chat-what-call-you",
+      "category": "chat",
+      "prompt": "what can I call you",
+      "transcript": "I can call you box-",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 16.74,
+      "expected_tool": "",
+      "heard": "what can I call you / what can I call you",
+      "capability": 0,
+      "observed_tools": [],
+      "heard_records": [
+        "what can I call you",
+        "what can I call you"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_features:feat-directions-01",
+      "category": "web_and_maps",
+      "prompt": "Give me directions from Portland to Seattle",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action directions was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 25.21,
+      "expected_tool": "directions",
+      "heard": "",
+      "capability": 48,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_features:feat-directions-02",
+      "category": "web_and_maps",
+      "prompt": "Show me the way to the airport",
+      "transcript": "Here are directions to airport.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 13.81,
+      "expected_tool": "directions",
+      "heard": "show me the way to the airport",
+      "capability": 48,
+      "observed_tools": [
+        "directions"
+      ],
+      "heard_records": [
+        "show me the way to the airport"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:43:05",
+        "heard": "show me the way to the airport",
+        "route": "tool",
+        "tool": "directions",
+        "args": {
+          "destination": "airport"
+        },
+        "ok": true,
+        "speech": "Here are directions to airport.",
+        "detail": "https://www.google.com/maps/dir/?api=1&destination=airport",
+        "ms": 54,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 34,
+          "act_ms": 55
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-directions-03",
+      "category": "web_and_maps",
+      "prompt": "Route to Denver",
+      "transcript": "Here are direct",
+      "score": 100,
+      "passed": true,
+      "notes": "Heard the reply; the expected words are in what Voxa said: \"Here are directions to Denver.\"",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 14.12,
+      "expected_tool": "directions",
+      "heard": "route to Denver",
+      "capability": 48,
+      "observed_tools": [
+        "directions"
+      ],
+      "heard_records": [
+        "route to Denver"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:43:20",
+        "heard": "route to Denver",
+        "route": "tool",
+        "tool": "directions",
+        "args": {
+          "destination": "Denver"
+        },
+        "ok": true,
+        "speech": "Here are directions to Denver.",
+        "detail": "https://www.google.com/maps/dir/?api=1&destination=Denver",
+        "ms": 15,
+        "timings": {
+          "hear_ms": 539,
+          "route_ms": 25,
+          "act_ms": 16
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-local-01",
+      "category": "web_and_maps",
+      "prompt": "Show the local weather",
+      "transcript": "",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action local_weather was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 24.29,
+      "expected_tool": "local_weather",
+      "heard": "",
+      "capability": 93,
+      "observed_tools": [],
+      "heard_records": [],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_features:feat-local-02",
+      "category": "web_and_maps",
+      "prompt": "What's the weather in Tokyo",
+      "transcript": "In Tokyo it is 8 degrees and partly cloudy. Today a high of 10 and a low of 5 with light rain. Tomorrow a high of 8 and a low of 5 with rain.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 30.6,
+      "expected_tool": "local_weather",
+      "heard": "what's the weather in Tokyo",
+      "capability": 93,
+      "observed_tools": [
+        "local_weather"
+      ],
+      "heard_records": [
+        "what's the weather in Tokyo"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:44:00",
+        "heard": "what's the weather in Tokyo",
+        "route": "tool",
+        "tool": "local_weather",
+        "args": {
+          "place": "Tokyo"
+        },
+        "ok": true,
+        "speech": "In Tokyo it is 8 degrees and partly cloudy. Today a high of 10 and a low of 5 with light rain. Tomorrow a high of 8 and a low of 5 with rain.",
+        "detail": "",
+        "ms": 1023,
+        "timings": {
+          "hear_ms": 438,
+          "route_ms": 26,
+          "act_ms": 1024
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-local-03",
+      "category": "web_and_maps",
+      "prompt": "Play the local news",
+      "transcript": "Here, top local news headlines for San Diego, Google News, major...",
+      "score": 50,
+      "passed": false,
+      "notes": "Voxa said \"Here are the top local news headlines for San Diego: Google News; Major water main break floods in City Heights neighborhood - NBC 7 San Diego; Photos: Vigil for Jacky - San Diego Union-Tribune.\" but only 50% of it was heard through the microphone.",
+      "method": "reply_match",
+      "error": "",
+      "duration_seconds": 18.9,
+      "expected_tool": "local_news",
+      "heard": "Play the local news",
+      "capability": 33,
+      "observed_tools": [
+        "local_news"
+      ],
+      "heard_records": [
+        "Play the local news"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:44:28",
+        "heard": "Play the local news",
+        "route": "tool",
+        "tool": "local_news",
+        "args": {},
+        "ok": true,
+        "speech": "Here are the top local news headlines for San Diego: Google News; Major water main break floods in City Heights neighborhood - NBC 7 San Diego; Photos: Vigil for Jacky - San Diego Union-Tribune.",
+        "detail": "https://news.google.com/search?q=San%20Diego%20news",
+        "ms": 987,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 28,
+          "act_ms": 988
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-local-04",
+      "category": "web_and_maps",
+      "prompt": "Live music tonight in my area",
+      "transcript": "I can play music.",
+      "score": 0,
+      "passed": false,
+      "notes": "Expected action local_events was not logged. No tool action was logged.",
+      "method": "action_log",
+      "error": "",
+      "duration_seconds": 17.0,
+      "expected_tool": "local_events",
+      "heard": "like music tonight in my area / like music tonight in my area",
+      "capability": 47,
+      "observed_tools": [],
+      "heard_records": [
+        "like music tonight in my area",
+        "like music tonight in my area"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": null
+    },
+    {
+      "case_id": "test_cases_features:feat-tv-01",
+      "category": "media_controls",
+      "prompt": "Open live TV",
+      "transcript": "Which channel would you like?",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 18.88,
+      "expected_tool": "play_tv",
+      "heard": "open live TV",
+      "capability": 82,
+      "observed_tools": [
+        "play_tv"
+      ],
+      "heard_records": [
+        "open live TV"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:45:05",
+        "heard": "open live TV",
+        "route": "tool",
+        "tool": "play_tv",
+        "args": {
+          "name": ""
+        },
+        "ok": true,
+        "speech": "Which channel would you like?",
+        "detail": "ask-tv\n1. NASA TV\n2. DW News\n3. France 24\n4. Al Jazeera English\n5. RT News\n6. RetroStrange TV\n7. Bloomberg Television\n8. NHK World-Japan",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 31,
+          "route_ms": 25,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-tv-02",
+      "category": "media_controls",
+      "prompt": "Put on France 24",
+      "transcript": "Playing France 24.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 17.48,
+      "expected_tool": "play_tv",
+      "heard": "put on France 24",
+      "capability": 82,
+      "observed_tools": [
+        "play_tv"
+      ],
+      "heard_records": [
+        "put on France 24"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:45:23",
+        "heard": "put on France 24",
+        "route": "tool",
+        "tool": "play_tv",
+        "args": {
+          "name": "France 24"
+        },
+        "ok": true,
+        "speech": "Playing France 24.",
+        "detail": "https://live.france24.com/hls/live/2037218-b/F24_EN_HI_HLS/master_5000.m3u8",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 23,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-tv-03",
+      "category": "media_controls",
+      "prompt": "Play DW News",
+      "transcript": "Playing DW News.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 17.31,
+      "expected_tool": "play_tv",
+      "heard": "play DW News",
+      "capability": 82,
+      "observed_tools": [
+        "play_tv"
+      ],
+      "heard_records": [
+        "play DW News"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:45:40",
+        "heard": "play DW News",
+        "route": "tool",
+        "tool": "play_tv",
+        "args": {
+          "name": "DW News"
+        },
+        "ok": true,
+        "speech": "Playing DW News.",
+        "detail": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-radio-01",
+      "category": "media_controls",
+      "prompt": "Play Illinois Street Lounge",
+      "transcript": "Playing Illinois Street Lounge.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 22.43,
+      "expected_tool": "play_radio",
+      "heard": "play Illinois Street Lounge",
+      "capability": 82,
+      "observed_tools": [
+        "play_radio"
+      ],
+      "heard_records": [
+        "play Illinois Street Lounge"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:45:57",
+        "heard": "play Illinois Street Lounge",
+        "route": "tool",
+        "tool": "play_radio",
+        "args": {
+          "name": "illinois street lounge"
+        },
+        "ok": true,
+        "speech": "Playing Illinois Street Lounge.",
+        "detail": "https://ice1.somafm.com/illstreet-128-mp3",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 24,
+          "act_ms": 1
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-radio-02",
+      "category": "media_controls",
+      "prompt": "What radio stations do you have",
+      "transcript": "I have 15 stations. Which one would you like?",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 17.35,
+      "expected_tool": "list_radio",
+      "heard": "what radio stations do you have",
+      "capability": 82,
+      "observed_tools": [
+        "list_radio"
+      ],
+      "heard_records": [
+        "what radio stations do you have"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:46:20",
+        "heard": "what radio stations do you have",
+        "route": "tool",
+        "tool": "list_radio",
+        "args": {},
+        "ok": true,
+        "speech": "I have 15 stations. Which one would you like?",
+        "detail": "ask-radio\n1. Groove Salad\n2. Drone Zone\n3. Christmas Lounge\n4. Department Store Christmas\n5. Deep Space One\n6. Space Station Soma\n7. Indie Pop Rocks!\n8. Groove Salad Classic\n9. Secret Agent\n10. Lush\n11. Illinois Street Lounge\n12. Bossa Beyond\n13. Bob's Ska Radio\n14. Cowpoke Radio\n15. HPR-2 Classical",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 0,
+          "route_ms": 25,
+          "act_ms": 0
+        }
+      }
+    },
+    {
+      "case_id": "test_cases_features:feat-radio-03",
+      "category": "media_controls",
+      "prompt": "Number two",
+      "transcript": "Playing Drone Zone.",
+      "score": 100,
+      "passed": true,
+      "notes": "The reply contained every expected word.",
+      "method": "keywords",
+      "error": "",
+      "duration_seconds": 18.7,
+      "expected_tool": "play_radio",
+      "heard": "number two",
+      "capability": 82,
+      "observed_tools": [
+        "play_radio"
+      ],
+      "heard_records": [
+        "number two"
+      ],
+      "offline": null,
+      "hearing": null,
+      "action_record": {
+        "time": "2026-12-12T16:46:38",
+        "heard": "number two",
+        "route": "tool",
+        "tool": "play_radio",
+        "args": {
+          "name": "Drone Zone"
+        },
+        "ok": true,
+        "speech": "Playing Drone Zone.",
+        "detail": "https://ice1.somafm.com/dronezone-128-mp3",
+        "ms": 0,
+        "timings": {
+          "hear_ms": 32,
+          "route_ms": 26,
+          "act_ms": 0
+        }
+      }
+    }
+  ]
+}
