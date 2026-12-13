@@ -7,6 +7,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
+pytest.importorskip("gi")  # the GTK job runs this; the plain unit-test job has no gi
+
 from voxa.window import MainWindow
 
 

@@ -11,6 +11,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("gi")  # the GTK job runs this; the plain unit-test job has no gi
+
 import gi
 
 gi.require_version("Gtk", "4.0")
