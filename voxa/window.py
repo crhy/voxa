@@ -3567,9 +3567,18 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                               evidence_ms=round(outcome.evidence_ms, 1),
                               margin_db=round(outcome.margin_db, 2),
                               audible_seconds=round(self.speech.position(), 3))
+            # The yield ends the reply's audio exactly like an interrupt does (this file's
+            # INTERRUPT branch): ``SpeechService.stop()`` only sets the cancel event and never
+            # fires the done callback, so nothing else could end the span. Without these two the
+            # own-speech memory and the barge turn stayed open, ``speaking_now()`` never ended and
+            # her echo kept serving as the attribution reference - rc8 2026-12-12 16:21:34.914
+            # yielded to her own echo at 70% and then held every request until the next protected
+            # word (~100 s of ``self-command-held``), the follow-up window expiring with it.
+            self.own_speech.finished()
             self.speech.stop()
             self._discard_prefetched_reply()
             self._live_reset()
+            self._note_reply_end()
             # Task 8 CONFIRM effect: the assistant context describes only the words she audibly
             # played before the floor was taken (report 76:76).
             kept = self._turn.yield_turn(self.speech, spoken_reply=typing.LAST_REPLY,
