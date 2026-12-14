@@ -112,11 +112,13 @@ class StageJournal:
         with self._lock:
             return stage in self._marks
 
-    def note_silence(self, seconds: float) -> None:
+    def note_silence(self, seconds: float, generation: int | None = None) -> None:
         """Record one within-reply silence (a delivery gap or a chunk transition)."""
         if not seconds > 0:
             return
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return
             if not self._open or len(self._gaps) >= MAX_GAPS:
                 return
             self._gaps.append(seconds)

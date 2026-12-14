@@ -240,6 +240,25 @@ def test_mixin_reply_start_arms_the_sink_hooks(tmp_path) -> None:
     assert timings["gaps_over_300ms"] == 1
 
 
+def test_replaced_reply_pcm_and_gaps_cannot_contaminate_the_new_turn(tmp_path) -> None:
+    state = _state(tmp_path)
+    state._stage_vad_end(100.0)
+    state._stage_reply_start()
+    old_pcm = state.speech.on_first_pcm
+    old_gap = state.speech.on_delivery_gap
+    state._stage_vad_end(200.0)
+    state._stage_reply_start()
+    old_pcm(200.5, 200.75)
+    old_gap(9.0)
+    state.speech.on_first_pcm(201.0, 201.25)
+    state.speech.on_delivery_gap(0.4)
+    state._stage_reply_end()
+    record, = state.action_log.read()
+    assert record["timings"]["vad_first_pcm_ms"] == 1000
+    assert record["timings"]["vad_sink_ms"] == 1250
+    assert record["gaps"] == [0.4]
+
+
 def test_mixin_drops_a_replaced_turn(tmp_path) -> None:
     state = _state(tmp_path)
     state._stage_vad_end(100.0)

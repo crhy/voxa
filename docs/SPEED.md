@@ -47,10 +47,13 @@ transitions).
   sink), not just the local one. The first buffer fires the service's
   `on_first_pcm` hook with the pipeline's queried minimum latency as the
   estimated playback instant; a pipeline that will not answer the latency query
-  leaves `sink_playback` unmarked - the report never fabricates a mark.
+  leaves `sink_playback` unmarked. This is an estimate, not a measured audible
+  instant: it still needs buffer PTS, segment running time and the configured
+  sink clock/latency to account for scheduled playback.
 - Reply end writes one record with the joined milliseconds, the raw silences and
   the meta: hardware (GPU/CPU), the whisper model, and the voice-server process
-  state (up/down) for cold/warm reporting.
+  state (up/down). Process presence does not establish that the model is warm;
+  actual model readiness and first-inference state still need instrumentation.
 - `voxatest latency` prints the stage table on top of the old report:
   median/p90/max and sample count per interval, mid-reply silence counts against
   the 250 ms report line and the 300 ms target, and the turn states.

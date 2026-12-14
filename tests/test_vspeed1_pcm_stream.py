@@ -154,6 +154,29 @@ def test_stale_sink_probe_cannot_set_new_reply_start_or_gaps(monkeypatch):
     assert service.sink_gaps == []
 
 
+def test_sink_probe_keeps_the_hooks_for_its_own_reply(monkeypatch):
+    service = SpeechService()
+    service.audio_start_event = threading.Event()
+    service.sink_gaps = []
+    old_pcm, old_gaps, new_events, probes = [], [], [], []
+    service.on_first_pcm = lambda *args: old_pcm.append(args)
+    service.on_delivery_gap = old_gaps.append
+    pad = SimpleNamespace(add_probe=lambda kind, callback: probes.append(callback))
+    pipeline = SimpleNamespace(get_by_name=lambda name: SimpleNamespace(get_static_pad=lambda name: pad))
+    service._attach_sink_probe(pipeline, "test")
+    service.on_first_pcm = lambda *args: new_events.append(args)
+    service.on_delivery_gap = new_events.append
+    now = iter((10.0, 10.5))
+    monkeypatch.setattr(speech.time, "monotonic", lambda: next(now))
+    monkeypatch.setattr(speech, "_barge_write", lambda text: None)
+    info = SimpleNamespace(get_buffer=lambda: SimpleNamespace(duration=20_000_000))
+    probes[0](None, info)
+    probes[0](None, info)
+    assert old_pcm == [(10.0, None)]
+    assert old_gaps == pytest.approx([0.48])
+    assert new_events == []
+
+
 class PCMResponse:
     def __init__(self, chunks, header=b'{"rate":24000,"channels":2,"bits":16}\n'):
         self.chunks = iter(chunks)

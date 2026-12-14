@@ -1491,6 +1491,10 @@ class SpeechService:
             return
         cancel_event = self.cancel_event
         state = {"first": True, "arrival": 0.0, "duration": 0.0, "latency": None, "queried": False}
+        # A reply can be replaced before this streaming thread delivers a buffer.
+        # Keep its generation-bound hooks, even if the next reply installs new ones.
+        first_pcm_callback = self.on_first_pcm
+        delivery_gap_callback = self.on_delivery_gap
 
         def probe(_pad, info):
             try:
@@ -1505,7 +1509,7 @@ class SpeechService:
                     if not state["queried"]:
                         state["queried"] = True
                         state["latency"] = _sink_latency_seconds(pipeline)
-                    callback = self.on_first_pcm
+                    callback = first_pcm_callback
                     if callback is not None:
                         estimated = None if state["latency"] is None else now + state["latency"]
                         try:
@@ -1517,7 +1521,7 @@ class SpeechService:
                     if gap > 0.12:
                         self.sink_gaps.append(gap)
                         _barge_write(f"{time.strftime('%H:%M:%S')} sink-gap t={now:.3f} gap={gap:.3f}")
-                        callback = self.on_delivery_gap
+                        callback = delivery_gap_callback
                         if callback is not None:
                             try:
                                 callback(gap)

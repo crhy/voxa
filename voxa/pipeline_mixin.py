@@ -388,16 +388,18 @@ class VoicePipelineMixin:
         except Exception:  # noqa: BLE001
             pass
 
-    def _stage_first_pcm(self, when: float, estimated_playback: float | None) -> None:
+    def _stage_first_pcm(
+        self, when: float, estimated_playback: float | None, generation: int | None = None,
+    ) -> None:
         """The sink probe's first buffer: delivery instant plus the estimated playback instant."""
         journal = self._stage_journal()
-        journal.mark("first_pcm", when=when)
+        journal.mark("first_pcm", when=when, generation=generation)
         if estimated_playback is not None:
-            journal.mark("sink_playback", when=estimated_playback)
+            journal.mark("sink_playback", when=estimated_playback, generation=generation)
 
-    def _stage_delivery_gap(self, seconds: float) -> None:
+    def _stage_delivery_gap(self, seconds: float, generation: int | None = None) -> None:
         """One within-reply stall the sink probe saw."""
-        self._stage_journal().note_silence(seconds)
+        self._stage_journal().note_silence(seconds, generation=generation)
 
     def _stage_reply_start(self) -> None:
         """The reply's speech request: route/tool/model done, sink hooks armed, generation held."""
@@ -412,8 +414,10 @@ class VoicePipelineMixin:
         self._stage_piece_end_at = None
         speech = getattr(self, "speech", None)
         if speech is not None:
-            speech.on_first_pcm = self._stage_first_pcm
-            speech.on_delivery_gap = self._stage_delivery_gap
+            from functools import partial
+
+            speech.on_first_pcm = partial(self._stage_first_pcm, generation=self._stage_generation)
+            speech.on_delivery_gap = partial(self._stage_delivery_gap, generation=self._stage_generation)
 
     def _stage_piece_end(self) -> None:
         """A streamed piece finished: stamp the instant the next transition gap is measured from."""
@@ -425,7 +429,9 @@ class VoicePipelineMixin:
         if ended is None:
             return
         self._stage_piece_end_at = None
-        self._stage_journal().note_silence(time.monotonic() - ended)
+        self._stage_journal().note_silence(
+            time.monotonic() - ended, generation=getattr(self, "_stage_generation", None),
+        )
 
     def _stage_reply_end(self) -> None:
         """The reply's audio ended: join the turn's stages and write one ``stage`` record.
