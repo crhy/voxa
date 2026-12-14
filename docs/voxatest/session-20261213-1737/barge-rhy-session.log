@@ -1,0 +1,141 @@
+17:36:58.710 user-end turn_ms=0
+17:36:58.712 stt-done turn_ms=0
+17:36:59.147 request heard turn_ms=437 heard='Voxa, play Christmas Lounge.' text='play Christmas Lounge'
+17:36:59.375 speak-start path='whole-reply' conversation=True turn_ms=665 muted=True level_timer=True text='Playing Christmas Lounge.'
+17:37:00.183 gate-open level=0.939 baseline=0.014 settled=True ratio=46.960 echo=0.000 gain=0.000
+17:37:01.088 words heard='' raw='' source='uncertain' confidence=0.200 degraded=False reasons='microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; speech in the cleaned signal p=0.97; explained -0.50; vad +0.30; evidence too weak to decide (-0.20)' seconds=0.004 speaking='Playing Christmas Lounge.'
+17:37:01.088 hallucination heard='' raw='' vad_prob=0.970 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Playing Christmas Lounge.'
+17:37:01.088 HOLD source='' confidence=0.000
+17:37:02.162 render-tap attached=True pieces=1 samples=34944 peak=0.381 silent=False error=''
+17:37:02.162 echo-health reference_db=0.000 explained_db=-88.500 residual_db=-42.200 frames=55 travel_ms=-37.800 lock_ms=5.300 lock_confident=False lock_degraded=True pilot_prom=None
+17:37:03.688 reply-end calls=85 ticks=55 max_level=0.939 baseline=0.012 ref=0.000 echo=0.000 gate_opened=1 not_muted_ticks=30
+17:37:05.483 user-end turn_ms=0
+17:37:06.114 stt-done turn_ms=631
+17:37:07.953 user-end turn_ms=0
+17:37:07.954 stt-done turn_ms=0
+17:37:07.954 request heard turn_ms=1 heard='Stop the music.' text='Stop the music.'
+17:37:08.056 speak-start path='whole-reply' conversation=True turn_ms=103 muted=True level_timer=True text='Stopped.'
+17:37:10.475 render-tap attached=True pieces=1 samples=29952 peak=0.406 silent=False error=''
+17:37:10.475 echo-health reference_db=0.000 explained_db=-80.300 residual_db=-53.100 frames=47 travel_ms=-37.800 lock_ms=-10.500 lock_confident=False lock_degraded=True pilot_prom=None
+17:37:12.004 reply-end calls=77 ticks=47 max_level=0.024 baseline=0.013 ref=0.000 echo=0.000 not_muted_ticks=30
+17:37:13.549 user-end turn_ms=0
+17:37:13.549 stt-done turn_ms=0
+17:37:14.424 request heard turn_ms=877 heard='Change the theme to hyperland.' text='Change the theme to hyperland.'
+17:37:14.808 speak-start path='whole-reply' conversation=True turn_ms=1261 muted=True level_timer=True text='Switching to Hyprland.'
+17:37:20.652 gate-open level=0.171 baseline=0.018 settled=True ratio=8.540 echo=0.000 gain=0.000
+17:37:21.557 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking='Switching to Hyprland.'
+17:37:21.557 hallucination heard='' raw='' vad_prob=0.894 no_speech_prob=None avg_logprob=None compression_ratio=None speaking='Switching to Hyprland.'
+17:37:21.564 HOLD source='' confidence=0.000
+17:37:27.661 gate-open level=0.039 baseline=0.012 settled=True ratio=1.930 echo=0.000 gain=0.000
+17:37:28.259 render-tap attached=True pieces=1 samples=34560 peak=0.370 silent=False error=''
+17:37:28.259 echo-health reference_db=0.000 explained_db=-112.000 residual_db=-53.900 frames=267 travel_ms=-37.800 lock_ms=-15.800 lock_confident=False lock_degraded=True pilot_prom=None
+17:37:29.764 reply-end calls=297 ticks=267 max_level=0.171 baseline=0.012 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+17:37:32.253 user-end turn_ms=0
+17:37:32.253 stt-done turn_ms=0
+17:37:33.119 request heard turn_ms=877 heard='Change the theme to hyper-spaced.' text='Change the theme to hyper-spaced.'
+17:37:33.149 speak-start path='whole-reply' conversation=True turn_ms=908 muted=True level_timer=True text="I don't know a theme called hyper-spaced. I know: "
+17:37:36.450 gate-open level=0.032 baseline=0.015 settled=True ratio=1.670 echo=0.000 gain=0.000
+17:37:37.355 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.004 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:37.355 hallucination heard='' raw='' vad_prob=0.881 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:37.355 HOLD source='' confidence=0.000
+17:37:37.501 gate-open level=0.208 baseline=0.048 settled=True ratio=14.100 echo=0.000 gain=0.000
+17:37:38.407 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.005 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:38.408 hallucination heard='' raw='' vad_prob=0.881 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:38.408 HOLD source='' confidence=0.000
+17:37:38.803 gate-open level=0.108 baseline=0.052 settled=True ratio=4.300 echo=0.000 gain=0.000
+17:37:39.712 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.007 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:39.712 hallucination heard='' raw='' vad_prob=0.881 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:39.712 HOLD source='' confidence=0.000
+17:37:43.008 gate-open level=0.091 baseline=0.017 settled=True ratio=4.570 echo=0.000 gain=0.000
+17:37:43.922 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='alignment unhealthy: audio unqualified, no decision' seconds=0.013 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:43.922 hallucination heard='' raw='' vad_prob=0.881 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:43.922 HOLD source='' confidence=0.000
+17:37:44.310 gate-open level=0.090 baseline=0.020 settled=True ratio=4.640 echo=0.000 gain=0.000
+17:37:45.227 words heard='' raw='' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.016 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:45.227 hallucination heard='' raw='' vad_prob=0.881 no_speech_prob=None avg_logprob=None compression_ratio=None speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:45.227 HOLD source='' confidence=0.000
+17:37:46.163 gate-open level=0.053 baseline=0.021 settled=True ratio=3.610 echo=0.000 gain=0.000
+17:37:50.193 words heard='All right.' raw='All right.' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=3.129 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:50.193 HOLD source='uncertain' confidence=0.000
+17:37:50.198 gate-open level=0.188 baseline=0.070 settled=True ratio=14.240 echo=0.000 gain=0.000
+17:37:50.649 words heard='Open Pluma.' raw='Open Pluma.' source='uncertain' confidence=0.000 degraded=True reasons='reference silent for this moment while speaking: echo not arrived at this span, abstain' seconds=0.450 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:50.649 hallucination heard='Open Pluma.' raw='Open Pluma.' vad_prob=0.881 no_speech_prob=0.000 avg_logprob=-1.118 compression_ratio=0.556 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:50.649 HOLD source='' confidence=0.000
+17:37:52.972 gate-open level=0.254 baseline=0.023 settled=True ratio=10.900 echo=0.000 gain=0.000
+17:37:54.382 words heard='Open Pluma. Windows 7 Lite. Windows 7 Lite.' raw='Open Pluma. Windows 7 Lite. Windows 7 Lite.' source='echo' confidence=0.530 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 10.9x" seconds=0.510 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:54.385 gate-open level=0.366 baseline=0.029 settled=True ratio=12.510 echo=0.000 gain=0.000
+17:37:55.510 words heard='Open Pluma. Windows 7 light. Windows 7 dark. Windows 7 dark.' raw='Open Pluma. Windows 7 light. Windows 7 dark. Windows 7 dark.' source='echo' confidence=0.610 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 12.5x" seconds=0.483 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:55.513 gate-open level=0.316 baseline=0.040 settled=True ratio=7.900 echo=0.000 gain=0.000
+17:37:56.771 words heard='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Foxes.' raw='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Foxes.' source='echo' confidence=0.600 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 7.9x " seconds=0.493 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:56.774 gate-open level=0.575 baseline=0.074 settled=True ratio=9.760 echo=0.000 gain=0.000
+17:37:58.710 words heard='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Fox has stopped. Windows...' raw='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Fox has stopped. Windows...' source='echo' confidence=0.570 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 9.8x " seconds=1.431 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:58.715 gate-open level=0.211 baseline=0.091 settled=True ratio=4.500 echo=0.000 gain=0.000
+17:37:59.246 words heard='Open Pluma. Windows 7 light. Windows 7 dark. Ubuntu. Box of Stop. Windows 11 light. Windows 11. Box of Stop.' raw='Open Pluma. Windows 7 light. Windows 7 dark. Ubuntu. Box of Stop. Windows 11 light. Windows 11. Box of Stop.' source='echo' confidence=0.450 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual +0.0 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 4.5x " seconds=0.529 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:37:59.249 gate-open level=1.000 baseline=0.147 settled=True ratio=6.800 echo=0.000 gain=0.000
+17:38:00.061 words heard='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Voxa, stop. Voxa, stop. Windows 11 light, Windows 11. Voxa, stop. Voxa, stop.' raw='Open Pluma. Windows 7 light, Windows 7 dark, Ubuntu. Voxa, stop. Voxa, stop. Windows 11 light, Windows 11. Voxa, stop. Voxa, stop.' source='echo' confidence=0.300 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 6.8x " seconds=0.576 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:38:01.186 gate-open level=1.000 baseline=0.141 settled=True ratio=7.120 echo=0.000 gain=0.000
+17:38:03.744 render-tap attached=True pieces=1 samples=350976 peak=0.434 silent=False error=''
+17:38:03.744 echo-health reference_db=0.000 explained_db=-66.500 residual_db=-51.600 frames=610 travel_ms=-37.800 lock_ms=-0.100 lock_confident=False lock_degraded=True pilot_prom=None
+17:38:06.163 user-end turn_ms=0
+17:38:06.701 words heard='Open Pluma. Windows 7, light. Windows 7, dark. Ubuntu. Boxapps, stop. Windows 11, light. Windows 11, right. Windows 11, Windows 11, light. Windows 11, goware. Boxapps, stop. You are Android. Boxapps, stop.' raw='Open Pluma. Windows 7, light. Windows 7, dark. Ubuntu. Boxapps, stop. Windows 11, light. Windows 11, right. Windows 11, Windows 11, light. Windows 11, goware. Boxapps, stop. You are Android. Boxapps, stop.' source='echo' confidence=0.290 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -9.1 dB at or under the echo path's baseline; speech in the cleaned signal p=0.88; microphone 7.1x " seconds=4.614 speaking="I don't know a theme called hyper-spaced. I know: Spaced, Sp"
+17:38:06.707 gate-open level=0.277 baseline=0.094 settled=True ratio=3.310 echo=0.000 gain=0.000
+17:38:08.245 reply-end calls=699 ticks=610 max_level=1.000 baseline=0.094 ref=0.000 echo=0.000 gate_opened=15 not_muted_ticks=89
+17:38:09.493 user-end turn_ms=0
+17:38:09.493 stt-done turn_ms=0
+17:38:10.320 request heard turn_ms=829 heard='Open Cloma.' text='Open Cloma.'
+17:38:10.443 speak-start path='whole-reply' conversation=True turn_ms=951 muted=True level_timer=True text='I couldn\'t find an app called Cloma. Say "open Clo'
+17:38:12.504 user-end turn_ms=0
+17:38:14.613 gate-open level=0.075 baseline=0.019 settled=True ratio=3.730 echo=0.000 gain=0.000
+17:38:15.517 words heard='' raw='' source='echo' confidence=0.500 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -38.0 dB at or under the echo path's baseline; speech in the cleaned signal p=0.72; explained -0.50" seconds=0.004 speaking='I couldn\'t find an app called Cloma. Say "open Cloma dot com'
+17:38:15.517 hallucination heard='' raw='' vad_prob=0.720 no_speech_prob=0.000 avg_logprob=-1.318 compression_ratio=2.010 speaking='I couldn\'t find an app called Cloma. Say "open Cloma dot com'
+17:38:15.517 HOLD source='' confidence=0.000
+17:38:17.115 gate-open level=0.289 baseline=0.028 settled=True ratio=10.300 echo=0.000 gain=0.000
+17:38:18.763 words heard='Safe.' raw='Safe.' source='echo' confidence=0.280 degraded=False reasons="microphone at the floor the echo path leaves (-120.0 dB): fully explained by the reference; residual -39.3 dB at or under the echo path's baseline; speech in the cleaned signal p=0.72; microphone 10.3" seconds=0.746 speaking='I couldn\'t find an app called Cloma. Say "open Cloma dot com'
+17:38:19.946 render-tap attached=True pieces=1 samples=95616 peak=0.522 silent=False error=''
+17:38:19.946 echo-health reference_db=0.000 explained_db=-59.400 residual_db=-45.400 frames=189 travel_ms=-37.800 lock_ms=-175.000 lock_confident=False lock_degraded=True pilot_prom=None
+17:38:21.471 reply-end calls=219 ticks=189 max_level=0.316 baseline=0.032 ref=0.000 echo=0.000 gate_opened=2 not_muted_ticks=30
+17:38:22.009 user-end turn_ms=0
+17:38:22.010 stt-done turn_ms=0
+17:38:22.850 request heard turn_ms=843 heard='Open Pluma.' text='Open Pluma.'
+17:38:22.979 speak-start path='whole-reply' conversation=True turn_ms=971 muted=True level_timer=True text='Opening Pluma.'
+17:38:25.475 render-tap attached=True pieces=1 samples=29952 peak=0.491 silent=False error=''
+17:38:25.475 echo-health reference_db=0.000 explained_db=-70.000 residual_db=-46.400 frames=48 travel_ms=-37.800 lock_ms=-174.800 lock_confident=False lock_degraded=True pilot_prom=None
+17:38:26.731 user-end turn_ms=0
+17:38:26.732 stt-done turn_ms=0
+17:38:26.983 reply-end calls=78 ticks=48 max_level=0.095 baseline=0.023 ref=0.000 echo=0.000 not_muted_ticks=30
+17:38:27.611 no-wake heard='Start dictation.' seconds=2.050 clip=1
+17:38:29.962 user-end turn_ms=0
+17:38:32.977 user-end turn_ms=0
+17:38:32.977 stt-done turn_ms=0
+17:38:39.356 user-end turn_ms=0
+17:38:39.356 stt-done turn_ms=0
+17:38:39.356 request heard turn_ms=4 heard='Voxa start dictation.' text='start dictation'
+17:38:39.407 speak-start path='whole-reply' conversation=True turn_ms=54 muted=True level_timer=True text='Dictating.'
+17:38:41.847 render-tap attached=True pieces=1 samples=29952 peak=0.377 silent=False error=''
+17:38:41.847 echo-health reference_db=0.000 explained_db=-42.300 residual_db=-51.200 frames=48 travel_ms=-37.800 lock_ms=2.300 lock_confident=False lock_degraded=False pilot_prom=None
+17:38:43.366 reply-end calls=78 ticks=48 max_level=0.026 baseline=0.014 ref=0.000 echo=0.000 not_muted_ticks=30
+17:38:47.646 user-end turn_ms=0
+17:38:48.465 stt-done turn_ms=819
+17:38:48.465 request heard turn_ms=820 heard="It was about that time when I decided that the dictation wasn't that great." text="It was about that time when I decided that the dictation wasn't that great."
+17:38:53.664 user-end turn_ms=0
+17:38:54.308 stt-done turn_ms=643
+17:38:54.308 request heard turn_ms=643 heard="And that's when I decided that everything else needed to be put on hold." text="And that's when I decided that everything else needed to be put on hold."
+17:39:01.071 user-end turn_ms=0
+17:39:01.637 stt-done turn_ms=565
+17:39:01.637 request heard turn_ms=566 heard="I'd run many tests with the AI over the last few days." text="I'd run many tests with the AI over the last few days."
+17:39:07.072 user-end turn_ms=0
+17:39:07.567 stt-done turn_ms=495
+17:39:07.567 request heard turn_ms=495 heard='Some of them went very well. Some of them did not go that well.' text='Some of them went very well. Some of them did not go that well.'
+17:39:14.484 user-end turn_ms=0
+17:39:14.955 stt-done turn_ms=470
+17:39:14.955 request heard turn_ms=471 heard='At any rate, we know Voxa is not aware of...' text='At any rate, we know Voxa is not aware of...'
+17:39:20.482 user-end turn_ms=0
+17:39:20.943 stt-done turn_ms=461
+17:39:20.943 request heard turn_ms=461 heard='Hyperspaced theme in Spaced Linux.' text='Hyperspaced theme in Spaced Linux.'
+17:39:24.632 user-end turn_ms=0
+17:39:25.431 stt-done turn_ms=800
+17:39:25.432 request heard turn_ms=801 heard='And also...' text='And also...'
+17:39:31.893 user-end turn_ms=0
+17:39:32.723 stt-done turn_ms=834
+17:39:32.723 request heard turn_ms=835 heard='She was hard to interrupt.' text='She was hard to interrupt.'
+17:41:02 mainloop_stall duration=0.254s stack=File "/app/lib/voxa/voxa.py", line 5, in <module> | raise SystemExit(main()) | File "/app/lib/voxa/voxa/__main__.py", line 9, in main | return VoxaApplication().run(sys.argv) | File "/usr/lib/python3.13/site-packages/gi/overrides/Gio.py", line 138, in run | return Gio.Application.run(self, *args, **kwargs) | File "/app/lib/voxa/voxa/window.py", line 4747, in do_close_request | self._hearing.stop() | File "/app/lib/voxa/voxa/hearing.py", line 160, in stop | self._thread.join(timeout=2.0) | File "/usr/lib/python3.13/threading.py", line 1095, in join | self._handle.join(timeout)
