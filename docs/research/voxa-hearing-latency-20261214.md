@@ -97,7 +97,13 @@ Focused coverage exercises segment/base/latency conversion, invalid-clock fallba
 reference gaps and echo travel, dBFS reporting, PCM timestamps, network frame splitting,
 malformed streams, cancellation before and during playback, stale probes and real
 GStreamer file-sink streaming. The existing streaming integration test remains intact.
-Full regression-gate results are recorded in the pull request and `docs/SPEED.md`.
+All 68 focused tests pass. The final full suite has 6,813 passing tests and the
+same one inherited-CUDA-environment failure as the baseline's 6,783 passing tests:
+no new failed test IDs. Both runs have five skips and the fleet gate's one DTLN
+timing-benchmark deselection. Exact revisions, comparison method and remaining
+checks are recorded in [the validation record](../SPEED.md#regression-validation--2026-12-14)
+and [PR #149](https://github.com/crhy/voxa/pull/149). Live queue edits are also
+submitted in [strata-fleet PR #5](https://github.com/crhy/strata-fleet/pull/5).
 
 Required live acceptance after integration: the installed Flatpak on both machines,
 normal and loud speaker volume, speech during playback, short follow-ups, silence,

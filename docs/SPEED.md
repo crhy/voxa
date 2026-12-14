@@ -30,3 +30,33 @@ utterances and dictation; optimize only after measuring stage costs.
 
 See the [full assessment](research/voxa-hearing-latency-20261214.md) for every queued
 task, existing optimizations, residual risks and live acceptance requirements.
+
+## Regression validation — 2026-12-14
+
+The full suite was compared against `ae7fd18fb0e32d62b561f2f337880ae95c3a3b06`
+using the fleet gate's host Python, GTK/D-Bus environment and pytest options.
+The final code tested was `57868bf02a25ce93864f8736d43f7f0aa09e399a`.
+The completed baseline run was reused when rerunning the final branch revision.
+
+| Run | Passed | Failed | Skipped | Deselected |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 6,783 | 1 | 5 | 1 |
+| Final branch | 6,813 | 1 | 5 | 1 |
+
+There are **no new failed test IDs**. Both runs fail only
+`tests/test_gpu_devices.py::test_ollama_on_the_cpu_gets_no_gpu_flags_at_all`:
+the host inherits `CUDA_VISIBLE_DEVICES`, which this test expects to be absent.
+The baseline test passes in isolation with that variable unset. The finding and
+proposed environment-isolation/launcher tests are recorded in
+[issue #9](https://github.com/crhy/voxa/issues/9#issuecomment-7695072708).
+
+Both runs deselect `test_per_block_latency_stays_under_the_frame_shift`, as the
+existing fleet gate requires for its load-sensitive DTLN benchmark. Run that
+benchmark separately on idle hardware. This comparison does not establish audio
+performance targets.
+
+All 68 focused audio tests pass. Ruff, conflict/scratch/whitespace checks and the
+local website build pass. GitHub's GTK job passed for the tested code; the main
+test job was still running when this record was written. The Cloudflare Workers
+check reports failure without diagnostic output in GitHub and remains unresolved;
+website source and deployment settings were not changed.
