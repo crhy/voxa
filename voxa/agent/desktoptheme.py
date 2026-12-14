@@ -49,10 +49,48 @@ def theme_words(name: str) -> list[str]:
     return words
 
 
+def _compact(text: str) -> str:
+    """Letters and digits only, without the filler words "the" and "theme": "Hyper Spaced"
+    and "HyprSpaced" become "hyperspaced" / "hyprspaced"; "the Spaced theme" becomes "spaced"."""
+    words = [w for w in _NOT_WORD.sub(" ", text.lower()).split() if w not in ("the", "theme", "desktop")]
+    return "".join(words)
+
+
+def _compact_match(spoken: str, themes: list[dict]) -> dict | None:
+    """Whole-name match that keeps the word "spaced" (theme_words drops it as filler, which
+    left the theme named just "Spaced" unmatchable) and ignores spaces ("hyper spaced")."""
+    said = _compact(spoken)
+    if not said:
+        return None
+    for theme in themes:
+        names = {_compact(theme["name"]), _compact(theme.get("id", "").replace("-", " "))}
+        if said in names:
+            return theme
+    return None
+
+
+def _compact_close(spoken: str, themes: list[dict]) -> dict | None:
+    """Last resort, after word matching: a close spelling of the whole name with the spaces
+    and "spaced" kept ("hyper spaced" for HyprSpaced)."""
+    said = _compact(spoken)
+    if not said:
+        return None
+    best, best_score = None, 0.0
+    for theme in themes:
+        for name in (_compact(theme["name"]), _compact(theme.get("id", "").replace("-", " "))):
+            score = SequenceMatcher(None, said, name).ratio()
+            if score > best_score:
+                best, best_score = theme, score
+    return best if best_score >= 0.85 else None
+
+
 def find_theme(spoken: str, themes: list[dict]) -> dict | None:
+    whole = _compact_match(spoken, themes)
+    if whole is not None:
+        return whole
     spoken_words = theme_words(spoken)
     if not spoken_words:
-        return None
+        return _compact_close(spoken, themes)
     best: dict | None = None
     best_extra = 0
     for theme in themes:
@@ -82,7 +120,9 @@ def find_theme(spoken: str, themes: list[dict]) -> dict | None:
         if score > best_score:
             best = theme
             best_score = score
-    return best if best_score >= 0.8 else None
+    if best_score >= 0.8:
+        return best
+    return _compact_close(spoken, themes)
 
 
 def metatheme_keys(index_theme_text: str) -> dict[str, str]:
