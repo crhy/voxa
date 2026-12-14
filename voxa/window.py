@@ -156,6 +156,7 @@ from .query_controller import (  # noqa: E402
     QueryController,
     QueryHooks,
 )
+from .refhealth import ReferenceHealth  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, language_voice, note_reply_language, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
@@ -430,6 +431,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         # frame clock sums the echo-path readings; the reply's line reports the MEAN over the
         # reply, which is the only honest single number.
         self._echo_health_sum = [0.0, 0.0, 0.0, 0]  # ref, explained, residual, frames
+        # Issue #72, task vfix12: one reportable episode per reply whose playback reference
+        # stays missing or silent while she speaks (the held "Open Pluma" session).
+        self._ref_health = ReferenceHealth()
         self._latest_level_raw = 0.0
         # Attribution evidence (handoff 6.3): the echo path's own recent residual level, so a
         # residual only counts when it stands above what THIS path usually leaves behind.
@@ -3434,6 +3438,11 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             _sums[1] += float(_explained)
             _sums[2] += float(_residual)
             _sums[3] += 1
+        # Issue #72, task vfix12: the frame clock also feeds the reference-health episode -
+        # a reference missing or silent for 3 s while she speaks is reported once per episode.
+        if self._ref_health.note(speaking=self._barge_ctl.speaking_now(),
+                                 reference_alive=self._reference_alive()):
+            self._note_reference_missing()
         self._hearing.submit(HearingSample(
             level01=self._latest_level / 4000.0,
             speaking=self._barge_ctl.speaking_now(),
