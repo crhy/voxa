@@ -27,6 +27,13 @@ GPU_CPU_LABEL = "processor"
 GPU_CPU_FULL_LABEL = "CPU (GPUs full)"
 GPU_MISSING_LABEL = "card {index} (not in this machine)"
 
+# Issue #144: the dot names the fallback, so its hint says why it happened and
+# how to fix it - a card freed or a smaller model - not only the state.
+CPU_FALLBACK_EXPLANATION = (
+    "the small brain runs on the processor because no card can hold it right now; "
+    "free a card or pick a smaller model"
+)
+
 AI_STATUS = {"online": "● Online", "starting": "● Starting…", "offline": "● Offline"}
 AI_STATUS_HINTS = {
     "online": "The AI engine is running and has a model ready",
@@ -168,6 +175,10 @@ class ModelSelector(Gtk.Box):
             hint = AI_STATUS_HINTS[state]
             if detail:
                 hint = f"{hint} — {detail}"
+            if detail == GPU_CPU_FULL_LABEL:
+                # Issue #144: say why the brain fell back to the processor and
+                # offer the fix, where rhY saw the bare "CPU (GPUs full)".
+                hint = f"{hint}. {CPU_FALLBACK_EXPLANATION}"
             self._status.set_tooltip_text(hint)
 
     def get_status(self) -> str:

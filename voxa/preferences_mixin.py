@@ -16,6 +16,7 @@ from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
     MODEL_CATALOG,
     card_label,
+    default_brain_first,
     detect_available_model_memory_gb,
     detect_gpu_devices,
     gpu_plan_status,
@@ -58,13 +59,15 @@ class PreferencesMixin:
 
         llama.cpp thinks with GGUF files on disk, so it gets brains from the
         pinned ladder; only Ollama gets Ollama tags, since a name containing
-        ":" is a model llama.cpp cannot run.
+        ":" is a model llama.cpp cannot run. Issue #144: the default brain
+        (spaced:0.8b) leads every Ollama list, and a machine without a card is
+        sized against its RAM, so the offered set scales with the machine.
         """
         if self.settings.ai_backend == "llamacpp":
             return smallbrain.brain_suggestions(available_gb, reserved_gb=reserved_gb)
         if source == "GPU VRAM":
-            return suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb)
-        return no_gpu_suggestions(catalog)
+            return default_brain_first(suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb))
+        return default_brain_first(no_gpu_suggestions(catalog, ram_gb=available_gb))
     def _start_ollama_install(self) -> None:
         if self._installing:
             self._toast("Ollama installation is already running.")
