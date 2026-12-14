@@ -1285,9 +1285,10 @@ class SpeechService:
         _ensure_gstreamer()
         incoming: queue.Queue = queue.Queue(maxsize=16)
         no_stream = object()
+        consumer_done = threading.Event()
 
         def cancelled() -> bool:
-            return cancel_event.is_set() or cancel_event is not self.cancel_event
+            return consumer_done.is_set() or cancel_event.is_set() or cancel_event is not self.cancel_event
 
         def put(item) -> None:
             while not cancelled():
@@ -1320,108 +1321,112 @@ class SpeechService:
                 put(None)
 
         threading.Thread(target=producer, name="local-voice-source", daemon=True).start()
-        first = take()
-        if cancelled():
-            return True
-        if first is no_stream:
-            return False
-        if first is None or isinstance(first, BaseException):
-            if isinstance(first, BaseException):
-                raise first
-            raise RuntimeError("the local voice server returned no audio")
-        if cancel_event.is_set() or cancel_event is not self.cancel_event:
-            return True
-
-        channels = int(first.get("channels", 1) or 1)
-        sample_rate = int(first.get("rate", 24000) or 24000)
-        cap = ""
-        if Gst.ElementFactory.make("limiter", "tts-cap") is not None:
-            cap = f"limiter name=tts_cap threshold={CEILING_DBFS:.1f} ! "
-        sink_spec = _audio_sink_spec()
-        if sink_spec.startswith("file:") and sink_spec[len("file:") :].strip():
-            sink_tail = _audio_sink_tail()
-        else:
-            sink_tail = "autoaudiosink name=sink"
-        pipeline = Gst.parse_launch(
-            "appsrc name=source format=time block=true max-bytes=1048576 ! "
-            "queue max-size-bytes=2097152 ! "
-            f"audioconvert ! audioresample ! {cap}volume name=voxa_volume ! {sink_tail}"
-        )
-        appsrc = pipeline.get_by_name("source")
-        if appsrc is None:
-            pipeline.set_state(Gst.State.NULL)
-            raise RuntimeError("GStreamer appsrc is unavailable.")
-        self._tag_stream(pipeline.get_by_name("sink"))
-        self._open_generation("local-stream")
-        self._attach_reference_tap(pipeline, "local-stream")
-        self._attach_sink_probe(pipeline, "local-stream")
-        self._log_reply_audio(pipeline, "local-stream")
-
-        bus = pipeline.get_bus()
-        bus.add_signal_watch()
-        bus.connect("message::eos", self._on_eos, cancel_event)
-        bus.connect("message::error", self._on_error_message, cancel_event)
-        self.pipeline = pipeline
-        self.appsrc = appsrc
-        # this system's PyGObject does not expose the Gst.AppSrc class (no set_caps
-        # method), but appsrc's "caps" property sets exactly what it does.
-        appsrc.set_property("caps", Gst.Caps.from_string(
-            f"audio/x-raw,format=S16LE,channels={channels},rate={sample_rate},layout=interleaved"))
-        result = pipeline.set_state(Gst.State.PLAYING)
-        if result == Gst.StateChangeReturn.FAILURE:
-            self._finish_media()
-            raise RuntimeError("The streaming speech pipeline could not start.")
-
-        received_audio = threading.Event()
-
-        frames_sent = 0
-
-        def push(data: bytes) -> None:
-            nonlocal frames_sent
-            frame_bytes = channels * 2  # S16LE, interleaved
-            if not data or len(data) % frame_bytes:
-                raise ValueError("speech PCM must contain complete, nonempty frames")
-            frames = len(data) // frame_bytes
-            buffer = Gst.Buffer.new_allocate(None, len(data), None)
-            buffer.fill(0, data)
-            buffer.pts = frames_sent * Gst.SECOND // sample_rate
-            buffer.duration = (frames_sent + frames) * Gst.SECOND // sample_rate - buffer.pts
-            buffer.offset = frames_sent
-            buffer.offset_end = frames_sent + frames
-            frames_sent += frames
-            flow = appsrc.emit("push-buffer", buffer)
-            if flow != Gst.FlowReturn.OK:
-                raise RuntimeError(f"GStreamer rejected speech audio ({flow.value_nick}).")
-
         try:
-            push(first["data"])
-            self._mark_audio_received(cancel_event, received_audio)
-            while True:
-                item = take()
-                if item is None:
-                    break
-                if isinstance(item, BaseException):
-                    # the server died mid-sentence: finish what arrived, keep the voice
-                    # (a restart is coming; switching now would be the vx16 drop)
-                    log_voice_server(f"stream broke mid-sentence: {item}")
-                    break
-                push(item["data"])
-        except Exception as exc:  # noqa: BLE001 - the pipeline or producer said no
+            first = take()
+            if cancelled():
+                return True
+            if first is no_stream:
+                return False
+            if first is None or isinstance(first, BaseException):
+                if isinstance(first, BaseException):
+                    raise first
+                raise RuntimeError("the local voice server returned no audio")
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return True
-            log_voice_server(f"stream failed: {exc}")
-            if received_audio.is_set():
-                # some of Maggie was heard: say so, the supervisor brings her back next piece
-                _ui_once(self._emit_error_for, f"Maggie was interrupted: {exc}", cancel_event)
+
+            channels = int(first.get("channels", 1) or 1)
+            sample_rate = int(first.get("rate", 24000) or 24000)
+            cap = ""
+            if Gst.ElementFactory.make("limiter", "tts-cap") is not None:
+                cap = f"limiter name=tts_cap threshold={CEILING_DBFS:.1f} ! "
+            sink_spec = _audio_sink_spec()
+            if sink_spec.startswith("file:") and sink_spec[len("file:") :].strip():
+                sink_tail = _audio_sink_tail()
+            else:
+                sink_tail = "autoaudiosink name=sink"
+            pipeline = Gst.parse_launch(
+                "appsrc name=source format=time block=true max-bytes=1048576 ! "
+                "queue max-size-bytes=2097152 ! "
+                f"audioconvert ! audioresample ! {cap}volume name=voxa_volume ! {sink_tail}"
+            )
+            appsrc = pipeline.get_by_name("source")
+            if appsrc is None:
+                pipeline.set_state(Gst.State.NULL)
+                raise RuntimeError("GStreamer appsrc is unavailable.")
+            self._tag_stream(pipeline.get_by_name("sink"))
+            self._open_generation("local-stream")
+            self._attach_reference_tap(pipeline, "local-stream")
+            self._attach_sink_probe(pipeline, "local-stream")
+            self._log_reply_audio(pipeline, "local-stream")
+
+            bus = pipeline.get_bus()
+            bus.add_signal_watch()
+            bus.connect("message::eos", self._on_eos, cancel_event)
+            bus.connect("message::error", self._on_error_message, cancel_event)
+            self.pipeline = pipeline
+            self.appsrc = appsrc
+            # this system's PyGObject does not expose the Gst.AppSrc class (no set_caps
+            # method), but appsrc's "caps" property sets exactly what it does.
+            appsrc.set_property("caps", Gst.Caps.from_string(
+                f"audio/x-raw,format=S16LE,channels={channels},rate={sample_rate},layout=interleaved"))
+            result = pipeline.set_state(Gst.State.PLAYING)
+            if result == Gst.StateChangeReturn.FAILURE:
+                self._finish_media()
+                raise RuntimeError("The streaming speech pipeline could not start.")
+
+            received_audio = threading.Event()
+
+            frames_sent = 0
+
+            def push(data: bytes) -> None:
+                nonlocal frames_sent
+                frame_bytes = channels * 2  # S16LE, interleaved
+                if not data or len(data) % frame_bytes:
+                    raise ValueError("speech PCM must contain complete, nonempty frames")
+                frames = len(data) // frame_bytes
+                buffer = Gst.Buffer.new_allocate(None, len(data), None)
+                buffer.fill(0, data)
+                buffer.pts = frames_sent * Gst.SECOND // sample_rate
+                buffer.duration = (frames_sent + frames) * Gst.SECOND // sample_rate - buffer.pts
+                buffer.offset = frames_sent
+                buffer.offset_end = frames_sent + frames
+                frames_sent += frames
+                flow = appsrc.emit("push-buffer", buffer)
+                if flow != Gst.FlowReturn.OK:
+                    raise RuntimeError(f"GStreamer rejected speech audio ({flow.value_nick}).")
+
+            try:
+                push(first["data"])
+                self._mark_audio_received(cancel_event, received_audio)
+                while True:
+                    item = take()
+                    if item is None:
+                        break
+                    if isinstance(item, BaseException):
+                        # the server died mid-sentence: finish what arrived, keep the voice
+                        # (a restart is coming; switching now would be the vx16 drop)
+                        log_voice_server(f"stream broke mid-sentence: {item}")
+                        break
+                    push(item["data"])
+            except Exception as exc:  # noqa: BLE001 - the pipeline or producer said no
+                if cancel_event.is_set() or cancel_event is not self.cancel_event:
+                    return True
+                log_voice_server(f"stream failed: {exc}")
+                if received_audio.is_set():
+                    # some of Maggie was heard: say so, the supervisor brings her back next piece
+                    _ui_once(self._emit_error_for, f"Maggie was interrupted: {exc}", cancel_event)
+                    return True
+                # nothing heard yet: tell the caller, whose ladder (in-process Kokoro, Emily
+                # last) runs now instead of this half-streamed attempt.
+                return False
+            if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return True
-            # nothing heard yet: tell the caller, whose ladder (in-process Kokoro, Emily
-            # last) runs now instead of this half-streamed attempt.
-            return False
-        if cancel_event.is_set() or cancel_event is not self.cancel_event:
+            if self._is_current(cancel_event) and appsrc is self.appsrc:
+                appsrc.emit("end-of-stream")
             return True
-        if self._is_current(cancel_event) and appsrc is self.appsrc:
-            appsrc.emit("end-of-stream")
-        return True
+        finally:
+            # Release a producer blocked on our bounded queue after any consumer failure.
+            consumer_done.set()
 
     def _attach_sink_probe(self, pipeline: Any, kind: str) -> None:
         """Measure first PCM arrival and delivery gaps just before the sink.

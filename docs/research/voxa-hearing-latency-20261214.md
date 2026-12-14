@@ -34,7 +34,7 @@ hardware combination has been audited, or that speech recognition can be perfect
    are reported instead of being played as corrupt samples.
 5. **Cancellation could wait for another server chunk.** Consumer waits and producer
    queue writes now check cancellation and reply-generation replacement. The queue
-   is bounded. An HTTP read already in progress can still wait for its existing socket
+   is bounded, and a consumer failure releases a producer waiting on it. An HTTP read already in progress can still wait for its existing socket
    timeout; cancellation releases the playback consumer, not the network syscall.
 6. **Gap instrumentation accepted an unset duration as an enormous duration.**
    `CLOCK_TIME_NONE` is now rejected. Late probes from a replaced reply cannot update

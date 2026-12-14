@@ -199,3 +199,24 @@ def test_invalid_stream_header_cannot_start_playback(monkeypatch, header):
     with pytest.raises(RuntimeError):
         speech.synthesize_local_voice_stream("hello", "local:maggie", chunks.append)
     assert not chunks
+
+
+def test_pipeline_failure_releases_producer_blocked_on_bounded_queue(stream, monkeypatch):
+    service, _, _ = stream
+    producer_done = threading.Event()
+
+    def source(chunk):
+        try:
+            for _ in range(100):
+                chunk({"data": bytes(480), "rate": 24000, "channels": 1})
+        finally:
+            producer_done.set()
+        return True
+
+    def fail_pipeline(_spec):
+        raise RuntimeError("pipeline unavailable")
+
+    monkeypatch.setattr(speech.Gst, "parse_launch", fail_pipeline)
+    with pytest.raises(RuntimeError, match="pipeline unavailable"):
+        service._speak_local_chunks(source, service.cancel_event)
+    assert producer_done.wait(1), "a failed consumer must not leave its producer blocked"
