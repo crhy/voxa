@@ -1,138 +1,112 @@
-"""The render tap's audible anchor is the device clock, not the 0.05 s fallback (issue #72, v11d).
-
-The whole v11c blocker was that ``GstSinkClock.latency()`` always returned the fallback (the
-sandbox's gi has no ``query_latency``), so every reference window was stamped ``wall-clock submit
-+ 0.05 s`` - ahead of real playback - and the windows went blank while she spoke. The v11d fix
-stamps each buffer with the instant it actually leaves the speakers: ``base_time + running_time``
-on the very clock the microphone stamps with. These tests drive ``_tap_callback`` directly with a
-faithful fake so the anchor is proven without a sound device.
-"""
+"""Render anchors use real Gst sample timestamps, mapped into the capture clock."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import gi
 import numpy as np
+import pytest
 
-from voxa.timeline import FixedSinkClock, RenderTimeline, _tap_callback
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst  # noqa: E402
 
+from voxa.timeline import FixedSinkClock, RenderTimeline, _tap_callback  # noqa: E402
+
+Gst.init(None)
 RATE = 16000
 
 
-class _Structure:
-    def has_field(self, name: str) -> bool:
-        return name == "channels"
+class TapSink:
+    """Only the device clock is fake; buffer, segment and caps are real Gst objects."""
 
-    def get_value(self, name: str) -> int:
-        return 1
+    def __init__(self, pts, *, base=1000 * Gst.SECOND, device_now=1000 * Gst.SECOND,
+                 latency=0, segment_start=0, segment_base=0, time_segment=True):
+        buffer = Gst.Buffer.new_wrapped(np.full(320, 0.25, dtype="<f4").tobytes())
+        buffer.pts = pts
+        segment = Gst.Segment.new()
+        segment.init(Gst.Format.TIME if time_segment else Gst.Format.BYTES)
+        segment.start = segment_start
+        segment.base = segment_base
+        caps = Gst.Caps.from_string(f"audio/x-raw,format=F32LE,channels=1,rate={RATE}")
+        self.sample = Gst.Sample.new(buffer, caps, segment, None)
+        self.parent = SimpleNamespace(
+            get_parent=lambda: None, get_base_time=lambda: base,
+            get_configured_latency=lambda: latency,
+            get_latency=lambda: Gst.CLOCK_TIME_NONE,
+            get_clock=lambda: SimpleNamespace(get_time=lambda: device_now),
+        )
 
-
-class _Caps:
-    def get_structure(self, _index: int) -> _Structure:
-        return _Structure()
-
-
-class _Buffer:
-    def __init__(self, data: bytes, running_time: int) -> None:
-        self.data = data
-        self._running = running_time
-
-    def map(self, _flags):
-        return True, type("Mapped", (), {"data": self.data})()
-
-    def unmap(self, _mapped) -> None:
-        return None
-
-    def get_running_time(self) -> int:
-        return self._running
-
-
-class _Sample:
-    def __init__(self, data: bytes, running_time: int) -> None:
-        self._buffer = _Buffer(data, running_time)
-
-    def get_buffer(self) -> _Buffer:
-        return self._buffer
-
-    def get_caps(self) -> _Caps:
-        return _Caps()
-
-
-class _Parent:
-    """A stand-in for the pipeline the appsink sits in front of: it answers base_time."""
-
-    def __init__(self, base_time: int) -> None:
-        self._base = base_time
+    def emit(self, _signal):
+        return self.sample
 
     def get_parent(self):
-        return None  # the top of the parent chain
-
-    def get_base_time(self) -> int:
-        return self._base
+        return self.parent
 
 
-class _TapSink:
-    def __init__(self, data: bytes, running_time: int, base_time: int) -> None:
-        self._sample = _Sample(data, running_time)
-        self._parent = _Parent(base_time)
-
-    def emit(self, _signal: str) -> _Sample:
-        return self._sample
-
-    def get_parent(self) -> _Parent:
-        return self._parent
+def tap(sink, timeline=None):
+    if timeline is None:
+        timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 900.0)
+        timeline.open("g1", "tts-stream")
+    callback = _tap_callback(timeline, "g1", "tts-stream", Gst, FixedSinkClock(0.05))
+    assert callback(sink) == Gst.FlowReturn.OK
+    return timeline
 
 
-class _Gst:
-    MapFlags = type("MapFlags", (), {"READ": "read"})
-    FlowReturn = type("FlowReturn", (), {"OK": "ok"})
-    CLOCK_TIME_NONE = -1
+def test_anchor_is_the_buffer_running_time_on_the_device_clock():
+    # Device clock is 1000 s, capture's monotonic clock 900 s: compare durations,
+    # never their absolute origins. The first sample is scheduled 250 ms later.
+    timeline = tap(TapSink(250_000_000))
+    assert timeline._anchors[-1].audible_at == pytest.approx(900.25)
+    assert timeline.total == 320
 
 
-def _payload() -> np.ndarray:
-    return (np.arange(320, dtype=np.float32) / 1000.0)
+def test_anchor_falls_back_to_the_sink_clock_when_running_time_is_unset():
+    timeline = tap(TapSink(Gst.CLOCK_TIME_NONE))
+    assert timeline._anchors[-1].audible_at == pytest.approx(900.05)
 
 
-def _bytes_of(arr: np.ndarray) -> bytes:
-    return arr.astype("<f4").tobytes()
-
-
-def test_anchor_is_the_buffer_running_time_on_the_device_clock() -> None:
-    """A buffer whose running time is valid is stamped base_time + running_time, NOT submit + latency."""
-    # clock() returns a wall time far from the device clock, so any fallback would differ.
-    timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 900.0)
-    timeline.open("g1", "tts-stream")
-    base_ns, running_ns = 1_000_000_000_000, 250_000_000  # base=1000 s, running=0.25 s
-    expected = (base_ns + running_ns) / 1_000_000_000.0  # 1000.25 s
-    callback = _tap_callback(timeline, "g1", "tts-stream", _Gst, FixedSinkClock(0.05))
-    sink = _TapSink(_bytes_of(_payload()), running_ns, base_ns)
-    assert callback(sink) == _Gst.FlowReturn.OK
-    chunk = timeline._anchors[-1]
-    assert chunk.audible_at == expected
-    assert abs(chunk.audible_at - 900.05) > 0.1  # it is NOT the wall-clock + fallback anchor
-
-
-def test_anchor_falls_back_to_the_sink_clock_when_running_time_is_unset() -> None:
-    """A pre-roll buffer (running time NONE) keeps the old sink-clock path, so nothing breaks."""
-    timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 500.0)
-    timeline.open("g1", "tts-stream")
-    callback = _tap_callback(timeline, "g1", "tts-stream", _Gst, FixedSinkClock(0.05))
-    sink = _TapSink(_bytes_of(_payload()), _Gst.CLOCK_TIME_NONE, 1_000_000_000_000)
-    assert callback(sink) == _Gst.FlowReturn.OK
-    chunk = timeline._anchors[-1]
-    # submit + sink latency (500.0 + 0.05), chained from _next_playable on the first chunk.
-    assert abs(chunk.audible_at - 500.05) < 1e-9
-
-
-def test_anchor_is_monotonic_across_buffers() -> None:
-    """The first chunk takes the device-clock anchor; the rest chain behind it (audible never moves back)."""
-    timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 900.0)
-    timeline.open("g1", "tts-stream")
-    callback = _tap_callback(timeline, "g1", "tts-stream", _Gst, FixedSinkClock(0.05))
-    base = 2_000_000_000_000
+def test_anchor_is_monotonic_across_buffers():
+    timeline = None
     for i in range(4):
-        running = 1_000_000_000 + i * (320 * 1_000_000_000 // RATE)
-        sink = _TapSink(_bytes_of(_payload()), running, base)
-        callback(sink)
-    audible = [c.audible_at for c in timeline._anchors]
-    assert audible[0] == (base + 1_000_000_000) / 1_000_000_000.0  # first chunk: the device clock
-    assert all(a < b for a, b in zip(audible, audible[1:], strict=False))         # the sink plays them in order
-    assert not any(abs(a - 900.05) < 0.1 for a in audible)          # none anchored to wall + fallback
+        timeline = tap(TapSink(250_000_000 + i * 20_000_000), timeline)
+    assert [c.audible_at for c in timeline._anchors] == pytest.approx([900.25, 900.27, 900.29, 900.31])
+
+
+def test_automatic_pipeline_latency_uses_the_configured_value_without_fallback():
+    pipeline = Gst.parse_launch(
+        "audiotestsrc num-buffers=1 samplesperbuffer=320 ! "
+        "audio/x-raw,format=F32LE,channels=1,rate=16000 ! "
+        "appsink name=tap emit-signals=true sync=false"
+    )
+    if not hasattr(pipeline, "get_configured_latency"):
+        pytest.skip("configured latency API requires GStreamer 1.24")
+    timeline = RenderTimeline(sample_rate=RATE)
+    timeline.open("g1", "tts-stream")
+    fallback_calls = []
+
+    class Fallback:
+        def latency(self):
+            fallback_calls.append(True)
+            return 0.05
+
+    sink = pipeline.get_by_name("tap")
+    sink.connect("new-sample", _tap_callback(timeline, "g1", "tts-stream", Gst, Fallback()))
+    try:
+        assert pipeline.set_state(Gst.State.PLAYING) != Gst.StateChangeReturn.FAILURE
+        message = pipeline.get_bus().timed_pop_filtered(5 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+        assert message is not None and message.type == Gst.MessageType.EOS
+        assert pipeline.get_latency() == Gst.CLOCK_TIME_NONE
+        assert pipeline.get_configured_latency() == 0
+        assert timeline.total == 320
+        assert not fallback_calls
+    finally:
+        pipeline.set_state(Gst.State.NULL)
+
+
+def test_older_pipeline_can_use_an_explicit_requested_latency():
+    sink = TapSink(250_000_000)
+    del sink.parent.get_configured_latency
+    sink.parent.get_latency = lambda: 80_000_000
+    timeline = tap(sink)
+    assert timeline._anchors[-1].audible_at == pytest.approx(900.33)

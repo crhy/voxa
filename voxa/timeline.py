@@ -544,6 +544,7 @@ class RenderTimeline:
         reporting the seconds until a sample submitted right now leaves the speakers (a live
         :class:`GstSinkClock`, or the bench's simulated sink); ``None`` means "no query available"
         and the timeline then chains from the previous chunk instead of guessing 0.
+        With an explicit ``now`` and no sink, ``now`` is the scheduled audible time.
         """
         arr = np.asarray(samples, dtype=np.float32)
         if arr.ndim == 1:
@@ -564,7 +565,8 @@ class RenderTimeline:
                 # so it never enters the ring, whatever the mixer did with it.
                 return None
             first, _end = self.ring.append(arr)
-            playable = stamp + latency if latency is not None else self._next_playable
+            playable = (stamp + latency if latency is not None else
+                        stamp if now is not None else self._next_playable)
             if playable is None:
                 playable = stamp
             if self._next_playable is not None:
@@ -689,8 +691,18 @@ class RenderTimeline:
         speakers to the microphone the canceller has fitted. The window is served from the render
         ring, so it contains exactly Voxa's own voice and nothing any other application played.
         """
-        index = self.index_at_audible_time(float(mic_start) - float(echo_travel))
-        window = self.ring.window(index, length)
+        start = float(mic_start) - float(echo_travel)
+        # Ring indices are contiguous; playback time need not be. Reading one contiguous
+        # ring slice across a synthesis gap would expose the NEXT sentence before it plays.
+        with self._lock:
+            window = np.zeros((max(0, int(length)), self.channels), dtype=np.float32)
+            for chunk in self._anchors:
+                offset = int(round((chunk.audible_at - start) * self.sample_rate))
+                dest = max(0, offset)
+                source = max(0, -offset)
+                count = min(chunk.samples - source, len(window) - dest)
+                if count > 0:
+                    window[dest:dest + count] = self.ring.window(chunk.first_index + source, count)
         if mono and window.shape[1] == 1:
             return window[:, 0]
         if mono:
@@ -1029,35 +1041,41 @@ def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any
                   sink_clock: Any):
     """The appsink callback: hand the decoded PCM to the timeline, never break playback."""
 
-    def audible_anchor(sink, buffer):
-        """When THIS buffer leaves the speakers, on the shared device clock, or None.
+    def audible_anchor(sink, sample, buffer):
+        """Convert the sample's scheduled playback time into our monotonic clock.
 
-        Issue #72 / task v11d: the render tap's audible anchor was always the 0.05 s fallback,
-        because :meth:`GstSinkClock.latency` asked the pipeline for a LATENCY query the sandbox's
-        gi does not implement (``query_latency`` is absent; only ``Gst.Query.new_latency`` +
-        ``element.query`` answer, and even they expose no current latency). A fallback anchor
-        runs the sink's preroll/queue AHEAD of real playback, so the reference window is served
-        for the wrong span (the blank windows) and the residual reads +13..+27 dB over the echo
-        path's baseline while she speaks. The buffers at the tap carry a real device-clock
-        running time; ``base_time + running_time`` is the instant that buffer is audible, on the
-        very clock the microphone stamps with. Trust it when both are valid, and only fall back
-        to the sink-clock query when they are not.
+        Gst.Buffer has PTS, not get_running_time(). The segment maps PTS to running
+        time; pipeline clocks can have a different origin from time.monotonic().
+        Include the configured pipeline latency, which synchronized sinks add.
+        Unset timestamps, byte segments and unavailable clocks use the fallback.
         """
+        def valid(value):
+            return value is not None and 0 <= int(value) < (1 << 63)
+
         try:
+            segment = sample.get_segment()
+            if segment is None or segment.format != gst.Format.TIME or not valid(buffer.pts):
+                return None
+            running = segment.to_running_time(gst.Format.TIME, buffer.pts)
             element = sink.get_parent()
             while element is not None and element.get_parent() is not None:
                 element = element.get_parent()
-            base = element.get_base_time() if element is not None else None
-            running = buffer.get_running_time()
-            if base is None or running is None:
+            if element is None:
                 return None
-            # Unset clock times are the GST_CLOCK_TIME_NONE sentinel, which PyGObject hands back
-            # as a near-uint64-max integer (sign varies by binding). Any real device-clock time is
-            # far below 2**63 ns; reject the sentinel (and negatives) instead of adding it.
-            if not (0 <= int(base) < (1 << 63)) or not (0 <= int(running) < (1 << 63)):
+            base = element.get_base_time()
+            # get_latency() is the REQUESTED setting (usually CLOCK_TIME_NONE for
+            # automatic). Since 1.24, this getter reports what sinks actually use.
+            configured_latency = getattr(element, "get_configured_latency", None)
+            latency = configured_latency() if configured_latency is not None else element.get_latency()
+            clock = element.get_clock()
+            if clock is None or not all(valid(v) for v in (base, running, latency)):
                 return None
-            return (base + running) / 1_000_000_000.0
-        except Exception:  # noqa: BLE001 - an answer-less clock falls back, never breaks sound
+            device_now = clock.get_time()
+            monotonic_now = timeline._clock()
+            if not valid(device_now):
+                return None
+            return monotonic_now + (base + running + latency - device_now) / 1_000_000_000.0
+        except Exception:  # noqa: BLE001 - an unavailable clock must never break playback
             return None
 
     def on_sample(sink):
@@ -1079,10 +1097,10 @@ def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any
                 channels = max(1, int(structure.get_value("channels") or 1))
             if channels > 1 and data.size % channels == 0:
                 data = data.reshape(-1, channels)
-            now = audible_anchor(sink, buffer)
+            now = audible_anchor(sink, sample, buffer)
             if now is not None:
                 # ``sink=None`` on purpose: ``now`` IS the audible instant, so the timeline must
-                # not add a latency to it; it chains the rest from ``_next_playable``.
+                # not add another latency to it. Preserve gaps between timestamped chunks.
                 timeline.submit(data, generation=generation, path=path, now=now, sink=None)
             else:
                 timeline.submit(data, generation=generation, path=path, sink=sink_clock)

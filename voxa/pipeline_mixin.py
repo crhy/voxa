@@ -17,6 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import GLib  # noqa: E402
 
 from .attribution import ECHO  # noqa: E402
+from .onset import power_dbfs  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
 from .pausepolicy import wake_allowed  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
@@ -213,7 +214,7 @@ class VoicePipelineMixin:
         # `travel_ms=None` with a healthy alignment means the lock never confirmed, and the
         # bench needs to see which it was.
         _lock_frac = self.audio.delay_frac
-        self._barge_trace("echo-health", reference_db=round(_ref_power, 1)
+        self._barge_trace("echo-health", reference_db=round(power_dbfs(_ref_power), 1)
                           if _ref_power is not None else None,
                           explained_db=round(_explained_db, 1) if _explained_db is not None else None,
                           residual_db=round(_residual_db, 1) if _residual_db is not None else None,

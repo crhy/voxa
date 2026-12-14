@@ -1,5 +1,14 @@
 # Voxa changelog
 
+## Unreleased
+
+- Correct render-reference clock conversion, preserve scheduled silence between speech
+  chunks, and report reference power in dBFS. Local PCM streams now carry sample-exact
+  timestamps, preserve complete frames across network reads and cancel promptly while
+  waiting for audio. Gap metrics reject unset durations and stale reply probes.
+  See `docs/research/voxa-hearing-latency-20261214.md` and `docs/SPEED.md`; live hearing
+  and end-to-end latency targets still require measurement (#72, #69).
+
 ## 0.1.12 — 2026-12-13
 
 ### Listening and answers (live-tested 2026-12-12/13)

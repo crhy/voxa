@@ -426,7 +426,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         self._barge_sample_at = 0.0
         # Task v11d (Claude's 21:20 note, item 3): the echo-health figure said everything and
         # nothing - it was read at reply END, when the reference has gone silent again
-        # (every live line: reference_db=0.000 explained_db=-0.000). While she speaks, the
+        # (the old reference_db field incorrectly logged linear power). While she speaks, the
         # frame clock sums the echo-path readings; the reply's line reports the MEAN over the
         # reply, which is the only honest single number.
         self._echo_health_sum = [0.0, 0.0, 0.0, 0]  # ref, explained, residual, frames
@@ -3173,8 +3173,8 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         self.own_speech.started(text)
         if self.conversation is not None:
             self.conversation.mute()
-        # v11 step 5: turn_ms here is endpoint -> first audio; subtract request heard's turn_ms
-        # and you get the `request heard` -> `speak-start` leg the rc5 log said was only 0-3 s.
+        # This is endpoint -> speech REQUEST, before synthesis and sink buffering.
+        # First-buffer timing is recorded by SpeechService at the sink.
         _spk_marks = getattr(self, "_cmd_marks", None) or {}
         self._barge_trace("speak-start", path="whole-reply", conversation=self.conversation_active,
                           turn_ms=int((time.monotonic() - _spk_marks.get("speech_end", time.monotonic())) * 1000),
