@@ -20,7 +20,11 @@ hardware combination has been audited, or that speech recognition can be perfect
    fallback. The fix converts PTS through the sample's TIME segment, adds pipeline
    base time and configured latency, and maps the pipeline clock into the timeline's
    monotonic clock. Invalid/unavailable timestamps still use the bounded fallback.
-   Tests use real Gst samples, buffers and segments, with an injected pipeline clock.
+   Tests use real Gst samples, buffers and segments with an injected pipeline clock,
+   plus a real automatic-latency pipeline. `get_configured_latency()` supplies the
+   actual latency; `get_latency()` is only the requested setting and normally returns
+   the automatic sentinel. Older GStreamer bindings retain the bounded fallback when
+   an explicit latency is unavailable.
 3. **Playback gaps were lost in the reference.** Explicit scheduled timestamps after
    the first chunk could be ignored. The ring also stores consecutive sample indices
    even when playback has a gap, so one contiguous read could return the next sentence
@@ -34,8 +38,8 @@ hardware combination has been audited, or that speech recognition can be perfect
    are reported instead of being played as corrupt samples.
 5. **Cancellation could wait for another server chunk.** Consumer waits and producer
    queue writes now check cancellation and reply-generation replacement. The queue
-   is bounded, and a consumer failure releases a producer waiting on it. An HTTP read already in progress can still wait for its existing socket
-   timeout; cancellation releases the playback consumer, not the network syscall.
+   is bounded, and a consumer failure releases a producer waiting on it. An HTTP
+   read already in progress can still wait for its existing socket timeout; cancellation releases the playback consumer, not the network syscall.
 6. **Gap instrumentation accepted an unset duration as an enormous duration.**
    `CLOCK_TIME_NONE` is now rejected. Late probes from a replaced reply cannot update
    the current reply's metrics. The probe observes raw PCM before container encoding,
@@ -43,7 +47,8 @@ hardware combination has been audited, or that speech recognition can be perfect
    software delivery timestamps, not a physical speaker measurement.
 
 GStreamer timing basis: [clocks and synchronization](https://gstreamer.freedesktop.org/documentation/application-development/advanced/clocks.html)
-and [segment conversion](https://gstreamer.freedesktop.org/documentation/gstreamer/gstsegment.html).
+and [segment conversion](https://gstreamer.freedesktop.org/documentation/gstreamer/gstsegment.html),
+and [configured versus requested pipeline latency](https://gstreamer.freedesktop.org/documentation/gstreamer/gstpipeline.html#gst_pipeline_get_configured_latency).
 
 ## What the broader voice-path review found
 
@@ -66,7 +71,8 @@ and [segment conversion](https://gstreamer.freedesktop.org/documentation/gstream
 - The unused `RenderTimeline.set_sample_rate` method starts an epoch without updating
   `sample_rate`. There are no call sites in this tree. Before wiring dynamic rates,
   fix that API and test ring capacity/timing together; this patch keeps the existing
-  fixed reference rate.
+  fixed reference rate. The proposed fix and regression requirements are tracked in
+  [issue #150](https://github.com/crhy/voxa/issues/150).
 
 ## Every queued Voxa task
 

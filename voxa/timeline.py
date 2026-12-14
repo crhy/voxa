@@ -1063,7 +1063,10 @@ def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any
             if element is None:
                 return None
             base = element.get_base_time()
-            latency = element.get_latency()
+            # get_latency() is the REQUESTED setting (usually CLOCK_TIME_NONE for
+            # automatic). Since 1.24, this getter reports what sinks actually use.
+            configured_latency = getattr(element, "get_configured_latency", None)
+            latency = configured_latency() if configured_latency is not None else element.get_latency()
             clock = element.get_clock()
             if clock is None or not all(valid(v) for v in (base, running, latency)):
                 return None

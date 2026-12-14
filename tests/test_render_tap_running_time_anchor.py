@@ -32,7 +32,8 @@ class TapSink:
         self.sample = Gst.Sample.new(buffer, caps, segment, None)
         self.parent = SimpleNamespace(
             get_parent=lambda: None, get_base_time=lambda: base,
-            get_latency=lambda: latency,
+            get_configured_latency=lambda: latency,
+            get_latency=lambda: Gst.CLOCK_TIME_NONE,
             get_clock=lambda: SimpleNamespace(get_time=lambda: device_now),
         )
 
@@ -70,3 +71,42 @@ def test_anchor_is_monotonic_across_buffers():
     for i in range(4):
         timeline = tap(TapSink(250_000_000 + i * 20_000_000), timeline)
     assert [c.audible_at for c in timeline._anchors] == pytest.approx([900.25, 900.27, 900.29, 900.31])
+
+
+def test_automatic_pipeline_latency_uses_the_configured_value_without_fallback():
+    pipeline = Gst.parse_launch(
+        "audiotestsrc num-buffers=1 samplesperbuffer=320 ! "
+        "audio/x-raw,format=F32LE,channels=1,rate=16000 ! "
+        "appsink name=tap emit-signals=true sync=false"
+    )
+    if not hasattr(pipeline, "get_configured_latency"):
+        pytest.skip("configured latency API requires GStreamer 1.24")
+    timeline = RenderTimeline(sample_rate=RATE)
+    timeline.open("g1", "tts-stream")
+    fallback_calls = []
+
+    class Fallback:
+        def latency(self):
+            fallback_calls.append(True)
+            return 0.05
+
+    sink = pipeline.get_by_name("tap")
+    sink.connect("new-sample", _tap_callback(timeline, "g1", "tts-stream", Gst, Fallback()))
+    try:
+        assert pipeline.set_state(Gst.State.PLAYING) != Gst.StateChangeReturn.FAILURE
+        message = pipeline.get_bus().timed_pop_filtered(5 * Gst.SECOND, Gst.MessageType.EOS | Gst.MessageType.ERROR)
+        assert message is not None and message.type == Gst.MessageType.EOS
+        assert pipeline.get_latency() == Gst.CLOCK_TIME_NONE
+        assert pipeline.get_configured_latency() == 0
+        assert timeline.total == 320
+        assert not fallback_calls
+    finally:
+        pipeline.set_state(Gst.State.NULL)
+
+
+def test_older_pipeline_can_use_an_explicit_requested_latency():
+    sink = TapSink(250_000_000)
+    del sink.parent.get_configured_latency
+    sink.parent.get_latency = lambda: 80_000_000
+    timeline = tap(sink)
+    assert timeline._anchors[-1].audible_at == pytest.approx(900.33)
