@@ -17,6 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import (  # noqa: E402
+    APP_ID,
     apps,
     documents,
     faceinstall,
@@ -343,6 +344,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
+        # Issue #146: the window asks for the installed icon by app id (the .desktop file
+        # points at the same id); on X11 the session may still key WM_CLASS from argv[0].
+        self.set_icon_name(APP_ID)
         self.set_default_size(*initial_size(None))
         self.set_size_request(850, 600)
 
