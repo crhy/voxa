@@ -163,3 +163,33 @@ def test_park_case_expects_the_destination():
     cases = json.loads(path.read_text())["cases"]
     case = next(c for c in cases if c["id"] == "web2-04-p1")
     assert case["expected_keywords"] == ["park"]
+
+def test_stop_media_players_reads_a_fully_unpacked_status_string() -> None:
+    # rc11 live run: "Could not check playback ...: 'str' object has no attribute 'unpack'" after
+    # every case - real PyGObject returns the PlaybackStatus already unpacked to a str.
+    from types import SimpleNamespace
+
+    from voxatest.runner import stop_media_players
+
+    stopped: list[str] = []
+
+    class Reply:
+        def __init__(self, value):
+            self.value = value
+
+        def unpack(self):
+            return self.value
+
+    class Bus:
+        def call_sync(self, name, path, iface, method, params, reply_type, flags, timeout, cancel):
+            if method == "ListNames":
+                return Reply((["org.mpris.MediaPlayer2.brave.instance2", "org.other"],))
+            if method == "Get":
+                return Reply(("Playing",))  # what real PyGObject returns: (str,), no nested Variant
+            stopped.append(name)
+            return Reply(())
+
+    glib = SimpleNamespace(Variant=lambda fmt, value: value, VariantType=lambda fmt: fmt)
+    gio = SimpleNamespace(DBusCallFlags=SimpleNamespace(NONE=0))
+    assert stop_media_players(Bus(), gio, glib) == 1
+    assert stopped == ["org.mpris.MediaPlayer2.brave.instance2"]

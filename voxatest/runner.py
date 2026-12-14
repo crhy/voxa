@@ -144,7 +144,9 @@ def stop_media_players(bus: Any, gio: Any, glib: Any) -> int:
             glib.Variant("(ss)", ("org.mpris.MediaPlayer2.Player", "PlaybackStatus")),
             glib.VariantType("(v)"), gio.DBusCallFlags.NONE, 2000, None,
         ).unpack()[0]
-        if str(status.unpack()).casefold() != "playing":
+        # PyGObject's unpack() unpacks nested variants fully: the "(v)" reply is already the
+        # plain string here; a test double may still hand back a Variant.
+        if str(status.unpack() if hasattr(status, "unpack") else status).casefold() != "playing":
             continue
         bus.call_sync(
             name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Stop",
