@@ -31,6 +31,7 @@ import pytest
 from voxa.attribution import USER
 from voxa.bargectl import ECHO_TAIL_SECONDS, IGNORED, YIELD, BargeInController, BargeOutcome
 from voxa.ownspeech import OwnSpeech
+from voxa.refhealth import ReferenceHealth
 
 try:  # the window tests need the GTK import; the controller tests do not
     from voxa.window import MainWindow
@@ -210,6 +211,7 @@ def _window():
     win._early = None
     win._live_client = None
     win._echo_health_sum = [0.0, 0.0, 0.0, 0]
+    win._ref_health = ReferenceHealth(clock=clock)
     win._promote_hold_try = lambda: None
     win._joint_verdicts = lambda: (None, None, None)
     win.traces: list = []
