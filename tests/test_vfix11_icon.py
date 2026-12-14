@@ -15,9 +15,14 @@ SYMBOLIC = REPO / "icons" / "io.github.crhy.voxa-symbolic.svg"
 COLOR_SIZES = ("16x16", "24x24", "32x32", "48x48", "64x64", "128x128", "256x256", "512x512")
 
 
-def test_desktop_entry_uses_the_app_id() -> None:
+def test_desktop_entry_keeps_the_grid_icon_and_groups_by_the_app_id() -> None:
+    """Issue #23 keeps the colour medallion for the grid under its short name.
+
+    Issue #146 groups the taskbar entry by the app id the window really carries, so
+    the running window lands on its own launcher icon instead of a generic one.
+    """
     text = DESKTOP.read_text(encoding="utf-8")
-    assert f"Icon={APP_ID}" in text
+    assert "Icon=voxa" in text
     assert f"StartupWMClass={APP_ID}" in text
 
 
@@ -28,9 +33,11 @@ def test_window_requests_the_icon_by_app_id() -> None:
 
 
 def test_flatpak_exports_every_hicolor_size_and_the_symbolic_icon() -> None:
+    """Both names ship at every size: the grid asks for voxa, the window for the app id."""
     text = FLATPAK.read_text(encoding="utf-8")
     for size in COLOR_SIZES:
-        assert f"icons/hicolor/{size}/apps/{APP_ID}.png" in text
+        assert f"/app/share/icons/hicolor/{size}/apps/{APP_ID}.png" in text
+        assert f"/app/share/icons/hicolor/{size}/apps/voxa.png" in text
     assert f"icons/{APP_ID}-symbolic.svg" in text
     assert "hicolor/scalable/symbolic/apps" in text
 
