@@ -829,6 +829,7 @@ class ConversationController:
             pause_transcribe=self._pause_transcribe if early else None,
             on_partial=self._dictation_partial,
             voice_state=voice_state,
+            on_vad_end=lambda: self.on_timing("vad_end"),
         ):
             self._last_segment_onset = voice_state.get("onset")
             self._last_after_limit = bool(voice_state.get("after_limit"))

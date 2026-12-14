@@ -41,6 +41,7 @@ class SpeechSegmenter:
         endpoint_probe: Callable[[bytes], bool | None] | None = None,
         endpoint_policy: object = None,
         pause_transcribe: Callable[[bytes], None] | None = None,
+        on_vad_end: Callable[[], None] | None = None,
     ) -> None:
         self.threshold = threshold
         self.silence_seconds = silence_seconds
@@ -63,6 +64,11 @@ class SpeechSegmenter:
         # decisions must not need the microphone to be unmuted.
         self.endpoint_probe = endpoint_probe
         self.endpoint_policy = endpoint_policy
+        # Task vspeed1: the first stage of a turn. ``on_vad_end`` fires once per pause,
+        # the moment voice activity ends (the chunk after the last voiced one); new voice
+        # re-arms it. It decides nothing - the endpoint rules are unchanged.
+        self.on_vad_end = on_vad_end
+        self._vad_announced = False
         self.segment = bytearray()
         self.heard_voice = False
         self.heard_any_voice = False
@@ -99,6 +105,7 @@ class SpeechSegmenter:
         if not self.last_voice:
             self.last_voice = self.last_any_voice = now
         completed: bytes | None = None
+        chunk_voiced = False
         if self._check_in_flight and self._check_done.is_set():
             # issue #69 (task f631): the early check overran its deadline and has
             # landed since. Its verdict still ends the pause when this utterance
@@ -127,6 +134,7 @@ class SpeechSegmenter:
             else:
                 voiced = level >= self.threshold
             if voiced:
+                chunk_voiced = True
                 if not self.heard_voice:
                     self.segment_voice_start = now
                 self.heard_voice = True
@@ -138,8 +146,24 @@ class SpeechSegmenter:
                 self._probe_checked = False
                 self._probe_floor = None
                 self._pause_transcribed = False
+                # New voice re-arms the vad_end report for the next pause.
+                self._vad_announced = False
                 # New audio invalidates any early-check verdict still in flight.
                 self._check_epoch += 1
+
+        # Task vspeed1: voice activity just ended - the pause began. Report it once per
+        # pause, before any endpoint rule runs; it decides nothing.
+        if (
+            self.on_vad_end is not None
+            and self.heard_voice
+            and not chunk_voiced
+            and not self._vad_announced
+        ):
+            self._vad_announced = True
+            try:
+                self.on_vad_end()
+            except Exception:
+                logging.debug("vad_end hook failed", exc_info=True)
 
         duration = len(self.segment) / (16000 * 2)
         # Require a little recorded content before treating a pause as a
@@ -296,6 +320,7 @@ def segment_stream(
     on_partial: Callable[[bytes], None] | None = None,
     partial_every_seconds: float = 0.7,
     voice_state: dict | None = None,
+    on_vad_end: Callable[[], None] | None = None,
 ) -> Iterator[bytes]:
     """Yield PCM segments split at speech pauses from a live audio queue.
 
@@ -347,6 +372,7 @@ def segment_stream(
         endpoint_probe=endpoint_probe,
         endpoint_policy=endpoint_policy,
         pause_transcribe=pause_transcribe,
+        on_vad_end=on_vad_end,
     )
     last_partial = time.monotonic()
     last_partial_size = 0

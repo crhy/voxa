@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Every spoken turn now files its stage milliseconds - VAD end, endpoint, STT done,
+  route/tool/model done, first PCM delivered, estimated sink playback and reply end,
+  plus every within-reply silence - as a `stage` action-log record, joined under one
+  turn ID and generation-guarded against barge-ins. `voxatest latency` reports
+  median/p90 per stage with sample counts and the hardware, whisper model and
+  cold/warm voice-server state. The first-PCM probe now covers every voice path, not
+  just the local one. Live latency targets remain unmeasured until an idle-machine
+  run (#69).
+
 - Correct render-reference clock conversion, preserve scheduled silence between speech
   chunks, and report reference power in dBFS. Local PCM streams now carry sample-exact
   timestamps, preserve complete frames across network reads and cancel promptly while

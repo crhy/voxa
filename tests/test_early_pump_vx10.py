@@ -62,6 +62,10 @@ class _FakeWindow:
     def _note_reply_start(self, _piece):  # noqa: ANN001
         pass
 
+    def _stage_piece_transition(self) -> None:
+        # Issue #69: the pump stamps the transition gap; this test measures piece splitting.
+        pass
+
     def _barge_trace(self, *_a, **_k):  # noqa: ANN001
         pass
 

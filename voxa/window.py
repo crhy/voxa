@@ -1607,6 +1607,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
 
     def _on_transcribe_timing(self, model: str, audio_seconds: float, processing_seconds: float) -> None:
         """Record one real prompt transcription's speed; offer a lighter model when this one lags."""
+        self._stage_note_transcription(model)  # issue #69: the turn's stage report names its model
         self._rtf_guard.add(model, audio_seconds, processing_seconds)
         median = self._rtf_guard.median(model)
         if median is not None:
@@ -2853,15 +2854,21 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         ``request heard`` and ``speak-start`` are traced where they already are.
         """
         marks = getattr(self, "_cmd_marks", None) or {}
+        if stage == "vad_end":
+            # Issue #69 (task vspeed1): voice activity just ended - the turn's stage journal opens here.
+            self._stage_vad_end(when)
+            return
         if stage == "speech_end":
             marks = {}
             marks[stage] = when
             self._cmd_marks = marks
+            self._stage_mark("endpoint", when)
             self._barge_trace("user-end", turn_ms=0)
             return
         marks[stage] = when
         self._cmd_marks = marks
         if stage == "transcribed":
+            self._stage_mark("stt_done", when)
             turn_ms = int((when - marks.get("speech_end", when)) * 1000)
             self._barge_trace("stt-done", turn_ms=turn_ms)
 
@@ -4565,6 +4572,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 # first piece immediately; later pieces are prepared ahead.
                 item = self.speech.prepare(text, rate, voice, on_ready=self._live_prepare if live else None)
         state["playing"] = True
+        self._stage_piece_transition()  # issue #69: silence since the previous piece ended is a transition gap
         piece = item_text or text
         if piece:
             if not state["started"]:
@@ -4615,6 +4623,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         if state is None or state["generation"] != generation:
             return False
         state["playing"] = False
+        self._stage_piece_end()  # issue #69: stamp the instant the next transition gap is measured from
         self._barge_trace("speak-end", t=time.monotonic(), queued=len(state["queue"]), next_ready=state.get("next") is not None)
         if state["queue"] or state.get("next") is not None:
             self._early_speech_pump()

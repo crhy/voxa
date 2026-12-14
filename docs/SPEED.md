@@ -31,6 +31,50 @@ utterances and dictation; optimize only after measuring stage costs.
 See the [full assessment](research/voxa-hearing-latency-20261214.md) for every queued
 task, existing optimizations, residual risks and live acceptance requirements.
 
+## Stage accounting — 2026-12-14 (task vspeed1)
+
+The instrumentation the review above asked for is implemented: the window joins
+every spoken turn's stages under one turn ID and files them as `route="stage"`
+records in actions.jsonl - VAD end -> endpoint -> STT done -> route/tool/model
+done -> first PCM delivered -> estimated sink playback -> reply end, plus every
+within-reply silence (sink-probe stalls above 120 ms and streamed-piece
+transitions).
+
+- `voxa/agent/stagejournal.py` joins the marks: first-wins per stage, and
+  generation-guarded, so a barge-in drops the interrupted turn instead of
+  filing its late end under the newer one.
+- The sink probe runs on every voice path (local stream, Edge TTS stream, file
+  sink), not just the local one. The first buffer fires the service's
+  `on_first_pcm` hook with the pipeline's queried minimum latency as the
+  estimated playback instant; a pipeline that will not answer the latency query
+  leaves `sink_playback` unmarked - the report never fabricates a mark.
+- Reply end writes one record with the joined milliseconds, the raw silences and
+  the meta: hardware (GPU/CPU), the whisper model, and the voice-server process
+  state (up/down) for cold/warm reporting.
+- `voxatest latency` prints the stage table on top of the old report:
+  median/p90/max and sample count per interval, mid-reply silence counts against
+  the 250 ms report line and the 300 ms target, and the turn states.
+
+**No latency numbers are claimed by this change.** It could not measure live
+audio: the machine ran under load (load average 6.75 at writing time), physical
+loopback acceptance needs an idle machine, and benchmarking the big brain is out
+of scope. The targets therefore stay unmet and explicitly unmeasured on both
+machines:
+
+| Target | Status |
+| --- | --- |
+| end-of-speech -> first audible, median <=600 ms incl. endpointing | not measured |
+| same, p90 <=900 ms | not measured |
+| weather/news first audio <=900 ms | not measured |
+| zero mid-reply gaps >300 ms (123-case offline run) | not measured |
+| chunk transition <150 ms | not measured |
+
+No optimization was applied: every candidate (first-clause delivery, neural-face
+prepared files, buffer readiness, bounded weather/news caching) needs a measured
+stage cost first, and the records above are what will decide them. Cancelling a
+speech consumer is still never reported as cancelling an already-blocked HTTP
+syscall.
+
 ## Regression validation — 2026-12-14
 
 The full suite was compared against `ae7fd18fb0e32d62b561f2f337880ae95c3a3b06`
