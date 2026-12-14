@@ -24,6 +24,7 @@ class ModelSuggestion:
 # catalog.refresh_catalog() re-measures these against Ollama's registry.
 MODEL_CATALOG: tuple[ModelSuggestion, ...] = (
     ModelSuggestion("qwen2.5:0.5b", 0.4, "Fastest, runs on almost anything"),
+    ModelSuggestion("spaced:0.8b", 0.8, "Voxa's own small brain, the default suggestion"),
     ModelSuggestion("gemma3:1b", 0.8, "Very small, still writes coherently"),
     ModelSuggestion("qwen2.5:1.5b", 1.0, "Very fast, good for low-memory devices"),
     ModelSuggestion("llama3.2:3b", 2.0, "Good balance for laptops without a GPU"),
@@ -92,20 +93,57 @@ def _fits(available_gb: float, model: ModelSuggestion) -> bool:
 
 # The only Ollama brains a machine without a graphics card is offered. Keep
 # these names in the Ollama catalog; bundled GGUF brains are managed separately.
-SMALL_BRAIN_NAMES = ("qwen2.5:0.5b", "gemma3:1b", "qwen2.5:1.5b")
+# Issue #144: the default brain (spaced:0.8b, crhy/spaced-0.8b v12.26) leads.
+DEFAULT_SUGGESTED_MODEL = "spaced:0.8b"
+SMALL_BRAIN_NAMES = (DEFAULT_SUGGESTED_MODEL, "qwen2.5:0.5b", "gemma3:1b", "qwen2.5:1.5b")
+
+# Issue #144: the most a CPU carries comfortably beside the desktop, as a share
+# of the machine's RAM. A roomy machine is offered a sensible set, not only the
+# tiny brains.
+CPU_MODEL_CEILING_SHARE = 0.25
 
 
 def no_gpu_suggestions(
     catalog: tuple[ModelSuggestion, ...] | None = None,
+    ram_gb: float | None = None,
 ) -> list[ModelSuggestion]:
-    """The small brains to offer a machine with no GPU, in SMALL_BRAIN_NAMES order.
+    """The small brains to offer a machine with no GPU.
 
-    Falls back to the smallest catalog entry when the catalog holds neither name,
-    so the summary is never empty."""
+    Without a RAM figure: the chosen tiny ladder, in SMALL_BRAIN_NAMES order,
+    falling back to the smallest catalog entry when the catalog holds none of
+    them, so the summary is never empty. With one (issue #144) the list scales
+    with the machine: the default brain leads, then every curated model the
+    processor can carry - at most a quarter of the RAM - biggest first.
+    """
     entries = catalog or MODEL_CATALOG
     by_name = {model.name: model for model in entries}
-    found = [by_name[name] for name in SMALL_BRAIN_NAMES if name in by_name]
-    return found or [entries[0]]
+    if ram_gb is None:
+        found = [by_name[name] for name in SMALL_BRAIN_NAMES if name in by_name]
+        return found or [entries[0]]
+    ceiling = ram_gb * CPU_MODEL_CEILING_SHARE
+    fitting = [model for model in entries if model.curated and model.approx_gb <= ceiling]
+    default = next((model for model in fitting if model.name == DEFAULT_SUGGESTED_MODEL), None)
+    rest = sorted(
+        (model for model in fitting if model is not default),
+        key=lambda model: model.approx_gb,
+        reverse=True,
+    )
+    return ([default] if default is not None else []) + rest or [entries[0]]
+
+
+def default_brain_first(suggestions: list[ModelSuggestion]) -> list[ModelSuggestion]:
+    """Lead a suggestion list with the default small brain (issue #144).
+
+    spaced:0.8b is what Voxa thinks with by default, so it is the first model
+    offered on any machine and the size-ranked ladder follows behind it. A list
+    already holding it is reordered, not duplicated; a list from a catalog
+    without it gains the catalog's entry, so the default is never missing.
+    """
+    head = [model for model in suggestions if model.name == DEFAULT_SUGGESTED_MODEL]
+    if head:
+        return head + [model for model in suggestions if model.name != DEFAULT_SUGGESTED_MODEL]
+    entry = next((model for model in MODEL_CATALOG if model.name == DEFAULT_SUGGESTED_MODEL), None)
+    return [entry, *suggestions] if entry is not None else list(suggestions)
 
 
 def suggest_models(
@@ -843,9 +881,11 @@ def plan_gpu_work(
     need_gb = small_brain_need_gb(brain_bytes)
     brain = card if take(need_gb) else None
     if brain is None:
+        # Issue #144: the note says why the brain fell back and offers the fix.
         notes.append(
             f"the small brain needs about {need_gb:.1f} GB of video memory and "
-            f"GPU {card.index} has {free:.1f} GB free, so it runs on the processor"
+            f"GPU {card.index} has {free:.1f} GB free, so it runs on the processor - "
+            "free a card or pick a smaller model"
         )
     return VoxaGpuPlan(card, face, whisper, voice, brain, reason, tuple(notes))
 
