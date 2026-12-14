@@ -3598,6 +3598,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 # began (the promotion itself waits for the transcript).
                 self.conversation.unmute()
                 self.conversation.arm_prompt()
+            # Issue #143: the yield used to leave the face in its old state with no visible
+            # "Interrupted"; land it in the INTERRUPTED state so the caption says so.
+            self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
             self._set_status("Listening…", busy=True)
             return False
         if outcome.action != "interrupt":
@@ -3637,6 +3640,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             self.conversation.unmute()
         self.conversation.arm_prompt()
         self.assistant.barge_in(self.assistant.token())
+        # Issue #143: barge_in lands on LISTENING; also show the visible INTERRUPTED state so the
+        # face says "Interrupted" instead of only a transient toast.
+        self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
         self._toast("Interrupted — go ahead.")
         self._set_status("Listening for your request…", busy=True)
         return False

@@ -31,6 +31,7 @@ import pytest
 from voxa.attribution import USER
 from voxa.bargectl import ECHO_TAIL_SECONDS, IGNORED, YIELD, BargeInController, BargeOutcome
 from voxa.ownspeech import OwnSpeech
+from voxa.ui.state import AssistantModel
 
 try:  # the window tests need the GTK import; the controller tests do not
     from voxa.window import MainWindow
@@ -196,6 +197,7 @@ def _window():
     controller = BargeInController(clock=clock)
     win = MainWindow.__new__(MainWindow)
     win._barge_ctl = controller
+    win.assistant_model = AssistantModel()  # issue #143: the decision path lands the INTERRUPTED state
     win._hearing = _Hearing(controller)
     win.own_speech = OwnSpeech(clock=clock)
     win.speech = _Speech()

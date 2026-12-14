@@ -34,6 +34,7 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.READY,
         AssistantState.DICTATING,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -52,6 +53,7 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.WORKING,
         AssistantState.WAITING,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -62,6 +64,7 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.THINKING,
         AssistantState.DICTATING,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -72,6 +75,7 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.THINKING,
         AssistantState.SPEAKING,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -95,6 +99,16 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.PAUSED,
         AssistantState.OFFLINE,
     },
+    AssistantState.INTERRUPTED: {
+        AssistantState.INTERRUPTED,
+        AssistantState.LISTENING,
+        AssistantState.THINKING,
+        AssistantState.READY,
+        AssistantState.PAUSED,
+        AssistantState.DICTATING,
+        AssistantState.OFFLINE,
+        AssistantState.ERROR,
+    },
 }
 
 #: A legal walk from OFFLINE to each state, so tests never start from an
@@ -110,6 +124,7 @@ REACHABLE: dict[AssistantState, tuple[AssistantState, ...]] = {
     AssistantState.WORKING: (AssistantState.READY, AssistantState.WORKING),
     AssistantState.WAITING: (AssistantState.READY, AssistantState.THINKING, AssistantState.WAITING),
     AssistantState.ERROR: (AssistantState.READY, AssistantState.ERROR),
+    AssistantState.INTERRUPTED: (AssistantState.READY, AssistantState.LISTENING, AssistantState.INTERRUPTED),
 }
 
 
@@ -139,6 +154,7 @@ def test_assistant_state_has_waiting_after_working() -> None:
         "WORKING",
         "WAITING",
         "ERROR",
+        "INTERRUPTED",
     ]
 
 
