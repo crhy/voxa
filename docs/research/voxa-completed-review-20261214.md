@@ -50,6 +50,23 @@ and the separate collector provisioned; never ship a test recipient as productio
 ## Validation
 
 Focused pre-change review: 83 tests passed across stage accounting, PCM delivery,
-UI/model recommendations, reference handling and latency reports. Post-change
-full-suite results are recorded in the PR after the run completes. No physical
-loopback, Windows/Android installation, or secondary-machine audio claim is made.
+UI/model recommendations, reference handling and latency reports. Ruff passed.
+The host Python/GTK suite finished with **6,883 passed, 2 failed, 5 skipped and
+1 deselected** in 482 seconds. The deselected test was the physical-performance
+DTLN frame-shift benchmark; this run does not establish its latency target.
+
+One failure was the CPU Ollama test inheriting `CUDA_VISIBLE_DEVICES`; the same
+test also fails on unchanged main (101fda85) in this host environment. The other
+was the new sink-probe test collected before its fixture initialized `sink_gaps`.
+After correcting that fixture, all **37 stage-accounting/PCM tests passed**.
+A final run of those tests plus the CPU test with `CUDA_VISIBLE_DEVICES` unset
+passed **38 tests**. The full suite was not rerun after the fixture correction;
+these results must not be described as a completely green full-suite run.
+
+PR #151's GTK check passed. Its separate Cloudflare Workers build check failed
+without exposing a cause in GitHub, and the Python CI job was still running at
+the time of this record. The merge task must resolve check status before merging.
+Remaining fixes and acceptance are tracked in
+[#152](https://github.com/crhy/voxa/issues/152).
+No physical loopback, Windows/Android installation, or secondary-machine audio
+claim is made.
