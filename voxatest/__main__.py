@@ -33,7 +33,13 @@ from .config import (
 )
 from .generate_cases import generate_cases
 from .grader import GradeResult
-from .latency import format_latency, latency_report, load_records
+from .latency import (
+    format_latency,
+    format_stage_latency,
+    latency_report,
+    load_records,
+    stage_latency_report,
+)
 from .report import emit_event, format_results, report_paths, write_reports
 from .runner import RunResult, run_case, stop_playback_after_case
 
@@ -138,7 +144,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     status.add_argument("--since", default="", help="Only count reports from this date on, as YYYYMMDD.")
     status.add_argument("--stamp", default="")
 
-    latency = subparsers.add_parser("latency", help="Report command latency stats from the action log.")
+    latency = subparsers.add_parser("latency", help="Report command and per-turn stage latency stats from the action log.")
     latency.add_argument(
         "--action-log",
         default=str(default_path()),
@@ -842,8 +848,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "latency":
-        report = latency_report(load_records(Path(args.action_log), args.last))
-        print(format_latency(report))
+        records = load_records(Path(args.action_log), args.last)
+        print(format_latency(latency_report(records)))
+        print()
+        print(format_stage_latency(stage_latency_report(records)))
         return 0
 
     if args.command == "comprehension":

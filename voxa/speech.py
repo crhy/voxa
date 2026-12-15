@@ -13,6 +13,7 @@ import textwrap
 import threading
 import time
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib import error as urllib_error
@@ -450,6 +451,16 @@ class VoiceServerSupervisor:
     def healthy(self) -> bool:
         return voice_server_healthy(timeout=2.0)
 
+    def server_running(self) -> bool:
+        """Cheap process-alive check: True while the supervisor's own voice server lives.
+
+        Never touches the network, so it is safe on a reply's hot path; the stage
+        journal asks it for the cold/warm report field. An EXTERNAL server has no
+        process here and reads False - that is what this field reports.
+        """
+        proc = self._proc
+        return proc is not None and proc.poll() is None
+
     def exhausted(self) -> bool:
         return self._starts_without_health >= self.max_starts
 
@@ -822,6 +833,29 @@ def _audio_sink_tail() -> str:
             # state change (this machine's default) leaves the pipeline in PAUSED.
             return f'wavenc ! filesink name=sink async=false location="{path}"'
     return "autoaudiosink"
+
+
+def _sink_latency_seconds(pipeline: Any) -> float | None:
+    """The pipeline's reported minimum latency in seconds, for the ESTIMATED playback
+    mark only - never a delivery claim. ``None`` when it will not answer (the same
+    ``Gst.Query.new_latency`` path :class:`voxa.timeline.GstSinkClock` uses, without
+    its fallback: an unmarked ``sink_playback`` stage is honest, a fabricated one is not).
+    """
+    if Gst is None:
+        return None
+    try:
+        query = Gst.Query.new_latency()
+        if not pipeline.query(query):
+            return None
+        _live, minimum, maximum = query.parse_latency()
+    except Exception:  # noqa: BLE001 - a pipeline that will not answer is not fatal
+        return None
+    value = minimum if minimum and minimum > 0 else maximum
+    if not value or value <= 0 or not (0 < value < (1 << 63)):
+        return None
+    return value / 1_000_000_000.0
+
+
 def _file_sink_path() -> str:
     """The WAV path VOXA_AUDIO_SINK=file:<path> asks the speech pipeline to write.
 
@@ -931,6 +965,12 @@ class SpeechService:
         # A reply that starts cancels it (stop() -> _cancel_pilot) so the reply always gets the
         # output; a stuck pilot never outlives the conversation the way rc4's did.
         self._pilot_pipeline: Any | None = None
+        # Task vspeed1 (issue #69): persistent per-service hooks for the turn's stage journal.
+        # ``audio_start_at`` is reset by every speak() call, so a multi-piece reply needs these
+        # instead: on_first_pcm(delivery_ts, estimated_playback_ts) fires once per playback at
+        # the sink probe's first buffer; on_delivery_gap(gap_seconds) fires for every stall.
+        self.on_first_pcm: Callable[[float, float | None], None] | None = None
+        self.on_delivery_gap: Callable[[float], None] | None = None
 
     def attach_render_timeline(self, timeline: Any | None) -> None:
         """Give this service the render timeline to submit its own playback to (roadmap task 1)."""
@@ -1433,6 +1473,10 @@ class SpeechService:
 
         This is a software delivery measurement, before the sink synchronizes the
         buffer with its clock; it does not prove physical speaker audibility.
+        Task vspeed1 (issue #69): the first buffer and every stall are also handed to
+        the service's stage hooks - ``on_first_pcm`` (delivery instant plus the
+        estimated sink playback instant) and ``on_delivery_gap`` - so the turn's
+        journal can join them with the VAD/endpoint/STT/route marks.
         """
         try:
             # Observe raw PCM before a file sink's wavenc can rewrite its header at EOS.
@@ -1446,7 +1490,11 @@ class SpeechService:
         except Exception:  # noqa: BLE001 - a pipeline that will not answer is not fatal
             return
         cancel_event = self.cancel_event
-        state = {"first": True, "arrival": 0.0, "duration": 0.0}
+        state = {"first": True, "arrival": 0.0, "duration": 0.0, "latency": None, "queried": False}
+        # A reply can be replaced before this streaming thread delivers a buffer.
+        # Keep its generation-bound hooks, even if the next reply installs new ones.
+        first_pcm_callback = self.on_first_pcm
+        delivery_gap_callback = self.on_delivery_gap
 
         def probe(_pad, info):
             try:
@@ -1458,11 +1506,27 @@ class SpeechService:
                     self.audio_start_at = now
                     self.audio_start_event.set()
                     _barge_write(f"{time.strftime('%H:%M:%S')} audio-start t={now:.3f} path={kind}")
+                    if not state["queried"]:
+                        state["queried"] = True
+                        state["latency"] = _sink_latency_seconds(pipeline)
+                    callback = first_pcm_callback
+                    if callback is not None:
+                        estimated = None if state["latency"] is None else now + state["latency"]
+                        try:
+                            callback(now, estimated)
+                        except Exception:  # noqa: BLE001 - measuring must never stop the sound
+                            LOGGER.warning("first-PCM stage hook failed", exc_info=True)
                 else:
                     gap = now - (state["arrival"] + state["duration"])
                     if gap > 0.12:
                         self.sink_gaps.append(gap)
                         _barge_write(f"{time.strftime('%H:%M:%S')} sink-gap t={now:.3f} gap={gap:.3f}")
+                        callback = delivery_gap_callback
+                        if callback is not None:
+                            try:
+                                callback(gap)
+                            except Exception:  # noqa: BLE001 - measuring must never stop the sound
+                                LOGGER.warning("delivery-gap stage hook failed", exc_info=True)
                 buffer = info.get_buffer()
                 duration = buffer.duration if buffer is not None else -1
                 state["arrival"] = now
@@ -1728,6 +1792,9 @@ class SpeechService:
         self._tag_stream(pipeline.get_by_name("sink"))
         self._open_generation("tts-stream")
         self._attach_reference_tap(pipeline, "tts-stream")
+        # Task vspeed1 (issue #69): the first-PCM/delivery-gap probe on every voice path,
+        # not just the local one, so the stage journal covers Edge TTS replies too.
+        self._attach_sink_probe(pipeline, "tts-stream")
         self._log_reply_audio(pipeline, "stream")
 
         bus = pipeline.get_bus()
@@ -2030,6 +2097,9 @@ class SpeechService:
                 f'filesrc location="{path}" ! decodebin ! audioconvert ! audioresample ! '
                 f"volume name=voxa_volume ! wavenc ! filesink location=\"{sink_path}\""
             )
+            # Task vspeed1 (issue #69): same first-PCM probe, in front of the WAV encoder
+            # (voxa_volume's src pad carries raw PCM, like the local streaming path).
+            self._attach_sink_probe(pipeline, "file")
             self._log_reply_audio(pipeline, "file")
             bus = pipeline.get_bus()
             bus.add_signal_watch()

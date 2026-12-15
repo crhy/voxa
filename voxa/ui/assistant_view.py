@@ -39,6 +39,7 @@ STATE_CAPTIONS = {
     AssistantState.WORKING: "Working…",
     AssistantState.WAITING: "Waiting for you…",
     AssistantState.ERROR: "Something went wrong",
+    AssistantState.INTERRUPTED: "Interrupted",
 }
 
 STATE_HINTS = {
@@ -52,6 +53,7 @@ STATE_HINTS = {
     AssistantState.WORKING: "",
     AssistantState.WAITING: "Answer to continue",
     AssistantState.ERROR: "Try again",
+    AssistantState.INTERRUPTED: "Go ahead",
 }
 
 

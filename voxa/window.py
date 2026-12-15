@@ -17,6 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import (  # noqa: E402
+    APP_ID,
     apps,
     documents,
     faceinstall,
@@ -343,6 +344,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
+        # Issue #146: the window asks for the installed icon by app id (the .desktop file
+        # points at the same id); on X11 the session may still key WM_CLASS from argv[0].
+        self.set_icon_name(APP_ID)
         self.set_default_size(*initial_size(None))
         self.set_size_request(850, 600)
 
@@ -1607,6 +1611,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
 
     def _on_transcribe_timing(self, model: str, audio_seconds: float, processing_seconds: float) -> None:
         """Record one real prompt transcription's speed; offer a lighter model when this one lags."""
+        self._stage_note_transcription(model)  # issue #69: the turn's stage report names its model
         self._rtf_guard.add(model, audio_seconds, processing_seconds)
         median = self._rtf_guard.median(model)
         if median is not None:
@@ -2853,15 +2858,21 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         ``request heard`` and ``speak-start`` are traced where they already are.
         """
         marks = getattr(self, "_cmd_marks", None) or {}
+        if stage == "vad_end":
+            # Issue #69 (task vspeed1): voice activity just ended - the turn's stage journal opens here.
+            self._stage_vad_end(when)
+            return
         if stage == "speech_end":
             marks = {}
             marks[stage] = when
             self._cmd_marks = marks
+            self._stage_mark("endpoint", when)
             self._barge_trace("user-end", turn_ms=0)
             return
         marks[stage] = when
         self._cmd_marks = marks
         if stage == "transcribed":
+            self._stage_mark("stt_done", when)
             turn_ms = int((when - marks.get("speech_end", when)) * 1000)
             self._barge_trace("stt-done", turn_ms=turn_ms)
 
@@ -3594,6 +3605,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 # began (the promotion itself waits for the transcript).
                 self.conversation.unmute()
                 self.conversation.arm_prompt()
+            # Issue #143: the yield used to leave the face in its old state with no visible
+            # "Interrupted"; land it in the INTERRUPTED state so the caption says so.
+            self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
             self._set_status("Listening…", busy=True)
             return False
         if outcome.action != "interrupt":
@@ -3633,6 +3647,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             self.conversation.unmute()
         self.conversation.arm_prompt()
         self.assistant.barge_in(self.assistant.token())
+        # Issue #143: barge_in lands on LISTENING; also show the visible INTERRUPTED state so the
+        # face says "Interrupted" instead of only a transient toast.
+        self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
         self._toast("Interrupted — go ahead.")
         self._set_status("Listening for your request…", busy=True)
         return False
@@ -4565,6 +4582,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
                 # first piece immediately; later pieces are prepared ahead.
                 item = self.speech.prepare(text, rate, voice, on_ready=self._live_prepare if live else None)
         state["playing"] = True
+        self._stage_piece_transition()  # issue #69: silence since the previous piece ended is a transition gap
         piece = item_text or text
         if piece:
             if not state["started"]:
@@ -4615,6 +4633,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         if state is None or state["generation"] != generation:
             return False
         state["playing"] = False
+        self._stage_piece_end()  # issue #69: stamp the instant the next transition gap is measured from
         self._barge_trace("speak-end", t=time.monotonic(), queued=len(state["queue"]), next_ready=state.get("next") is not None)
         if state["queue"] or state.get("next") is not None:
             self._early_speech_pump()

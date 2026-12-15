@@ -81,7 +81,7 @@ def test_main_latency_empty_log(tmp_path, capsys):
     code = main(["latency", "--action-log", str(path)])
     assert code == 0
     captured = capsys.readouterr()
-    assert captured.out.strip() == "No timed commands yet."
+    assert captured.out.strip() == "No timed commands yet.\n\nNo stage-timed turns yet."
 
 
 def test_main_latency_missing_file(tmp_path, capsys):
@@ -89,4 +89,27 @@ def test_main_latency_missing_file(tmp_path, capsys):
     code = main(["latency", "--action-log", str(path)])
     assert code == 0
     captured = capsys.readouterr()
-    assert captured.out.strip() == "No timed commands yet."
+    assert captured.out.strip() == "No timed commands yet.\n\nNo stage-timed turns yet."
+
+
+def test_main_latency_with_stage_records(tmp_path, capsys):
+    path = tmp_path / "actions.jsonl"
+    log = ActionLog(path)
+    log.append(
+        ActionRecord(
+            time="2024-01-01T00:00:00Z",
+            heard="what's the weather",
+            route="stage",
+            detail="turn-1",
+            timings={"vad_first_pcm_ms": 1200, "first_pcm_sink_ms": 40, "gaps_over_300ms": 1},
+            gaps=[0.4],
+            meta={"hardware": "rtx4070", "whisper": "large-v3", "voice_proc": "up"},
+        )
+    )
+    code = main(["latency", "--action-log", str(path)])
+    assert code == 0
+    captured = capsys.readouterr()
+    assert "No stage-timed turns yet." not in captured.out
+    assert "| Stage | Median | 90th | Max | Samples |" in captured.out
+    assert "vad_first_pcm_ms" in captured.out
+    assert "first_pcm_sink_ms" in captured.out

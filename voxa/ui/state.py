@@ -18,14 +18,15 @@ enforces this policy (anything not listed is rejected)::
 
     OFFLINE   -> READY
     READY     -> LISTENING | THINKING | WORKING | PAUSED | DICTATING
-    LISTENING -> THINKING | READY | PAUSED | DICTATING
-    THINKING  -> SPEAKING | READY | WORKING | WAITING | PAUSED
-    SPEAKING  -> READY | LISTENING | THINKING | PAUSED | DICTATING
+    LISTENING -> THINKING | READY | PAUSED | DICTATING | INTERRUPTED
+    THINKING  -> SPEAKING | READY | WORKING | WAITING | PAUSED | INTERRUPTED
+    SPEAKING  -> READY | LISTENING | THINKING | PAUSED | DICTATING | INTERRUPTED
     DICTATING -> READY | LISTENING | PAUSED
-    WORKING   -> WAITING | READY | THINKING | SPEAKING | PAUSED
+    WORKING   -> WAITING | READY | THINKING | SPEAKING | PAUSED | INTERRUPTED
     WAITING   -> WORKING | READY | PAUSED
     PAUSED    -> READY
     ERROR     -> READY | PAUSED
+    INTERRUPTED -> LISTENING | THINKING | READY | PAUSED | DICTATING
     (any state) -> OFFLINE and ERROR;  staying in the same state is always fine
 
 ``THINKING`` may follow ``READY`` directly because a wake phrase can already
@@ -67,6 +68,9 @@ class AssistantState(Enum):
     WORKING = auto()
     WAITING = auto()
     ERROR = auto()
+    #: Issue #143: the user took the floor mid-reply (a confirmed barge-in or an acoustic yield).
+    #: A visible state, so every yield/barge-in path says "Interrupted" instead of staying silent.
+    INTERRUPTED = auto()
 
 
 class TaskState(Enum):
@@ -87,14 +91,15 @@ _ANYTIME = frozenset({_S.OFFLINE, _S.ERROR})  # every state may go OFFLINE or ER
 ALLOWED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
     _S.OFFLINE: frozenset({_S.READY}) | _ANYTIME,
     _S.READY: frozenset({_S.LISTENING, _S.THINKING, _S.WORKING, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
-    _S.LISTENING: frozenset({_S.THINKING, _S.READY, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
-    _S.THINKING: frozenset({_S.SPEAKING, _S.READY, _S.WORKING, _S.WAITING, _S.PAUSED}) | _ANYTIME,
-    _S.SPEAKING: frozenset({_S.READY, _S.LISTENING, _S.THINKING, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
+    _S.LISTENING: frozenset({_S.THINKING, _S.READY, _S.PAUSED, _S.DICTATING, _S.INTERRUPTED}) | _ANYTIME,
+    _S.THINKING: frozenset({_S.SPEAKING, _S.READY, _S.WORKING, _S.WAITING, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
+    _S.SPEAKING: frozenset({_S.READY, _S.LISTENING, _S.THINKING, _S.PAUSED, _S.DICTATING, _S.INTERRUPTED}) | _ANYTIME,
     _S.DICTATING: frozenset({_S.READY, _S.LISTENING, _S.PAUSED}) | _ANYTIME,
-    _S.WORKING: frozenset({_S.WAITING, _S.READY, _S.THINKING, _S.SPEAKING, _S.PAUSED}) | _ANYTIME,
+    _S.WORKING: frozenset({_S.WAITING, _S.READY, _S.THINKING, _S.SPEAKING, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
     _S.WAITING: frozenset({_S.WORKING, _S.READY, _S.PAUSED}) | _ANYTIME,
     _S.PAUSED: frozenset({_S.READY}) | _ANYTIME,
     _S.ERROR: frozenset({_S.READY, _S.PAUSED}) | _ANYTIME,
+    _S.INTERRUPTED: frozenset({_S.LISTENING, _S.THINKING, _S.READY, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
 }
 
 

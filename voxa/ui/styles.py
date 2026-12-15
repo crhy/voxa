@@ -269,6 +269,10 @@ VOXA_CSS = """
     color: #e5a50a;
 }
 
+.voxa-assistant-view.interrupted .voxa-state {
+    color: #a371f7;
+}
+
 .voxa-avatar {
     opacity: 0.78;
     transition: opacity 0.18s ease;

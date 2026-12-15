@@ -250,10 +250,30 @@ modules:
       - install -Dm755 packaging/flatpak/voxa-backup /app/bin/voxa-backup
       - install -Dm644 io.github.crhy.voxa.desktop /app/share/applications/io.github.crhy.voxa.desktop
       - install -Dm644 io.github.crhy.voxa.metainfo.xml /app/share/metainfo/io.github.crhy.voxa.metainfo.xml
+      # Issue #146: export every hicolor size the repository ships, under both names a
+      # desktop asks for - io.github.crhy.voxa.png for the window's own set_icon_name,
+      # voxa.png for the .desktop Icon= the app grid keeps (issue #23). The old build
+      # exported only 256x256, so a panel wanting another size found nothing.
+      - install -Dm644 icons/hicolor/16x16/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/16x16/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/16x16/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/16x16/apps/voxa.png
+      - install -Dm644 icons/hicolor/24x24/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/24x24/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/24x24/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/24x24/apps/voxa.png
+      - install -Dm644 icons/hicolor/32x32/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/32x32/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/32x32/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/32x32/apps/voxa.png
+      - install -Dm644 icons/hicolor/48x48/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/48x48/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/48x48/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/48x48/apps/voxa.png
+      - install -Dm644 icons/hicolor/64x64/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/64x64/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/64x64/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/64x64/apps/voxa.png
+      - install -Dm644 icons/hicolor/128x128/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/128x128/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/128x128/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/128x128/apps/voxa.png
       - install -Dm644 icons/io.github.crhy.voxa.png /app/share/icons/hicolor/256x256/apps/io.github.crhy.voxa.png
       - install -Dm644 icons/io.github.crhy.voxa.png /app/share/icons/hicolor/256x256/apps/voxa.png
+      - install -Dm644 icons/hicolor/512x512/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/512x512/apps/io.github.crhy.voxa.png
+      - install -Dm644 icons/hicolor/512x512/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/512x512/apps/voxa.png
       # Panels and menus draw the two-tone symbolic icon, which follows the desktop
       # theme's colours; the colour icon above stays the app-grid icon (issue #23).
+      # Issue #146: its ring is drawn bolder and more opaque so the outline keeps its
+      # contrast on both light and dark panels.
       - install -Dm644 icons/io.github.crhy.voxa-symbolic.svg /app/share/icons/hicolor/scalable/symbolic/apps/io.github.crhy.voxa-symbolic.svg
       - install -Dm644 models/smart-turn-v3.1-cpu.onnx /app/share/voxa/models/smart-turn-v3.1-cpu.onnx
 

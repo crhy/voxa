@@ -160,6 +160,9 @@ class VoicePipelineMixin:
         self._reply_end_noted = False
         self._echo_health_sum[:] = (0.0, 0.0, 0.0, 0)
         self._hearing.turn_started(text)
+        # Issue #69 (task vspeed1): the reply's speech request is the route/tool/model
+        # done mark; arm the sink hooks so first PCM and stalls join this turn.
+        self._stage_reply_start()
 
     def _note_reply_end(self) -> None:
         """The reply's audio ended; the turn closes, its echo tail still belongs to her.
@@ -170,6 +173,8 @@ class VoicePipelineMixin:
         if getattr(self, "_reply_end_noted", True):
             return
         self._reply_end_noted = True
+        # Issue #69 (task vspeed1): close the turn's stage journal and file the record.
+        self._stage_reply_end()
         timeline = getattr(self, "render_timeline", None)
         if timeline is not None:
             timeline.close_turn()
@@ -349,4 +354,118 @@ class VoicePipelineMixin:
                     out.setframerate(16000)
                     out.writeframes(segment)
         except Exception:  # noqa: BLE001 - tracing must never disturb the conversation
+            pass
+
+    # ------------------------------------------- turn stage accounting (issue #69, vspeed1)
+
+    def _stage_journal(self):
+        """The turn's stage journal, created on first use; marks are first-wins per stage."""
+        journal = getattr(self, "_stage_journal_obj", None)
+        if journal is None:
+            from .agent.stagejournal import StageJournal
+            journal = StageJournal()
+            self._stage_journal_obj = journal
+        return journal
+
+    def _stage_vad_end(self, when: float | None = None) -> None:
+        """Voice activity just ended: open the turn's journal at that instant, hardware in meta."""
+        journal = self._stage_journal()
+        journal.begin()
+        journal.mark("vad_end", when=when)
+        journal.set_meta("hardware", "gpu" if getattr(self, "_has_gpu", False) else "cpu")
+
+    def _stage_mark(self, stage: str, when: float | None = None) -> None:
+        """Mark one stage of the open turn; a no-op when no turn is open."""
+        try:
+            self._stage_journal().mark(stage, when=when)
+        except Exception:  # noqa: BLE001 - accounting must never disturb the conversation
+            pass
+
+    def _stage_note_transcription(self, model: str) -> None:
+        """The whisper model that transcribed this turn, for the report's model field."""
+        try:
+            self._stage_journal().set_meta("whisper", str(model))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _stage_first_pcm(
+        self, when: float, estimated_playback: float | None, generation: int | None = None,
+    ) -> None:
+        """The sink probe's first buffer: delivery instant plus the estimated playback instant."""
+        journal = self._stage_journal()
+        journal.mark("first_pcm", when=when, generation=generation)
+        if estimated_playback is not None:
+            journal.mark("sink_playback", when=estimated_playback, generation=generation)
+
+    def _stage_delivery_gap(self, seconds: float, generation: int | None = None) -> None:
+        """One within-reply stall the sink probe saw."""
+        self._stage_journal().note_silence(seconds, generation=generation)
+
+    def _stage_reply_start(self) -> None:
+        """The reply's speech request: route/tool/model done, sink hooks armed, generation held."""
+        journal = self._stage_journal()
+        journal.mark("route_done")
+        try:
+            from .speech import default_supervisor
+            journal.set_meta("voice_proc", "up" if default_supervisor().server_running() else "down")
+        except Exception:  # noqa: BLE001 - the meta field is a courtesy, never a failure
+            pass
+        self._stage_generation = journal.generation
+        self._stage_piece_end_at = None
+        speech = getattr(self, "speech", None)
+        if speech is not None:
+            from functools import partial
+
+            speech.on_first_pcm = partial(self._stage_first_pcm, generation=self._stage_generation)
+            speech.on_delivery_gap = partial(self._stage_delivery_gap, generation=self._stage_generation)
+
+    def _stage_piece_end(self) -> None:
+        """A streamed piece finished: stamp the instant the next transition gap is measured from."""
+        self._stage_piece_end_at = time.monotonic()
+
+    def _stage_piece_transition(self) -> None:
+        """The next piece starts playing: the silence since the previous piece ended is a transition."""
+        ended = getattr(self, "_stage_piece_end_at", None)
+        if ended is None:
+            return
+        self._stage_piece_end_at = None
+        self._stage_journal().note_silence(
+            time.monotonic() - ended, generation=getattr(self, "_stage_generation", None),
+        )
+
+    def _stage_reply_end(self) -> None:
+        """The reply's audio ended: join the turn's stages and write one ``stage`` record.
+
+        A stale generation (a barge-in replaced the turn) files nothing: the interrupted
+        turn is dropped by ``begin()`` and its late end must not ride the newer one.
+        """
+        generation = getattr(self, "_stage_generation", None)
+        if generation is None:
+            return
+        journal = self._stage_journal()
+        journal.mark("reply_end", generation=generation)
+        record = journal.close(generation=generation)
+        if record is None:
+            return
+        try:
+            from datetime import datetime
+
+            from .agent.actionlog import ActionRecord
+
+            heard = ""
+            conversation = getattr(self, "conversation", None)
+            if conversation is not None:
+                heard = str(getattr(conversation, "last_heard", "") or "")[:160]
+            self.action_log.append(
+                ActionRecord(
+                    time=datetime.now().isoformat(timespec="seconds"),
+                    heard=heard,
+                    route="stage",
+                    detail=record["turn"],
+                    timings=record["timings"],
+                    gaps=record["gaps"] or None,
+                    meta=record["meta"] or None,
+                )
+            )
+        except Exception:  # noqa: BLE001 - logging must never break the reply
             pass

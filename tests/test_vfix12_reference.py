@@ -59,6 +59,9 @@ def test_echo_health_reports_decibels_not_linear_power(power, expected):
         _echo_health_sum=[0., 0., 0., 0], _reply_end_noted=False,
         _hearing=SimpleNamespace(reply_ended=lambda: None), conversation=None,
         _barge_trace=lambda event, **fields: events.append((event, fields)),
+        # Issue #69: _note_reply_end also closes the turn's stage journal; this test
+        # measures echo health, so the stage close is a no-op here.
+        _stage_reply_end=lambda: None,
     )
     VoicePipelineMixin._note_reply_end(state)
     health = next(fields for event, fields in events if event == "echo-health")

@@ -86,6 +86,8 @@ class ActionRecord:
     detail: str = ""
     ms: int = 0
     timings: dict[str, int] | None = None
+    gaps: list[float] | None = None
+    meta: dict[str, str] | None = None
 
     def to_json(self) -> str:
         data = {
@@ -101,6 +103,10 @@ class ActionRecord:
         }
         if self.timings:
             data["timings"] = self.timings
+        if self.gaps:
+            data["gaps"] = self.gaps
+        if self.meta:
+            data["meta"] = self.meta
         return json.dumps(
             data,
             ensure_ascii=False,
