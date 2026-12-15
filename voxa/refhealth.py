@@ -1,17 +1,23 @@
-"""Reference-health episodes: issue #72, task vfix12.
+"""Reference-health episodes: issue #72, tasks vfix12 and vx152a.
 
 While Voxa speaks, her playback reference must be alive: the render tap attached and this
 reply's turn rendering audible samples. A reference that is missing (no tap, no turn, no
 samples) or silent (the tap attached but the turn measured nothing) for MISSING_SECONDS
 leaves attribution with nothing to compare the microphone against - the degraded state that
 held every user interruption in the 2026-12-13 session (docs/voxatest/session-20261213-1737/
-barge-rhy-session.log: 11 HOLD lines, the held "Open Pluma" among them). This tracker turns
-that state into ONE reportable episode per reply: the window logs ``reference-missing``,
-shows the status and counts it for VoxaTest.
+barge-rhy-session.log: 10 timestamped HOLD events, the held "Open Pluma" among them; the
+log's only other "hold" is the dictation transcript "...needed to be put on hold.", which
+is text, not an event). This tracker turns that state into ONE reportable episode per
+reply: the window logs ``reference-missing``, shows the status and counts it for VoxaTest.
 
-A scheduled gap inside a live turn is NOT a missing reference: the turn keeps its samples and
-audible peak, so ``reference_alive`` stays true and the timer resets. Only a turn with no
-audible render at all accumulates. The clock is injectable so tests run in microseconds.
+A scheduled gap inside a live turn is NOT a missing reference while it stays inside the
+health window: the turn keeps its samples and audible peak, so ``reference_alive`` stays
+true and the timer resets. But cumulative samples and peak alone do NOT establish ongoing
+reference health (review 2026-12-14): a reference that starts audibly and then stalls keeps
+them forever, so freshness is read from the turn's scheduled playback and its last audible
+render (voxa/pipeline_mixin.py ``_reference_alive``). A stall past MISSING_SECONDS
+accumulates exactly like a reference that never arrived. The clock is injectable so tests
+run in microseconds.
 """
 
 from __future__ import annotations

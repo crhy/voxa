@@ -243,11 +243,15 @@ class VoicePipelineMixin:
             self.conversation.close_span()
 
     def _reference_alive(self) -> bool:
-        """The render tap attached AND this reply's turn rendering audible samples.
+        """The render tap attached AND this reply's turn rendering audible samples right now.
 
         Issue #72, task vfix12: a scheduled gap inside a live turn leaves the turn's samples
-        and peak intact, so a quiet moment mid-reply is not a missing reference; only a turn
-        with no audible render at all (or no tap) accumulates toward the health episode.
+        and peak intact, so a quiet moment mid-reply is not a missing reference. Task vx152a
+        (review 2026-12-14): cumulative samples and peak alone do NOT establish ongoing
+        health - a reference that starts audibly and then stalls keeps them forever - so the
+        turn must also still be live: its last audible render inside the echo tail, which is
+        the expected scheduled playback the frame clock compares against. A stall past that
+        accumulates toward the episode exactly like a reference that never arrived.
         """
         tap = getattr(self.speech, "tap", None) or {}
         if not tap.get("attached"):
@@ -258,7 +262,9 @@ class VoicePipelineMixin:
             return False
         samples = int(stats.get("samples") or 0)
         peak = float(stats.get("peak") or 0.0)
-        return samples > 0 and peak >= SILENCE_FLOOR
+        if samples <= 0 or peak < SILENCE_FLOOR:
+            return False
+        return bool(timeline.turn_is_live())
 
     def _note_reference_missing(self) -> None:
         """Issue #72, task vfix12: one reportable episode when her reference stays missing.

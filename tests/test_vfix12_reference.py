@@ -9,7 +9,7 @@ from test_render_tap_running_time_anchor import Gst, TapSink, tap
 
 from voxa.pipeline_mixin import VoicePipelineMixin
 from voxa.refhealth import MISSING_SECONDS, SILENCE_FLOOR, ReferenceHealth
-from voxa.timeline import RenderTimeline
+from voxa.timeline import ECHO_TAIL_SECONDS, RenderTimeline
 
 
 def test_configured_sink_latency_is_included_once():
@@ -114,17 +114,22 @@ def test_reference_health_silence_outside_a_reply_never_accumulates():
     assert health.note(speaking=True, reference_alive=False) is False
 
 
-@pytest.mark.parametrize("tap_state, stats, expected", [
-    ({"attached": False, "error": "no render tap"}, {"samples": 512, "peak": .4}, False),
-    ({"attached": True}, None, False),
-    ({"attached": True}, {"samples": 0, "peak": 0.}, False),
-    ({"attached": True}, {"samples": 512, "peak": 0.}, False),
-    ({"attached": True}, {"samples": 512, "peak": SILENCE_FLOOR / 2}, False),
-    ({"attached": True}, {"samples": 512, "peak": SILENCE_FLOOR}, True),
-    ({"attached": True}, {"samples": 512, "peak": .4}, True),
+@pytest.mark.parametrize("tap_state, stats, live, expected", [
+    ({"attached": False, "error": "no render tap"}, {"samples": 512, "peak": .4}, True, False),
+    ({"attached": True}, None, False, False),
+    ({"attached": True}, {"samples": 0, "peak": 0.}, True, False),
+    ({"attached": True}, {"samples": 512, "peak": 0.}, True, False),
+    ({"attached": True}, {"samples": 512, "peak": SILENCE_FLOOR / 2}, True, False),
+    ({"attached": True}, {"samples": 512, "peak": SILENCE_FLOOR}, True, True),
+    ({"attached": True}, {"samples": 512, "peak": .4}, True, True),
+    # A reply that rendered audibly and then stopped: the turn's cumulative samples and peak
+    # stay healthy forever, so only the freshness of the turn separates this from a healthy
+    # reference. Task vx152a (issue #152).
+    ({"attached": True}, {"samples": 512, "peak": .4}, False, False),
 ])
-def test_reference_alive_requires_a_tap_and_an_audible_turn(tap_state, stats, expected):
-    timeline = None if stats is None else SimpleNamespace(turn_stats=lambda: stats)
+def test_reference_alive_requires_a_tap_and_an_audible_turn(tap_state, stats, live, expected):
+    timeline = None if stats is None else SimpleNamespace(
+        turn_stats=lambda: stats, turn_is_live=lambda: live)
     state = SimpleNamespace(speech=SimpleNamespace(tap=tap_state), render_timeline=timeline)
     assert VoicePipelineMixin._reference_alive(state) is expected
 
@@ -138,6 +143,105 @@ def test_a_scheduled_gap_inside_a_live_turn_keeps_the_reference_alive():
     assert stats["samples"] == 40 and stats["peak"] == pytest.approx(1.)
     state = SimpleNamespace(speech=SimpleNamespace(tap={"attached": True}), render_timeline=timeline)
     assert VoicePipelineMixin._reference_alive(state)
+
+
+def _audible_render(timeline, now: float) -> None:
+    """One piece of a reply reaching the speakers at ``now`` (1 kHz, 20 ms, full scale)."""
+    timeline.submit(np.ones(20), generation="g", path="tts-stream", now=now)
+
+
+def test_a_reference_that_renders_then_stalls_is_reported_once():
+    """The stall the cumulative numbers could not see (task vx152a, review 2026-12-14).
+
+    The turn keeps its 40 samples and its full-scale peak for the rest of the reply, so a
+    reference-health rule that reads those numbers alone would call this stall healthy forever.
+    The freshness comes from the turn's scheduled playback: past the echo tail of the last
+    audible piece the reference is no longer there, and the episode opens exactly as it does
+    for a reference that never arrived.
+    """
+    clock = FakeClock(now=10.0)
+    timeline = RenderTimeline(sample_rate=1000, clock=clock)
+    timeline.open_turn(now=10.0)
+    _audible_render(timeline, 10.0)
+    _audible_render(timeline, 10.05)
+    health = ReferenceHealth(clock=clock)
+    state = SimpleNamespace(speech=SimpleNamespace(tap={"attached": True}),
+                            render_timeline=timeline)
+
+    clock.advance(1.0)  # 11.0: inside the echo tail of the last piece
+    assert VoicePipelineMixin._reference_alive(state)
+    clock.advance(1.0)  # 12.0: the tail passed and nothing more rendered
+    assert stats_are_still_full(timeline)
+    assert not VoicePipelineMixin._reference_alive(state)
+    assert health.note(speaking=True, reference_alive=False) is False
+    clock.advance(MISSING_SECONDS - .1)
+    assert health.note(speaking=True, reference_alive=False) is False
+    clock.advance(.1)
+    assert health.note(speaking=True, reference_alive=False) is True
+    clock.advance(1.0)
+    assert health.note(speaking=True, reference_alive=False) is False
+
+
+def stats_are_still_full(timeline):
+    stats = timeline.turn_stats()
+    assert stats["samples"] == 40
+    assert stats["peak"] == pytest.approx(1.0)
+    return stats
+
+
+def test_a_stalled_reference_that_returns_again_reopens_the_episode():
+    clock = FakeClock(now=10.0)
+    timeline = RenderTimeline(sample_rate=1000, clock=clock)
+    timeline.open_turn(now=10.0)
+    _audible_render(timeline, 10.0)
+    health = ReferenceHealth(clock=clock)
+    state = SimpleNamespace(speech=SimpleNamespace(tap={"attached": True}),
+                            render_timeline=timeline)
+    clock.advance(2.0)  # 12.0: stalled past the echo tail
+    assert health.note(speaking=True, reference_alive=VoicePipelineMixin._reference_alive(state)) \
+        is False
+    clock.advance(2.0)  # 14.0: playback resumes
+    _audible_render(timeline, 14.0)
+    assert VoicePipelineMixin._reference_alive(state)
+    assert health.note(speaking=True, reference_alive=True) is False
+    clock.advance(2.5)  # 16.5: and stalls again
+    assert health.note(speaking=True, reference_alive=VoicePipelineMixin._reference_alive(state)) \
+        is False
+    clock.advance(MISSING_SECONDS)
+    assert health.note(speaking=True, reference_alive=VoicePipelineMixin._reference_alive(state)) \
+        is True
+
+
+def test_the_end_of_a_reply_is_not_a_missing_reference():
+    """Intentional silence: her reply is over, so a stale reference is the turn ending."""
+    clock = FakeClock(now=10.0)
+    timeline = RenderTimeline(sample_rate=1000, clock=clock)
+    timeline.open_turn(now=10.0)
+    _audible_render(timeline, 10.0)
+    health = ReferenceHealth(clock=clock)
+    state = SimpleNamespace(speech=SimpleNamespace(tap={"attached": True}),
+                            render_timeline=timeline)
+    clock.advance(ECHO_TAIL_SECONDS + MISSING_SECONDS * 2)
+    assert not VoicePipelineMixin._reference_alive(state)
+    assert health.note(speaking=False, reference_alive=False) is False
+    assert health.note(speaking=False, reference_alive=False) is False
+
+
+def test_a_reply_cancelled_mid_stall_does_not_report_the_reference():
+    clock = FakeClock(now=100.0)
+    health = ReferenceHealth(clock=clock)
+    health.note(speaking=True, reference_alive=False)
+    clock.advance(MISSING_SECONDS / 2)
+    # Cancelled before the episode opened: the stall ends with the reply and is dropped, not
+    # reported afterwards. The next reply starts the window over.
+    assert health.note(speaking=False, reference_alive=False) is False
+    clock.advance(MISSING_SECONDS * 2)
+    assert health.note(speaking=False, reference_alive=False) is False
+    health.reset()
+    clock.advance(MISSING_SECONDS / 2)
+    assert health.note(speaking=True, reference_alive=False) is False
+    clock.advance(MISSING_SECONDS)
+    assert health.note(speaking=True, reference_alive=False) is True
 
 
 def test_reference_missing_is_logged_once_per_episode_and_shown():
