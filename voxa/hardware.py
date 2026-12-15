@@ -131,19 +131,33 @@ def no_gpu_suggestions(
     return ([default] if default is not None else []) + rest or [entries[0]]
 
 
-def default_brain_first(suggestions: list[ModelSuggestion]) -> list[ModelSuggestion]:
+def default_brain_first(
+    suggestions: list[ModelSuggestion],
+    *,
+    catalog: tuple[ModelSuggestion, ...] | None = None,
+    available_gb: float | None = None,
+) -> list[ModelSuggestion]:
     """Lead a suggestion list with the default small brain (issue #144).
 
     spaced:0.8b is what Voxa thinks with by default, so it is the first model
     offered on any machine and the size-ranked ladder follows behind it. A list
-    already holding it is reordered, not duplicated; a list from a catalog
-    without it gains the catalog's entry, so the default is never missing.
+    already holding it is reordered, not duplicated.
+
+    Issue #152: it is only ever ADDED from the ladder this list was built from,
+    and only when the machine can carry it. Reading the default out of the global
+    catalog put a model in front of a filtered custom ladder, and in front of a
+    machine whose own sizing had already excluded it, so the picker offered a
+    brain this machine could not run. A list the sizing left without the default
+    stays exactly as it is; the default is never promised twice over.
     """
     head = [model for model in suggestions if model.name == DEFAULT_SUGGESTED_MODEL]
     if head:
         return head + [model for model in suggestions if model.name != DEFAULT_SUGGESTED_MODEL]
-    entry = next((model for model in MODEL_CATALOG if model.name == DEFAULT_SUGGESTED_MODEL), None)
-    return [entry, *suggestions] if entry is not None else list(suggestions)
+    entries = MODEL_CATALOG if catalog is None else catalog
+    entry = next((model for model in entries if model.name == DEFAULT_SUGGESTED_MODEL), None)
+    if entry is None or (available_gb is not None and not _fits(available_gb, entry)):
+        return list(suggestions)
+    return [entry, *suggestions]
 
 
 def suggest_models(
