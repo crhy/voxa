@@ -34,6 +34,25 @@ def _run(stdout: str) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
 
 
+@pytest.fixture(autouse=True)
+def _host_card_choice_is_out_of_the_way(monkeypatch) -> None:
+    """crhy/voxa#9: the machine these tests run on may already choose a card.
+
+    Starting a server copies the parent environment and layers Voxa's own choice
+    on top of it, so a launch test that reads the child environment would be
+    measuring the host it happens to run on - on a machine whose login exports
+    CUDA_VISIBLE_DEVICES the CPU case failed on unchanged main. The variables
+    that select a card are removed for the module, which leaves the assertions
+    reading what Voxa sends. Whether an explicit CPU choice must also CLEAR an
+    inherited card (the Preferences "cpu" row hides every card with an empty
+    CUDA_VISIBLE_DEVICES, the brain's "cpu" only asks for no GPU layers) is the
+    launcher-policy question #9 still carries; it is not settled here.
+    """
+    for name in ("CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER",
+                 "HIP_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "ONEAPI_DEVICE_SELECTOR"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def _device(index: int, total: float | None = None, used: float | None = None, utilization: float | None = None) -> GpuDevice:
     return GpuDevice(
         index=index,
