@@ -21,8 +21,9 @@ class TapSink:
     """Only the device clock is fake; buffer, segment and caps are real Gst objects."""
 
     def __init__(self, pts, *, base=1000 * Gst.SECOND, device_now=1000 * Gst.SECOND,
-                 latency=0, segment_start=0, segment_base=0, time_segment=True):
-        buffer = Gst.Buffer.new_wrapped(np.full(320, 0.25, dtype="<f4").tobytes())
+                 latency=0, segment_start=0, segment_base=0, time_segment=True, signal=None):
+        pcm = np.full(320, 0.25, dtype="<f4") if signal is None else np.asarray(signal, dtype="<f4")
+        buffer = Gst.Buffer.new_wrapped(pcm.tobytes())
         buffer.pts = pts
         segment = Gst.Segment.new()
         segment.init(Gst.Format.TIME if time_segment else Gst.Format.BYTES)

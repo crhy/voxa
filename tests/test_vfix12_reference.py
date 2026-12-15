@@ -5,8 +5,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from test_render_tap_running_time_anchor import Gst, TapSink, tap
+from test_align_exact import CHUNK, SR, _feed, broadband, echo_at
+from test_render_tap_running_time_anchor import RATE, Gst, TapSink, tap
 
+from voxa.align import ExactDelayLock
 from voxa.pipeline_mixin import VoicePipelineMixin
 from voxa.refhealth import MISSING_SECONDS, SILENCE_FLOOR, ReferenceHealth
 from voxa.timeline import ECHO_TAIL_SECONDS, RenderTimeline
@@ -242,6 +244,41 @@ def test_a_reply_cancelled_mid_stall_does_not_report_the_reference():
     assert health.note(speaking=True, reference_alive=False) is False
     clock.advance(MISSING_SECONDS)
     assert health.note(speaking=True, reference_alive=False) is True
+
+
+def _render_through_the_tap(ref):
+    """Hand one real render to the tap in 20 ms Gst buffers, the way playback delivers it."""
+    timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 900.0)
+    timeline.open("g1", "tts-stream")
+    for i, lo in enumerate(range(0, len(ref) - CHUNK + 1, CHUNK)):
+        tap(TapSink(250_000_000 + i * 20_000_000, signal=ref[lo:lo + CHUNK]), timeline)
+    return timeline
+
+
+def test_the_render_taps_reference_locks_the_known_travel():
+    """Real Gst buffers, the window the timeline serves for them, and the shipping lock.
+
+    The tap stamps each buffer with its own running time, so the reference the audio path hands
+    the lock (voxa/audio.py ``_delay_lock``) is the render map's promise; the microphone here
+    carries that same render 34 ms EARLIER than the promise - the sign and size the live chirp
+    probe measured (task v11d: -33.6..-34.6 ms). The lock must find that travel from the two
+    streams alone, with no seed and no synthetic reference.
+    """
+    travel_samples = -0.034 * SR
+    ref = broadband(2 * SR, seed=152)
+    timeline = _render_through_the_tap(ref)
+    mic = echo_at(ref, lambda t: travel_samples)
+    served = np.concatenate([timeline.reference_window(mic_start=900.25 + k / SR, length=CHUNK)
+                             for k in range(0, len(ref) - CHUNK + 1, CHUNK)])
+    # The tap carried the whole render: what the lock is handed is the render itself, at its
+    # real positions, not a reconstruction of it.
+    assert np.allclose(served, ref[:len(served)], atol=1e-6)
+    lock = ExactDelayLock(sample_rate=SR)
+    states = _feed(lock, served.astype(np.float64), mic)
+    assert "lock" in states
+    assert lock.delay_confident
+    assert not lock.degraded
+    assert lock.delay_frac == pytest.approx(travel_samples, abs=6.0)
 
 
 def test_reference_missing_is_logged_once_per_episode_and_shown():
