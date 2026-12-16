@@ -15,10 +15,12 @@ from voxa.agent.cdp import CdpError
 from voxa.agent.mailflow import contact_key
 from voxa.agent.memory_facts import facts
 from voxa.agent.policy import RiskLevel
+from voxa.agent.profile import ADDRESS_FIELD, NAME_FIELD, PHONE_FIELD
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import contacts as contact_store
 from voxa.agent.tools import memory_facts as fact_store
+from voxa.agent.tools import profile as profile_store
 from voxa.config import ConfigStore
 
 log = logging.getLogger("voxa.agent.tools.forms")
@@ -57,6 +59,16 @@ _EMAIL_PATTERNS = (
     re.compile(r"^my email(?: address)? is (.+)$", re.I),
     re.compile(r"^my email(?: address)?[:\s]+(.+)$", re.I),
 )
+_PHONE_PATTERNS = (
+    re.compile(r"^my (?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)? is (.+)$", re.I),
+    re.compile(r"^my (?:home |cell |mobile )?(?:phone|telephone|landline)(?: number)?[:\s]+(.+)$", re.I),
+)
+
+# Words that mark a field label as asking for the phone number.
+_PHONE_WORDS = ("phone", "telephone", "landline", "mobile", "cell")
+
+# The settings profile field each form key reads when the window wired get_profile.
+_FORM_PROFILE_FIELDS = {"name": NAME_FIELD, "address": ADDRESS_FIELD, "phone": PHONE_FIELD}
 
 # Button labels a form usually sends with.
 _SUBMIT_LABELS = ("submit", "send", "save", "go", "ok", "yes")
@@ -85,12 +97,14 @@ def form_fields(outline: list[dict]) -> list[str]:
 
 
 def field_key(label: str) -> str:
-    """Which profile value a field label asks for: name, address, email, or ""."""
+    """Which profile value a field label asks for: name, address, email, phone, or ""."""
     text = " ".join(label.lower().split())
     if "email" in text or "e-mail" in text:
         return "email"
     if "address" in text or "where you live" in text:
         return "address"
+    if any(word in text for word in _PHONE_WORDS):
+        return "phone"
     if "name" in text and not any(bad in text for bad in _NOT_A_NAME):
         return "name"
     return ""
@@ -137,13 +151,28 @@ def _home_location() -> str:
         return ""
 
 
+def _saved_value(key: str) -> str:
+    """The settings profile value for a form key; "" when the hook is unset or the field is empty."""
+    getter = profile_store.get_profile
+    field = _FORM_PROFILE_FIELDS.get(key)
+    if getter is None or field is None:
+        return ""
+    value = getter(field)
+    return value.strip() if value else ""
+
+
 def profile_values() -> dict[str, str]:
-    """What Voxa knows about the person: name, address, email; "" when unknown."""
+    """What Voxa knows about the person: name, address, email, phone; "" when unknown.
+
+    A saved settings profile value wins per field; the memory, contacts and
+    location paths fill in whatever is not saved.
+    """
     lines = _fact_lines()
-    name = _first(_NAME_PATTERNS, lines)
+    name = _saved_value("name") or _first(_NAME_PATTERNS, lines)
     email = _first(_EMAIL_PATTERNS, lines) or _email_from_contacts(name)
-    address = _first(_ADDRESS_PATTERNS, lines) or _home_location()
-    return {"name": name, "address": address, "email": email}
+    address = _saved_value("address") or _first(_ADDRESS_PATTERNS, lines) or _home_location()
+    phone = _saved_value("phone") or _first(_PHONE_PATTERNS, lines)
+    return {"name": name, "address": address, "email": email, "phone": phone}
 
 
 def fill_form(session, values: dict[str, str], fields: list[str]) -> dict[str, list[str]]:

@@ -184,6 +184,11 @@ Live VoxaTest at 70% speaker volume, 123 spoken commands: rc7 107, rc8 102, rc9 
   wifi_password in your keyring."); every value the keyring store handles is registered, and `ActionLog.append`
   masks registered values out of heard, args and detail before the JSONL line is written, so every log site
   is covered. `tests/test_f643_secret_voice.py`.
+- **Form fill knows the phone field** (f639; crhy/voxa#63). The profile's phone number now fills a
+  form's Phone field: a saved settings value (name, home address, phone number) wins per field over the
+  remembered facts, and "Phone", "Phone number", "Cell phone", "Mobile", "Telephone" and "Landline"
+  labels map to it; with nothing saved the name, address and email fields resolve byte for byte as
+  before, and nothing is submitted. `tests/test_f639_form_phone.py`.
 - **Replying to inbox mail by voice is built** (f627; crhy/voxa#56). "Reply to Sam", "answer Mom's email"
   and "get back to Dave about the invoice" find the newest unread mail from that person over IMAP
   (read-only), prefill the Re: subject without ever doubling it, and you dictate the body into a draft
