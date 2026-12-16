@@ -113,6 +113,12 @@ Live VoxaTest at 70% speaker volume, 123 spoken commands: rc7 107, rc8 102, rc9 
   the tool then asks for the spoken yes, which "yes, submit the form" and "yes, send the form" supply.
   "Send the email", "save the file", "type ..." and "press the submit button" keep their tools, and
   "fill the name field with ..." stays unrouted. `tests/test_f666_form_routing.py`.
+- **"Download the file/link/invoice …" and "wait until the page shows …" reach the browser tools** (f667; crhy/voxa#40).
+  Both route by voice to the already-built browser tools: "download the file", "download the invoice",
+  "download that link" and "download the document report.pdf" call `download_file` (saving into
+  `~/Downloads/Voxa`), and "wait until the page shows done" or "… order confirmed" call `wait_for`;
+  "download the iso", "save the file" and "send the email" keep their own tools.
+  `tests/test_f667_download_wait_routing.py`.
 - **"Find my tracking number" and "find my flight confirmation" search the inbox** (f663; crhy/voxa#62).
   Both route to the read-only `mail_find` tool: "find my tracking number", "find my parcel" and
   "find my package" search for tracking numbers, and "find my flight confirmation", "find my hotel
