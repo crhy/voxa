@@ -20,6 +20,7 @@ from .attribution import ECHO  # noqa: E402
 from .onset import power_dbfs  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
 from .pausepolicy import wake_allowed  # noqa: E402
+from .refhealth import SILENCE_FLOOR  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.state import AssistantState  # noqa: E402
 
@@ -159,6 +160,7 @@ class VoicePipelineMixin:
         # reply would report twice or, when the session token moved on, not at all.
         self._reply_end_noted = False
         self._echo_health_sum[:] = (0.0, 0.0, 0.0, 0)
+        self._ref_health.reset()
         self._hearing.turn_started(text)
         # Issue #69 (task vspeed1): the reply's speech request is the route/tool/model
         # done mark; arm the sink hooks so first PCM and stalls join this turn.
@@ -239,6 +241,44 @@ class VoicePipelineMixin:
         # across three prompts and their replies, re-transcribed every second).
         if self.conversation is not None:
             self.conversation.close_span()
+
+    def _reference_alive(self) -> bool:
+        """The render tap attached AND this reply's turn rendering audible samples right now.
+
+        Issue #72, task vfix12: a scheduled gap inside a live turn leaves the turn's samples
+        and peak intact, so a quiet moment mid-reply is not a missing reference. Task vx152a
+        (review 2026-12-14): cumulative samples and peak alone do NOT establish ongoing
+        health - a reference that starts audibly and then stalls keeps them forever - so the
+        turn must also still be live: its last audible render inside the echo tail, which is
+        the expected scheduled playback the frame clock compares against. A stall past that
+        accumulates toward the episode exactly like a reference that never arrived.
+        """
+        tap = getattr(self.speech, "tap", None) or {}
+        if not tap.get("attached"):
+            return False
+        timeline = getattr(self, "render_timeline", None)
+        stats = timeline.turn_stats() if timeline is not None else None
+        if stats is None:
+            return False
+        samples = int(stats.get("samples") or 0)
+        peak = float(stats.get("peak") or 0.0)
+        if samples <= 0 or peak < SILENCE_FLOOR:
+            return False
+        return bool(timeline.turn_is_live())
+
+    def _note_reference_missing(self) -> None:
+        """Issue #72, task vfix12: one reportable episode when her reference stays missing.
+
+        The 2026-12-13 session held every user interruption because the reference was
+        unhealthy while she spoke; a reference missing or silent for 3 s mid-reply is now
+        logged once, shown in the status and counted for VoxaTest, so the held spans have a
+        visible cause instead of a bare HOLD line.
+        """
+        self._reference_missing_count = getattr(self, "_reference_missing_count", 0) + 1
+        tap = getattr(self.speech, "tap", None) or {}
+        self._barge_trace("reference-missing", count=self._reference_missing_count,
+                          attached=bool(tap.get("attached")), error=str(tap.get("error") or ""))
+        self._set_status("Playback reference missing - I can't hear my own playback to cancel it")
 
     def _reply_audio_end(self, token: int, callback: Callable, *args) -> None:
         """The reply's audio ended (GStreamer said EOS or errored): close the render turn now.

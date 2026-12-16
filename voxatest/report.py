@@ -72,6 +72,8 @@ def summarize(results: list[Any]) -> dict[str, Any]:
         "failed": failed,
         "errors": errors,
         "average_score": round(average_score, 2),
+        # Issue #72, task vfix12: 'reference-missing' episodes the window logged across the run.
+        "reference_missing": sum(int(getattr(result, "reference_missing", 0) or 0) for result in results),
         "by_category": by_category,
     }
 
@@ -93,9 +95,11 @@ def format_results(results: list[Any], *, complete: bool = True, wake_word: str 
             f"Failed: {summary['failed']}",
             f"Errors: {summary['errors']}",
             f"Average score: {summary['average_score']}",
-            "",
         ]
     )
+    if summary.get("reference_missing"):
+        lines.append(f"Reference missing episodes: {summary['reference_missing']}")
+    lines.append("")
 
     for result, row in zip(results, rows, strict=True):
         status = "PASS" if result.grade.passed else "FAIL"

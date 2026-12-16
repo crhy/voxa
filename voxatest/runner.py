@@ -224,6 +224,10 @@ class RunResult:
     # (else the microphone); and the mic coverage of her logged reply as its own metric.
     audible: bool | None = None
     mic_share: float | None = None
+    # Issue #72, task vfix12: how many 'reference-missing' episodes the window logged during
+    # this case - her playback reference was missing or silent while she spoke (the state that
+    # held every user interruption in the 2026-12-13 session).
+    reference_missing: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -246,6 +250,7 @@ class RunResult:
             "hearing": dict(self.hearing) if isinstance(self.hearing, dict) else None,
             "audible": self.audible,
             "mic_share": round(self.mic_share, 2) if self.mic_share is not None else None,
+            "reference_missing": self.reference_missing,
             "action_record": self.action_record,
         }
 
@@ -323,6 +328,12 @@ def _render_tap_evidence(lines: list[str]) -> bool | None:
     if not attached:
         return None
     return spoken
+
+
+def _reference_missing_count(lines: list[str]) -> int:
+    """Issue #72, task vfix12: how many ``reference-missing`` episodes the window logged
+    in this case's barge lines - her playback reference missing or silent while she spoke."""
+    return sum(1 for line in lines if _line_event(line) == "reference-missing")
 
 
 def run_case(
@@ -512,6 +523,7 @@ def run_case(
     # A snapshot past the end means the log was truncated mid-case: everything in it is new.
     barge_window = barge_lines[barge_snapshot:] if barge_snapshot <= len(barge_lines) else barge_lines
     played = _render_tap_evidence(barge_window)
+    reference_missing = _reference_missing_count(barge_window)
     logged = logged_speech(new_records, case.prompt)
     mic_share = reply_match(logged, transcript) if logged and transcript.strip() else 0.0
     # vfix10 item 4: "audible" is whether she spoke at all - the render-tap playback
@@ -554,6 +566,7 @@ def run_case(
         case.id, case.category, case.prompt, transcript, grade, error,
         time.monotonic() - started, action_record, case.expected_tool, heard, case.capability,
         observed_tools, heard_records, None, hearing_block, audible, mic_share,
+        reference_missing=reference_missing,
     )
 
 

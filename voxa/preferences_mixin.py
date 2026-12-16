@@ -62,12 +62,20 @@ class PreferencesMixin:
         ":" is a model llama.cpp cannot run. Issue #144: the default brain
         (spaced:0.8b) leads every Ollama list, and a machine without a card is
         sized against its RAM, so the offered set scales with the machine.
+
+        Issue #152: the default is only put in front of a list that was built
+        from the ladder this machine was sized against AND has room for it, so
+        a filtered catalog and a machine too small for the brain are both left
+        alone. The CPU list is sized and ordered by no_gpu_suggestions itself,
+        which already leaves the default out when the machine is too small.
         """
         if self.settings.ai_backend == "llamacpp":
             return smallbrain.brain_suggestions(available_gb, reserved_gb=reserved_gb)
         if source == "GPU VRAM":
-            return default_brain_first(suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb))
-        return default_brain_first(no_gpu_suggestions(catalog, ram_gb=available_gb))
+            return default_brain_first(
+                suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb),
+                catalog=catalog, available_gb=available_gb - reserved_gb)
+        return no_gpu_suggestions(catalog, ram_gb=available_gb)
     def _start_ollama_install(self) -> None:
         if self._installing:
             self._toast("Ollama installation is already running.")
