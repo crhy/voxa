@@ -237,6 +237,10 @@ def test_voice_server_contract_without_a_model(tmp_path) -> None:
 
     class FakeEngine:
         device = "cpu"
+        # The real Engines always carries these (task vspeed2r): /health reports them.
+        model_ready = False
+        last_load_ms = None
+        last_first_chunk_ms = None
 
         def voices(self):
             return ["maggie"]
@@ -256,6 +260,9 @@ def test_voice_server_contract_without_a_model(tmp_path) -> None:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as resp:
             health = json.loads(resp.read())
         assert health["ok"] is True and health["voices"] == ["maggie"] and health["device"] == "cpu"
+        # task vspeed2r: the model's own state travels with the health answer.
+        assert health["model_ready"] is False and health["model_load_ms"] is None
+        assert health["first_inference_ms"] is None
 
         request = urllib.request.Request(
             f"http://127.0.0.1:{port}/synthesize",

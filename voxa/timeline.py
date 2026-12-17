@@ -1037,6 +1037,44 @@ def _pad_link_ok(result: Any, gst: Any) -> bool:
     return bool(result)
 
 
+def scheduled_audible_time(element: Any, segment: Any, buffer_pts: Any, gst: Any,
+                           monotonic_now: float) -> float | None:
+    """The instant a buffer with ``buffer_pts`` is scheduled to be heard, monotonic clock.
+
+    ``element`` is the top-level pipeline element: its base time, configured latency and
+    clock carry the buffer's PTS - stream time, mapped through ``segment`` - into the
+    device clock, which can have a different origin from ``time.monotonic()``. The
+    answer is anchored to ``monotonic_now``: ``now + (base + running + latency -
+    device_now)``. Unset timestamps, byte segments, an unconfigured latency
+    (CLOCK_TIME_NONE) or an unavailable clock all answer None - the caller leaves its
+    mark unmarked rather than invent a number (task vspeed2r). This is still scheduled
+    playback time computed from the pipeline's own clocks, never a physical measurement
+    of the speaker.
+    """
+
+    def valid(value):
+        return value is not None and 0 <= int(value) < (1 << 63)
+
+    try:
+        if segment is None or segment.format != gst.Format.TIME or not valid(buffer_pts):
+            return None
+        running = segment.to_running_time(gst.Format.TIME, buffer_pts)
+        base = element.get_base_time()
+        # get_latency() is the REQUESTED setting (usually CLOCK_TIME_NONE for
+        # automatic). Since 1.24, this getter reports what sinks actually use.
+        configured_latency = getattr(element, "get_configured_latency", None)
+        latency = configured_latency() if configured_latency is not None else element.get_latency()
+        clock = element.get_clock()
+        if clock is None or not all(valid(v) for v in (base, running, latency)):
+            return None
+        device_now = clock.get_time()
+        if not valid(device_now):
+            return None
+        return monotonic_now + (base + running + latency - device_now) / 1_000_000_000.0
+    except Exception:  # noqa: BLE001 - an unavailable clock must never break playback
+        return None
+
+
 def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any,
                   sink_clock: Any):
     """The appsink callback: hand the decoded PCM to the timeline, never break playback."""
@@ -1044,37 +1082,19 @@ def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any
     def audible_anchor(sink, sample, buffer):
         """Convert the sample's scheduled playback time into our monotonic clock.
 
-        Gst.Buffer has PTS, not get_running_time(). The segment maps PTS to running
-        time; pipeline clocks can have a different origin from time.monotonic().
-        Include the configured pipeline latency, which synchronized sinks add.
-        Unset timestamps, byte segments and unavailable clocks use the fallback.
+        The arithmetic lives in :func:`scheduled_audible_time`; this only finds the
+        top-level element (the tap hangs off a sink inside it) and hands the sample's
+        own segment and the buffer's PTS to it. Unavailable pieces answer None, which
+        sends the sample to the ``sink_clock`` fallback below.
         """
-        def valid(value):
-            return value is not None and 0 <= int(value) < (1 << 63)
-
         try:
-            segment = sample.get_segment()
-            if segment is None or segment.format != gst.Format.TIME or not valid(buffer.pts):
-                return None
-            running = segment.to_running_time(gst.Format.TIME, buffer.pts)
             element = sink.get_parent()
             while element is not None and element.get_parent() is not None:
                 element = element.get_parent()
             if element is None:
                 return None
-            base = element.get_base_time()
-            # get_latency() is the REQUESTED setting (usually CLOCK_TIME_NONE for
-            # automatic). Since 1.24, this getter reports what sinks actually use.
-            configured_latency = getattr(element, "get_configured_latency", None)
-            latency = configured_latency() if configured_latency is not None else element.get_latency()
-            clock = element.get_clock()
-            if clock is None or not all(valid(v) for v in (base, running, latency)):
-                return None
-            device_now = clock.get_time()
-            monotonic_now = timeline._clock()
-            if not valid(device_now):
-                return None
-            return monotonic_now + (base + running + latency - device_now) / 1_000_000_000.0
+            return scheduled_audible_time(element, sample.get_segment(), buffer.pts, gst,
+                                          timeline._clock())
         except Exception:  # noqa: BLE001 - an unavailable clock must never break playback
             return None
 

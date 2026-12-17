@@ -82,10 +82,14 @@ def stage_latency_report(records: list[dict]) -> dict:
     endpoint, STT done, route/tool/model done, first PCM delivered, estimated sink
     playback and reply end into whole milliseconds, plus the within-reply silences
     it saw. ``meta`` carries the hardware, whisper model and voice-server state the
-    report must name. A software delivery timestamp is not physical audibility.
+    report must name, plus the ``sink_basis`` label of the sink_playback mark:
+    "estimated" (scheduled playback time from the pipeline's own clocks) or
+    "measured" (physical loopback capture). A software delivery timestamp is not
+    physical audibility, and the report says which one it is.
     """
     samples: dict[str, list[int]] = {stage: [] for stage in STAGE_INTERVALS}
     states: dict[tuple[str, str, str], int] = {}
+    sink_bases: dict[str, int] = {}
     turns = 0
     gaps_over_250 = 0
     gaps_over_300 = 0
@@ -114,6 +118,10 @@ def stage_latency_report(records: list[dict]) -> dict:
             str(meta.get("voice_proc") or "?"),
         )
         states[key] = states.get(key, 0) + 1
+        # Task vspeed2r: the sink_playback mark's basis, labelled per turn.
+        basis = str(meta.get("sink_basis") or "")
+        if basis:
+            sink_bases[basis] = sink_bases.get(basis, 0) + 1
 
     stages: dict[str, dict[str, int]] = {}
     for stage, values in samples.items():
@@ -133,6 +141,7 @@ def stage_latency_report(records: list[dict]) -> dict:
         "turns": turns,
         "stages": stages,
         "states": ordered_states[:5],
+        "sink_bases": sink_bases,
         "gaps_over_250ms": gaps_over_250,
         "gaps_over_300ms": gaps_over_300,
     }
@@ -160,6 +169,17 @@ def format_stage_latency(report: dict) -> str:
     lines.append("## Turn states (hardware / whisper / voice-server process)")
     for (hardware, whisper, voice_proc), count in report["states"]:
         lines.append(f"- {hardware} / {whisper} / {voice_proc}: {count} turns")
+    # Task vspeed2r: name what the sink_playback mark actually is. The pipeline's own
+    # scheduled playback time is an estimate; only a physical loopback capture measures.
+    sink_bases = report.get("sink_bases") or {}
+    if sink_bases:
+        parts = ", ".join(f"{basis}={count}" for basis, count in sorted(sink_bases.items()))
+        lines.append("")
+        lines.append(
+            f"sink_playback basis: {parts}. \"estimated\" is scheduled playback time from "
+            "the pipeline's clocks, not a measured audible instant; \"measured\" would "
+            "require a physical loopback capture."
+        )
     return "\n".join(lines)
 
 

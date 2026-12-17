@@ -258,6 +258,11 @@ class Engines:
         self.watermark = watermark
         self._cache: dict[str, object] = {}
         self._lock = threading.Lock()
+        # Task vspeed2r: model ready / first inference, measured here where the model
+        # actually loads and speaks - not merely the process up/down the supervisor sees.
+        self.model_ready = False
+        self.last_load_ms: float | None = None
+        self.last_first_chunk_ms: float | None = None
 
     def voices(self) -> list[str]:
         if not self.voices_dir.is_dir():
@@ -290,17 +295,26 @@ class Engines:
             with self._lock:
                 engine = self._cache.get(key)
                 if engine is None:
+                    load_started = time.monotonic()
                     engine = self._kokoro_engine(voice, meta)
                     self._cache[key] = engine
+                    self._record_load(load_started)
         elif (self.voices_dir / f"{voice}.wav").is_file():
             with self._lock:
                 engine = self._cache.get("chatterbox")
                 if engine is None:
+                    load_started = time.monotonic()
                     engine = ChatterboxEngine(self.device, self.voices_dir, self.watermark)
                     self._cache["chatterbox"] = engine
+                    self._record_load(load_started)
         else:
             raise VoiceError(f"no designed clip for voice {voice!r}")
         return engine
+
+    def _record_load(self, started: float) -> None:
+        """The model is ready and the cold load took this long (task vspeed2r, /health)."""
+        self.last_load_ms = (time.monotonic() - started) * 1000.0
+        self.model_ready = True
 
     def _kokoro_engine(self, voice: str, meta: dict):
         return KokoroEngine(self.voices_dir, voice, meta, self.device)
@@ -323,9 +337,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?")[0] != "/health":
             self._send(404, b'{"error": "not found"}', "application/json")
             return
-        body = json.dumps(
-            {"ok": True, "device": self.engine.device, "voices": self.engine.voices()}
-        ).encode()
+        # Task vspeed2r: the model's own ready/load/first-inference state travels with
+        # the health answer, so the client's stage journal can record it per turn.
+        body = json.dumps({
+            "ok": True,
+            "device": self.engine.device,
+            "voices": self.engine.voices(),
+            "model_ready": bool(self.engine.model_ready),
+            "model_load_ms": (int(self.engine.last_load_ms)
+                              if self.engine.last_load_ms is not None else None),
+            "first_inference_ms": (int(self.engine.last_first_chunk_ms)
+                                   if self.engine.last_first_chunk_ms is not None else None),
+        }).encode()
         self._send(200, body, "application/json")
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
@@ -371,9 +394,12 @@ class Handler(BaseHTTPRequestHandler):
         def emit(pcm: bytes, rate: int) -> None:
             if not started.is_set():
                 started.set()
+                # Task vspeed2r: the first inference - request to the model's first
+                # audio - measured where the model runs, reported by /health.
+                self.engine.last_first_chunk_ms = (time.monotonic() - requested_at) * 1000.0
                 LOGGER.info(
                     "stream-tts first chunk %.0f ms after the request (%d chars, device %s)",
-                    (time.monotonic() - requested_at) * 1000, len(text), self.engine.device,
+                    self.engine.last_first_chunk_ms, len(text), self.engine.device,
                 )
                 self.send_response(200)
                 self.send_header("Content-Type", "application/octet-stream")

@@ -78,6 +78,36 @@ stage cost first, and the records above are what will decide them. Cancelling a
 speech consumer is still never reported as cancelling an already-blocked HTTP
 syscall.
 
+## Scheduled-playback estimate, labels and model state — 2026-12-16 (task vspeed2r)
+
+The vspeed1 report's `vad_sink_ms` ran on a coarse estimate: the first buffer's
+delivery instant plus the pipeline's queried minimum latency. That ignores the
+buffer's own scheduling and can be off by the whole queued amount. It is now the
+same arithmetic the render tap has always used, shared as
+`voxa.timeline.scheduled_audible_time`: the buffer's PTS through its segment's
+running time, plus the pipeline's base time and configured latency, referenced to
+the element's clock and anchored to the monotonic clock. The sink probe reads the
+segment from the probe pad's sticky event; any piece unavailable (no segment, no
+PTS, no clock, `CLOCK_TIME_NONE` latency) leaves `sink_playback` unmarked rather
+than estimated from a guess.
+
+The record now carries an explicit basis label (`meta.sink_basis`): every mark
+this code produces is `"estimated"` - scheduled playback time from the pipeline's
+own clocks. A `"measured"` label is reserved for a physical loopback capture, and
+`voxatest latency` prints the counts so a report can never pass an estimate off
+as audibility.
+
+Model state is measured where the model runs, not merely the process up/down: the
+voice server times each engine's cold load and the streamed first chunk, reports
+both (`model_ready`, `model_load_ms`, `first_inference_ms`) on `GET /health`, and
+the supervisor caches the last answer into the turn's stage record.
+
+**Still no latency numbers are claimed.** The physical loopback acceptance could
+not run: the secondary machine (rhy-IdeaPad, 192.168.88.253 / 100.64.0.2) was
+offline and did not answer a wake-on-LAN attempt, and the big boy ran under load
+(load average > 6 against the idle-machine rule). Every target above therefore
+stays unmeasured on both machines.
+
 ## Regression validation — 2026-12-14
 
 The full suite was compared against `ae7fd18fb0e32d62b561f2f337880ae95c3a3b06`

@@ -7,7 +7,10 @@ say where the milliseconds went, and keeps every within-reply silence it was han
 
 Pure Python: no GTK, no host access. The marks are monotonic timestamps; the joined
 result is whole milliseconds. A software delivery timestamp (the sink probe) runs
-before the sink synchronizes with its clock: it is not physical audibility.
+before the sink synchronizes with its clock: it is not physical audibility. The
+``sink_playback`` mark carries an explicit basis label (``SINK_BASIS_ESTIMATED``):
+a scheduled-time estimate computed from the pipeline's own clocks, never a physical
+speaker measurement (task vspeed2r).
 """
 
 from __future__ import annotations
@@ -16,7 +19,14 @@ import threading
 import time
 from typing import Any
 
-__all__ = ["STAGES", "INTERVALS", "StageJournal", "GAP_REPORT_THRESHOLD_S", "GAP_TARGET_S"]
+__all__ = ["STAGES", "INTERVALS", "StageJournal", "GAP_REPORT_THRESHOLD_S", "GAP_TARGET_S",
+           "SINK_BASIS_ESTIMATED"]
+
+#: What the ``sink_playback`` mark is: the sink probe's scheduled-time estimate - the
+#: buffer's PTS through its segment, the pipeline's base time, configured latency and
+#: clock (voxa.timeline.scheduled_audible_time). A mark proven by physical loopback
+#: capture would carry "measured" and nothing here produces it yet (task vspeed2r).
+SINK_BASIS_ESTIMATED = "estimated"
 
 #: The stages of one turn, in order. Every stage is optional: a turn that was held,
 #: cancelled or never spoke simply lacks the later marks.

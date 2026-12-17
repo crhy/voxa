@@ -425,6 +425,9 @@ class VoiceServerSupervisor:
         self._health_logged = False
         self._no_launcher_logged = False
         self._unhealthy_checks = 0
+        # Task vspeed2r: the last healthy /health answer, for model_meta(). None while
+        # the server has not answered since the watcher last started.
+        self._last_health: dict | None = None
 
     # ---------------------------------------------------------------- state for callers
 
@@ -460,6 +463,30 @@ class VoiceServerSupervisor:
         """
         proc = self._proc
         return proc is not None and proc.poll() is None
+
+    def model_meta(self) -> dict[str, str]:
+        """The TTS model's own state from the last health check, for the stage journal.
+
+        Task vspeed2r: the journal's model field must be the model's readiness and
+        first-inference state (what the server measured where the model actually
+        loads), not merely the voice process up/down. Empty when the server has not
+        answered since the watcher last started: the journal then carries no model
+        field rather than a guess. The watcher polls every ``interval`` seconds, so
+        this can trail a warm-up that finished moments ago - it reports what the last
+        health check knew, nothing newer.
+        """
+        health = self._last_health
+        if not isinstance(health, dict):
+            return {}
+        meta: dict[str, str] = {}
+        ready = health.get("model_ready")
+        if isinstance(ready, bool):
+            meta["model_ready"] = "yes" if ready else "no"
+        for field in ("model_load_ms", "first_inference_ms"):
+            value = health.get(field)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                meta[field] = str(int(value))
+        return meta
 
     def exhausted(self) -> bool:
         return self._starts_without_health >= self.max_starts
@@ -497,15 +524,22 @@ class VoiceServerSupervisor:
             health = voice_server_health(timeout=2.0)
             if health is not None and health.get("ok") is True:
                 self._unhealthy_checks = 0
+                self._last_health = health
                 if not self._health_logged:
                     self._health_logged = True
                     self._starts_without_health = 0
                     self._backoff_step = 0
                     voices = ",".join(health.get("voices") or []) or "?"
-                    log_voice_server(f"healthy device={health.get('device', '?')} voices={voices}")
+                    detail = f"healthy device={health.get('device', '?')} voices={voices}"
+                    model = self.model_meta()
+                    if model:
+                        detail += " " + " ".join(f"{name}={value}" for name, value in sorted(model.items()))
+                    log_voice_server(detail)
                     self._warm_up()
                 time.sleep(self.interval)
                 continue
+            # The server stopped answering: what it last said about its model is stale.
+            self._last_health = None
             self._unhealthy_checks += 1
             if not self._restart_if_dead_or_hung():
                 time.sleep(self.interval)
@@ -835,25 +869,32 @@ def _audio_sink_tail() -> str:
     return "autoaudiosink"
 
 
-def _sink_latency_seconds(pipeline: Any) -> float | None:
-    """The pipeline's reported minimum latency in seconds, for the ESTIMATED playback
-    mark only - never a delivery claim. ``None`` when it will not answer (the same
-    ``Gst.Query.new_latency`` path :class:`voxa.timeline.GstSinkClock` uses, without
-    its fallback: an unmarked ``sink_playback`` stage is honest, a fabricated one is not).
+def _scheduled_playback(pad: Any, pipeline: Any, buffer: Any, now: float) -> float | None:
+    """The instant this buffer is scheduled to be heard, or None when it is unknown.
+
+    Task vspeed2r: the estimate is the buffer's own PTS through its segment's running
+    time, plus the pipeline's base time and configured latency, referenced to the
+    element's clock - the same arithmetic as the render tap's anchor
+    (:func:`voxa.timeline.scheduled_audible_time`). The segment rides the probe's pad
+    as a sticky event. Any piece unavailable - no segment event, no PTS, no clock, an
+    unconfigured latency - answers None: the stage mark stays unmarked rather than
+    estimated from the pipeline's coarse minimum-latency query. Even when answered this
+    is a scheduled-time estimate, never a physical measurement of the speaker.
     """
-    if Gst is None:
+    if buffer is None or Gst is None:
         return None
+    segment = None
     try:
-        query = Gst.Query.new_latency()
-        if not pipeline.query(query):
-            return None
-        _live, minimum, maximum = query.parse_latency()
-    except Exception:  # noqa: BLE001 - a pipeline that will not answer is not fatal
-        return None
-    value = minimum if minimum and minimum > 0 else maximum
-    if not value or value <= 0 or not (0 < value < (1 << 63)):
-        return None
-    return value / 1_000_000_000.0
+        event = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+        if event is not None:
+            segment = event.parse_segment()
+    except Exception:  # noqa: BLE001 - a pad that will not answer leaves the mark unmarked
+        segment = None
+    from .timeline import scheduled_audible_time
+
+    # getattr: a buffer without a PTS field (an old fake, a bytes-format appsrc) leaves
+    # the anchor unset rather than raising inside the probe.
+    return scheduled_audible_time(pipeline, segment, getattr(buffer, "pts", None), Gst, now)
 
 
 def _file_sink_path() -> str:
@@ -1476,7 +1517,10 @@ class SpeechService:
         Task vspeed1 (issue #69): the first buffer and every stall are also handed to
         the service's stage hooks - ``on_first_pcm`` (delivery instant plus the
         estimated sink playback instant) and ``on_delivery_gap`` - so the turn's
-        journal can join them with the VAD/endpoint/STT/route marks.
+        journal can join them with the VAD/endpoint/STT/route marks. Task vspeed2r:
+        the estimate is the buffer's own scheduled playback time (see
+        :func:`_scheduled_playback`), not the pipeline's coarse minimum latency; a
+        pipeline piece that will not answer leaves the mark unmarked.
         """
         try:
             # Observe raw PCM before a file sink's wavenc can rewrite its header at EOS.
@@ -1490,13 +1534,13 @@ class SpeechService:
         except Exception:  # noqa: BLE001 - a pipeline that will not answer is not fatal
             return
         cancel_event = self.cancel_event
-        state = {"first": True, "arrival": 0.0, "duration": 0.0, "latency": None, "queried": False}
+        state = {"first": True, "arrival": 0.0, "duration": 0.0}
         # A reply can be replaced before this streaming thread delivers a buffer.
         # Keep its generation-bound hooks, even if the next reply installs new ones.
         first_pcm_callback = self.on_first_pcm
         delivery_gap_callback = self.on_delivery_gap
 
-        def probe(_pad, info):
+        def probe(pad, info):
             try:
                 if cancel_event.is_set() or cancel_event is not self.cancel_event:
                     return Gst.PadProbeReturn.OK
@@ -1506,12 +1550,9 @@ class SpeechService:
                     self.audio_start_at = now
                     self.audio_start_event.set()
                     _barge_write(f"{time.strftime('%H:%M:%S')} audio-start t={now:.3f} path={kind}")
-                    if not state["queried"]:
-                        state["queried"] = True
-                        state["latency"] = _sink_latency_seconds(pipeline)
                     callback = first_pcm_callback
                     if callback is not None:
-                        estimated = None if state["latency"] is None else now + state["latency"]
+                        estimated = _scheduled_playback(pad, pipeline, info.get_buffer(), now)
                         try:
                             callback(now, estimated)
                         except Exception:  # noqa: BLE001 - measuring must never stop the sound

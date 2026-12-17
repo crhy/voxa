@@ -431,11 +431,19 @@ class VoicePipelineMixin:
     def _stage_first_pcm(
         self, when: float, estimated_playback: float | None, generation: int | None = None,
     ) -> None:
-        """The sink probe's first buffer: delivery instant plus the estimated playback instant."""
+        """The sink probe's first buffer: delivery instant plus the scheduled playback estimate.
+
+        ``estimated_playback`` is the anchor arithmetic (buffer PTS through its segment,
+        the pipeline's base time, configured latency and clock), never a physical
+        measurement, so the record carries the explicit ``sink_basis="estimated"``
+        label (task vspeed2r). ``None`` leaves the mark unmarked: an honest absence.
+        """
         journal = self._stage_journal()
         journal.mark("first_pcm", when=when, generation=generation)
         if estimated_playback is not None:
+            from .agent.stagejournal import SINK_BASIS_ESTIMATED
             journal.mark("sink_playback", when=estimated_playback, generation=generation)
+            journal.set_meta("sink_basis", SINK_BASIS_ESTIMATED)
 
     def _stage_delivery_gap(self, seconds: float, generation: int | None = None) -> None:
         """One within-reply stall the sink probe saw."""
@@ -447,8 +455,14 @@ class VoicePipelineMixin:
         journal.mark("route_done")
         try:
             from .speech import default_supervisor
-            journal.set_meta("voice_proc", "up" if default_supervisor().server_running() else "down")
-        except Exception:  # noqa: BLE001 - the meta field is a courtesy, never a failure
+            supervisor = default_supervisor()
+            journal.set_meta("voice_proc", "up" if supervisor.server_running() else "down")
+            # Task vspeed2r: the model's own ready/first-inference state from the last
+            # health check, not merely the voice process up/down. Empty until the
+            # server has answered: the journal then carries no model field, no guess.
+            for key, value in supervisor.model_meta().items():
+                journal.set_meta(key, value)
+        except Exception:  # noqa: BLE001 - the meta fields are a courtesy, never a failure
             pass
         self._stage_generation = journal.generation
         self._stage_piece_end_at = None
