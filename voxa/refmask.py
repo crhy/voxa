@@ -86,10 +86,27 @@ class ReferenceMask:
         self.last_echo_active = False
         self.last_excess = 0.0
         self.last_excess_frac = 0.0
-        self.mic_buf = np.zeros(0, dtype=np.float64)
-        self.ref_buf = np.zeros(0, dtype=np.float64)
-        self.out_num = np.zeros(0, dtype=np.float64)
-        self.out_den = np.zeros(0, dtype=np.float64)
+        # Issue #154: the history buffers are BOUNDED rings that carry an absolute offset
+        # (_mic_base/_ref_base/_out_base = the absolute sample index of slot 0), so a long
+        # session no longer concatenates its whole mic/ref history and the lag estimate no
+        # longer FFTs a buffer that grows with the session. The mask only ever needs the last
+        # few seconds: the frame window, the reference read at the echo delay, and the ~2 s
+        # lag estimate (_lag_window). Inputs longer than one ring segment are processed in
+        # segments (_seg_max), so even a huge single call stays inside the bounded rings.
+        self._lag_window = max(int(2.0 * self.rate), 4 * self.frame)
+        self._lag_headroom = max(int(2.0 * self.rate), self.frame)
+        self._ring_cap = self._lag_window + self._lag_headroom + self.frame + self.hop
+        self._seg_max = self._lag_window
+        self.mic_buf = np.zeros(self._ring_cap, dtype=np.float64)
+        self.ref_buf = np.zeros(self._ring_cap, dtype=np.float64)
+        self.out_num = np.zeros(self._ring_cap, dtype=np.float64)
+        self.out_den = np.zeros(self._ring_cap, dtype=np.float64)
+        self._mic_n = 0
+        self._ref_n = 0
+        self._mic_base = 0
+        self._ref_base = 0
+        self._out_n = 0
+        self._out_base = 0
         self.frames_done = 0
         self.emitted = 0
         # Measured on the most recent analysed frame, for attribution (powers in dBFS): what the
@@ -111,13 +128,20 @@ class ReferenceMask:
         self._exact_lag = self.lag
 
     def _estimate_lag(self):
-        n = min(len(self.mic_buf), len(self.ref_buf))
+        """Issue #154: estimate the echo lag over the LAST ~2 s of the (bounded) rings only.
+
+        The estimate used to FFT the whole retained history, so its cost grew with the
+        session; the echo delay it measures is a property of the last moments of audio, not
+        of the session, so the window is capped at ``_lag_window``.
+        """
+        n = min(self._mic_n, self._ref_n)
         if n < self.frame * 4:
             return self.lag
-        mic = self.mic_buf[-n:]
-        ref = self.ref_buf[-n:]
+        window = min(n, self._lag_window)
+        mic = self.mic_buf[self._mic_n - window:self._mic_n]
+        ref = self.ref_buf[self._ref_n - window:self._ref_n]
         size = 1
-        while size < 2 * n:
+        while size < 2 * window:
             size <<= 1
         fm = np.fft.rfft(mic, size)
         fr = np.fft.rfft(ref, size)
@@ -172,17 +196,87 @@ class ReferenceMask:
         ref_b = np.array([pr[idx].sum() if idx.size else 0.0 for idx in self.band_idx])
         return fm, pm, mic_b, ref_b
 
+    def _ring_push(self, data: np.ndarray, mic: bool) -> int:
+        """Issue #154: append ``data`` to one bounded history ring, dropping the oldest samples
+        that no longer fit. Returns how many samples fell off the front, so the caller advances
+        that ring's absolute offset by it. The mask never reads the dropped samples again: the
+        frame window and the reference read live in the last ``_ring_cap`` samples."""
+        buf = self.mic_buf if mic else self.ref_buf
+        n = self._mic_n if mic else self._ref_n
+        total = n + data.size
+        if total <= self._ring_cap:
+            buf[n:total] = data
+            if mic:
+                self._mic_n = total
+            else:
+                self._ref_n = total
+            return 0
+        drop = total - self._ring_cap
+        keep = n - drop
+        buf[:keep] = buf[drop:n]
+        buf[keep:] = data[:self._ring_cap - keep]
+        if mic:
+            self._mic_base += drop
+            self._mic_n = self._ring_cap
+        else:
+            self._ref_base += drop
+            self._ref_n = self._ring_cap
+        return drop
+
+    def _ring_read(self, buf: np.ndarray, n: int, base: int, s: int, length: int) -> np.ndarray:
+        """Read ``length`` samples at absolute position ``s`` from a bounded ring (``buf`` holds
+        ``n`` valid samples at absolute positions ``[base, base + n)``). Positions before the
+        ring or past its end come back zero - the same graceful edge the old concatenate buffers
+        gave through their bounds (the reference read is clamped there too)."""
+        lo = max(s, base)
+        hi = min(s + length, base + n)
+        out = np.zeros(length, dtype=np.float64)
+        if hi > lo:
+            out[lo - s:hi - s] = buf[lo - base:hi - base]
+        return out
+
+    def _olb_rebase(self, total: int) -> None:
+        """Issue #154: keep the output overlap-add ring inside its bound. It must cover the
+        absolute positions this segment still needs - everything at or after
+        ``min(emitted, frames_done * hop)`` (positions below that were emitted, or are written
+        only by frames already analysed and never read again) - and make room for this
+        segment's writes up to ``total``. The span is bounded by the segment size, so the ring
+        never grows with the session."""
+        floor = max(0, min(self.emitted, self.frames_done * self.hop))
+        shift = floor - self._out_base  # >= 0: the floor never moves backwards
+        have = self._out_base + self._out_n
+        if have > floor:
+            self.out_num[:have - floor] = self.out_num[shift:have - self._out_base]
+            self.out_den[:have - floor] = self.out_den[shift:have - self._out_base]
+        lo = have - floor
+        self.out_num[lo:total - floor] = 0.0
+        self.out_den[lo:total - floor] = 0.0
+        self._out_base = floor
+        self._out_n = total - floor
+
     def process(self, mic: np.ndarray, ref: np.ndarray) -> np.ndarray:
         mic = np.asarray(mic, dtype=np.float64)
         ref = np.asarray(ref, dtype=np.float64)
         if len(ref) == 0 or float(np.max(np.abs(ref))) == 0.0:
             return np.asarray(mic, dtype=np.float32).copy()
-        self.mic_buf = np.concatenate([self.mic_buf, mic])
-        self.ref_buf = np.concatenate([self.ref_buf, ref])
-        total = len(self.mic_buf)
-        if total > len(self.out_num):
-            self.out_num = np.concatenate([self.out_num, np.zeros(total - len(self.out_num))])
-            self.out_den = np.concatenate([self.out_den, np.zeros(total - len(self.out_den))])
+        # Issue #154: a call longer than one bounded ring segment is processed in segments. The
+        # emitted stream is contiguous across segments - the same samples a single call would
+        # emit - so the bounded rings never have to hold the whole input.
+        if len(mic) > self._seg_max:
+            parts = []
+            for lo in range(0, len(mic), self._seg_max):
+                part = self._process_segment(mic[lo:lo + self._seg_max],
+                                             ref[lo:lo + self._seg_max])
+                if part.size:
+                    parts.append(part)
+            return np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+        return self._process_segment(mic, ref)
+
+    def _process_segment(self, mic: np.ndarray, ref: np.ndarray) -> np.ndarray:
+        self._ring_push(mic, mic=True)
+        self._ring_push(ref, mic=False)
+        total = self._mic_base + self._mic_n
+        self._olb_rebase(total)
         if total >= self.frame:
             nframes = (total - self.frame) // self.hop + 1
             if self._exact_lag is None and nframes > self.frames_done and (
@@ -191,10 +285,9 @@ class ReferenceMask:
                 self.lag = self._estimate_lag()
             for f in range(self.frames_done, nframes):
                 s = f * self.hop
-                mf = self.mic_buf[s:s + self.frame]
-                rs = s - self.lag
-                rs = max(0, min(rs, max(0, len(self.ref_buf) - self.frame)))
-                rf = self.ref_buf[rs:rs + self.frame]
+                mf = self._ring_read(self.mic_buf, self._mic_n, self._mic_base, s, self.frame)
+                rf = self._ring_read(self.ref_buf, self._ref_n, self._ref_base,
+                                     s - self.lag, self.frame)
                 fm, pm, mic_b, ref_b = self._frame_stats(mf, rf)
                 if self.tail:
                     echo_b, self.rt_idx = self._held_prediction(ref_b, mic_b)
@@ -204,7 +297,7 @@ class ReferenceMask:
                     self._held_now = ref_b
                 self._mic_power = float(pm.sum())
                 self._echo_power = float(echo_b.sum())
-                # how much of the microphone the echo model cannot explain (roadmap task 2's
+                # how much of the microphone the echo model can't explain (roadmap task 2's
                 # near-end evidence: the user, not her own tail)
                 self.last_excess = float(np.sum(np.maximum(mic_b - self.over * echo_b, 0.0)))
                 self.last_excess_frac = self.last_excess / max(self._mic_power, 1e-12)
@@ -228,22 +321,29 @@ class ReferenceMask:
                 out_spec = (mag * band_gain) * np.exp(1j * phase)
                 out_spec[0] = mag[0] * band_gain[0]
                 rebuilt = np.fft.irfft(out_spec, self.frame)
-                self.out_num[s:s + self.frame] += rebuilt * self.win
-                self.out_den[s:s + self.frame] += self.win ** 2
+                so = s - self._out_base
+                self.out_num[so:so + self.frame] += rebuilt * self.win
+                self.out_den[so:so + self.frame] += self.win ** 2
             self.frames_done = nframes
         emit_end = max(self.emitted, total - self.frame + 1)
         emit_end = min(emit_end, total)
-        out = np.zeros(emit_end - self.emitted, dtype=np.float32)
-        for i, g in enumerate(range(self.emitted, emit_end)):
-            d = self.out_den[g] if g < len(self.out_den) else 0.0
-            out[i] = np.float32(self.out_num[g] / d) if d > 1e-9 else np.float32(self.mic_buf[g])
+        n_out = emit_end - self.emitted
+        out = np.zeros(n_out, dtype=np.float32)
+        if n_out > 0:
+            lo = self.emitted - self._out_base
+            den = self.out_den[lo:lo + n_out]
+            mic_w = self._ring_read(self.mic_buf, self._mic_n, self._mic_base,
+                                    self.emitted, n_out)
+            num = self.out_num[lo:lo + n_out]
+            safe = np.where(den > 1e-9, den, 1.0)
+            out = np.where(den > 1e-9, num / safe, mic_w).astype(np.float32)
         self.emitted = emit_end
         if self.frames_done:
             f = self.frames_done - 1
             s = f * self.hop
-            mf = self.mic_buf[s:s + self.frame]
-            rs = max(0, min(s - self.lag, max(0, len(self.ref_buf) - self.frame)))
-            rf = self.ref_buf[rs:rs + self.frame]
+            mf = self._ring_read(self.mic_buf, self._mic_n, self._mic_base, s, self.frame)
+            rf = self._ring_read(self.ref_buf, self._ref_n, self._ref_base,
+                                 s - self.lag, self.frame)
             _fm, pm, mic_b, ref_b = self._frame_stats(mf, rf)
             echo_b = self.coupling * ref_b
             p = max(0.0, float(mic_b.sum() - echo_b.sum()))
@@ -275,18 +375,38 @@ class ReferenceMask:
         """Only ResidualMask subtracts deeper on a weak canceller; a plain mask ignores it."""
 
     def reset(self) -> None:
+        """Issue #154: a reset is a new echo path - EVERY piece of mask state goes with it.
+
+        The old reset left ``coupling_hi``, the held reference tails, the RT60 fit and
+        ``_exact_lag`` behind, so the next stream started from the previous path's memory (and
+        a mask that was handed a delay could never re-estimate one). The rings and their
+        absolute offsets reset with it.
+        """
         self.coupling = np.zeros(self.nbands)
+        self.coupling_hi = np.zeros(self.nbands)
         self.residual_margin_db = float("-inf")
         self.band_margin_db = float("-inf")
         self.ratios = [deque(maxlen=self.mem_frames) for _ in range(self.nbands)]
         self._ratio_skip = np.zeros(self.nbands, dtype=bool)
+        self._held_now = np.zeros(self.nbands)
+        self.helds = [np.zeros(self.nbands) for _ in self.rt_grid]
+        self.rt_scores = [0.0] * len(self.rt_grid)
+        self.rt_frames = [0] * len(self.rt_grid)
+        self.rt_idx = min(2, len(self.rt_grid) - 1)
         self.lag = 0
+        self._exact_lag = None
         self.last_user_db = -120.0
         self.last_echo_active = False
-        self.mic_buf = np.zeros(0, dtype=np.float64)
-        self.ref_buf = np.zeros(0, dtype=np.float64)
-        self.out_num = np.zeros(0, dtype=np.float64)
-        self.out_den = np.zeros(0, dtype=np.float64)
+        self.last_excess = 0.0
+        self.last_excess_frac = 0.0
+        self._mic_power = 0.0
+        self._echo_power = 0.0
+        self._mic_n = 0
+        self._ref_n = 0
+        self._mic_base = 0
+        self._ref_base = 0
+        self._out_n = 0
+        self._out_base = 0
         self.frames_done = 0
         self.emitted = 0
 
@@ -362,6 +482,7 @@ class ResidualMask(ReferenceMask):
         self._last_ref_frame = -(10 ** 9)
         self.residual_margin_db = float("-inf")
         self.band_margin_db = float("-inf")
+        self._erle_db = 0.0
 
     def set_running_erle(self, erle_db: float) -> None:
         """The canceller's most recent ERLE (dB): low values deepen the suppression."""
@@ -495,6 +616,15 @@ class LockedResidualMask(ResidualMask):
         super().set_delay(delay_samples)
         if not self._primed and not self._priming:
             self._priming = True
+
+    def reset(self) -> None:
+        # f190 priming state is part of the echo path: after a reset the next lock onset primes
+        # again from zero, and the old onset's prediction floor must not survive into it.
+        super().reset()
+        self._priming = False
+        self._primed = False
+        self._prim_seen = 0
+        self._prime_coupling = np.zeros(self.nbands)
 
     def _update_ratio_gate(self, out_b: np.ndarray, echo_b: np.ndarray) -> None:
         # Prime the per-band prediction floor from the onset frames (the canceller's residue

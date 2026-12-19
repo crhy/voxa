@@ -150,14 +150,52 @@ def test_the_residual_stage_is_gated_off_over_media_and_on_for_a_reply() -> None
     # never touches the mask.
     assert not timeline.turn_is_live(100.0)
     assert cap._residual_stage(cleaned, cleaned, ref) == cleaned
-    assert len(cap._residual_mask.ref_buf) == 0
+    assert cap._residual_mask._ref_n == 0
 
     # Her reply is live: the stage engages the mask on the canceller's output.
     timeline.open_turn(now=100.0)
     assert timeline.turn_is_live(100.0)
     result = cap._residual_stage(cleaned, cleaned, ref)
     assert isinstance(result, bytes)
-    assert len(cap._residual_mask.ref_buf) == len(ref)
+    assert len(result) == len(cleaned), "the stage returns exactly len(chunk) samples"
+    assert cap._residual_mask._ref_n == len(ref)
+
+
+def test_the_residual_stage_returns_exactly_len_chunk_and_counts_the_warmup_gap() -> None:
+    """Issue #154: the stage carries the mask's WOLA hold-back explicitly, so it returns EXACTLY
+    len(chunk) samples on every call -- including the warm-up calls, where the mask has not yet
+    emitted a full frame. Nothing is spliced or deleted: the samples the mask's warm-up has not
+    covered yet are padded with the canceller's output and COUNTED. A mask reset is a new echo
+    path: the stage still returns exactly len(chunk), and the new warm-up padding is counted on
+    top of the old one, never silently dropped."""
+    cap = AudioCapture()
+    cap.set_echo_mode("voxa")
+    timeline = RenderTimeline(sample_rate=SR, clock=lambda: 100.0)
+    cap.use_own_reference(timeline)
+    timeline.open_turn(now=100.0)
+    rng = np.random.default_rng(41)
+    n_chunks = 40
+    cleaned = _pcm(0.2 * rng.standard_normal(CHUNK * n_chunks))
+    ref = broadband(CHUNK * n_chunks)
+    holdback = cap._residual_mask.frame - 1  # the samples the mask holds back at the stream end
+
+    def run() -> None:
+        for i in range(n_chunks):
+            off = i * CHUNK
+            out = cap._residual_stage(cleaned[off * 2:(off + CHUNK) * 2],
+                                      cleaned[off * 2:(off + CHUNK) * 2],
+                                      ref[off:off + CHUNK])
+            assert len(out) == 2 * CHUNK, "the stage returns exactly len(chunk) samples"
+
+    run()
+    # the mask's warm-up padding is counted, not deleted (frame-1 samples never covered)
+    assert cap._residual_gap_samples == holdback
+
+    # A reset is a new echo path: the mask re-primes its warm-up, the stage still returns exactly
+    # len(chunk), and the new warm-up padding is counted on top of the old one.
+    cap._residual_mask.reset()
+    run()
+    assert cap._residual_gap_samples == 2 * holdback
 
 
 def test_a_degraded_frame_never_hands_the_mask_an_unmeasured_delay() -> None:

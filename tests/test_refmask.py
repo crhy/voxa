@@ -72,3 +72,23 @@ def test_user_absent_echo_only():
     mask = ReferenceMask()
     mask.process(mic, ref)
     assert not user_present(mask)
+
+
+def test_history_buffers_stay_bounded_over_a_long_session():
+    """Issue #154: the mic/ref/out history is a BOUNDED ring carrying an absolute offset, so a
+    long session no longer concatenates its whole history (the buffers used to grow with the
+    session) and the lag estimate no longer FFTs a buffer that grows with the session. The ring
+    stays at its bound no matter how much audio is fed."""
+    n = 30 * SR  # 30 s: far longer than one ring segment
+    mic, ref = echo_only(n, 100)
+    mask = ReferenceMask()
+    assert mask._ring_cap < n // 5  # the bound is a bounded ~4 s window, not the session
+    chunk = SR // 50  # 20 ms, what the live capture path delivers
+    for s in range(0, n, chunk):
+        mask.process(mic[s:s + chunk], ref[s:s + chunk])
+        assert len(mask.mic_buf) == mask._ring_cap
+        assert len(mask.ref_buf) == mask._ring_cap
+        assert len(mask.out_num) == mask._ring_cap
+        assert len(mask.out_den) == mask._ring_cap
+    # the fill counters saturate at the bound, they do not keep counting up the session
+    assert mask._mic_n == mask._ring_cap and mask._ref_n == mask._ring_cap

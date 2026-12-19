@@ -280,6 +280,17 @@ class AudioCapture:
         # the mode has no residual stage (echo off, the webrtc route, or AEC3, whose delay is
         # its own and was never handed to a lock).
         self._residual_mask: LockedResidualMask | None = None
+        # Issue #154: the residual stage's alignment carry. The mask holds back its last
+        # frame-1 samples (their WOLA frame is not complete until more audio arrives) and
+        # emits them on a later call, so its raw output is never chunk-aligned; the stage
+        # carries that boundary here and returns EXACTLY len(chunk) samples. The carry belongs
+        # to the mask instance it was built against: a fresh mask (capture start, epoch change,
+        # mode change) starts with an empty carry. _residual_gap_samples counts the samples the
+        # mask's own warm-up could not cover yet (padded with the canceller's output, never
+        # deleted) - the honest number of unmasked samples this session.
+        self._residual_carry: np.ndarray = np.zeros(0, dtype=np.float64)
+        self._residual_carry_mask: LockedResidualMask | None = None
+        self._residual_gap_samples = 0
         self._delay_lock_logged = False   # the exact lock's first success: logged once
         self._delay_degraded_logged = False  # the fallback estimate taking over: logged once
         # Roadmap task 5 (f173): the joint double-talk gate's inputs, staged by the CAPTURE thread
@@ -1140,10 +1151,27 @@ class AudioCapture:
             self._residual_mask.set_running_erle(erle_db(mic, out))
             masked = np.clip(self._residual_mask.process(out, np.asarray(ref, dtype=np.float64)),
                              -1.0, 1.0)
-            if masked.size == 0:
-                return cleaned
-            masked = np.clip(np.rint(masked * 32767.0), -32768, 32767)
-            return masked.astype("<i2").tobytes()
+            # Issue #154: the mask holds back its last frame-1 samples (their WOLA frame is not
+            # complete until more audio arrives) and emits them on a later call, so its raw
+            # output is never chunk-aligned. Carry that boundary and return EXACTLY len(chunk):
+            # emit the first len(chunk) samples of the mask's own stream, and where its warm-up
+            # has not covered a sample yet pad with the canceller's output - counted, never
+            # deleted. The carry belongs to the mask instance it was built against: a fresh mask
+            # (capture start, epoch change, mode change) starts with an empty carry.
+            if self._residual_carry_mask is not self._residual_mask:
+                self._residual_carry = np.zeros(0, dtype=np.float64)
+            self._residual_carry_mask = self._residual_mask
+            carry = np.concatenate([self._residual_carry, masked])
+            n = out.size
+            if carry.size >= n:
+                emit = carry[:n]
+                self._residual_carry = carry[n:]
+            else:
+                self._residual_gap_samples += n - carry.size
+                emit = np.concatenate([carry, out[carry.size:n]])
+                self._residual_carry = np.zeros(0, dtype=np.float64)
+            emit = np.clip(np.rint(emit * 32767.0), -32768, 32767)
+            return emit.astype("<i2").tobytes()
         except Exception as exc:  # noqa: BLE001 - recording must never break
             log.warning("residual echo stage failed; keeping the canceller's output: %s", exc)
             self._residual_mask = None
