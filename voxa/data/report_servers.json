@@ -1,0 +1,16 @@
+{
+  "_note": "Public Nostr relays and Blossom blob servers the problem report is delivered over (task vrep1). No server of ours is run: reports go to these public ones. At least 4 relays and 3 Blossom servers are listed so the success thresholds (2 relays, 1 blob) can be met even when one or two are down.",
+  "relays": [
+    "wss://relay.damus.io",
+    "wss://nos.lol",
+    "wss://relay.primal.net",
+    "wss://relay.nostr.band",
+    "wss://offchain.pub"
+  ],
+  "blossom": [
+    "https://blossom.primal.net",
+    "https://blossom.band",
+    "https://blossom.ditto.pub",
+    "https://blossom.nmail.li"
+  ]
+}

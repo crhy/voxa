@@ -1,0 +1,4 @@
+{
+  "_note": "The Voxa maintainers' npubs that problem-report DMs are encrypted to (NIP-17/NIP-44). EMPTY on purpose until a real maintainer recipient is provisioned and round-trip verified from the collector host: until then Voxa keeps Send disabled with an accurate explanation and only the local preview and Save paths work (task vrep1 production-delivery prerequisite). A test key never ships here - the tests use throwaway keys generated in-process. Add the real npub1... string to \"recipients\" once provisioned.",
+  "recipients": []
+}
