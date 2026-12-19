@@ -168,7 +168,7 @@ from .timeline import RenderTimeline  # noqa: E402
 from .transcription import WhisperService  # noqa: E402
 from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
-from .ui.avatars import describe_characters, find_character, get_avatar, is_default_voice_name  # noqa: E402
+from .ui.avatars import get_avatar  # noqa: E402
 from .ui.focus_window import overlay_supported  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
@@ -184,6 +184,7 @@ from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.state import AssistantModel, AssistantState, commit_face_state  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
+from .ui_tools_mixin import UiToolsMixin  # noqa: E402
 from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
 log = logging.getLogger("voxa.window")
@@ -340,7 +341,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 
-class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, VoicePipelineMixin,
+class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, VoicePipelineMixin,
                  Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
@@ -2888,24 +2889,6 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             turn_ms = int((when - marks.get("speech_end", when)) * 1000)
             self._barge_trace("stt-done", turn_ms=turn_ms)
 
-
-    def _tool_result(self, call: intents.ToolCall) -> ToolResult:
-        """Resolve a tool call, special-casing the character tools that touch the UI."""
-        if call.tool == "change_character":
-            character_id = find_character(call.args.get("name", ""))
-            if character_id is None:
-                return ToolResult.failure("I don't know that character.")
-            self._on_shell_character_selected(character_id)
-            if is_default_voice_name(call.args.get("name", "")):
-                return ToolResult.success("Back to my usual voice.")
-            return ToolResult.success(f"{character_id.title()} here!")
-        if call.tool == "list_characters":
-            lines = describe_characters()
-            return ToolResult.success(" ".join(lines) if lines else "No characters to choose from.")
-        if call.tool == "report_problem":
-            idle(self.show_report)
-            return ToolResult.success("I've opened the problem report - fill it in and press Send when you are ready. Nothing has been sent yet.")
-        return self.tools.call(call.tool, call.args)
 
     def _picker_entries(self) -> list:
         from .agent.tools import radio as radio_tools
