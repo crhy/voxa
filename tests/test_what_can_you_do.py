@@ -65,9 +65,9 @@ def test_tool_topic_text():
 
 def test_tool_registration():
     tools = help_tools()
-    assert len(tools) == 1
-    assert tools[0].name == "voxa_help"
-    assert tools[0].risk == 0
+    # vrep1 added the problem-report dialog's voice face next to the help tool.
+    assert [tool.name for tool in tools] == ["voxa_help", "report_problem"]
+    assert all(tool.risk == 0 for tool in tools)
 
 
 def test_router_plain_help():

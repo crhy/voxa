@@ -35,3 +35,9 @@ anthropic==2.17.0
 pygltflib>=1.16,<2
 yt-dlp
 yt-dlp-ejs==0.8.0
+# nostr-sdk + pycryptodome: the problem report's delivery (task vrep1, voxa/reportsend.py) -
+# NIP-17/NIP-44 DMs over the public relays and AES-256-GCM encryption of the report zip.
+# Both ship abi3 manylinux wheels for x86_64 and aarch64 with no runtime dependencies;
+# the wheel module pins them (python3-requirements-flatpak.json, sha256-verified).
+nostr-sdk>=0.45,<0.46
+pycryptodome>=4.8,<5
