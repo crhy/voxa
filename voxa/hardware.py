@@ -97,6 +97,31 @@ def _fits(available_gb: float, model: ModelSuggestion) -> bool:
 DEFAULT_SUGGESTED_MODEL = "spaced:0.8b"
 SMALL_BRAIN_NAMES = (DEFAULT_SUGGESTED_MODEL, "qwen2.5:0.5b", "gemma3:1b", "qwen2.5:1.5b")
 
+# Task vfix11br (issue #144): spaced:0.8b is rhY's own build and is NOT on
+# ollama.com - registry.ollama.ai answered 404 for library/spaced, crhy/spaced
+# and elated_rhodes/spaced:0.8b on 2026-12-19 - so on the Ollama backend the
+# default brain can never be pulled. The recommendation must not promise that
+# download: it says the tag is unavailable and names the two ways the brain
+# actually arrives (the llama.cpp backend's pinned GGUF release, and the public
+# facts tag on Ollama).
+DEFAULT_BRAIN_UNAVAILABLE_NOTE = (
+    "Not on ollama.com - Voxa's own brain. It ships with the llama.cpp "
+    "backend; on Ollama, pull elated_rhodes/spaced:0.8b-facts."
+)
+
+
+def recommended_ollama_entries(suggested: list[str]) -> list[tuple[str, str | None]]:
+    """The Ollama model manager's "Recommended Models" rows: (tag, note).
+
+    ``note`` is None for a tag Ollama can pull; the default brain's note is the
+    explicit unavailable result (task vfix11br): a chip for it would be an
+    impossible download, so the section says what it is and how it arrives.
+    """
+    return [
+        (name, DEFAULT_BRAIN_UNAVAILABLE_NOTE if name == DEFAULT_SUGGESTED_MODEL else None)
+        for name in suggested
+    ]
+
 # Issue #144: the most a CPU carries comfortably beside the desktop, as a share
 # of the machine's RAM. A roomy machine is offered a sensible set, not only the
 # tiny brains.

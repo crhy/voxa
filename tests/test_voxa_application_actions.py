@@ -80,6 +80,7 @@ def _load_application_with_fake_gi(monkeypatch):
 
     glib = types.ModuleType("gi.repository.GLib")
     glib.VariantType = types.SimpleNamespace(new=lambda *_args: None)
+    glib.set_prgname = lambda *_args: None
 
     gtk = types.ModuleType("gi.repository.Gtk")
     gtk.License = types.SimpleNamespace(MIT_X11=0)

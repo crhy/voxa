@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from voxa import APP_ID
 
 REPO = Path(__file__).resolve().parent.parent
@@ -30,6 +32,24 @@ def test_window_requests_the_icon_by_app_id() -> None:
     source = (REPO / "voxa" / "window.py").read_text(encoding="utf-8")
     assert "self.set_icon_name(APP_ID)" in source
     assert "APP_ID" in source
+
+
+def test_the_application_program_name_is_the_app_id() -> None:
+    """Issue #146 (task vfix11br): GTK4 keys X11 WM_CLASS from the program name.
+
+    The Flatpak launches through voxa.py, so without this the running window
+    carried WM_CLASS "voxa.py" while the .desktop groups by the app id - the
+    brisk menu showed no Voxa icon for the live window. Measured 2026-12-19:
+    the application setting the program name to the app id is what makes the
+    window's WM_CLASS match StartupWMClass.
+    """
+    pytest.importorskip("gi")
+    from gi.repository import GLib
+
+    from voxa.application import VoxaApplication
+
+    VoxaApplication()
+    assert GLib.get_prgname() == APP_ID
 
 
 def test_flatpak_exports_every_hicolor_size_and_the_symbolic_icon() -> None:
