@@ -6,10 +6,14 @@ window, so they cannot run in the tool registry; everything else goes to it.
 
 from __future__ import annotations
 
-from . import intents
+from typing import TYPE_CHECKING
+
 from .agent.result import ToolResult
 from .ui.avatars import describe_characters, find_character, is_default_voice_name
 from .ui.glib_idle import idle
+
+if TYPE_CHECKING:  # annotation only: importing voxa.intents here at load time is circular
+    from . import intents
 
 
 class UiToolsMixin:
