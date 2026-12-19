@@ -77,6 +77,30 @@ def test_process_returns_one_sample_per_input_sample():
     assert np.all(np.isfinite(got))
 
 
+def test_long_stream_buffers_stay_bounded():
+    """issue #155: the FIFOs and the output log must not grow with the session. Over a long stream
+    fed in odd-sized chunks, every internal buffer stays under a constant bound (independent of the
+    stream length) while the stage still returns exactly one sample per input sample."""
+    ref, echo, speech, _delay = anc_signals.make(seconds=30)
+    mic = (echo + speech).astype(np.float32)
+    c = dtln.DtlnCanceller(SR)
+    chunk = 997  # deliberately not a multiple of the 128-sample block shift
+    limit = 2 * dtln.BLOCK_SHIFT
+    fed = 0
+    try:
+        while fed < len(mic):
+            n = min(chunk, len(mic) - fed)
+            got = c.process(mic[fed:fed + n], ref[fed:fed + n])
+            assert got.shape == (n,)
+            fed += n
+            assert c._fifo_m.size < limit, f"_fifo_m grew to {c._fifo_m.size} after {fed} samples"
+            assert c._fifo_r.size < limit, f"_fifo_r grew to {c._fifo_r.size} after {fed} samples"
+            assert c._out_all.size < limit, f"_out_all grew to {c._out_all.size} after {fed} samples"
+        assert fed == len(mic)
+    finally:
+        c.close()
+
+
 def test_removes_a_synthetic_room_echo():
     """On broadband music + a 37 ms delayed room, the stage drives the residual well below the
     echo it was handed (the same energy-ratio the bench ERLE quotes)."""

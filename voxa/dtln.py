@@ -148,6 +148,15 @@ class DtlnCanceller:
             self._outb += np.squeeze(ob)
             if self._consumed - _PAD - BLOCK_SHIFT >= 0:
                 self._out_all = np.concatenate([self._out_all, self._outb[:BLOCK_SHIFT]])
+        # Drop the consumed prefix of the FIFOs so they only ever hold the sub-block tail the next
+        # window still needs (issue #155): without this a long session grew them without bound and
+        # copied the whole history on every chunk. Everything before _consumed - _PAD has already
+        # run through both stages; rebase _consumed so the window indices stay valid.
+        dead = self._consumed - _PAD
+        if dead > 0:
+            self._fifo_m = self._fifo_m[dead:]
+            self._fifo_r = self._fifo_r[dead:]
+            self._consumed = _PAD
         # Return exactly len(mic), aligned to the mic but one block shift late, so every returned
         # sample is fully reconstructed (stage-2 output at position k needs input at k+128).
         want = self._returned + n
@@ -159,6 +168,13 @@ class DtlnCanceller:
         if hi > lo:
             out[(lo - start):(hi - start)] = self._out_all[lo:hi]
         self._returned = want
+        # Same for the output log: everything before _returned - BLOCK_SHIFT has already been handed
+        # to the caller (the next call starts at _returned - BLOCK_SHIFT); only the one-block-shift
+        # delay is still owed, so the log stays one shift long for the life of the session.
+        stale = self._returned - BLOCK_SHIFT
+        if stale > 0:
+            self._out_all = self._out_all[stale:]
+            self._returned -= stale
         self._last_residual_power = (float(np.mean(out.astype(np.float64) ** 2))
                                      if out.size else self._last_residual_power)
         return out
