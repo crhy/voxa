@@ -22,6 +22,7 @@ from .hardware import (  # noqa: E402
     gpu_plan_status,
     no_gpu_suggestions,
     parse_device_id,
+    recommended_ollama_entries,
     reserved_gpu_gb,
     suggest_models,
 )
@@ -269,7 +270,7 @@ class PreferencesMixin:
 
         pull_group = Adw.PreferencesGroup(
             title="Pull a model",
-            description="Enter any Ollama model tag, or pick a suggestion for this machine.",
+            description="Enter any Ollama model tag, or pick a recommendation below.",
         )
         page.add(pull_group)
 
@@ -282,18 +283,36 @@ class PreferencesMixin:
         progress_bar = Gtk.ProgressBar(visible=False, show_text=True)
         pull_group.add(progress_bar)
 
+        # Issue #144 (task vfix11br): the recommendations are their own section,
+        # and the default brain is an explicit unavailable result rather than a
+        # chip - spaced:0.8b is not on ollama.com, so a chip would promise a
+        # download that can never succeed.
         suggested_models = [name for name in self._suggested_models if name not in self.ollama_models]
         if suggested_models:
-            suggestion_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            suggestion_box.set_margin_top(4)
-            suggestion_box.set_margin_bottom(8)
-            suggestion_box.set_margin_start(12)
-            suggestion_box.set_margin_end(12)
-            for name in suggested_models:
-                chip = Gtk.Button(label=name)
-                chip.connect("clicked", lambda _btn, model=name: pull_row.set_text(model))
-                suggestion_box.append(chip)
-            pull_group.add(suggestion_box)
+            recommended_group = Adw.PreferencesGroup(
+                title="Recommended Models",
+                description="Picked for this machine.",
+            )
+            page.add(recommended_group)
+            pullable: list[str] = []
+            for name, note in recommended_ollama_entries(suggested_models):
+                if note is not None:
+                    unavailable_row = Adw.ActionRow(title=name, subtitle=note)
+                    unavailable_row.set_tooltip_text(note)
+                    recommended_group.add(unavailable_row)
+                else:
+                    pullable.append(name)
+            if pullable:
+                suggestion_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                suggestion_box.set_margin_top(4)
+                suggestion_box.set_margin_bottom(8)
+                suggestion_box.set_margin_start(12)
+                suggestion_box.set_margin_end(12)
+                for name in pullable:
+                    chip = Gtk.Button(label=name)
+                    chip.connect("clicked", lambda _btn, model=name: pull_row.set_text(model))
+                    suggestion_box.append(chip)
+                recommended_group.add(suggestion_box)
 
         smallest = MODEL_CATALOG[0].name
         if smallest not in suggested_models and smallest not in self.ollama_models:

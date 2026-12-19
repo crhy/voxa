@@ -17,6 +17,13 @@ from .watchdog import start_watchdog  # noqa: E402
 class VoxaApplication(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        # Issue #146 (task vfix11br): GTK4 keys X11 WM_CLASS from the program
+        # name, and the Flatpak launches through voxa.py, so the running window
+        # carried WM_CLASS "voxa.py" while the .desktop groups by StartupWMClass
+        # = the app id - the brisk menu never showed Voxa's icon for the live
+        # window. Measured 2026-12-19: set_prgname(app id) is what the window's
+        # WM_CLASS takes, so the launcher and the window finally match.
+        GLib.set_prgname(APP_ID)
         self.window = None
         self._watchdog = None
         quit_action = Gio.SimpleAction.new("quit", None)

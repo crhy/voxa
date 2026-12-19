@@ -3168,6 +3168,10 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         from voxa.agent.tools import readfile
 
         token = self.assistant.token()
+        # Issue #143: a scripted reply must enter the state machine like every other reply, or
+        # reply_started is refused from READY and the face never shows Speaking - nor Interrupted
+        # if the user talks over the file.
+        self.assistant.prompt_accepted(token)
 
         def work() -> None:
             result = readfile.read_text_file({"name": path})

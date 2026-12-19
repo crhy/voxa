@@ -6,14 +6,17 @@ from types import SimpleNamespace
 
 import pytest
 
+from voxa import smallbrain, welcome
 from voxa.hardware import (
     CPU_MODEL_CEILING_SHARE,
+    DEFAULT_BRAIN_UNAVAILABLE_NOTE,
     DEFAULT_SUGGESTED_MODEL,
     MODEL_CATALOG,
     SMALL_BRAIN_NAMES,
     ModelSuggestion,
     default_brain_first,
     no_gpu_suggestions,
+    recommended_ollama_entries,
 )
 
 pytest.importorskip("gi")
@@ -122,3 +125,53 @@ def test_cpu_full_detail_is_unchanged_and_now_explained() -> None:
     assert gpu_status_detail("auto", (0, 1), gpus_full=True) == GPU_CPU_FULL_LABEL == "CPU (GPUs full)"
     assert "processor" in CPU_FALLBACK_EXPLANATION
     assert "smaller model" in CPU_FALLBACK_EXPLANATION
+
+
+def test_empty_catalog_and_no_room_never_reinsert_the_default() -> None:
+    """Task vfix11br: the empty/no-fit case.
+
+    An explicitly empty ladder stays empty (issue #152: the default is only ever
+    added from the ladder the list was built from), a machine with no room for
+    the brain is left without it, and the picker with an empty catalog still
+    offers the smallest rung - never the default, never nothing.
+    """
+    assert default_brain_first([], catalog=(), available_gb=1.0) == []
+    assert default_brain_first([], catalog=(), available_gb=64.0) == []
+    assert default_brain_first([], available_gb=1.0) == []
+    assert [m.name for m in default_brain_first([], available_gb=64.0)] == [DEFAULT_SUGGESTED_MODEL]
+    picked = _Picker()._pick_suggestions(0.5, "GPU VRAM", (), 0.0)
+    assert [m.name for m in picked] == [MODEL_CATALOG[0].name]
+    assert DEFAULT_SUGGESTED_MODEL not in [m.name for m in picked]
+
+
+def test_a_fresh_install_gets_its_brain_without_an_ollama_pull() -> None:
+    """Task vfix11br: spaced:0.8b is NOT a public Ollama pull (registry.ollama.ai
+    answered 404 for it on 2026-12-19), and a fresh install must not depend on one:
+    the default backend is llama.cpp, whose brain is the pinned GGUF release."""
+    assert smallbrain.DEFAULT_BRAIN is smallbrain.SPACED_BRAIN
+    assert smallbrain.BRAINS[0] is smallbrain.SPACED_BRAIN
+    assert smallbrain.SPACED_BRAIN.direct_url.startswith(
+        "https://github.com/crhy/spaced-0.8b/releases/download/"
+    )
+    assert smallbrain.SPACED_BRAIN.bytes == 684935520
+    assert len(smallbrain.SPACED_BRAIN.sha256) == 64
+
+
+def test_a_fresh_ollama_install_pulls_the_public_smallest_rung() -> None:
+    """The welcome flow's first Ollama pull is the public smallest rung, never
+    the default brain's tag: the fresh install must never stall on a 404."""
+    assert welcome.SMALLEST_MODEL == MODEL_CATALOG[0].name == "qwen2.5:0.5b"
+    assert welcome.SMALLEST_MODEL != DEFAULT_SUGGESTED_MODEL
+
+
+def test_the_default_brain_is_an_explicit_unavailable_result_on_ollama() -> None:
+    """Task vfix11br (issue #144): the Ollama recommendation never offers a chip
+    for a tag ollama.com does not have. The default brain arrives as an explicit
+    unavailable result that names how it actually comes; the other suggestions
+    stay pullable chips."""
+    entries = recommended_ollama_entries([DEFAULT_SUGGESTED_MODEL, "gemma3:1b", "qwen2.5:1.5b"])
+    assert entries[0] == (DEFAULT_SUGGESTED_MODEL, DEFAULT_BRAIN_UNAVAILABLE_NOTE)
+    assert entries[1] == ("gemma3:1b", None)
+    assert entries[2] == ("qwen2.5:1.5b", None)
+    assert "llama.cpp" in DEFAULT_BRAIN_UNAVAILABLE_NOTE
+    assert "elated_rhodes/spaced:0.8b-facts" in DEFAULT_BRAIN_UNAVAILABLE_NOTE
