@@ -23,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .anc import claim_aec_owner, release_aec_owner
+
 SR = 16000
 BLOCK_LEN, BLOCK_SHIFT = 512, 128
 _PAD = BLOCK_LEN - BLOCK_SHIFT  # 384 leading zeros run_aec pads the stream with
@@ -69,10 +71,16 @@ class DtlnCanceller:
     delay_managed_internally = True
     filter_span_ms = BLOCK_LEN / SR * 1000.0  # the 32 ms analysis window it sees
 
-    def __init__(self, sample_rate: int = SR, model: str | None = None) -> None:
+    def __init__(self, sample_rate: int = SR, model: str | None = None, *,
+                 claim: bool = True) -> None:
         if int(sample_rate) != SR:
             raise ValueError(f"the DTLN echo stage runs at {SR} Hz, not {sample_rate}")
         import onnxruntime as ort
+        if claim:
+            # Issue #157: the one-owner guard (handoff 7) missed the neural stage - DTLN never
+            # claimed, so two live DTLN/AEC3 instances could overlap unnoticed. It claims now,
+            # exactly like Aec3Canceller; ``claim=False`` builds it for a deferred publish.
+            claim_aec_owner(self, "dtln")
         s1_path, s2_path = model_paths(model)
         opts = ort.SessionOptions()
         # A block is tiny; more threads only add scheduling overhead (measured here: p99 per block
@@ -164,8 +172,9 @@ class DtlnCanceller:
         return out
 
     def close(self) -> None:
-        # onnxruntime sessions release with the object; nothing external to tear down.
-        pass
+        # Give up echo-path ownership (the capture path calls this when it changes mode or epoch);
+        # onnxruntime sessions release with the object, nothing external to tear down.
+        release_aec_owner(self)
 
     def note_double_talk(self, hold_ms: float) -> None:
         """DTLN has no external double-talk control; the call is recorded, never silently dropped."""
