@@ -165,11 +165,13 @@ jobs:
           path: ${{ needs.test.outputs.artifact }}
       # The OSTree repository that GitHub Pages will serve as Voxa's update source.
       # build-update-repo writes the summary that "flatpak update" reads.
+      # A tag with a "-" (v0.1.13-rc1) is a pre-release: it ships a bundle as a
+      # GitHub pre-release but never touches the update channel.
       - name: Prepare the update repository
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
         run: flatpak build-update-repo --generate-static-deltas voxa-repo
       - name: Upload the update repository
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
         uses: actions/upload-artifact@v4
         with:
           name: Voxa-update-repo
@@ -178,8 +180,9 @@ jobs:
 
   # Publishes the update repository to https://crhy.github.io/voxa/flatpak-repo/ on release
   # tags. Requires Settings > Pages > Source = "GitHub Actions" (see docs/RELEASING.md).
+  # A tag with a "-" (v0.1.13-rc1) is a pre-release: it never publishes the update channel.
   pages:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     needs: [test, gtk-tests, flatpak]
     runs-on: ubuntu-latest
     permissions:
@@ -210,8 +213,12 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # Creates the GitHub release on tags. A tag with a "-" (v0.1.13-rc1) is a
+  # pre-release: marked prerelease, never latest, and carrying the bundle with
+  # its sha256. The pages job is skipped for pre-releases, so this waits for
+  # pages only when pages actually runs; a failed upstream still stops it.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() && (needs.pages.result == 'success' || needs.pages.result == 'skipped')
     needs: [test, gtk-tests, flatpak, pages]
     runs-on: ubuntu-latest
     permissions:
@@ -220,9 +227,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Voxa-Flatpak
+      - name: Determine release assets
+        id: assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact='${{ needs.test.outputs.artifact }}'
+          files="$artifact"
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            sha256sum "$artifact" > "$artifact.sha256"
+            files="$files"$'\n'"$artifact.sha256"
+          fi
+          {
+            echo 'files<<ASSETS'
+            echo "$files"
+            echo 'ASSETS'
+          } >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
           name: Voxa ${{ github.ref_name }}
           draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true
-          files: ${{ needs.test.outputs.artifact }}
+          files: ${{ steps.assets.outputs.files }}

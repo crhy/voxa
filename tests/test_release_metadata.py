@@ -175,13 +175,40 @@ def test_application_icon_pack_is_complete() -> None:
 def test_ci_publishes_the_update_repository_to_pages_on_release_tags() -> None:
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8"))
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8"))
     pages = workflow["jobs"]["pages"]
-    assert pages["if"] == "startsWith(github.ref, 'refs/tags/v')"  # never on ordinary pushes
+    # never on ordinary pushes, never on pre-release tags (a "-" in the tag name)
+    assert pages["if"] == "startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')"
     assert pages["permissions"] == {"pages": "write", "id-token": "write"}
-    text = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    text = (ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8")
     assert "actions/deploy-pages" in text and "site/flatpak-repo" in text and "voxa.flatpakrepo" in text
     assert "https://crhy.github.io/voxa/flatpak-repo/" in text
+
+
+def test_prerelease_tags_ship_a_bundle_without_touching_the_update_channel() -> None:
+    import yaml
+
+    workflow = (ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8")
+    jobs = yaml.safe_load(workflow)["jobs"]
+    skip = "!contains(github.ref_name, '-')"
+    # A tag with a "-" (v0.1.13-rc1) builds and releases, but the Flatpak update
+    # repository is never prepared or published for it.
+    assert skip in jobs["pages"]["if"]
+    update_steps = [
+        step for step in jobs["flatpak"]["steps"]
+        if step.get("name") in ("Prepare the update repository", "Upload the update repository")
+    ]
+    assert len(update_steps) == 2
+    assert all(skip in step["if"] for step in update_steps)
+    # The release is marked a pre-release and never latest, and carries the bundle
+    # with its sha256; it still waits for pages when pages ran, and is skipped
+    # when an upstream job failed.
+    release = jobs["release"]
+    gh_release = next(step for step in release["steps"] if step.get("uses", "").startswith("softprops/"))
+    assert gh_release["with"]["prerelease"] == "${{ contains(github.ref_name, '-') }}"
+    assert gh_release["with"]["make_latest"] == "${{ !contains(github.ref_name, '-') }}"
+    assert "needs.pages.result == 'skipped'" in release["if"]
+    assert "sha256sum" in workflow
 
 
 def test_publication_waits_for_gtk_tests_and_update_repository():

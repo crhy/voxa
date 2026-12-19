@@ -1,6 +1,22 @@
 # Voxa changelog
 
-## Unreleased
+## 0.1.13-rc1 — 2026-12-18 (pre-release)
+
+Pre-release for trying Voxa on a machine other than bigboy. The Flatpak update channel
+stays at 0.1.12: this build is a GitHub pre-release and never publishes the update repository.
+
+### The brain fits the machine (#152, #144)
+
+- The default brain (Spaced 0.8b) is offered only when this machine can actually carry
+  it (#152): reading the default out of the global catalog had put a model in front of a
+  filtered custom ladder and in front of a machine whose sizing had already excluded it.
+- On a machine without a graphics card the suggested models scale with the RAM (at most
+  a quarter of it, biggest first) and the CPU fallback is explained; the default brain
+  leads when it fits (#144).
+- The launch-environment tests keep the host's own card choice out, so they pass on any
+  machine (#9).
+
+### Latency and reference health (#69, #72)
 
 - Every spoken turn now files its stage milliseconds - VAD end, endpoint, STT done,
   route/tool/model done, first PCM delivered, estimated sink playback and reply end,
@@ -17,6 +33,40 @@
   waiting for audio. Gap metrics reject unset durations and stale reply probes.
   See `docs/research/voxa-hearing-latency-20261214.md` and `docs/SPEED.md`; live hearing
   and end-to-end latency targets still require measurement (#72, #69).
+
+- A playback reference that goes missing while Voxa speaks is now reported, and the
+  reference-health tracker reads freshness from the live turn, locks the delay from the
+  render tap's own reference window and recovers from stalls (vx152a, follow-up to #72).
+- Automatic GStreamer pipelines use the actual configured latency, and a failed pipeline
+  setup releases its speech producer (#69).
+- Interrupted reply audio callbacks stay in their own timing generation (#151).
+
+### Routing and tools
+
+- Spoken page outlining routes to the page_outline tool (f664); spoken download and
+  "wait to page" requests route to download_file and wait_for (#40, f667/f670).
+
+### Interface and icons (vfix11, #143 #146)
+
+- The yield and barge-in paths land the visible Interrupted state (#143), with a
+  mid-reply pause metric (#143).
+- The window asks for the installed icon by app id; the .desktop keeps the grid icon and
+  both icon names ship at every hicolor size (#146).
+
+### VoxaTest
+
+- Live runs at 70% speaker volume: rc10 112/123, rc11 123/123 with the name check 7/8;
+  mangled radio/notes/identity utterances route, the harness waits for slow tools and
+  for her reply to end, and "audible" is judged on playback evidence (vfix10).
+- MPRIS PlaybackStatus is read as PyGObject really returns it, so leftover audio is
+  stopped after each case.
+
+### Other
+
+- A local source launcher using the installed Flatpak runtime (#151).
+- Voxa matches the themes named "hyper spaced"/"HyprSpaced" and just "Spaced"
+  (rhY 2026-12-13).
+- Docs record the installed-app acceptance and the completed review validation (#152, #151).
 
 ## 0.1.12 — 2026-12-13
 
