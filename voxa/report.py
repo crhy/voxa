@@ -65,7 +65,20 @@ PERFORMANCE_SAMPLE_SECONDS = 10
 _CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 _MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}\b")
-_IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:.])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])")
+# The long forms (2001:db8:0:0:0:0:0:1) AND the ::-compressed ones logs actually carry
+# (fe80::1, 2001:db8::1, ::1): a compressed address is still an address, and leaking it
+# would defeat the anonymiser. Clock times (12:00:00.000) never match: they have too few
+# colon-separated groups and no trailing-colon or :: form.
+_IPV6_RE = re.compile(
+    r"(?<![0-9A-Fa-f:.])"
+    r"(?:"
+    r"(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}"
+    r"|(?:[0-9A-Fa-f]{1,4}:){1,7}:(?:[0-9A-Fa-f]{1,4})?"
+    r"|::(?:[0-9A-Fa-f]{1,4})?"
+    r"|:(?::[0-9A-Fa-f]{1,4}){1,7}"
+    r")"
+    r"(?![0-9A-Fa-f:])"
+)
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 # "api_key: sk-...", "token=...", "secret: ...", "password=..." and friends: the NAME stays,
