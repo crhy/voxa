@@ -400,3 +400,40 @@ def test_an_epoch_drops_the_seed_for_the_next_chirp_issue_72_v11d() -> None:
     lock.epoch()
     assert not lock.delay_confident      # the new path waits for its own chirp
     assert lock.aligner.locked_delay is None
+
+
+# ---------------------------------------------------------------------------
+# 9. vrel3 (issue #156): the two GCC-PHAT measurements are the capture thread's hot
+#    cost, so they run at most once per ``measure_interval_s``. Between them the lock
+#    rides the drift line - the hold a frame with no clean echo already gets - so the
+#    delay it drives must come out the same.
+# ---------------------------------------------------------------------------
+
+
+def test_decimating_the_measurement_keeps_the_lock_and_halves_the_search_cadence():
+    ref = broadband(4 * SR)
+    mic = np.convolve(echo_at(ref, lambda t: 500.0), room(5))[: len(ref)]
+    real_measure = ExactAligner._measure
+    measured_at: list[float] = []
+
+    def counting_measure(self, mic_buf, ref_buf, recent=False):
+        if not recent:
+            measured_at.append(self._t_now)  # the whole-buffer search is the expensive one
+        return real_measure(self, mic_buf, ref_buf, recent=recent)
+
+    ExactAligner._measure = counting_measure
+    try:
+        every = observe(ExactAligner(measure_interval_s=0.0), ref, mic)
+        n_every = len(measured_at)
+        measured_at.clear()
+        decimated = observe(ExactAligner(measure_interval_s=0.04), ref, mic)
+        n_decimated = len(measured_at)
+        settled = [t for t in measured_at if t > 0.5]  # past the first lock and the buffer floor
+    finally:
+        ExactAligner._measure = real_measure
+
+    assert n_decimated * 2 <= n_every, (n_every, n_decimated)
+    assert min(np.diff(settled)) >= 0.04, settled     # never more often than the interval allows
+    # the lock is unchanged: the frames it proves itself on land on the same delay
+    assert len(every) == len(decimated)
+    assert max(abs(a[1] - b[1]) for a, b in zip(every, decimated, strict=True)) <= 1.0

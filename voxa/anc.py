@@ -157,6 +157,10 @@ class DelayTracker:
         self._utt_start = 0
         self._utt_mic: list = []
         self._utt_ref: list = []
+        # rolling window: the buffer holds utterance span [_utt_drop, _utt_drop + _utt_n), so
+        # memory stays capped no matter how long the reply runs (vrel3)
+        self._utt_drop = 0
+        self._utt_n = 0
         self._utt_next = self._window
         self._gap_run = 0  # consecutive quiet samples inside the open utterance
         self.coarse = 0  # the hysteresis-stabilised integer offset
@@ -190,9 +194,12 @@ class DelayTracker:
                 self._in_utterance = True
                 self._utt_start = self._pos_samples
                 self._utt_mic, self._utt_ref = [], []
+                self._utt_drop = 0
+                self._utt_n = 0
                 self._utt_next = self._window
             self._utt_mic.append(mic)
             self._utt_ref.append(ref)
+            self._utt_n += n
             self._gap_run = 0
             while self._utt_next <= self._pos_samples + n - self._utt_start:
                 update = self._estimate_at(self._utt_next)
@@ -209,23 +216,45 @@ class DelayTracker:
             else:
                 self._utt_mic.append(mic)
                 self._utt_ref.append(ref)
+                self._utt_n += n
         self._pos_samples += n
+        if self._in_utterance:
+            self._trim_utterance_buffer()
         if update is not None:
             self.last_update = update
         return update
+
+    def _trim_utterance_buffer(self) -> None:
+        """Drop the buffer head below ``_utt_next - window``, which no future estimate reads (vrel3)."""
+        target = max(0, self._utt_next - self._window)
+        while self._utt_mic and self._utt_drop + self._utt_mic[0].size <= target:
+            drop = self._utt_mic[0]
+            self._utt_mic.pop(0)
+            self._utt_ref.pop(0)
+            self._utt_drop += drop.size
+            self._utt_n -= drop.size
+        if self._utt_mic and self._utt_drop < target:
+            off = target - self._utt_drop
+            self._utt_mic[0] = self._utt_mic[0][off:]
+            self._utt_ref[0] = self._utt_ref[0][off:]
+            self._utt_drop = target
+            self._utt_n -= off
 
     def _estimate_at(self, utt_sample: int) -> dict | None:
         """GCC-PHAT over the aligned 0.5 s window ending at ``utt_sample`` of the utterance."""
         mic_all = np.concatenate(self._utt_mic)
         ref_all = np.concatenate(self._utt_ref)
-        end = min(utt_sample, ref_all.size)
+        buf_end = self._utt_drop + self._utt_n  # rolling span, addressed via _utt_drop (vrel3)
+        end = min(utt_sample, buf_end)
         start = max(0, end - self._window)
+        lo = start - self._utt_drop
+        hi = end - self._utt_drop
         t_s = (self._utt_start + end) / self._sr
-        est = gccphat_delay(mic_all[start:end], ref_all[start:end],
+        est = gccphat_delay(mic_all[lo:hi], ref_all[lo:hi],
                             max_delay_ms=self._search_ms, sample_rate=self._sr)
         if est is None:
             return None
-        if not self._coherent(mic_all[start:end], ref_all[start:end], int(round(est))):
+        if not self._coherent(mic_all[lo:hi], ref_all[lo:hi], int(round(est))):
             return None  # the peak is an accident of the near-end speaker, not an echo
         return self._accept(float(est), t_s)
 

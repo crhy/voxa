@@ -44,7 +44,8 @@ class ExactAligner:
                  search_ms: float = 400.0, coherence_min: float = COHERENCE_MIN,
                  recent_ms: float = 400.0, jump_frac: float = 0.25,
                  seed_window_ms: float = 5.0, seed_jitter_ms: float = 2.0,
-                 seed_confirm: int = 3, seed_coherence: float = 0.3) -> None:
+                 seed_confirm: int = 3, seed_coherence: float = 0.3,
+                 measure_interval_s: float = 0.04) -> None:
         self._sr = int(sample_rate)
         self._window = max(2, int(round(window_ms / 1000.0 * self._sr)))
         self._epoch = float(epoch_ms) / 1000.0 * self._sr
@@ -84,6 +85,8 @@ class ExactAligner:
         self._pending_n = 0
         self._stable = 0           # consecutive in-window refinements (a lock must prove it twice)
         self._t_now = 0.0
+        self._measure_interval = max(0.0, float(measure_interval_s))  # 0.0 = measure every frame
+        self._t_last_measure = float("-inf")
         # A rolling mic/reference buffer: a delay of up to ``search_ms`` means the correlation
         # window has to span the echo path, so each frame appends to it and the search/refine
         # runs over the buffer (the delay is essentially constant across one such window).
@@ -303,6 +306,17 @@ class ExactAligner:
             self.confidence = 1.0
             return self.locked_delay
         predicted = self._predict_now(self._t_now)
+        # vrel3 (issue #156): the two GCC-PHAT measurements are the capture thread's hot cost, so
+        # they run only every ``measure_interval_s``; between them the lock is held on the drift
+        # line. A frame below ``_measure``'s 1600-sample floor pays nothing, so it is neither
+        # skipped nor charged against the cadence.
+        if self._buf_n >= 1600 and self._measure_interval > 0.0:
+            if self._t_now - self._t_last_measure < self._measure_interval:
+                self._locked = predicted
+                self._t_locked = self._t_now
+                self.refined = self._seed_confident or self._stable >= 2  # the last verdict stands
+                return self.locked_delay
+            self._t_last_measure = self._t_now
         measured = self._measure(buf_m, buf_r, recent=False)
         if measured is None:
             # A window with no clean echo (silent / near-end dominated): keep the lock on the
