@@ -1397,6 +1397,11 @@ class PreferencesMixin:
         big_openai_model_row,
     ) -> None:
         new_whisper = WHISPER_MODELS[whisper_row.get_selected()]
+        if new_whisper != self.settings.whisper_model:
+            # vdict1 (issue #188): the user picked this Whisper model by hand. The
+            # GPU auto-upgrade only ever replaces an untouched default, never a
+            # choice, so the marker is set here and the saved config carries it.
+            self.settings.whisper_user_picked = True
         heavy_note = ""
         try:
             gpu, _threads, _ram = speechfit.detect()

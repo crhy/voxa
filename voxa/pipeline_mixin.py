@@ -412,7 +412,19 @@ class VoicePipelineMixin:
         journal = self._stage_journal()
         journal.begin()
         journal.mark("vad_end", when=when)
-        journal.set_meta("hardware", "gpu" if getattr(self, "_has_gpu", False) else "cpu")
+        journal.set_meta("hardware", self._hearing_device())
+
+    def _hearing_device(self) -> str:
+        """The device speech recognition is ACTUALLY running on (issue #188: the
+        turn's meta said hardware=gpu while the model silently ran on the CPU).
+        What the loaded Whisper model's loader reported; before any load has
+        finished, the machine's detected hardware is all there is to say."""
+        backend = getattr(getattr(self, "whisper", None), "backend", "") or ""
+        if backend.startswith("cuda"):
+            return "cuda"
+        if backend:
+            return "cpu"
+        return "gpu" if getattr(self, "_has_gpu", False) else "cpu"
 
     def _stage_mark(self, stage: str, when: float | None = None) -> None:
         """Mark one stage of the open turn; a no-op when no turn is open."""

@@ -85,6 +85,14 @@ class Settings:
     # bool}; user_picked means the user set it by hand and auto-adjust is off for that mic.
     mic_levels: dict = field(default_factory=dict)
     whisper_model: str = "base"
+    # vdict1 (issue #188): the user picked this Whisper model by hand (Preferences).
+    # The GPU auto-upgrade never overrides a choice, only an untouched default: a
+    # config without this marker that still holds "base" counts as untouched.
+    whisper_user_picked: bool = False
+    # The GPU model a past upgrade attempt could not load here (CUDA out-of-memory,
+    # or it landed on the processor with a model too heavy for it): recorded so the
+    # upgrade is not retried every launch (issue #188).
+    whisper_upgrade_failed: str = ""
     # Measured real-time factors (seconds of processing per second of speech) per model on this computer.
     whisper_rtf: dict[str, float] = field(default_factory=dict)
     whisper_benchmarked: bool = False
