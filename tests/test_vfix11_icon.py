@@ -22,7 +22,9 @@ def test_desktop_entry_keeps_the_grid_icon_and_groups_by_the_app_id() -> None:
     the running window lands on its own launcher icon instead of a generic one.
     """
     text = DESKTOP.read_text(encoding="utf-8")
-    assert "Icon=voxa" in text
+    # Flatpak exports only icons named after the app id: Icon=voxa found nothing
+    # on the host and menus showed a blank launcher.
+    assert f"Icon={APP_ID}" in text.splitlines()
     assert f"StartupWMClass={APP_ID}" in text
 
 
@@ -33,11 +35,11 @@ def test_window_requests_the_icon_by_app_id() -> None:
 
 
 def test_flatpak_exports_every_hicolor_size_and_the_symbolic_icon() -> None:
-    """Both names ship at every size: the grid asks for voxa, the window for the app id."""
+    """Every size ships under the app id - the only name Flatpak exports."""
     text = FLATPAK.read_text(encoding="utf-8")
     for size in COLOR_SIZES:
         assert f"/app/share/icons/hicolor/{size}/apps/{APP_ID}.png" in text
-        assert f"/app/share/icons/hicolor/{size}/apps/voxa.png" in text
+    assert "/apps/voxa.png" not in text, "a voxa.png is never exported by Flatpak"
     assert f"icons/{APP_ID}-symbolic.svg" in text
     assert "hicolor/scalable/symbolic/apps" in text
 
@@ -55,3 +57,14 @@ def test_symbolic_icon_is_drawn_for_contrast() -> None:
     assert 'stroke-width="1.8"' in text
     assert 'opacity="0.9"' in text
     assert 'stroke="currentColor"' in text
+
+def test_every_desktop_icon_name_is_one_flatpak_exports() -> None:
+    """Flatpak exports an icon only when its name starts with the app id, so a
+    desktop file whose Icon= does not is blank in every menu (rhY 2026-12-19)."""
+    import re
+
+    for desktop in sorted(REPO.glob("io.github.crhy.*.desktop")):
+        app_id = desktop.name[: -len(".desktop")]
+        icon = re.search(r"^Icon=(.+)$", desktop.read_text(encoding="utf-8"), re.MULTILINE)
+        assert icon, f"{desktop.name} has no Icon="
+        assert icon.group(1).startswith(app_id), f"{desktop.name}: Icon={icon.group(1)} is never exported"

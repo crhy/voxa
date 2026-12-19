@@ -101,17 +101,18 @@ def test_flatpak_manifest_still_installs_the_colour_icon_unchanged() -> None:
     """The app grid keeps the full-colour medallion; only menus and panels change."""
     manifest = MANIFEST.read_text(encoding="utf-8")
 
-    for target in (
-        "/app/share/icons/hicolor/256x256/apps/io.github.crhy.voxa.png",
-        "/app/share/icons/hicolor/256x256/apps/voxa.png",
-    ):
-        assert f"install -Dm644 icons/io.github.crhy.voxa.png {target}" in manifest
+    assert (
+        "install -Dm644 icons/io.github.crhy.voxa.png "
+        "/app/share/icons/hicolor/256x256/apps/io.github.crhy.voxa.png"
+    ) in manifest
+    # Flatpak never exports a voxa.png: the app id is the only name that reaches the host.
+    assert "/apps/voxa.png" not in manifest
 
 
 def test_desktop_entry_keeps_the_colour_icon_for_the_app_grid() -> None:
     desktop = DESKTOP.read_text(encoding="utf-8")
 
-    assert re.search(r"^Icon=voxa$", desktop, re.MULTILINE)
+    assert re.search(r"^Icon=io\.github\.crhy\.voxa$", desktop, re.MULTILINE)
     assert "symbolic" not in desktop
     # The rename marker from voice2textai must survive (issue #7 section 22).
     assert "X-Flatpak-RenamedFrom=io.github.crhy.voice2textai.desktop;" in desktop
