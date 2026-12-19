@@ -27,12 +27,14 @@ SPACED_GITHUB_FLATPAKREPO_URL = "https://crhy.github.io/spacedbazaar/spaced-gith
 
 def host_flatpak(args: list[str], *, in_flatpak: bool | None = None) -> list[str]:
     """The flatpak argv for the host: inside the Flatpak it runs through
-    ``flatpak-spawn --host`` (needs ``--talk-name=org.freedesktop.Flatpak``),
+    ``flatpak-spawn --host --directory=/`` (needs ``--talk-name=org.freedesktop.Flatpak``;
+    the ``--directory=/`` pin is the repo-wide invariant every host call carries,
+    tests/test_host_directory.py — it only fixes the cwd, flatpak ignores it),
     outside it runs directly."""
     if in_flatpak is None:
         in_flatpak = is_flatpak()
     if in_flatpak:
-        return ["flatpak-spawn", "--host", "flatpak", *args]
+        return ["flatpak-spawn", "--host", "--directory=/", "flatpak", *args]
     return ["flatpak", *args]
 
 
@@ -85,7 +87,9 @@ def remote_add_command(*, in_flatpak: bool | None = None) -> list[str]:
 
 
 def install_command(*, in_flatpak: bool | None = None) -> list[str]:
-    """The exact install argv the Help button runs (vrep0r)."""
+    """The install argv the Help button runs (vrep0r): the task pins
+    ``flatpak-spawn --host flatpak install --user -y spaced-github io.github.crhy.voxatest``;
+    the repo-wide host-call invariant adds the harmless ``--directory=/`` pin."""
     return host_flatpak(["install", "--user", "-y", SPACED_GITHUB_REMOTE, VOXATEST_APP_ID], in_flatpak=in_flatpak)
 
 

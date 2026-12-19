@@ -20,7 +20,17 @@ from voxa.installer import InstallerError
 VOXATEST = "io.github.crhy.voxatest"
 REMOTE = "spaced-github"
 DESCRIPTOR_URL = "https://crhy.github.io/spacedbazaar/spaced-github.flatpakrepo"
-INSTALL_ARGV = ["flatpak-spawn", "--host", "flatpak", "install", "--user", "-y", REMOTE, VOXATEST]
+INSTALL_ARGV = [
+    "flatpak-spawn",
+    "--host",
+    "--directory=/",
+    "flatpak",
+    "install",
+    "--user",
+    "-y",
+    REMOTE,
+    VOXATEST,
+]
 
 
 def _fake_runner(*, returncode: int = 0, stdout: str = ""):
@@ -61,7 +71,7 @@ def test_button_reads_open_when_installed_and_install_when_missing() -> None:
 def test_installed_check_is_flatpak_info_on_the_host() -> None:
     runner, recorded = _fake_runner(returncode=0)
     assert voxatest_install.voxatest_installed(runner=runner, in_flatpak=True) is True
-    assert recorded == [["flatpak-spawn", "--host", "flatpak", "info", VOXATEST]]
+    assert recorded == [["flatpak-spawn", "--host", "--directory=/", "flatpak", "info", VOXATEST]]
 
     runner, recorded = _fake_runner(returncode=1)
     assert voxatest_install.voxatest_installed(runner=runner, in_flatpak=True) is False
@@ -88,7 +98,7 @@ def test_install_command_is_the_pinned_argv() -> None:
 
 def test_remote_add_is_signed_and_never_disables_gpg_verify() -> None:
     command = voxatest_install.remote_add_command(in_flatpak=True)
-    assert command[:3] == ["flatpak-spawn", "--host", "flatpak"]
+    assert command[:4] == ["flatpak-spawn", "--host", "--directory=/", "flatpak"]
     assert DESCRIPTOR_URL in command
     assert "--from" in command
     # The descriptor carries the GPG key; verification stays on because the
@@ -110,7 +120,7 @@ def test_missing_remote_is_added_from_the_descriptor_before_installing() -> None
     assert exit_code == 0
     # The remote check ran first, then remote-add from the descriptor, then the
     # exact install argv — in that order, nothing else.
-    assert recorded == [["flatpak-spawn", "--host", "flatpak", "remotes", "--columns=name"]]
+    assert recorded == [["flatpak-spawn", "--host", "--directory=/", "flatpak", "remotes", "--columns=name"]]
     assert popen_recorded == [
         voxatest_install.remote_add_command(in_flatpak=True),
         INSTALL_ARGV,
