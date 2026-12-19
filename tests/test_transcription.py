@@ -220,3 +220,65 @@ def test_a_pure_cpu_load_never_flags_the_fallback(monkeypatch) -> None:
     service.load_async("base", lambda *_a: ready.set(), lambda _e: None)
     assert ready.wait(5)
     assert service.fell_back_to_cpu is False
+
+
+def test_a_4gb_card_with_the_field_2_25_gb_free_loads_turbo_on_cuda(monkeypatch) -> None:
+    """Field run 3 (issue #188): the field laptop with a capped brain has
+    2.25 GB free. The old gate held every card to turbo's float16 peak
+    (2.35 GB), so Whisper kept falling back to the processor. A card this
+    size loads the int8 weights, whose measured peak (1331 MiB + headroom =
+    1.43 GB) the free memory covers - turbo runs on the card."""
+
+    class RecordingModel:
+        def __init__(self, model_name: str, **kwargs) -> None:
+            self.model_name = model_name
+            self.kwargs = kwargs
+
+        def transcribe(self, _audio, **_kwargs):
+            return [], None
+
+    monkeypatch.delenv("VOXA_DEVICE", raising=False)
+    monkeypatch.delenv("VOICE2TEXT_DEVICE", raising=False)
+    monkeypatch.setenv("VOXA_FORCE_CUDA", "1")
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=RecordingModel))
+    from voxa.hardware import GpuUsage
+    monkeypatch.setattr("voxa.transcription._auto_cuda_card",
+                        lambda: (0, GpuUsage(0.0, 1.75, 4.0)))
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("turbo", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    assert service.backend == "cuda/int8_float16:0"
+    assert service.fell_back_to_cpu is False
+
+
+def test_a_4gb_card_with_1gb_free_runs_whisper_on_the_processor(monkeypatch) -> None:
+    # Field run 3 (issue #188): 1.0 GB free is under the int8 figure (1.43 GB)
+    # a 4 GB card is held to, so no CUDA attempt is made and the load runs on
+    # the processor - the window's upgrade then lands on base, not turbo.
+    monkeypatch.delenv("VOXA_DEVICE", raising=False)
+    monkeypatch.delenv("VOICE2TEXT_DEVICE", raising=False)
+    monkeypatch.setenv("VOXA_FORCE_CUDA", "1")
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=FakeWhisperModel))
+    from voxa.hardware import GpuUsage
+    monkeypatch.setattr("voxa.transcription._auto_cuda_card",
+                        lambda: (0, GpuUsage(0.0, 3.0, 4.0)))
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("small", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    assert service.backend == "cpu/int8"
+
+
+def test_the_gate_decision_is_logged_with_the_free_and_needed_figures(tmp_path, monkeypatch) -> None:
+    # Field run 3 (issue #188): the room decision lands in barge.log with its
+    # numbers, so a card that sent Whisper to the processor says why in the log.
+    monkeypatch.delenv("VOXA_ACTION_LOG", raising=False)
+    from voxa.hardware import GpuUsage
+    from voxa.transcription import _gpu_has_room
+
+    assert _gpu_has_room(GpuUsage(0.0, 1.75, 4.0)) is True
+    line = (tmp_path / "state" / "voxa" / "barge.log").read_text(encoding="utf-8")
+    assert "whisper-gate free=2.25 needed=1.43 room=True" in line

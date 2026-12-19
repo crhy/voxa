@@ -141,11 +141,15 @@ def test_a_light_model_on_the_processor_stays():
     assert speechfit.gpu_upgrade_fallback("tiny", "cpu/int8", "base") is None
 
 
-def test_a_4gb_class_card_gets_int8_weights():
+def test_a_small_card_gets_int8_weights():
     # Field measurement: int8_float16 is what leaves room for turbo beside a
-    # brain on a 4 GB card; a card with room to spare keeps the default.
+    # brain on a small card; a card with room to spare keeps the default.
+    # Field run 3 (issue #188) widened the line from 4.5 GB to 6 GB: those
+    # cards load the int8 weights, and the room gate holds them to that peak.
     assert _cuda_compute_type(4.0) == "int8_float16"
     assert _cuda_compute_type(4.5) == "int8_float16"
+    assert _cuda_compute_type(6.0) == "int8_float16"
+    assert _cuda_compute_type(6.5) == "default"
     assert _cuda_compute_type(8.0) == "default"
     assert _cuda_compute_type(None) == "default"
 
@@ -363,6 +367,29 @@ def test_an_upgrade_that_landed_on_the_processor_falls_back_to_the_default(windo
     assert loaded == ["base"]
     assert window.settings.whisper_upgrade_failed == "turbo"
     # The failed upgrade is never persisted as the setting: the default is.
+    assert window.settings.whisper_model == "base"
+    assert window._gpu_upgrade is None
+    assert window._hearing_load_done.is_set()
+
+
+def test_the_field_1gb_free_case_ends_on_base_on_the_processor(window, monkeypatch):
+    # Field run 3 (issue #188), the full chain on the 4 GB card: 1.0 GB free
+    # is under turbo's int8 figure (1.43 GB), so the ladder offers small; the
+    # loader's room gate then sends it to the processor (test_transcription's
+    # own case), and small on the processor is too heavy for comfortable turns
+    # - the end state is base, never turbo.
+    monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
+    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 1.0)
+    loaded = _record_loads(monkeypatch)
+    toasts: list[str] = []
+    window._toast = toasts.append
+    _START_WHISPER_FIT(window)
+    assert _await(lambda: loaded), "the hearing load never started"
+    assert loaded == ["small"]
+    assert window._gpu_upgrade == ("base", "small")
+    window._on_whisper_ready("small", "cpu/int8")
+    assert loaded == ["small", "base"]
+    assert window.settings.whisper_upgrade_failed == "small"
     assert window.settings.whisper_model == "base"
     assert window._gpu_upgrade is None
     assert window._hearing_load_done.is_set()

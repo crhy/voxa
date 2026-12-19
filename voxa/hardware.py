@@ -56,7 +56,10 @@ _HEADROOM_FLOOR_GB = 1.0
 # small brain 737. Every reservation and "min free" gate reads this table -
 # the stale hand-rounded shares (face 4.8, Whisper 2.4, voice 2.0 GB) put the
 # voice and the brain on the processor although all four fit on the 8 GB card.
-MEASURED_VRAM_MIB = {"face": 3844, "whisper": 2190, "voice": 628, "brain_0.8b": 737}
+# Field run 3 (issue #188, 2026-12-19) added the int8_float16 entry: the peak
+# Whisper turbo reaches at the compute type a small card gives it, the figure
+# the loader's room gate reads for those cards.
+MEASURED_VRAM_MIB = {"face": 3844, "whisper": 2190, "whisper_int8f16": 1331, "voice": 628, "brain_0.8b": 737}
 
 # Headroom for what grows after the measured peak (the brain's KV cache with a
 # longer conversation) and for the install-time gates.
@@ -68,9 +71,10 @@ MEASURED_HEADROOM = 1.1
 # (transcription._cuda_compute_type) - peaks at 1.2-1.3 GB, against the 2190
 # MiB the vx33 probe measured at compute_type=default. The reservation a card
 # keeps for Whisper is this figure when the card is small, the table's figure
-# when it has room to spare.
-WHISPER_INT8_VRAM_MIB = 1331
-SMALL_CARD_VRAM_GB = 4.5
+# when it has room to spare. Field run 3 widened the small-card line to 6 GB:
+# the int8 weights and their measured peak are what those cards load with.
+WHISPER_INT8_VRAM_MIB = MEASURED_VRAM_MIB["whisper_int8f16"]
+SMALL_CARD_VRAM_GB = 6.0
 
 # One margin kept free on the card for the desktop and driver context, once per
 # card, not per model: the measured peaks already include each process's own
@@ -93,10 +97,10 @@ WHISPER_VRAM_GB = measured_need_gb("whisper")
 def whisper_vram_reserved_gb(total_vram_gb: float | None = None) -> float:
     """What Whisper keeps on the card, with headroom (vdict1, issue #188).
 
-    A 4 GB-class card runs Whisper at int8_float16 and keeps the field-measured
-    int8 peak for it; a card with room to spare keeps the vx33 default-compute
-    peak. ``total_vram_gb`` None (the card is unknown) keeps the default figure,
-    the conservative one.
+    A card of 6 GB or less (SMALL_CARD_VRAM_GB) runs Whisper at int8_float16
+    and keeps the field-measured int8 peak for it; a card with room to spare
+    keeps the vx33 default-compute peak. ``total_vram_gb`` None (the card is
+    unknown) keeps the default figure, the conservative one.
     """
     if total_vram_gb is not None and total_vram_gb <= SMALL_CARD_VRAM_GB:
         return WHISPER_INT8_VRAM_MIB * MEASURED_HEADROOM / 1024.0
@@ -106,10 +110,10 @@ def whisper_vram_reserved_gb(total_vram_gb: float | None = None) -> float:
 def reserved_gpu_gb(face_mode: str, whisper_on_gpu: bool, total_vram_gb: float | None = None) -> float:
     """VRAM the face server and the speech model keep for themselves on the GPU.
 
-    ``total_vram_gb`` is the card's size when it is known: a 4 GB-class card
-    keeps Whisper's field-measured int8_float16 share (vdict1, issue #188)
-    rather than the default-compute peak, so the brain sizing beside it is the
-    one this machine can really carry."""
+    ``total_vram_gb`` is the card's size when it is known: a small card
+    (6 GB or less) keeps Whisper's field-measured int8_float16 share (vdict1,
+    issue #188) rather than the default-compute peak, so the brain sizing
+    beside it is the one this machine can really carry."""
     face = FACE_SERVER_VRAM_GB if face_mode == "live" else 0.0
     whisper = whisper_vram_reserved_gb(total_vram_gb) if whisper_on_gpu else 0.0
     return face + whisper
