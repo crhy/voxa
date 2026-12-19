@@ -22,3 +22,12 @@ onnxruntime>=1.30,<2
 # claude provider is simply not a big brain, and every other path works. MIT, pure-Python
 # wheel over httpx/pydantic; the key is never in a file, it lives in the system keyring.
 anthropic==2.17.0
+# rust-nostr's Python bindings (task vrep1): voxa/reportsend.py sends the problem report's
+# NIP-17/NIP-44 DM and signs the Blossom BUD-11 upload auth with it. Imported lazily: without
+# it Send is simply unavailable and the report still previews and saves. MIT/Apache-2.0,
+# prebuilt manylinux wheels (abi3) for x86_64/aarch64, no runtime dependencies.
+nostr-sdk>=0.45,<0.46
+# AES-256-GCM for the report blob (task vrep1): the zip is encrypted under a fresh throwaway
+# key before it goes to Blossom, and the key rides inside the encrypted DM. Imported lazily by
+# voxa/reportsend.py; BSD, prebuilt manylinux wheels (abi3) for x86_64/aarch64.
+pycryptodome>=4.8,<5

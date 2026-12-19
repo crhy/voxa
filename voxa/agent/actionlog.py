@@ -21,7 +21,15 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ActionLog", "ActionRecord", "REDACTED_MARKER", "default_path", "register_secret_value", "summarize"]
+__all__ = [
+    "ActionLog",
+    "ActionRecord",
+    "REDACTED_MARKER",
+    "default_path",
+    "register_secret_value",
+    "registered_secret_values",
+    "summarize",
+]
 
 REDACTED_MARKER = "(value)"
 
@@ -39,6 +47,17 @@ def register_secret_value(value: str) -> None:
     if value:
         with _secret_lock:
             _secret_values.add(value)
+
+
+def registered_secret_values() -> tuple[str, ...]:
+    """Every secret value the log masks, for a report anonymiser to mask too.
+
+    The report's anonymiser (voxa/report.py) replaces these values with
+    ``<redacted>`` as well, so a secret that reached a log line is never written
+    into the report either.
+    """
+    with _secret_lock:
+        return tuple(_secret_values)
 
 
 def _mask(text: str) -> str:

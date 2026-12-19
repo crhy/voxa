@@ -576,6 +576,64 @@
                     "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
                 }
             ]
+        },
+        {
+            "name": "python3-nostr-sdk",
+            "buildsystem": "simple",
+            "build-commands": [
+                "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} \"nostr-sdk>=0.45,<0.46\" --no-build-isolation"
+            ],
+            "cleanup": [
+                "/lib/debug",
+                "/share/debug"
+            ],
+            "sources": [
+                {
+                    "type": "file",
+                    "url": "https://files.pythonhosted.org/packages/f6/b7/4e4c12ab098d6aa9b5ae720a5beac430f10ce3fe8d84ff1f57948770d640/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_x86_64.whl",
+                    "sha256": "09cb6fd2cf6425f5404513ab0bfae0ff4b7a556ba2790129940602c3e2ea85ef",
+                    "only-arches": [
+                        "x86_64"
+                    ]
+                },
+                {
+                    "type": "file",
+                    "url": "https://files.pythonhosted.org/packages/f0/1f/6ce35a6e9c0f1f6bda4e546037b4419e1e844c3b152a01ab96c58367ecfc/nostr_sdk-0.45.2-cp39-abi3-manylinux_2_17_aarch64.whl",
+                    "sha256": "b09fbfddefc4badb0943dbd8d6eef48557ee3a05cf70d93989b3b425b8f6e052",
+                    "only-arches": [
+                        "aarch64"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "python3-pycryptodome",
+            "buildsystem": "simple",
+            "build-commands": [
+                "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} \"pycryptodome>=4.8,<5\" --no-build-isolation"
+            ],
+            "cleanup": [
+                "/lib/debug",
+                "/share/debug"
+            ],
+            "sources": [
+                {
+                    "type": "file",
+                    "url": "https://files.pythonhosted.org/packages/d0/03/2573163d7d9f89d573791672c5f2b7bd46cf39300e8f3e88599d4b8e2a7b/pycryptodome-4.8.0-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+                    "sha256": "5e9e11bd78cd597c1b1c77097f553c8c7a1bf5f3197619a83d089042359ba7d4",
+                    "only-arches": [
+                        "x86_64"
+                    ]
+                },
+                {
+                    "type": "file",
+                    "url": "https://files.pythonhosted.org/packages/8c/2d/e51b857c1cdebe7e90df3df415b8b7751f8287f19484f56730eeae608a5f/pycryptodome-4.8.0-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl",
+                    "sha256": "d368119c7d9106cf32000177f5a7633f806f76489b84d3db43103488c0f10e8e",
+                    "only-arches": [
+                        "aarch64"
+                    ]
+                }
+            ]
         }
     ]
 }

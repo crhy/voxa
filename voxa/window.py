@@ -757,6 +757,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         # installs or launches it (show_voxatest in PreferencesMixin).
         help_menu = Gio.Menu()
         help_menu.append("Install VoxaTest…", "win.voxatest")
+        help_menu.append("Report a problem…", "win.report")
         menu.append_section("Help", help_menu)
         # The assistant shell is the production interface. Everything it shows is
         # rendered from self.assistant_model; the window only wires callbacks.
@@ -824,6 +825,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             "transcript": self.show_transcript_window,
             "shortcuts": self.show_shortcuts,
             "voxatest": self.show_voxatest,
+            "report": self.show_report,
             "record": self.toggle_recording,
             "conversation": self.toggle_conversation,
             "ask": self.ask_ai,
@@ -2900,6 +2902,9 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         if call.tool == "list_characters":
             lines = describe_characters()
             return ToolResult.success(" ".join(lines) if lines else "No characters to choose from.")
+        if call.tool == "report_problem":
+            idle(self.show_report)
+            return ToolResult.success("I've opened the problem report - fill it in and press Send when you are ready. Nothing has been sent yet.")
         return self.tools.call(call.tool, call.args)
 
     def _picker_entries(self) -> list:

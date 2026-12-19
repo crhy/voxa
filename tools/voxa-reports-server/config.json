@@ -1,0 +1,5 @@
+{
+  "_note": "Forwarding for the Voxa problem-report collector (task vrep1). OFF by default: both channels are null, so poll.sh only collects reports and the server stays quiet. Set \"email\" to an address (delivered through a local SMTP agent on localhost:25) or \"webhook\" to an HTTPS URL (POSTed as {\"text\": <plain-text summary>}) to be notified about each NEW report. The summary is the plain-text report.txt the collector writes next to the zip - never the encrypted blob.",
+  "email": null,
+  "webhook": null
+}

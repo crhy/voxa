@@ -258,6 +258,14 @@ class PreferencesMixin:
         if success and not voxatest_install.launch_voxatest():
             self._toast("VoxaTest is installed but did not start.")
         return False
+    def show_report(self) -> None:
+        """The Help menu item and the "send a problem report" voice command (vrep1):
+        the previewed, encrypted problem-report dialog. It never sends on its own -
+        only the Send button in the dialog does, and only when a maintainer
+        recipient is provisioned (voxa/reportsend.send_availability)."""
+        from .ui.report_dialog import ReportDialog
+
+        ReportDialog(self).present(self)
     def _show_model_manager(self) -> None:
         # Behavior truly differs: Ollama models are pulled/removed by API,
         # llama.cpp brains are GGUF files on disk (the brain manager).

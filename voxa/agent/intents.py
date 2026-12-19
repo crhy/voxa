@@ -145,6 +145,10 @@ _HELP_ASK = _LazyPattern(
     r"|what are your (?:abilities|skills|commands))",
     re.IGNORECASE,
 )
+_REPORT_ASK = _LazyPattern(
+    r"(?:send|file|submit|open|start|make|write|create)?\s*(?:a|an|the)?\s*(?:problem|bug|issue)\s+report(?:\s+please)?",
+    re.IGNORECASE,
+)
 _HELP_TOPIC = _LazyPattern(
     r"(?:what can you do|what can i (?:say|do)|help(?: me)?) (?:with|about|for) (.+)"
     r"|(.+) help",
@@ -1730,6 +1734,7 @@ ROUTED_TOOLS = frozenset(
         "play_latest",
         "set_youtube_channel",
         "voxa_help",
+        "report_problem",
         "identity",
         "set_github_owner",
         "set_noise_cancellation",
@@ -3032,6 +3037,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("list_radio")
     if _RADIO_WHAT.fullmatch(s):
         return call("radio_genre")
+    if _REPORT_ASK.fullmatch(s):
+        return call("report_problem")
     if _HELP_ASK.fullmatch(s):
         return call("voxa_help")
     help_topic = _HELP_TOPIC.fullmatch(s)

@@ -20,3 +20,5 @@ repo/
 
 .voxa-bench/
 .voxa-parallel-check/
+tools/voxa-reports-server/venv/
+tools/voxa-reports-server/state/
