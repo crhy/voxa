@@ -135,3 +135,30 @@ def test_no_crash_and_no_suppression_on_silence_and_confidence_fields():
     out = mask.process(user, silent)
     assert np.array_equal(out, user.astype(np.float32))  # passthrough, never deleted
     assert mask._exact_lag is None  # nobody handed the mask a delay: it never claims one
+
+
+def test_reset_clears_all_mask_state():
+    """Issue #154: a reset is a new echo path, so EVERY piece of mask state goes with it. The
+    old reset left ``coupling_hi``, the held reference tails, ``_exact_lag`` and the f190 primed
+    coupling floor behind, so the next stream started from the previous path's memory (and a mask
+    that had been handed a delay could never re-estimate one)."""
+    out_in, ref = _lock_inputs(n=2 * SR)
+    n_echo = int(1.0 * SR)  # the echo-dominated part, before the 1.2 s user onset
+    mask = LockedResidualMask()
+    mask.set_delay(1600)  # claims the delay AND opens the f190 priming window
+    mask.process(out_in[:n_echo], ref[:n_echo])
+    # the mask has learned state on every axis the task names
+    assert mask._exact_lag == 1600 and mask.lag == 1600
+    assert float(np.max(mask.coupling_hi)) > 0.0
+    assert float(np.max(mask._prime_coupling)) > 0.0
+    assert mask._primed and mask._prim_seen > 0
+    assert float(max(np.max(np.abs(h)) for h in mask.helds)) > 0.0
+
+    mask.reset()
+
+    # ...and a reset leaves none of it behind
+    assert float(np.max(np.abs(mask.coupling_hi))) == 0.0
+    assert all(float(np.max(np.abs(h))) == 0.0 for h in mask.helds)
+    assert mask._exact_lag is None and mask.lag == 0
+    assert float(np.max(mask._prime_coupling)) == 0.0
+    assert not mask._primed and not mask._priming and mask._prim_seen == 0
