@@ -34,8 +34,12 @@ def test_email_file_type_and_button_phrases_keep_their_tools():
         assert r is not None and r.tool == expected, f"{phrase!r} -> {r}"
 
 
-def test_filling_a_named_field_stays_unrouted():
-    assert route("fill the name field with john") is None
+def test_filling_a_named_field_reaches_the_field_tool():
+    # f666 left "fill the name field with ..." unrouted as a placeholder; f672 routes it
+    # to fill_field, so the boundary is now form tools vs the field tools, not routed vs not.
+    r = route("fill the name field with john")
+    assert r is not None and r.tool == "fill_field", f"named field -> {r}"
+    assert r.args == {"field": "name", "value": "john"}
 
 
 def test_form_tools_are_registered_routed_and_risked():
