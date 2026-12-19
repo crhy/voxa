@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ARCH = "x86_64"
-_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z][0-9A-Za-z.]*)?$")
 
 
 def app_version(root: Path = ROOT) -> str:
@@ -60,7 +60,9 @@ def check(root: Path = ROOT, tag: str | None = None) -> list[str]:
     except (OSError, ValueError) as exc:
         return [str(exc)]
     if not _VERSION_RE.match(version):
-        problems.append(f"APP_VERSION {version!r} is not a plain x.y.z version")
+        problems.append(
+            f"APP_VERSION {version!r} is not a valid x.y.z version (a -prerelease suffix such as -rc1 is allowed)"
+        )
 
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject.get("project", {})

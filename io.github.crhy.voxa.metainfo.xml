@@ -34,6 +34,15 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.13-rc1" date="2026-12-18">
+      <description>
+        <p>Pre-release of Voxa 0.1.13 to try on a different machine: the default brain is now
+        offered only when this machine can actually carry it, every spoken turn records its
+        latency stages, spoken page outlining and download requests route to their tools, and
+        the interrupted state, icons and VoxaTest live-run fixes of the December work are in.
+        This build never updates the Flatpak update channel; that stays at 0.1.12.</p>
+      </description>
+    </release>
     <release version="0.1.12" date="2026-12-13">
       <description>
         <p>Voxa 0.1.12 listens only after her name, answers short follow-ups, no longer
