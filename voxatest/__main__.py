@@ -163,10 +163,22 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     comprehension.add_argument("--json", action="store_true", help="print the comprehension block as JSON")
 
     check = subparsers.add_parser(
-        "check", help="Assert comprehension conditions on a run report (exits 1 on any failure).",
+        "check", help="Check this machine's setup (no arguments), or assert comprehension conditions "
+                      "on a run report (exits 1 on any failure).",
     )
-    check.add_argument("report", help="the run report JSON written by `voxatest run`")
-    check.add_argument("conditions", nargs="+", help='conditions like hearing_word_accuracy>=0.9')
+    check.add_argument("report", nargs="?", help="the run report JSON written by `voxatest run`; omit to run "
+                                                 "the one-button setup check")
+    check.add_argument("conditions", nargs="*", help='conditions like hearing_word_accuracy>=0.9')
+    check.add_argument("--offline-fixtures", metavar="DIR", default=None,
+                       help="run the setup check against recorded fixtures in DIR (headless)")
+    check.add_argument("--yes", action="store_true",
+                       help="the setup check: consent was already given (the GUI asks); never prompts")
+    check.add_argument("--include-transcripts", action="store_true",
+                       help="the setup check: keep what was said in the report (off by default)")
+    check.add_argument("--report-dir", metavar="PATH", default=None,
+                       help="the setup check: write the report folder here (default: the reports directory)")
+    check.add_argument("--cases-wide", metavar="PATH", default=None,
+                       help="the setup check: the wide case file the speed step speaks from")
 
     soak = subparsers.add_parser(
         "soak",
@@ -781,6 +793,92 @@ def _run_command_bench(
     return 0 if summary["throughput_passed"] else 2
 
 
+def _console_confirm(message: str) -> bool:
+    """The setup check's consent at a terminal: a plain yes/no, nothing else touched."""
+    try:
+        answer = input(f"{message} [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return False
+    return answer in ("y", "yes")
+
+
+def _run_setup_check(args: argparse.Namespace) -> int:
+    """``voxatest check`` with no report: the one-button end-user setup check.
+
+    Measures the microphone, the speakers, echo cancellation, the wake word and
+    the speed on this machine, then writes one anonymised previewable report
+    through the same machinery ``Report a problem`` uses. Exit codes: 0 when
+    everything checks out, 1 when something needs attention, 130 when the user
+    cancels.
+    """
+    from voxa import report as voxa_report
+
+    from . import checkmysetup
+    from .config import default_reports_dir
+
+    fixtures = getattr(args, "offline_fixtures", None)
+    if fixtures:
+        hardware: Any = checkmysetup.FixtureHardware(Path(fixtures).expanduser())
+    else:
+        hardware = checkmysetup.LiveHardware()
+
+    cases_path = Path(getattr(args, "cases_wide", None) or checkmysetup.default_cases_wide_path())
+    cases = checkmysetup.load_speed_cases(cases_path)
+
+    interrupted = {"flag": False}
+
+    def on_cancel() -> bool:
+        return interrupted["flag"]
+
+    def on_step(step) -> None:
+        emit_event("check_step", name=step.name, status=step.status, detail=step.detail, advice=step.advice)
+
+    def log(message: str) -> None:
+        print(message, flush=True)
+
+    confirm = None if getattr(args, "yes", False) else _console_confirm
+    try:
+        result = checkmysetup.run_setup_check(
+            hardware,
+            cases=cases,
+            confirm=confirm,
+            cancel=on_cancel,
+            log=log,
+            on_step=on_step,
+        )
+    except KeyboardInterrupt:
+        interrupted["flag"] = True
+        result = checkmysetup.CheckResult(status=checkmysetup.CANCELLED)
+
+    if result.status == checkmysetup.CANCELLED:
+        emit_event("check_done", status="cancelled", verdict="cancelled", report_dir="", code="",
+                   summary="VoxaTest setup check: cancelled")
+        log("Setup check cancelled.")
+        return 130
+
+    code = voxa_report.generate_report_code()
+    anonymizer = voxa_report.default_anonymizer()
+    include_transcripts = bool(getattr(args, "include_transcripts", False))
+    files = checkmysetup.build_check_report_files(
+        code=code,
+        result=result,
+        anonymizer=anonymizer,
+        include_transcripts=include_transcripts,
+    )
+    files, trimmed = voxa_report.fit_report_to_cap(files)
+    zip_bytes = voxa_report.zip_report_files(files)
+    reports_dir = Path(args.report_dir).expanduser() if getattr(args, "report_dir", None) else default_reports_dir()
+    folder = reports_dir / f"setup-check-{code}"
+    voxa_report.write_report(folder, files, zip_bytes)
+
+    summary = checkmysetup.send_summary(result)
+    emit_event("check_done", status=result.status, verdict=result.verdict_summary(),
+               report_dir=str(folder), code=code, summary=summary, trimmed=trimmed)
+    log(summary)
+    log(f"Report saved to {folder}")
+    return 0 if result.status == checkmysetup.GOOD else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     settings = load_settings()
@@ -867,7 +965,9 @@ def main(argv: list[str] | None = None) -> int:
         return comprehension_main(argv)
 
     if args.command == "check":
-        return check_comprehension([args.report, *args.conditions])
+        if args.report:
+            return check_comprehension([args.report, *args.conditions])
+        return _run_setup_check(args)
 
     if args.command == "soak":
         return _run_soak(settings, args)

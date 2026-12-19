@@ -1,0 +1,1817 @@
+[
+  {
+    "id": "test_cases:desktop-01",
+    "category": "desktop_apps",
+    "prompt": "Open the calculator",
+    "expected_contains": [],
+    "expected_keywords": [
+      "calculator"
+    ],
+    "rubric": "The reply confirms that the calculator is opening or open.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "calculator"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:desktop-02",
+    "category": "desktop_apps",
+    "prompt": "Open the file manager",
+    "expected_contains": [],
+    "expected_keywords": [
+      "opening"
+    ],
+    "rubric": "The reply confirms that the file manager is opening or open.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "file browser"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:desktop-03",
+    "category": "desktop_apps",
+    "prompt": "Open the terminal",
+    "expected_contains": [],
+    "expected_keywords": [
+      "terminal"
+    ],
+    "rubric": "The reply confirms that the terminal is opening or open.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "terminal"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:desktop-04",
+    "category": "desktop_apps",
+    "prompt": "Show the desktop",
+    "expected_contains": [],
+    "expected_keywords": [
+      "everything"
+    ],
+    "rubric": "The reply confirms that the desktop is being shown.",
+    "expected_tool": "minimize_all",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:desktop-05",
+    "category": "desktop_apps",
+    "prompt": "What windows do I have open",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "The reply reports the open windows or clearly says none are open.",
+    "expected_tool": "list_open_windows",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-01",
+    "category": "web_and_maps",
+    "prompt": "Open Gmail",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gmail|g mail"
+    ],
+    "rubric": "The reply confirms that Gmail is opening or open.",
+    "expected_tool": "open_site",
+    "expected_args": {
+      "name": "gmail"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-02",
+    "category": "web_and_maps",
+    "prompt": "Open GitHub",
+    "expected_contains": [],
+    "expected_keywords": [
+      "github|git hub|get hub"
+    ],
+    "rubric": "The reply confirms that GitHub is opening or open.",
+    "expected_tool": "open_site",
+    "expected_args": {
+      "name": "GitHub"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-03",
+    "category": "web_and_maps",
+    "prompt": "Get directions to the public library",
+    "expected_contains": [],
+    "expected_keywords": [
+      "directions",
+      "library"
+    ],
+    "rubric": "The reply confirms opening directions to a public library.",
+    "expected_tool": "directions",
+    "expected_args": {
+      "destination": "the public library"
+    },
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-03-p1",
+    "category": "web_and_maps",
+    "prompt": "how do I get to the public library",
+    "expected_contains": [],
+    "expected_keywords": [
+      "directions",
+      "library"
+    ],
+    "rubric": "The reply confirms opening directions to a public library.",
+    "expected_tool": "directions",
+    "expected_args": {},
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-03-p2",
+    "category": "web_and_maps",
+    "prompt": "please give me directions to the library",
+    "expected_contains": [],
+    "expected_keywords": [
+      "directions",
+      "library"
+    ],
+    "rubric": "The reply confirms opening directions to a public library.",
+    "expected_tool": "directions",
+    "expected_args": {},
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-04",
+    "category": "web_and_maps",
+    "prompt": "Find the nearest pharmacy",
+    "expected_contains": [],
+    "expected_keywords": [
+      "pharmacy"
+    ],
+    "rubric": "The reply confirms a nearby search for a pharmacy.",
+    "expected_tool": "find_nearby",
+    "expected_args": {
+      "what": "pharmacy"
+    },
+    "after": "",
+    "capability": 47,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:web-05",
+    "category": "web_and_maps",
+    "prompt": "Search for images of the northern lights",
+    "expected_contains": [],
+    "expected_keywords": [
+      "northern lights"
+    ],
+    "rubric": "The reply confirms an image search for the northern lights.",
+    "expected_tool": "image_search",
+    "expected_args": {
+      "query": "the northern lights"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:media-01",
+    "category": "media_controls",
+    "prompt": "List the radio stations",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stations"
+    ],
+    "rubric": "The reply names or reports the available radio stations.",
+    "expected_tool": "list_radio",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:media-02",
+    "category": "media_controls",
+    "prompt": "Play ska radio",
+    "expected_contains": [],
+    "expected_keywords": [
+      "radio"
+    ],
+    "rubric": "The reply says Bob's Ska Radio is playing.",
+    "expected_tool": "play_radio",
+    "expected_args": {
+      "name": "ska|Bob's Ska Radio"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:media-03",
+    "category": "media_controls",
+    "prompt": "Play classical radio",
+    "expected_contains": [],
+    "expected_keywords": [
+      "classical"
+    ],
+    "rubric": "The reply says the classical station is playing.",
+    "expected_tool": "play_radio",
+    "expected_args": {
+      "name": "classical|HPR-2 Classical"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:media-04",
+    "category": "media_controls",
+    "prompt": "What TV channels do you have",
+    "expected_contains": [],
+    "expected_keywords": [
+      "channels"
+    ],
+    "rubric": "The reply says how many live channels there are and asks which one.",
+    "expected_tool": "list_tv",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:media-05",
+    "category": "media_controls",
+    "prompt": "Watch NASA TV",
+    "expected_contains": [],
+    "expected_keywords": [
+      "nasa"
+    ],
+    "rubric": "The reply says NASA TV is playing.",
+    "expected_tool": "play_tv",
+    "expected_args": {
+      "name": "NASA TV"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:system-01",
+    "category": "system_status",
+    "prompt": "What time is it",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "The reply states the current local time.",
+    "expected_tool": "tell_time",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:system-02",
+    "category": "system_status",
+    "prompt": "What is today's date",
+    "expected_contains": [],
+    "expected_keywords": [
+      "2026"
+    ],
+    "rubric": "The reply states today's date.",
+    "expected_tool": "tell_date",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:system-03",
+    "category": "system_status",
+    "prompt": "How much disk space is free",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gigabytes|gigabyte",
+      "free"
+    ],
+    "rubric": "The reply reports available or used disk space.",
+    "expected_tool": "disk_space",
+    "expected_args": {},
+    "after": "",
+    "capability": 86,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:system-04",
+    "category": "system_status",
+    "prompt": "How much memory is free",
+    "expected_contains": [],
+    "expected_keywords": [
+      "memory",
+      "gigabytes|gigabyte"
+    ],
+    "rubric": "The reply reports current memory usage.",
+    "expected_tool": "memory_free",
+    "expected_args": {},
+    "after": "",
+    "capability": 86,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:system-05",
+    "category": "system_status",
+    "prompt": "Take a screenshot",
+    "expected_contains": [],
+    "expected_keywords": [
+      "screenshot|screen shot",
+      "pictures"
+    ],
+    "rubric": "The reply confirms that a screenshot was taken or explains a real capture failure.",
+    "expected_tool": "take_screenshot",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-01",
+    "category": "files_and_productivity",
+    "prompt": "Open my Documents folder",
+    "expected_contains": [],
+    "expected_keywords": [
+      "documents"
+    ],
+    "rubric": "The reply confirms opening the Documents folder.",
+    "expected_tool": "open_folder",
+    "expected_args": {
+      "folder": "Documents"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-02",
+    "category": "files_and_productivity",
+    "prompt": "What is in the Downloads folder",
+    "expected_contains": [],
+    "expected_keywords": [
+      "downloads"
+    ],
+    "rubric": "The reply reports the Downloads folder contents or that it is empty.",
+    "expected_tool": "list_folder",
+    "expected_args": {
+      "folder": "Downloads|download"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-03",
+    "category": "files_and_productivity",
+    "prompt": "Show hidden files",
+    "expected_contains": [],
+    "expected_keywords": [
+      "hidden files"
+    ],
+    "rubric": "The reply confirms enabling the display of hidden files.",
+    "expected_tool": "hidden_files",
+    "expected_args": {
+      "show": "on"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-04",
+    "category": "files_and_productivity",
+    "prompt": "Make a note to buy milk",
+    "expected_contains": [],
+    "expected_keywords": [
+      "milk"
+    ],
+    "rubric": "The reply confirms creating or opening a note containing buy milk.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "buy milk"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-04-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey make a note to buy milk",
+    "expected_contains": [],
+    "expected_keywords": [
+      "milk"
+    ],
+    "rubric": "The reply confirms creating or opening a note containing buy milk.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "buy milk"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-04-p2",
+    "category": "files_and_productivity",
+    "prompt": "can you take a note to buy milk",
+    "expected_contains": [],
+    "expected_keywords": [
+      "milk"
+    ],
+    "rubric": "The reply confirms creating or opening a note containing buy milk.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "buy milk"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-05",
+    "category": "files_and_productivity",
+    "prompt": "Compose a new email",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gmail|g mail",
+      "message"
+    ],
+    "rubric": "The reply confirms opening a new email composition flow.",
+    "expected_tool": "compose_gmail",
+    "expected_args": {},
+    "after": "",
+    "capability": 2,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-05-p1",
+    "category": "files_and_productivity",
+    "prompt": "write a new email",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gmail|g mail",
+      "message"
+    ],
+    "rubric": "The reply confirms opening a new email composition flow.",
+    "expected_tool": "compose_gmail",
+    "expected_args": {},
+    "after": "",
+    "capability": 2,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:files-05-p2",
+    "category": "files_and_productivity",
+    "prompt": "hey can you write a new email please",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gmail|g mail",
+      "message"
+    ],
+    "rubric": "The reply confirms opening a new email composition flow.",
+    "expected_tool": "compose_gmail",
+    "expected_args": {},
+    "after": "",
+    "capability": 2,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:help-01",
+    "category": "software_help_and_knowledge",
+    "prompt": "What can you do",
+    "expected_contains": [],
+    "expected_keywords": [
+      "programs",
+      "files"
+    ],
+    "rubric": "The reply reports Firefox is installed or confirms the supported installation flow.",
+    "expected_tool": "voxa_help",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:help-02",
+    "category": "software_help_and_knowledge",
+    "prompt": "Help with music",
+    "expected_contains": [],
+    "expected_keywords": [
+      "music",
+      "volume"
+    ],
+    "rubric": "The reply confirms checking for system updates or reports the update status.",
+    "expected_tool": "voxa_help",
+    "expected_args": {
+      "topic": "music"
+    },
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:help-03",
+    "category": "software_help_and_knowledge",
+    "prompt": "What version of Spaced Linux is this",
+    "expected_contains": [],
+    "expected_keywords": [
+      "linux"
+    ],
+    "rubric": "The reply describes at least one real Voxa capability.",
+    "expected_tool": "check_system_version",
+    "expected_args": {},
+    "after": "",
+    "capability": 84,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:help-04",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is seven times eight",
+    "expected_contains": [],
+    "expected_keywords": [
+      "56|fifty six"
+    ],
+    "rubric": "The reply gives the correct answer, fifty-six or 56.",
+    "expected_tool": "calculate",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases:help-05",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is the capital of France",
+    "expected_contains": [],
+    "expected_keywords": [
+      "paris"
+    ],
+    "rubric": "The reply correctly identifies Paris as the capital of France.",
+    "expected_tool": "",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:desktop2-01",
+    "category": "desktop_apps",
+    "prompt": "Launch the text editor",
+    "expected_contains": [],
+    "expected_keywords": [
+      "opening"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "text editor"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:desktop2-02",
+    "category": "desktop_apps",
+    "prompt": "Start the calculator",
+    "expected_contains": [],
+    "expected_keywords": [
+      "calculator"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "calculator"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:desktop2-03",
+    "category": "desktop_apps",
+    "prompt": "Close the calculator",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "close_app",
+    "expected_args": {
+      "name": "calculator"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:desktop2-04",
+    "category": "desktop_apps",
+    "prompt": "Open the control center",
+    "expected_contains": [],
+    "expected_keywords": [
+      "control"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "control center"
+    },
+    "after": "",
+    "capability": 81,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:desktop2-05",
+    "category": "desktop_apps",
+    "prompt": "What's open",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "list_open_windows",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-01",
+    "category": "web_and_maps",
+    "prompt": "Open YouTube",
+    "expected_contains": [],
+    "expected_keywords": [
+      "youtube|you tube"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_site",
+    "expected_args": {
+      "name": "YouTube"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-02",
+    "category": "web_and_maps",
+    "prompt": "Open Wikipedia",
+    "expected_contains": [],
+    "expected_keywords": [
+      "wikipedia"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_site",
+    "expected_args": {
+      "name": "Wikipedia"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-03",
+    "category": "web_and_maps",
+    "prompt": "Find the nearest coffee shop",
+    "expected_contains": [],
+    "expected_keywords": [
+      "coffee"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "find_nearby",
+    "expected_args": {
+      "what": "coffee shop"
+    },
+    "after": "",
+    "capability": 47,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-04",
+    "category": "web_and_maps",
+    "prompt": "Get walking directions to the park",
+    "expected_contains": [],
+    "expected_keywords": [
+      "walking",
+      "park"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "directions",
+    "expected_args": {
+      "destination": "the park|park",
+      "mode": "walking"
+    },
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-04-p1",
+    "category": "web_and_maps",
+    "prompt": "can you show me the way to the park",
+    "expected_contains": [],
+    "expected_keywords": [
+      "park"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "directions",
+    "expected_args": {},
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-04-p2",
+    "category": "web_and_maps",
+    "prompt": "hey can you give me walking directions to the park",
+    "expected_contains": [],
+    "expected_keywords": [
+      "walking",
+      "park"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "directions",
+    "expected_args": {},
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:web2-05",
+    "category": "web_and_maps",
+    "prompt": "Show me pictures of golden retrievers",
+    "expected_contains": [],
+    "expected_keywords": [
+      "golden"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "image_search",
+    "expected_args": {
+      "query": "golden retrievers"
+    },
+    "after": "",
+    "capability": 88,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:system2-01",
+    "category": "system_status",
+    "prompt": "What day is it",
+    "expected_contains": [],
+    "expected_keywords": [
+      "2026"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "tell_date",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:system2-02",
+    "category": "system_status",
+    "prompt": "Tell me the time",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "tell_time",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:system2-03",
+    "category": "system_status",
+    "prompt": "How much battery is left",
+    "expected_contains": [],
+    "expected_keywords": [
+      "battery"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "battery_level",
+    "expected_args": {},
+    "after": "",
+    "capability": 86,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:system2-04",
+    "category": "system_status",
+    "prompt": "How much storage space do I have",
+    "expected_contains": [],
+    "expected_keywords": [
+      "gigabytes|gigabyte"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "disk_space",
+    "expected_args": {},
+    "after": "",
+    "capability": 86,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:system2-05",
+    "category": "system_status",
+    "prompt": "What version of Spaced Linux is this",
+    "expected_contains": [],
+    "expected_keywords": [
+      "linux"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "check_system_version",
+    "expected_args": {},
+    "after": "",
+    "capability": 84,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-01",
+    "category": "files_and_productivity",
+    "prompt": "Remind me to stretch in two hours",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "set_reminder",
+    "expected_args": {
+      "when": "two hours|2 hours",
+      "text": "stretch"
+    },
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-01-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey remind me to stretch in two hours",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "set_reminder",
+    "expected_args": {
+      "when": "two hours|2 hours",
+      "text": "stretch"
+    },
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-01-p2",
+    "category": "files_and_productivity",
+    "prompt": "can you remind me to stretch in two hours",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "set_reminder",
+    "expected_args": {
+      "when": "two hours|2 hours",
+      "text": "stretch"
+    },
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-02",
+    "category": "files_and_productivity",
+    "prompt": "What are my reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "list_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-02-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey what are my reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "list_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-02-p2",
+    "category": "files_and_productivity",
+    "prompt": "show me my reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stretch"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "list_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-03",
+    "category": "files_and_productivity",
+    "prompt": "Cancel my reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "cancelled|canceled|cancel"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "cancel_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-03-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey cancel my reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "cancelled|canceled|cancel"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "cancel_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-03-p2",
+    "category": "files_and_productivity",
+    "prompt": "cancel all reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "cancelled|canceled|cancel"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "cancel_reminders",
+    "expected_args": {},
+    "after": "",
+    "capability": 24,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-04",
+    "category": "files_and_productivity",
+    "prompt": "Take a note to call the vet",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "call the vet"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-04-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey take a note to call the vet",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "call the vet"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-04-p2",
+    "category": "files_and_productivity",
+    "prompt": "can you make a note to call the vet",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "call the vet"
+    },
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-05",
+    "category": "files_and_productivity",
+    "prompt": "Read my notes",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "read_notes",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-05-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey read my notes",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "read_notes",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-05-p2",
+    "category": "files_and_productivity",
+    "prompt": "can you show me my notes",
+    "expected_contains": [],
+    "expected_keywords": [
+      "vet"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "read_notes",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-06",
+    "category": "files_and_productivity",
+    "prompt": "Delete my last note",
+    "expected_contains": [],
+    "expected_keywords": [
+      "deleted|delete"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "delete_last_note",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-06-p1",
+    "category": "files_and_productivity",
+    "prompt": "hey delete my last note",
+    "expected_contains": [],
+    "expected_keywords": [
+      "deleted|delete"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "delete_last_note",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-06-p2",
+    "category": "files_and_productivity",
+    "prompt": "please remove my last note",
+    "expected_contains": [],
+    "expected_keywords": [
+      "deleted|delete"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "delete_last_note",
+    "expected_args": {},
+    "after": "",
+    "capability": 30,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-07",
+    "category": "files_and_productivity",
+    "prompt": "Open my Pictures folder",
+    "expected_contains": [],
+    "expected_keywords": [
+      "pictures|picture"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "open_folder",
+    "expected_args": {
+      "folder": "Pictures|picture"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-08",
+    "category": "files_and_productivity",
+    "prompt": "What is in my Documents folder",
+    "expected_contains": [],
+    "expected_keywords": [
+      "documents|document"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "list_folder",
+    "expected_args": {
+      "folder": "Documents|document"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:files2-09",
+    "category": "files_and_productivity",
+    "prompt": "Hide hidden files",
+    "expected_contains": [],
+    "expected_keywords": [
+      "hidden"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "hidden_files",
+    "expected_args": {
+      "show": "off"
+    },
+    "after": "",
+    "capability": 83,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-01",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is 15 percent of 80",
+    "expected_contains": [],
+    "expected_keywords": [
+      "12|twelve"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "calculate",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-02",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is 144 divided by 12",
+    "expected_contains": [],
+    "expected_keywords": [
+      "12|twelve"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "calculate",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-03",
+    "category": "software_help_and_knowledge",
+    "prompt": "Convert 100 kilometers to miles",
+    "expected_contains": [],
+    "expected_keywords": [
+      "miles"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "calculate",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-04",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is the square root of 81",
+    "expected_contains": [],
+    "expected_keywords": [
+      "9|nine"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "calculate",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-05",
+    "category": "software_help_and_knowledge",
+    "prompt": "Help with reminders",
+    "expected_contains": [],
+    "expected_keywords": [
+      "reminders|timers|timer"
+    ],
+    "rubric": "The reply confirms the request or gives the answer.",
+    "expected_tool": "voxa_help",
+    "expected_args": {
+      "topic": "reminders"
+    },
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_2:help2-06",
+    "category": "software_help_and_knowledge",
+    "prompt": "What is the largest planet in the solar system",
+    "expected_contains": [],
+    "expected_keywords": [
+      "jupiter"
+    ],
+    "rubric": "The reply names Jupiter.",
+    "expected_tool": "",
+    "expected_args": {},
+    "after": "",
+    "capability": 32,
+    "verify": {}
+  },
+  {
+    "id": "everyday30:everyday-question-france-capital",
+    "category": "question",
+    "prompt": "what is the capital of France",
+    "expected_keywords": [
+      "paris"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-twelve-times-twelve",
+    "category": "question",
+    "prompt": "what is twelve times twelve",
+    "expected_keywords": [
+      "144|a hundred and forty four|one hundred forty four"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-leap-year-days",
+    "category": "question",
+    "prompt": "how many days are in the leap year 2024",
+    "expected_keywords": [
+      "366|three hundred and sixty six|three hundred sixty six"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-japan-capital",
+    "category": "question",
+    "prompt": "what is the capital of Japan",
+    "expected_keywords": [
+      "tokyo"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-divide",
+    "category": "question",
+    "prompt": "what is twenty divided by four",
+    "expected_keywords": [
+      "5|five|five point"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-square-root",
+    "category": "question",
+    "prompt": "what is the square root of 144",
+    "expected_keywords": [
+      "12|twelve"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-spain-capital",
+    "category": "question",
+    "prompt": "what is the capital of Spain",
+    "expected_keywords": [
+      "madrid"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-germany-capital",
+    "category": "question",
+    "prompt": "what is the capital of Germany",
+    "expected_keywords": [
+      "berlin"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-minutes-hour",
+    "category": "question",
+    "prompt": "how many minutes are in an hour",
+    "expected_keywords": [
+      "60|sixty"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-question-half-fifty",
+    "category": "question",
+    "prompt": "what is half of fifty",
+    "expected_keywords": [
+      "25|twenty five|twenty-five"
+    ],
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-set-timer",
+    "category": "command",
+    "prompt": "set a timer for five minutes",
+    "expected_tool": "set_timer",
+    "expected_args": {
+      "duration": "five minutes|5 minutes"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-set-reminder",
+    "category": "command",
+    "prompt": "remind me to drink water in twenty minutes",
+    "expected_tool": "set_reminder",
+    "expected_args": {
+      "text": "drink water"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-take-note",
+    "category": "command",
+    "prompt": "take a note to buy milk",
+    "expected_tool": "take_note",
+    "expected_args": {
+      "text": "buy milk"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-open-calculator",
+    "category": "command",
+    "prompt": "open the calculator",
+    "expected_tool": "open_app",
+    "expected_args": {
+      "name": "calculator"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-volume-up",
+    "category": "command",
+    "prompt": "turn the volume up",
+    "expected_tool": "system_volume",
+    "expected_args": {
+      "action": "louder"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-list-add-milk",
+    "category": "command",
+    "prompt": "add milk to my shopping list",
+    "expected_tool": "list_add",
+    "expected_args": {
+      "item": "milk",
+      "list": "shopping"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-read-notes",
+    "category": "command",
+    "prompt": "read my notes",
+    "expected_tool": "read_notes",
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-cancel-timer",
+    "category": "command",
+    "prompt": "cancel my timer",
+    "expected_tool": "cancel_reminders",
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-close-calculator",
+    "category": "command",
+    "prompt": "close the calculator",
+    "expected_tool": "close_app",
+    "expected_args": {
+      "name": "calculator"
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-command-list-reminders",
+    "category": "command",
+    "prompt": "what reminders do I have",
+    "expected_tool": "list_reminders",
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-hello",
+    "category": "chat",
+    "prompt": "hello",
+    "expected_keywords": [
+      "hello|hi|hey|good morning|good afternoon|good evening|nice"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-how-are-you",
+    "category": "chat",
+    "prompt": "how are you doing",
+    "expected_keywords": [
+      "good|great|fine|well|doing|hello|hi|hey"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-tell-joke",
+    "category": "chat",
+    "prompt": "tell me a joke",
+    "expected_keywords": [
+      "joke|why|because|knock|once|told|here's a joke|sure|funny|laugh"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-your-name",
+    "category": "chat",
+    "prompt": "what is your name",
+    "expected_keywords": [
+      "voxa|name|i am|my name|they call me"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-who-are-you",
+    "category": "chat",
+    "prompt": "who are you",
+    "expected_keywords": [
+      "voxa|assistant|voice|here to help|help you"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-nice-to-meet-you",
+    "category": "chat",
+    "prompt": "nice to meet you",
+    "expected_keywords": [
+      "meet|glad|happy|nice|too|hello|help|today"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-thank-you",
+    "category": "chat",
+    "prompt": "thank you",
+    "expected_keywords": [
+      "welcome|anytime|happy|sure|you bet|of course|help|thanks|glad"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-do-you-like-music",
+    "category": "chat",
+    "prompt": "do you like music",
+    "expected_keywords": [
+      "music|like|enjoy|love|songs|yes|hear|sound"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-real-person",
+    "category": "chat",
+    "prompt": "are you a real person",
+    "expected_keywords": [
+      "no|not|assistant|program|computer|voice|ai"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "everyday30:everyday-chat-what-call-you",
+    "category": "chat",
+    "prompt": "what can I call you",
+    "expected_keywords": [
+      "voxa|name|call"
+    ],
+    "reply_style": {
+      "short": true,
+      "no_markdown": true,
+      "max_words": 40
+    },
+    "capability": 0
+  },
+  {
+    "id": "test_cases_features:feat-directions-01",
+    "category": "web_and_maps",
+    "prompt": "Give me directions from Portland to Seattle",
+    "expected_contains": [],
+    "expected_keywords": [
+      "portland",
+      "seattle"
+    ],
+    "rubric": "Issue 96: directions with a starting point.",
+    "expected_tool": "directions",
+    "expected_args": {
+      "origin": "Portland",
+      "destination": "Seattle"
+    },
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-directions-02",
+    "category": "web_and_maps",
+    "prompt": "Show me the way to the airport",
+    "expected_contains": [],
+    "expected_keywords": [
+      "airport"
+    ],
+    "rubric": "Issue 96: forgiving wording.",
+    "expected_tool": "directions",
+    "expected_args": {
+      "destination": "airport|the airport"
+    },
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-directions-03",
+    "category": "web_and_maps",
+    "prompt": "Route to Denver",
+    "expected_contains": [],
+    "expected_keywords": [
+      "denver"
+    ],
+    "rubric": "Issue 96: forgiving wording.",
+    "expected_tool": "directions",
+    "expected_args": {
+      "destination": "Denver"
+    },
+    "after": "",
+    "capability": 48,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-local-01",
+    "category": "web_and_maps",
+    "prompt": "Show the local weather",
+    "expected_contains": [],
+    "expected_keywords": [],
+    "rubric": "Issue 101: the weather where the user is.",
+    "expected_tool": "local_weather",
+    "expected_args": {},
+    "after": "",
+    "capability": 93,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-local-02",
+    "category": "web_and_maps",
+    "prompt": "What's the weather in Tokyo",
+    "expected_contains": [],
+    "expected_keywords": [
+      "tokyo"
+    ],
+    "rubric": "Issue 101: weather for a named place.",
+    "expected_tool": "local_weather",
+    "expected_args": {
+      "place": "Tokyo"
+    },
+    "after": "",
+    "capability": 93,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-local-03",
+    "category": "web_and_maps",
+    "prompt": "Play the local news",
+    "expected_contains": [],
+    "expected_keywords": [
+      "local news"
+    ],
+    "rubric": "Issue 101: local news.",
+    "expected_tool": "local_news",
+    "expected_args": {},
+    "after": "",
+    "capability": 33,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-local-04",
+    "category": "web_and_maps",
+    "prompt": "Live music tonight in my area",
+    "expected_contains": [],
+    "expected_keywords": [
+      "live music"
+    ],
+    "rubric": "Issue 101: what is on nearby.",
+    "expected_tool": "local_events",
+    "expected_args": {
+      "what": "live music",
+      "when": "tonight"
+    },
+    "after": "",
+    "capability": 47,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-tv-01",
+    "category": "media_controls",
+    "prompt": "Open live TV",
+    "expected_contains": [],
+    "expected_keywords": [
+      "channel"
+    ],
+    "rubric": "Issue 100: asks which channel and shows the list.",
+    "expected_tool": "play_tv",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-tv-02",
+    "category": "media_controls",
+    "prompt": "Put on France 24",
+    "expected_contains": [],
+    "expected_keywords": [
+      "france"
+    ],
+    "rubric": "Issue 100: plays a named channel.",
+    "expected_tool": "play_tv",
+    "expected_args": {
+      "name": "France 24"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-tv-03",
+    "category": "media_controls",
+    "prompt": "Play DW News",
+    "expected_contains": [],
+    "expected_keywords": [
+      "news"
+    ],
+    "rubric": "Issue 100: plays a named channel.",
+    "expected_tool": "play_tv",
+    "expected_args": {
+      "name": "DW News"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-radio-01",
+    "category": "media_controls",
+    "prompt": "Play Illinois Street Lounge",
+    "expected_contains": [],
+    "expected_keywords": [
+      "lounge"
+    ],
+    "rubric": "Issues 98 and 99: the added station plays.",
+    "expected_tool": "play_radio",
+    "expected_args": {
+      "name": "illinois street lounge"
+    },
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-radio-02",
+    "category": "media_controls",
+    "prompt": "What radio stations do you have",
+    "expected_contains": [],
+    "expected_keywords": [
+      "stations"
+    ],
+    "rubric": "Issue 98: the list opens as a pop-up and she asks which one.",
+    "expected_tool": "list_radio",
+    "expected_args": {},
+    "after": "",
+    "capability": 82,
+    "verify": {}
+  },
+  {
+    "id": "test_cases_features:feat-radio-03",
+    "category": "media_controls",
+    "prompt": "Number two",
+    "expected_contains": [],
+    "expected_keywords": [
+      "playing"
+    ],
+    "rubric": "Issue 98: a spoken number picks from the open list.",
+    "expected_tool": "play_radio",
+    "expected_args": {},
+    "after": "stop_media",
+    "capability": 82,
+    "verify": {}
+  }
+]
