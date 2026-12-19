@@ -753,6 +753,11 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         menu.append("Transcript and dictation…", "win.transcript")
         menu.append("Keyboard Shortcuts", "win.shortcuts")
         menu.append("About Voxa", "app.about")
+        # vrep0r: VoxaTest rides the signed spaced-github remote; the Help menu
+        # installs or launches it (show_voxatest in PreferencesMixin).
+        help_menu = Gio.Menu()
+        help_menu.append("Install VoxaTest…", "win.voxatest")
+        menu.append_section("Help", help_menu)
         # The assistant shell is the production interface. Everything it shows is
         # rendered from self.assistant_model; the window only wires callbacks.
         wakelabel.set_wake(self.settings.wake_word)
@@ -818,6 +823,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             "preferences": self.show_preferences,
             "transcript": self.show_transcript_window,
             "shortcuts": self.show_shortcuts,
+            "voxatest": self.show_voxatest,
             "record": self.toggle_recording,
             "conversation": self.toggle_conversation,
             "ask": self.ask_ai,

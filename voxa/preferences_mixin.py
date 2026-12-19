@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import smallbrain, speechfit, wakelabel  # noqa: E402
+from . import smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
@@ -165,6 +165,97 @@ class PreferencesMixin:
             self._refresh_ollama_models()
             if self._welcome_followup:
                 self._download_welcome_model()
+        return False
+    def show_voxatest(self) -> None:
+        """The Help menu item and the Preferences > Help button (vrep0r): launch
+        the installed VoxaTest, or install it from the signed spaced-github remote."""
+        if voxatest_install.voxatest_installed():
+            if voxatest_install.launch_voxatest():
+                return
+            self._toast("VoxaTest is installed but did not start.")
+            return
+        self._start_voxatest_install()
+    def _start_voxatest_install(self) -> None:
+        if self._installing:
+            self._toast("An installation is already running.")
+            return
+        self._installing = True
+        cancel_event = threading.Event()
+        self._install_cancel = cancel_event
+        generation = self._install_generation.bump()
+
+        dialog = Adw.Dialog(title="Installing VoxaTest", content_width=560, content_height=420)
+        toolbar = Adw.ToolbarView()
+        dialog.set_child(toolbar)
+        toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        toolbar.set_content(box)
+
+        info = Gtk.Label(
+            label="This installs the VoxaTest Flatpak from the signed spaced-github remote.",
+            wrap=True,
+            xalign=0,
+        )
+        box.append(info)
+
+        log_view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
+        log_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
+        scroller.set_child(log_view)
+        box.append(scroller)
+
+        cancel_button = Gtk.Button(label="Cancel", halign=Gtk.Align.END)
+        box.append(cancel_button)
+
+        def append_log(line: str) -> bool:
+            buffer = log_view.get_buffer()
+            buffer.insert(buffer.get_end_iter(), line + "\n")
+            self._scroll_to_end(log_view)
+            return False
+
+        def on_cancel(*_args) -> None:
+            cancel_event.set()
+            cancel_button.set_sensitive(False)
+            cancel_button.set_label("Stopping…")
+
+        cancel_button.connect("clicked", on_cancel)
+        dialog.connect("closed", lambda *_: cancel_event.set())
+        dialog.present(self)
+
+        def worker() -> None:
+            try:
+                exit_code = voxatest_install.install_voxatest(
+                    on_output=lambda line: idle(append_log, line),
+                    cancel_event=cancel_event,
+                )
+            except InstallerError as exc:
+                idle(self._on_voxatest_install_finished, dialog, False, str(exc), generation)
+                return
+            if cancel_event.is_set():
+                idle(self._on_voxatest_install_finished, dialog, False, "Installation cancelled.", generation)
+            elif exit_code == 0:
+                idle(self._on_voxatest_install_finished, dialog, True, "VoxaTest installed successfully.", generation)
+            else:
+                idle(self._on_voxatest_install_finished, dialog, False, f"Installer exited with status {exit_code}.", generation)
+
+        threading.Thread(target=worker, name="voxatest-install", daemon=True).start()
+    def _on_voxatest_install_finished(self, dialog: Adw.Dialog, success: bool, message: str, generation: int | None = None) -> bool:
+        if generation is not None and not self._install_generation.is_current(generation):
+            # A newer install retired this run: its dialog and progress belong to
+            # the newer worker, which also owns _installing.
+            return False
+        self._installing = False
+        dialog.close()
+        self._toast(message)
+        if success and not voxatest_install.launch_voxatest():
+            self._toast("VoxaTest is installed but did not start.")
         return False
     def _show_model_manager(self) -> None:
         # Behavior truly differs: Ollama models are pulled/removed by API,
@@ -1189,6 +1280,29 @@ class PreferencesMixin:
         # switch uses, not from six per-backend name checks (#138).
         update_backend_rows()
         dialog.add(ai_page)
+
+        # vrep0r: VoxaTest ships beside Voxa; this is its one-click install or launch.
+        help_page = Adw.PreferencesPage(title="Help", icon_name="help-symbolic")
+        help_group = Adw.PreferencesGroup(
+            title="VoxaTest",
+            description=(
+                "The test bench for Voxa's hearing, speech and conversation, "
+                "installed from the signed spaced-github remote."
+            ),
+        )
+        help_page.add(help_group)
+        voxatest_row = Adw.ActionRow(
+            title="VoxaTest",
+            subtitle="Install the VoxaTest Flatpak, or open it when it is already installed",
+        )
+        voxatest_button = Gtk.Button(
+            label=voxatest_install.button_label(voxatest_install.voxatest_installed()),
+            valign=Gtk.Align.CENTER,
+        )
+        voxatest_button.connect("clicked", lambda *_: self.show_voxatest())
+        voxatest_row.add_suffix(voxatest_button)
+        help_group.add(voxatest_row)
+        dialog.add(help_page)
 
         dialog.connect(
             "closed",

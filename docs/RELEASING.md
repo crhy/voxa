@@ -12,6 +12,7 @@ Everything else follows it:
 | AppStream (`io.github.crhy.voxa.metainfo.xml`) | the newest `<release>` must equal it (checked) |
 | Release tag | must be `v<APP_VERSION>` (checked when a tag is pushed) |
 | Flatpak bundle | named `Voxa-<version>-x86_64.flatpak` (derived) |
+| VoxaTest Flatpak bundle | named `VoxaTest-<version>-x86_64.flatpak` (derived, vrep0r) |
 
 `python tools/release_check.py` validates all of this, needs nothing installed, and is
 run by the test suite and by CI. It fails the build if anything disagrees:
@@ -20,6 +21,7 @@ run by the test suite and by CI. It fails the build if anything disagrees:
 python tools/release_check.py                 # validate
 python tools/release_check.py --tag v0.1.8    # also validate a tag
 python tools/release_check.py --print artifact  # Voxa-0.1.8-x86_64.flatpak
+python tools/release_check.py --print voxatest-artifact  # VoxaTest-0.1.8-x86_64.flatpak
 ```
 
 ## Cutting a release
@@ -29,10 +31,10 @@ python tools/release_check.py --print artifact  # Voxa-0.1.8-x86_64.flatpak
    `<releases>` list (newest first).
 3. Run the tests and `python tools/release_check.py`.
 4. Merge, then tag the commit `v<version>` and push the tag. CI validates the tag against
-   the version, builds the Flatpak, and attaches `Voxa-<version>-x86_64.flatpak` to the
-   GitHub release. Publication waits for both test jobs and a successful update
-   repository deployment. Monitor the tagged workflow through completion, then
-   verify the release attachment and the live update repository.
+   the version, builds both Flatpaks, and attaches `Voxa-<version>-x86_64.flatpak` and
+   `VoxaTest-<version>-x86_64.flatpak` to the GitHub release. Publication waits for both
+   test jobs and a successful update repository deployment. Monitor the tagged workflow
+   through completion, then verify the release attachments and the live update repository.
 
 ## Where updates come from
 
@@ -56,3 +58,18 @@ from a bundle installed before then will fail with a "could not load summary" me
 After the first publish, test in this order: first installation from the bundle, an update
 to a newer bundle, downgrade/rollback expectations, AppStream metadata, screenshots and icons.
 The repository is currently **unsigned**; adding a GPG key is a follow-up (issue #7 section 22).
+
+## VoxaTest
+
+VoxaTest (`io.github.crhy.voxatest`) is built by the same workflow (the `flatpak-voxatest`
+job, same runner pattern as Voxa's) and attached to every `v*` release next to Voxa's
+bundle. It does not use the update repository above: its update channel is the signed
+Spaced Bazaar remote (`spaced-github`), which Voxa's "Install VoxaTest" button adds from
+`https://crhy.github.io/spacedbazaar/spaced-github.flatpakrepo` and installs from.
+
+For that to carry VoxaTest, the Bazaar catalog (crhy/spacedbazaar,
+`catalog/crhy-flatpaks.json`) needs a VoxaTest entry: id `io.github.crhy.voxatest`,
+repository `crhy/voxa`, asset pattern `VoxaTest-*-x86_64.flatpak`. Claude adds that entry
+in crhy/spacedbazaar — a separate repository, never edited from here. Until it exists the
+remote carries no VoxaTest ref, so the in-app install fails with flatpak's own "no
+matches" message; the release attachment above is what makes the catalog entry possible.
