@@ -181,3 +181,42 @@ def test_transcribe_biases_whisper_towards_the_wake_word(monkeypatch) -> None:
     # with no hotword given the token stays None (nothing forced)
     service.transcribe(b"\x00\x00" * 8, "en", "")
     assert service._model.kwargs["hotwords"] is None
+
+
+def test_a_load_that_tried_cuda_and_landed_on_the_processor_flags_the_fallback(monkeypatch) -> None:
+    """vdict1 step 6: the field report was a silent CPU fallback. A load whose
+    attempts include a card but whose success lands on the processor says so via
+    fell_back_to_cpu, so the window can tell the owner in field words."""
+
+    class CudaFailsModel:
+        def __init__(self, model_name: str, **kwargs) -> None:
+            if kwargs.get("device") == "cuda":
+                raise RuntimeError("CUDA out of memory")
+            self.model_name = model_name
+
+        def transcribe(self, _audio, **_kwargs):
+            return [], None
+
+    monkeypatch.delenv("VOXA_DEVICE", raising=False)
+    monkeypatch.delenv("VOICE2TEXT_DEVICE", raising=False)
+    monkeypatch.setenv("VOXA_FORCE_CUDA", "1")
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=CudaFailsModel))
+    from voxa.hardware import GpuUsage
+    monkeypatch.setattr("voxa.transcription._auto_cuda_card",
+                        lambda: (0, GpuUsage(0.0, 0.0, 4.0)))
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("base", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    assert service.backend.startswith("cpu")
+    assert service.fell_back_to_cpu is True
+
+
+def test_a_pure_cpu_load_never_flags_the_fallback(monkeypatch) -> None:
+    install_fake_whisper(monkeypatch)
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("base", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    assert service.fell_back_to_cpu is False

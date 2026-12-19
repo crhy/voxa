@@ -26,6 +26,64 @@ def recommend_whisper(gpu_usable: bool, cpu_threads: int, ram_gb: float | None) 
     return "base"
 
 
+# vdict1 (issue #188 cause 1), field-measured 2026-12-19 on the laptop the issue
+# came from (RTX 3050 Ti Laptop 4 GB): Whisper on CUDA with int8_float16 peaks
+# at 1.2-1.3 GB for turbo and is the only model that hears the wake word in the
+# benchmark clip. The smaller rungs were not measured separately; they scale
+# with the same parameter-count ratios as the RTF cost table above (small 244M,
+# base 74M against turbo's 809M).
+GPU_UPGRADE_TURBO_VRAM_GB = 1.3
+GPU_UPGRADE_LADDER = ("turbo", "small")  # tried biggest first; base is the floor
+
+
+def gpu_upgrade_need_gb(model: str) -> float:
+    """The VRAM a Whisper model peaks at on a graphics card, in GB (vdict1's field measurement)."""
+    return GPU_UPGRADE_TURBO_VRAM_GB * COST_VS_TINY[model] / COST_VS_TINY["turbo"]
+
+
+def gpu_upgrade_fits(model: str, free_vram_gb: float | None) -> bool:
+    """True when a card's free VRAM holds the model with headroom for what grows
+    after the measured peak. Free VRAM that could not be read counts as room -
+    the loader's own rule (transcription._gpu_has_room)."""
+    if free_vram_gb is None:
+        return True
+    from .hardware import MEASURED_HEADROOM
+
+    return free_vram_gb >= gpu_upgrade_need_gb(model) * MEASURED_HEADROOM
+
+
+def gpu_upgrade_whisper(free_vram_gb: float | None, failed: str = "") -> str:
+    """The Whisper model a GPU machine with an untouched default should run: the
+    largest of the ladder that fits the card's free VRAM with headroom, minus a
+    model a past attempt already failed with (issue #188: recorded, not retried
+    every launch). Base is the floor and is never upgraded away from."""
+    for model in GPU_UPGRADE_LADDER:
+        if model != failed and gpu_upgrade_fits(model, free_vram_gb):
+            return model
+    return "base"
+
+
+def whisper_untouched(model: str, user_picked: bool) -> bool:
+    """True when the machine still runs the shipped default and the user never
+    chose a model by hand: only then may the GPU upgrade replace it (issue #188).
+    A config without the user-picked marker that still holds "base" is untouched."""
+    return model == "base" and not user_picked
+
+
+def gpu_upgrade_fallback(model: str, backend: str, previous: str) -> str | None:
+    """What to run after a GPU upgrade load landed somewhere it should not have,
+    or None when the load is fine as it is. ``backend`` is what the loader
+    reported ("cuda/..." or "cpu/..."). A GPU upgrade that ended up on the
+    processor with a model too heavy for it falls back to ``previous`` - the
+    untouched default - rather than running turbo on the CPU, where the field
+    measured 20-32 s turns (issue #188)."""
+    if backend.startswith("cuda"):
+        return None
+    if is_too_heavy(model, gpu_usable=False):
+        return previous
+    return None
+
+
 def is_too_heavy(model: str, gpu_usable: bool) -> bool:
     return not gpu_usable and model in HEAVY_ON_CPU
 

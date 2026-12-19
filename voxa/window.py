@@ -146,7 +146,14 @@ from .listening_mixin import ScriptedListeningMixin  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
 from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
-from .ollama import OllamaClient, OllamaError, disk_models, installed_choice, strip_reasoning  # noqa: E402
+from .ollama import (  # noqa: E402
+    OllamaClient,
+    OllamaError,
+    disk_models,
+    installed_choice,
+    set_hearing_on_gpu,
+    strip_reasoning,
+)
 from .onset import level_dbfs, power_dbfs  # noqa: E402
 from .ownspeech import OwnSpeech  # noqa: E402
 from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
@@ -165,7 +172,7 @@ from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable
 from .teardown_mixin import TeardownMixin  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
-from .transcription import WhisperService  # noqa: E402
+from .transcription import WhisperService, _hearing_card_free_vram_gb  # noqa: E402
 from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
 from .ui.avatars import describe_characters, find_character, get_avatar, is_default_voice_name  # noqa: E402
@@ -193,6 +200,10 @@ log = logging.getLogger("voxa.window")
 # larger) model the user picked for real dictation — that one only has to
 # run once per turn, after the wake word is actually heard.
 WAKE_WHISPER_MODEL = "tiny"
+# vdict1: the hearing model loads first and the big brain waits for it, so the
+# two never compete for the same card (issue #188's OOM). This is how long the
+# brain's warm-up waits for the hearing load before giving up and going anyway.
+BRAIN_WARMUP_AFTER_HEARING_SECONDS = 60.0
 # How long a number or a station name is taken as the answer to the open station list.
 RADIO_CHOICE_SECONDS = 45.0
 MEDIA_START_TOOLS = frozenset({"play_radio", "play_tv", "play_music", "play_video", "play_youtube"})
@@ -380,6 +391,12 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         self._apply_appearance()
         self.whisper = WhisperService()
         self.wake_whisper = WhisperService()
+        # vdict1 (issue #188): while a GPU upgrade load is in flight this holds
+        # (previous model, upgrade target); None otherwise. The hearing model's
+        # load attempt also sets _hearing_load_done, so the small brain waits for
+        # Whisper's VRAM share before Ollama is asked to load (requirement 5).
+        self._gpu_upgrade: tuple[str, str] | None = None
+        self._hearing_load_done = threading.Event()
         # Task vx32: Maggie's voice server is steered onto the chosen card the
         # same way the brain and the face are. The provider is asked at every
         # start, so a change reaches the next start without restarting Voxa.
@@ -675,7 +692,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         self._refresh_devices()
         self._refresh_ollama_models()
         self._detect_hardware_async()
-        self._load_whisper(self.settings.whisper_model)
+        self._start_whisper_fit()
         self._load_wake_whisper()
         self._start_ai_server_async()
 
@@ -1895,7 +1912,10 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
             # to be pickable on its own (crhy/voxa#9).
             cards = detect_gpus()
             has_gpu = source == "GPU VRAM"
-            reserved = reserved_gpu_gb(self.settings.face_mode, True) if has_gpu else 0.0
+            reserved = (
+                reserved_gpu_gb(self.settings.face_mode, True, total_vram_gb=available_gb)
+                if has_gpu else 0.0
+            )
             # Show something immediately from the built-in or cached catalog,
             # so the suggestion never waits on the network.
             catalog = load_catalog()
@@ -2056,7 +2076,7 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
         if backend == "ollama" and generation is not None:
             # Ollama answered (a live list): online even if the 5 s start-up wait gave up; load the brain now.
             server_status = SERVER_READY
-            self._query.warm_up_once(self.settings.ollama_model)
+            self._warm_up_brain_after_hearing()
         status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
         # told to run on, next to the dot. Strata runs elsewhere, so it says nothing.
@@ -2201,6 +2221,33 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
 
 
 
+    def _start_whisper_fit(self) -> None:
+        """The hearing model at startup (issue #188 cause 1).
+
+        A GPU machine that never chose a Whisper model gets the largest one its
+        card can hold - turbo when it fits the free VRAM with headroom for the
+        Ollama model in use, else small, else base - loaded through the same
+        path as any other choice. Every other machine loads exactly what the
+        settings say, as before. The card probe runs off the GTK thread, so the
+        load starts a moment later than the direct call used to."""
+
+        def worker() -> None:
+            model = self.settings.whisper_model
+            try:
+                gpu, _threads, _ram = speechfit.detect()
+                if gpu and speechfit.whisper_untouched(model, self.settings.whisper_user_picked):
+                    free = _hearing_card_free_vram_gb()
+                    target = speechfit.gpu_upgrade_whisper(
+                        free, failed=self.settings.whisper_upgrade_failed)
+                    if target != model:
+                        self._gpu_upgrade = (model, target)
+                        model = target
+            except Exception as exc:  # noqa: BLE001 - a failed probe must not block the default load
+                logging.warning("gpu whisper upgrade probe failed: %s", exc)
+            idle(self._load_whisper, model)
+
+        threading.Thread(target=worker, name="whisper-fit", daemon=True).start()
+
     def _load_whisper(self, model_name: str) -> None:
         self._set_status(f"Loading Whisper {model_name}…", busy=True)
         self._start_progress()
@@ -2216,11 +2263,45 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
     def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None, note: str = "") -> bool:
         if generation is not None and not self._whisper_generation.is_current(generation):
             return False
-        self.settings.whisper_model = name
+        self._hearing_load_done.set()
+        # vdict1 step 8: from here the brain's requests know whether the hearing
+        # model holds a card, and size themselves to what Whisper left behind.
+        set_hearing_on_gpu(backend.startswith("cuda"))
+        upgrade, self._gpu_upgrade = self._gpu_upgrade, None
+        fallback = None
+        if upgrade is not None and upgrade[1] == name:
+            # vdict1: the startup probe picked this model for the card. It either
+            # landed on CUDA (say so once) or landed on the processor too heavy
+            # to be comfortable (record the failure, go back to the default).
+            fallback = speechfit.gpu_upgrade_fallback(name, backend, upgrade[0])
+            if fallback is not None:
+                self._record_gpu_upgrade_failed(name)
+        self.settings.whisper_model = fallback or name
         transcribe_file.transcriber = lambda pcm: self.whisper.transcribe(pcm, self.settings.language)
         self.config_store.save(self.settings)
         self._stop_progress()
         self._set_status(f"Ready — Whisper {name} on {backend}" + (f" ({note})" if note else ""))
+        self._barge_trace("whisper-device", model=name, device=self._hearing_device())
+        if self.whisper.fell_back_to_cpu:
+            # vdict1 step 6 (issue #188): the load tried a card and landed on
+            # the processor anyway. Say so once, in the field report's words.
+            self._toast("Speech recognition fell back to the processor; it will be slow.")
+        if fallback is not None:
+            self._toast(f"Whisper {name} does not suit this computer — going back to Whisper {fallback}.")
+            idle(self._load_whisper, fallback)
+            return False
+        if upgrade is not None and backend.startswith("cuda"):
+            # vdict1 step 2: the one-time toast AND spoken note for the upgrade.
+            upgrade_note = speechfit.spoken_note(upgrade[0], name)
+            self._toast(upgrade_note)
+            self.speech.speak(
+                upgrade_note,
+                self.settings.tts_rate,
+                self._reply_voice(),
+                on_started=lambda: None,
+                on_done=lambda: None,
+                on_error=lambda error: None,
+            )
         if self._activate_when_ready:
             # ACTIVE was pressed while the model loaded: start listening by itself now.
             self._activate_when_ready = False
@@ -2479,12 +2560,48 @@ class MainWindow(IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListe
     def _on_whisper_error(self, error: str, generation: int | None = None) -> bool:
         if generation is not None and not self._whisper_generation.is_current(generation):
             return False
+        self._hearing_load_done.set()
+        # A load that failed leaves whatever was resident before it in place.
+        set_hearing_on_gpu(self.whisper.backend.startswith("cuda"))
         self._stop_progress()
+        upgrade = self._gpu_upgrade
+        if upgrade is not None:
+            # vdict1: the startup probe's model could not load at all. Record the
+            # failure so a later launch skips it, and bring up the untouched
+            # default - a machine with no hearing model is worse than a slow one.
+            self._gpu_upgrade = None
+            self._record_gpu_upgrade_failed(upgrade[1])
+            self._toast(f"Whisper {upgrade[1]} could not load — going back to Whisper {upgrade[0]}.")
+            idle(self._load_whisper, upgrade[0])
+            return False
         self._set_status("Whisper could not be loaded.")
         self._activate_when_ready = False
         self.assistant_model.set_state(AssistantState.OFFLINE, f"Speech model failed — {error}")
         self._toast(error)
         return False
+
+    def _record_gpu_upgrade_failed(self, model: str) -> None:
+        """Remember a GPU upgrade attempt that did not stick, so the next launch
+        does not try it again (issue #188: recorded, not retried every launch)."""
+        self.settings.whisper_upgrade_failed = model
+        self.config_store.save(self.settings)
+
+    def _warm_up_brain_after_hearing(self) -> None:
+        """Load the Ollama brain once the hearing model has settled (vdict1).
+
+        The field failure (issue #188) was two brains resident at once: Ollama's
+        model and the Whisper upgrade competing for one card, which ended in a
+        CUDA out-of-memory and a silent fall back to the CPU. The hearing load
+        starts first and signals here when it is done - success or failure - so
+        the brain goes up after it, on the card the hearing model left free."""
+
+        def worker() -> None:
+            self._hearing_load_done.wait(timeout=BRAIN_WARMUP_AFTER_HEARING_SECONDS)
+            if getattr(self, "_closing", False):
+                return
+            idle(self._query.warm_up_once, self.settings.ollama_model)
+
+        threading.Thread(target=worker, name="brain-warmup", daemon=True).start()
 
     def _on_record_toggled(self, button: Gtk.ToggleButton) -> None:
         if button.get_active() and not self.listening:

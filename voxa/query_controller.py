@@ -752,6 +752,11 @@ class QueryController:
 
         def worker() -> None:
             try:
+                # One brain resident (issue #188 requirement 5): the previous
+                # Ollama model leaves memory before the new one is asked to
+                # load, so a 4 GB card is not left holding two of them.
+                if hasattr(client, "unload_others"):
+                    client.unload_others(model)
                 client.generate_stream(
                     model=model,
                     prompt="hi",

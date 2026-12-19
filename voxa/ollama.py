@@ -199,6 +199,36 @@ SMALL_BRAIN_STREAM_SECONDS = 180.0
 _SMALL_BRAIN_SIZES: dict[str, int] = {}
 _SMALL_BRAIN_STREAMED: set[str] = set()
 
+# Task vdict1 step 8 (issue #188's second field run): with the hearing model
+# resident on a card, Ollama's own layer fit takes whatever is left and the
+# hearing model is what OOMs. While the hearing model holds a card, every brain
+# request carries a num_gpu sized to the video memory Whisper left minus this
+# margin - the field-verified shape of the num_gpu 20 / 1.74 GB workaround on
+# the RTX 3050 Ti 4 GB. Per-process for the same reason as the caches above:
+# Voxa builds a fresh client per request (backend.client_for).
+BRAIN_VRAM_MARGIN_BYTES = 300 * 1024 * 1024
+
+_HEARING_ON_GPU = False
+# The sized layer count per model, held for the process: the first sized request
+# reads the live free VRAM (Whisper resident, brain not yet loaded), and a
+# resident brain is then never re-fitted smaller on the next turn - free VRAM
+# already includes the brain itself by then.
+_HEARING_NUM_GPU: dict[str, int] = {}
+
+
+def set_hearing_on_gpu(on_gpu: bool) -> None:
+    """Record whether the hearing model is resident on a graphics card.
+
+    The window says this once its Whisper load settles; the Ollama client reads
+    it on every request, because a fresh client is built per request and the
+    hearing state belongs to the process, not to a client."""
+    global _HEARING_ON_GPU
+    _HEARING_ON_GPU = bool(on_gpu)
+
+
+def hearing_on_gpu() -> bool:
+    return _HEARING_ON_GPU
+
 
 def _small_brain_model_key(name: str) -> str:
     """Tag-normalise a model name: an untagged name is Ollama's ``:latest``."""
@@ -304,6 +334,61 @@ class OllamaClient:
         if size is None:
             return True
         return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+
+    def _hearing_aware_num_gpu(self, model: str) -> int | None:
+        """The layer count that fits in the video memory the hearing model left,
+        or None when the machine's own figures are unreadable (task vdict1 step 8).
+
+        Sized once per model and held: Ollama's default fit would take the rest
+        of the card and leave the hearing model nothing (issue #188's second
+        field run). A model whose layer count or size Ollama will not report
+        keeps today's behaviour."""
+        key = _small_brain_model_key(model)
+        held = _HEARING_NUM_GPU.get(key)
+        if held is not None:
+            return held
+        free = [bytes_free for bytes_free in hardware.free_gpu_vram_bytes() if bytes_free is not None]
+        if not free:
+            return None
+        budget = max(free) - BRAIN_VRAM_MARGIN_BYTES
+        if budget <= 0:
+            layers = 0
+        else:
+            blocks = self._model_block_count(model)
+            size = self._small_brain_size_bytes(model)
+            if not blocks or not size:
+                return None
+            layers = max(1, min(blocks, int(budget * blocks / size)))
+        _HEARING_NUM_GPU[key] = layers
+        return layers
+
+    def _model_block_count(self, model: str) -> int | None:
+        """The layer count the model's own manifest reports (the ``*.block_count``
+        entry of ``/api/show``), None when Ollama does not say."""
+        payload = json.dumps({"model": model}).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}/api/show",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with open_url(request, timeout=self.timeout) as response:
+                reply = json.load(response)
+        except (OSError, http.client.HTTPException, ValueError):
+            return None
+        model_info = reply.get("model_info", {}) if isinstance(reply, dict) else {}
+        if not isinstance(model_info, dict):
+            return None
+        counts: list[int] = []
+        for key, value in model_info.items():
+            if not str(key).endswith(".block_count"):
+                continue
+            try:
+                counts.append(int(value))
+            except (TypeError, ValueError):
+                continue
+        return max(counts) if counts else None
 
     def _small_brain_size_bytes(self, model: str) -> int | None:
         """The installed size Ollama reports for ``model``, read once per model."""
@@ -457,9 +542,14 @@ class OllamaClient:
             # keeps short spoken answers factual and repeatable.
             "options": {"num_predict": num_predict, "temperature": 0.2},
         }
-        if not self._small_brain_request_on_gpu(model):
-            # The GPUs cannot hold this brain: every request says so, before
-            # Ollama starts fitting layers, spills and aborts the load (vx04).
+        hearing_layers = self._hearing_aware_num_gpu(model) if hearing_on_gpu() else None
+        if hearing_layers is not None:
+            # Task vdict1 step 8 (issue #188): the hearing model holds the card,
+            # so the brain rides only on the video memory Whisper left behind.
+            body["options"]["num_gpu"] = hearing_layers
+        elif not self._small_brain_request_on_gpu(model):
+            # The GPUs can't hold this brain: every request says so, before
+            # Ollama starts fitting layers, spilling and aborting the load (vx04).
             body["options"]["num_gpu"] = 0
         stream_timeout = self._small_brain_timeout(model)
         if chat:
@@ -658,6 +748,22 @@ class OllamaClient:
 
     def is_model_loaded(self, model: str) -> bool | None:
         """True when ``model`` is resident in memory, False when it is not, None when unknown."""
+        models = self._ps_payload()
+        if models is None:
+            return None
+        wanted = model.strip()
+        wanted_base = wanted.removesuffix(":latest")
+        for item in models:
+            if not isinstance(item, dict):
+                continue
+            for key in ("name", "model"):
+                value = str(item.get(key, ""))
+                if value == wanted or value.removesuffix(":latest") == wanted_base:
+                    return True
+        return False
+
+    def _ps_payload(self) -> list | None:
+        """The ``/api/ps`` model list, or None when it could not be read."""
         request = urllib.request.Request(f"{self.base_url}/api/ps", method="GET")
         try:
             with open_url(request, timeout=2.0) as response:
@@ -670,15 +776,50 @@ class OllamaClient:
         if not isinstance(payload, dict):
             return None
         models = payload.get("models", [])
-        if not isinstance(models, list):
-            return None
-        wanted = model.strip()
-        wanted_base = wanted.removesuffix(":latest")
-        for item in models:
+        return models if isinstance(models, list) else None
+
+    def resident_models(self) -> list[str]:
+        """The names of the models Ollama currently holds in memory; empty when
+        the listing is unreadable (issue #188: the budget has to know what else
+        is on the card before it loads anything)."""
+        payload = self._ps_payload()
+        if payload is None:
+            return []
+        names: list[str] = []
+        for item in payload:
             if not isinstance(item, dict):
                 continue
             for key in ("name", "model"):
-                value = str(item.get(key, ""))
-                if value == wanted or value.removesuffix(":latest") == wanted_base:
-                    return True
-        return False
+                value = str(item.get(key, "")).strip()
+                if value:
+                    names.append(value)
+                    break
+        return names
+
+    def unload(self, model: str) -> None:
+        """Ask Ollama to forget a resident model at once (``keep_alive: 0``), so
+        its memory is free for the load that follows. Best effort: an unload
+        that fails must never break the load it was making room for."""
+        payload = json.dumps({"model": model, "keep_alive": 0}).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with open_url(request, timeout=self.timeout) as response:
+                response.read()
+        except Exception:  # noqa: BLE001 - unloading is a courtesy, never a failure
+            pass
+
+    def unload_others(self, keep: str) -> None:
+        """Keep at most ONE brain resident (issue #188 requirement 5): unload
+        every model Ollama holds besides ``keep``. The field case had
+        qwen3.5:0.8b and qwen2.5:0.5b side by side on a 4 GB card, and Whisper
+        turbo OOMed between them. The big brain on its own server is not an
+        Ollama model and is untouched here."""
+        keep_base = keep.strip().removesuffix(":latest")
+        for name in self.resident_models():
+            if name.strip().removesuffix(":latest") != keep_base:
+                self.unload(name)

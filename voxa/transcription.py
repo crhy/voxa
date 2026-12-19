@@ -59,6 +59,32 @@ def _gpu_has_room(sample=None) -> bool:
         return True
 
 
+def _hearing_card_free_vram_gb() -> float | None:
+    """Free VRAM on the card Whisper would load onto, in GB; None when no card's
+    memory can be read. The same nvidia-smi/rocm-smi probe the loader's own room
+    check uses (task vx06's card pick), so the GPU upgrade's budget (issue #188)
+    is measured on the card the model would really run on."""
+    card = _auto_cuda_card()
+    if card is None:
+        return None
+    _index, usage = card
+    return usage.memory_total_gb - usage.memory_used_gb
+
+
+def _cuda_compute_type(total_vram_gb: float | None) -> str:
+    """The compute type a CUDA Whisper load should use (vdict1, issue #188).
+
+    A 4 GB-class card gets int8 weights - about half the memory of the float16
+    default - because the field measurement (RTX 3050 Ti Laptop, 2026-12-19) is
+    what leaves room for turbo beside an Ollama brain there: 1.3 GB against the
+    2190 MiB the vx33 probe measured at compute_type=default. A card with room
+    to spare keeps the higher-precision default. A backend that refuses
+    int8_float16 falls through to the loader's own CPU attempt."""
+    if total_vram_gb is not None and total_vram_gb <= 4.5:
+        return "int8_float16"
+    return "default"
+
+
 def _auto_cuda_card():
     """The card Whisper should try first in "auto", and how busy it is.
 
@@ -155,6 +181,14 @@ class WhisperService:
         self._model: Any | None = None
         self._cuda_index: int | None = None  # the card the loaded model is on (None: CPU or default)
         self._model_name = ""
+        # What the last successful load actually reported ("cuda/..." or "cpu/..."):
+        # issue #188 wants the device IN USE in the logs and the turn's meta, not the
+        # machine's detected hardware. "" before any load has finished.
+        self._backend = ""
+        # vdict1 (issue #188 step 6): True when the last load tried a CUDA card
+        # and landed on the processor anyway - a CUDA OOM used to end in a
+        # silent CPU run, and the field report needs it said out loud, once.
+        self._fell_back_to_cpu = False
         self._load_generation = 0
         # Issue #72, task v11d: the LAST transcription's own confidence figures (per-segment
         # no_speech_prob / avg_logprob / compression_ratio), so the caller's hallucination guard
@@ -165,6 +199,20 @@ class WhisperService:
     def model_name(self) -> str:
         with self._lock:
             return self._model_name
+
+    @property
+    def backend(self) -> str:
+        """Where the loaded model ACTUALLY runs, as the loader reported it
+        ("cuda/..." or "cpu/..."); "" while no load has finished (issue #188)."""
+        with self._lock:
+            return self._backend
+
+    @property
+    def fell_back_to_cpu(self) -> bool:
+        """True when the last load tried a CUDA card and still landed on the
+        processor (issue #188 step 6) - the caller says so out loud, once."""
+        with self._lock:
+            return self._fell_back_to_cpu
 
     @property
     def ready(self) -> bool:
@@ -219,7 +267,7 @@ class WhisperService:
                 if saved in ("", "auto"):
                     card = _auto_cuda_card()
                     if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
-                        attempts = [("cuda", card[0], "default")]
+                        attempts = [("cuda", card[0], _cuda_compute_type(card[1].memory_total_gb))]
                         log.info("whisper: cuda:%d (most free VRAM)", card[0])
                     else:
                         attempts = []
@@ -237,14 +285,14 @@ class WhisperService:
                         )
                         card = _auto_cuda_card()
                         if _cuda_compute_usable() and card is not None and _gpu_has_room(card[1]):
-                            attempts = [("cuda", card[0], "default")]
+                            attempts = [("cuda", card[0], _cuda_compute_type(card[1].memory_total_gb))]
                             log.info("whisper: cuda:%d (saved card missing)", card[0])
                         else:
                             attempts = []
                             note = f"{note}; no card has room, so speech recognition runs on the processor"
                         attempts.append(("cpu", None, "int8"))
                     elif card is not None and _cuda_compute_usable() and _gpu_has_room(card[1]):
-                        attempts = [("cuda", card[0], "default"), ("cpu", None, "int8")]
+                        attempts = [("cuda", card[0], _cuda_compute_type(card[1].memory_total_gb)), ("cpu", None, "int8")]
                         log.info("whisper: cuda:%d (chosen card)", card[0])
                     else:
                         attempts = [("cpu", None, "int8")]
@@ -280,6 +328,12 @@ class WhisperService:
                 self._model = model
                 self._cuda_index = loaded_index
                 self._model_name = model_name
+                self._backend = backend
+                # vdict1 step 6: a load that tried a card and still landed on
+                # the processor is the field report's silent-fallback case.
+                self._fell_back_to_cpu = backend.startswith("cpu") and any(
+                    device.startswith("cuda") for device, _index, _compute in attempts
+                )
             if note:
                 on_ready(model_name, backend, note)
             else:
