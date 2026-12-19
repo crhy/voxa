@@ -17,6 +17,7 @@ jobs:
       image: fedora:44
     outputs:
       artifact: ${{ steps.meta.outputs.artifact }}
+      voxatest-artifact: ${{ steps.meta.outputs.voxatest-artifact }}
     steps:
       - name: Install system libraries and tools
         run: |
@@ -29,7 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       # voxa.APP_VERSION is the single source of the version. This fails the build if
       # pyproject, the AppStream release entry or a release tag disagree with it, and
-      # derives the versioned bundle name (Voxa-<version>-x86_64.flatpak) used below.
+      # derives the versioned bundle names (Voxa-<version>-x86_64.flatpak and
+      # VoxaTest-<version>-x86_64.flatpak, vrep0r) used below.
       - name: Check release metadata
         id: meta
         shell: bash
@@ -41,6 +43,7 @@ jobs:
             python3 tools/release_check.py
           fi
           echo "artifact=$(python3 tools/release_check.py --print artifact)" >> "$GITHUB_OUTPUT"
+          echo "voxatest-artifact=$(python3 tools/release_check.py --print voxatest-artifact)" >> "$GITHUB_OUTPUT"
       - name: Install test tools
         run: |
           python3 -m venv --system-site-packages /opt/venv
@@ -63,8 +66,10 @@ jobs:
       - name: Validate AppStream, desktop file and Flatpak manifest
         run: |
           appstreamcli validate --no-net io.github.crhy.voxa.metainfo.xml
+          appstreamcli validate --no-net io.github.crhy.voxatest.metainfo.xml
           desktop-file-validate io.github.crhy.voxa.desktop
-          /opt/venv/bin/python -c "import yaml; yaml.safe_load(open('io.github.crhy.voxa.yml')); print('manifest parses')"
+          desktop-file-validate io.github.crhy.voxatest.desktop
+          /opt/venv/bin/python -c "import yaml; yaml.safe_load(open('io.github.crhy.voxa.yml')); yaml.safe_load(open('io.github.crhy.voxatest.yml')); print('manifests parse')"
 
   # The GTK-independent tests above skip the interface. This job runs the UI and
   # window tests for real on a virtual display. It uses a Fedora container because
@@ -178,6 +183,64 @@ jobs:
           path: voxa-repo
           include-hidden-files: true
 
+  # vrep0r: VoxaTest ships beside Voxa. Same runner pattern as the flatpak job,
+  # its own manifest; the bundle is attached to the release next to Voxa's. The
+  # update channel stays Voxa's own (above) plus the Spaced Bazaar remote, so this
+  # job does not prepare an update repository.
+  flatpak-voxatest:
+    needs: test
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compute Flatpak cache key
+        shell: bash
+        run: |
+          runtime=$(grep -m1 'runtime-version:' io.github.crhy.voxatest.yml | tr -d "' ")
+          hash=$(sha256sum io.github.crhy.voxatest.yml | cut -c1-16)
+          echo "cache-key=flatpak-builder-voxatest-${runtime}-${hash}" >> "$GITHUB_OUTPUT"
+        id: flatpak-cache
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: io.github.crhy.voxatest.yml
+          branch: master
+          repo-dir: voxatest-repo
+          build-bundle: false
+          upload-artifact: false
+          cache-key: ${{ steps.flatpak-cache.outputs.cache-key }}
+      - name: Create VoxaTest release bundle
+        run: >-
+          flatpak build-bundle
+          --arch=x86_64
+          --repo-url=https://crhy.github.io/voxa/flatpak-repo/
+          --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+          voxatest-repo
+          ${{ needs.test.outputs.voxatest-artifact }}
+          io.github.crhy.voxatest
+          master
+      - name: Verify bundle can be imported by current OSTree
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe=$(mktemp -d)
+          repo="$probe/repo"
+          checkout="$probe/checkout"
+          ostree init --repo="$repo" --mode=archive-z2
+          flatpak build-import-bundle --no-update-summary "$repo" "${{ needs.test.outputs.voxatest-artifact }}"
+          ref=app/io.github.crhy.voxatest/x86_64/master
+          ostree --repo="$repo" refs | grep -Fx "$ref"
+          ostree --repo="$repo" checkout --user-mode "$ref" "$checkout"
+          test -f "$checkout/export/share/metainfo/io.github.crhy.voxatest.metainfo.xml"
+          test -s "$checkout/export/share/icons/hicolor/256x256/apps/io.github.crhy.voxatest.png"
+          flatpak build-update-repo "$repo"
+      - name: Upload VoxaTest Flatpak bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxaTest-Flatpak
+          path: ${{ needs.test.outputs.voxatest-artifact }}
+
   # Publishes the update repository to https://crhy.github.io/voxa/flatpak-repo/ on release
   # tags. Requires Settings > Pages > Source = "GitHub Actions" (see docs/RELEASING.md).
   # A tag with a "-" (v0.1.13-rc1) is a pre-release: it never publishes the update channel.
@@ -219,7 +282,7 @@ jobs:
   # pages only when pages actually runs; a failed upstream still stops it.
   release:
     if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() && (needs.pages.result == 'success' || needs.pages.result == 'skipped')
-    needs: [test, gtk-tests, flatpak, pages]
+    needs: [test, gtk-tests, flatpak, flatpak-voxatest, pages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -227,16 +290,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Voxa-Flatpak
+      - uses: actions/download-artifact@v4
+        with:
+          name: VoxaTest-Flatpak
       - name: Determine release assets
         id: assets
         shell: bash
         run: |
           set -euo pipefail
           artifact='${{ needs.test.outputs.artifact }}'
-          files="$artifact"
+          voxatest_artifact='${{ needs.test.outputs.voxatest-artifact }}'
+          files="$artifact"$'\n'"$voxatest_artifact"
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             sha256sum "$artifact" > "$artifact.sha256"
-            files="$files"$'\n'"$artifact.sha256"
+            sha256sum "$voxatest_artifact" > "$voxatest_artifact.sha256"
+            files="$files"$'\n'"$artifact.sha256"$'\n'"$voxatest_artifact.sha256"
           fi
           {
             echo 'files<<ASSETS'

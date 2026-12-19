@@ -8,13 +8,15 @@ Everything else is derived from it or must agree with it:
 * the About dialog imports ``APP_VERSION``
 * the newest ``<release>`` in the AppStream metainfo must equal it
 * a release tag must be ``v<APP_VERSION>``
-* the Flatpak bundle is named ``Voxa-<version>-<arch>.flatpak``
+* the Flatpak bundles are named ``Voxa-<version>-<arch>.flatpak`` and
+  ``VoxaTest-<version>-<arch>.flatpak`` (vrep0r: VoxaTest ships beside Voxa)
 
 Standard library only, so it runs anywhere CI does before anything is installed:
 
     python tools/release_check.py                    # validate everything
     python tools/release_check.py --tag v0.1.2       # also validate a release tag
-    python tools/release_check.py --print artifact   # print the bundle file name
+    python tools/release_check.py --print artifact   # print the Voxa bundle file name
+    python tools/release_check.py --print voxatest-artifact  # the VoxaTest bundle name
 """
 
 from __future__ import annotations
@@ -52,6 +54,11 @@ def artifact_name(version: str, arch: str = DEFAULT_ARCH) -> str:
     return f"Voxa-{version}-{arch}.flatpak"
 
 
+def voxatest_artifact_name(version: str, arch: str = DEFAULT_ARCH) -> str:
+    """The VoxaTest bundle file name, e.g. VoxaTest-0.6.0-x86_64.flatpak (vrep0r)."""
+    return f"VoxaTest-{version}-{arch}.flatpak"
+
+
 def check(root: Path = ROOT, tag: str | None = None) -> list[str]:
     """Return a list of human-readable problems; empty means the metadata is consistent."""
     problems: list[str] = []
@@ -85,6 +92,20 @@ def check(root: Path = ROOT, tag: str | None = None) -> list[str]:
     if latest != version:
         problems.append(f"AppStream metainfo's newest release is {latest!r} but APP_VERSION is {version!r}")
 
+    # vrep0r: the VoxaTest bundle ships beside Voxa's on every release tag, so its
+    # build inputs must exist and carry the app id the install button installs.
+    if not (root / "io.github.crhy.voxatest.yml").is_file():
+        problems.append("io.github.crhy.voxatest.yml is missing; CI builds the VoxaTest bundle from it")
+    voxatest_metainfo = root / "io.github.crhy.voxatest.metainfo.xml"
+    if not voxatest_metainfo.is_file():
+        problems.append("io.github.crhy.voxatest.metainfo.xml is missing")
+    else:
+        voxatest_id = ET.parse(voxatest_metainfo).getroot().findtext("id")
+        if voxatest_id != "io.github.crhy.voxatest":
+            problems.append(
+                f"io.github.crhy.voxatest.metainfo.xml declares id {voxatest_id!r}, expected 'io.github.crhy.voxatest'"
+            )
+
     if tag is not None and tag != f"v{version}":
         problems.append(f"release tag {tag!r} does not match APP_VERSION (expected v{version})")
     return problems
@@ -94,7 +115,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tag", help="a git tag (such as v0.1.2) that must match the version")
     parser.add_argument("--arch", default=DEFAULT_ARCH)
-    parser.add_argument("--print", dest="show", choices=("version", "artifact"), help="print a value and exit")
+    parser.add_argument(
+        "--print",
+        dest="show",
+        choices=("version", "artifact", "voxatest-artifact"),
+        help="print a value and exit",
+    )
     args = parser.parse_args(argv)
 
     problems = check(tag=args.tag)
@@ -106,8 +132,13 @@ def main(argv: list[str] | None = None) -> int:
         print(app_version())
     elif args.show == "artifact":
         print(artifact_name(app_version(), args.arch))
+    elif args.show == "voxatest-artifact":
+        print(voxatest_artifact_name(app_version(), args.arch))
     else:
-        print(f"release metadata OK: version {app_version()}, bundle {artifact_name(app_version(), args.arch)}")
+        print(
+            f"release metadata OK: version {app_version()}, bundles {artifact_name(app_version(), args.arch)} "
+            f"and {voxatest_artifact_name(app_version(), args.arch)}"
+        )
     return 0
 
 
