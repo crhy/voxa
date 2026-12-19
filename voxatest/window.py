@@ -42,6 +42,7 @@ CATEGORY_NAMES = {
 CSS = """
 .vt-root { background: #14161c; color: #e9ecf3; }
 .vt-card { background: #1d2029; border-radius: 16px; padding: 18px 20px; }
+.vt-check-button { font-size: 17px; font-weight: 700; padding: 12px 16px; }
 .vt-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.6px; opacity: 0.55; }
 .vt-prompt { font-size: 23px; font-weight: 700; }
 .vt-reply { font-size: 15px; opacity: 0.86; }
@@ -117,6 +118,8 @@ class VoxaTestWindow(Adw.ApplicationWindow):
         self._line_buffer = ""
         self._tally = RunTally()
         self._errors = 0
+        self._checking = False
+        self._check_result: dict | None = None
         self._install_css()
         self._build_ui()
         if cases:
@@ -173,6 +176,16 @@ class VoxaTestWindow(Adw.ApplicationWindow):
             getattr(inner, f"set_margin_{side}")(16)
         inner.set_vexpand(True)
         root.append(inner)
+
+        self.check_button = Gtk.Button(label="Check my setup")
+        self.check_button.add_css_class("vt-check-button")
+        self.check_button.add_css_class("suggested-action")
+        self.check_button.set_tooltip_text(
+            "Measure this machine's microphone, speakers, echo cancellation, wake word and speed, "
+            "then save or send one anonymised report."
+        )
+        self.check_button.connect("clicked", self._on_check_setup)
+        inner.append(self.check_button)
 
         inner.append(self._build_score_card())
         inner.append(self._build_now_card())
@@ -384,7 +397,20 @@ class VoxaTestWindow(Adw.ApplicationWindow):
 
     def _note_event(self, event: dict) -> None:
         kind = event.get("event")
-        if kind == "case_start":
+        if kind == "check_step":
+            status = str(event.get("status", ""))
+            name = str(event.get("name", ""))
+            detail = str(event.get("detail", ""))
+            self._set_phase(
+                f"{name}: {detail}",
+                "pass" if status == "good" else ("fail" if status in ("needs_attention", "error") else ""),
+            )
+            self.status_label.set_text(f"Setup check — {name}: {detail}")
+            self.prompt_label.set_text(f"Setup check: {name}")
+            self.reply_label.set_text(detail)
+        elif kind == "check_done":
+            self._check_result = event
+        elif kind == "case_start":
             self._tally.total = int(event.get("total", 0) or 0)
             category = category_label(str(event.get("category", ""))).upper()
             self.now_eyebrow.set_text(f"TEST {event.get('index', '?')} OF {event.get('total', '?')}  ·  {category}")
@@ -460,6 +486,80 @@ class VoxaTestWindow(Adw.ApplicationWindow):
 
         dialog.connect("response", on_response)
         dialog.show()
+
+    def _on_check_setup(self, *_args) -> None:
+        """The one button: consent first (it plays sound and records), then the check."""
+        if self._proc is not None:
+            return
+        dialog = Adw.Dialog(title="Check my setup", content_width=560, content_height=400)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for setter in (box.set_margin_top, box.set_margin_bottom, box.set_margin_start, box.set_margin_end):
+            setter(18)
+        dialog.set_child(box)
+
+        heading = Gtk.Label(label="Check this machine's setup", xalign=0)
+        heading.add_css_class("vt-prompt")
+        box.append(heading)
+        explanation = Gtk.Label(
+            label=(
+                "This measures the microphone, the speakers, echo cancellation, the wake word and "
+                "the speed, one step at a time.\n\n"
+                "It plays short test voices at your current volume and records from the microphone. "
+                "VoxaTest never lowers the volume, and nothing is sent anywhere unless you press "
+                "Send on the report afterwards."
+            ),
+            wrap=True,
+            xalign=0,
+        )
+        box.append(explanation)
+        transcripts = Gtk.CheckButton(label="Include what was said in the report (transcripts)")
+        box.append(transcripts)
+
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        buttons.set_halign(Gtk.Align.END)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda *_args: dialog.close())
+        buttons.append(cancel)
+        start = Gtk.Button(label="Start check")
+        start.add_css_class("suggested-action")
+
+        def on_start(*_args: object) -> None:
+            dialog.close()
+            self._launch_check(include_transcripts=transcripts.get_active())
+
+        start.connect("clicked", on_start)
+        buttons.append(start)
+        box.append(buttons)
+        dialog.present(self)
+
+    def _launch_check(self, *, include_transcripts: bool) -> None:
+        cmd = [sys.executable, "-u", "-m", "voxatest", "check", "--yes"]
+        if include_transcripts:
+            cmd.append("--include-transcripts")
+        self._append_log(f"$ {' '.join(cmd)}\n")
+        self._check_result = None
+        self._checking = True
+        self._set_running(True)
+        self.now_eyebrow.set_text("SETUP CHECK")
+        self.prompt_label.set_text("Checking this machine's setup…")
+        self.reply_label.set_text("The first step measures the room's noise floor.")
+        self.start_button.set_sensitive(False)
+        self.check_button.set_sensitive(False)
+        try:
+            self._proc = Gio.Subprocess.new(
+                cmd,
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE,
+            )
+        except GLib.Error as exc:
+            self._proc = None
+            self._checking = False
+            self._set_running(False)
+            self._append_log(f"Failed to start the setup check: {exc}\n")
+            return
+        stdout = self._proc.get_stdout_pipe()
+        if stdout is not None:
+            self._read_stdout(stdout)
+        self._proc.wait_check_async(None, self._on_process_exited)
 
     def _on_start(self, *_args) -> None:
         if self._proc is not None:
@@ -569,6 +669,14 @@ class VoxaTestWindow(Adw.ApplicationWindow):
         self._read_stdout(stream)
 
     def _on_process_exited(self, proc: Gio.Subprocess, result: Gio.AsyncResult, *_args) -> None:
+        if self._checking:
+            self._checking = False
+            if proc is self._proc:
+                self._proc = None
+            self._set_running(False)
+            self.check_button.set_sensitive(True)
+            self._finish_check()
+            return
         tally = self._tally
         try:
             proc.wait_check_finish(result)
@@ -590,9 +698,32 @@ class VoxaTestWindow(Adw.ApplicationWindow):
         self._redraw()
         self._append_log(f"\n[{detail}]\n")
 
+    def _finish_check(self) -> None:
+        event = self._check_result
+        if event is None:
+            detail = "The setup check did not finish — see the run log."
+            self.status_label.set_text(detail)
+            self._append_log(f"[{detail}]\n")
+            return
+        summary = str(event.get("summary", "Setup check finished."))
+        self.status_label.set_text(summary)
+        self.now_eyebrow.set_text("SETUP CHECK DONE")
+        self.prompt_label.set_text(summary)
+        self.reply_label.set_text(str(event.get("verdict", "")))
+        self._set_phase("", "")
+        self._append_log(f"[{summary}]\n")
+        report_dir = str(event.get("report_dir", ""))
+        if report_dir and Path(report_dir).is_dir():
+            from .checkui import CheckReportDialog
+
+            CheckReportDialog(Path(report_dir)).present(self)
+        else:
+            self._toast(f"Setup check done, but no report folder was written ({report_dir or 'nothing'}).")
+
     def _set_running(self, running: bool) -> None:
         self._tally.running = running
         self.start_button.set_sensitive(not running)
+        self.check_button.set_sensitive(not running)
         self.stop_button.set_sensitive(running)
         self.cases_entry.set_sensitive(not running)
         self.limit_spin.set_sensitive(not running)
