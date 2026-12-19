@@ -318,7 +318,16 @@ class AudioCapture:
         self.tuning = output_tuning(self.output_class)
         self.epoch = 0
         self._recovery_until = 0.0
+        # Issue #157: ONE lock for the epoch swap. The watcher thread rebuilds the canceller and
+        # flushes the reference while the capture thread processes chunks; the lock makes the swap
+        # atomic with respect to a chunk: a chunk is processed entirely under the epoch it started
+        # with, and the replacement canceller is published (and the old one closed) in one hold.
+        self._epoch_lock = threading.RLock()
         self._device_watcher: DeviceWatcher | None = None
+        # Issue #158: the app ASKED for a watcher; stop() halts it but start() re-arms it, so a
+        # transient bus error + restart does not silently end device epochs for the session.
+        self._device_watch_wanted = False
+        self._device_watch_args: tuple[float, Any] | None = None
         # Task v11d (rhY's 21:48 note): the app wires a callback so EVERY epoch/device
         # change re-plays the pilot chirp instead of re-searching speech for the delay.
         self.on_epoch: Any = None
@@ -392,6 +401,7 @@ class AudioCapture:
         if self.reference_source and self.canceller is None and webrtc_available():
             # "webrtc" mode: one pipeline with both branches, no numpy canceller.
             if self._start_webrtc(gst, device_id, on_audio, on_level):
+                self._restore_device_watch()
                 return
         source = None
         if self.pulse_source:
@@ -430,6 +440,7 @@ class AudioCapture:
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::error", self._on_bus_error)
+        bus.connect("message::eos", self._on_bus_eos)  # issue #158: starvation reaches the app too
         self.pipeline = pipeline
         result = pipeline.set_state(gst.State.PLAYING)
         if result == gst.StateChangeReturn.FAILURE:
@@ -467,6 +478,9 @@ class AudioCapture:
         # stamped every window with the CaptureClock default of 0.0 - the whole reference window
         # sat the capture latency late. Read the driver's answer now, while the pipeline plays.
         self._remeasure_latency()
+        # Issue #158: this restart may have followed a bus-error stop(), which halted the device
+        # watcher; re-arm the epochs the app asked for (no-op when it never did).
+        self._restore_device_watch()
 
     def use_own_reference(self, timeline: RenderTimeline | None = None) -> None:
         """Take the reference from Voxa's own render instead of from any monitor (roadmap task 1).
@@ -535,6 +549,10 @@ class AudioCapture:
             log.info("device watcher unavailable: audio stays on its current epoch")
             return None
         self._device_watcher = watcher
+        # Issue #158: remember that the app wants a watcher (and how), so stop() + start() re-arms
+        # it after a transient bus error without the app having to ask again.
+        self._device_watch_wanted = True
+        self._device_watch_args = (poll_seconds, runner)
         # One synchronous read first: the very first output is not an epoch, it is what this
         # capture is, so the tuning (and AEC3's delay seed) is right from the first sentence.
         watcher.poll_once()
@@ -544,9 +562,23 @@ class AudioCapture:
         return None
 
     def stop_device_watch(self) -> None:
+        """Stop watching for good: the next :meth:`start` will NOT re-arm (the app said stop)."""
+        self._device_watch_wanted = False
+        self._halt_device_watch()
+
+    def _halt_device_watch(self) -> None:
+        """Stop the watcher's thread but remember the app wanted one (issue #158: start re-arms)."""
         watcher, self._device_watcher = self._device_watcher, None
         if watcher is not None:
             watcher.stop()
+
+    def _restore_device_watch(self) -> None:
+        """Issue #158: a transient bus error halts the watcher inside :meth:`stop`; a restart
+        re-arms it with the args the app last asked for, so Bluetooth/device epochs do not
+        silently stop firing for the rest of the session."""
+        if self._device_watch_wanted and self._device_watcher is None and self._device_watch_args is not None:
+            poll_seconds, runner = self._device_watch_args
+            self.start_device_watch(poll_seconds=poll_seconds, runner=runner)
 
     def _on_device_change(self, change: dict) -> None:
         """The watcher's callback: one device change, one explicit epoch."""
@@ -610,42 +642,48 @@ class AudioCapture:
                  "residual margin %.1f dB", self.epoch, reason, self.output_class,
                  "present" if self.tuning.echo_path_present else "absent",
                  self.tuning.delay_search_ms, self.tuning.residual_margin_db)
-        # 1. Flush the reference history: samples rendered into the OLD device's clock say nothing
-        #    about this one. Both reference kinds flush together (task 1's timeline and the ring).
-        if self.timeline is not None:
-            self.timeline.new_epoch(reason)
-        if self._ref_ring is not None:
-            self._ref_ring = ReferenceRing(REFERENCE_SECONDS * REFERENCE_RATE)
-        self._ref_anchor = None
-        # 2. Re-measure the latency before the first chunk of the new path is aligned.
-        self._remeasure_latency()
-        # 3. Recreate the canceller for the new path (one owner: the old one gives the path up
-        #    first), and restart the delay estimate - the delay itself is what changed.
-        self._recreate_canceller()
-        # The chain's delay machinery: an epoch is the only reset the learned delay ever gets
-        # (task 3 re-estimates, never rebuilds). ExactDelayLock holds the lock AND the fallback
-        # estimate, so dropping the lock drops both; ``_delay_tracker`` is the f137-era name of
-        # that estimate, cleared with it. The residual stage starts ungifted too: no delay of
-        # the old path may be handed to it.
-        self._delay_lock = None
-        self._echo_seed = None  # task v11d: the seed belongs to THIS path; a new chirp brings a new one
-        self._delay_tracker = None
-        self._residual_mask = (LockedResidualMask(rate=REFERENCE_RATE)
-                               if self._echo_mode == "voxa" else None)
-        self._delay_mic, self._delay_ref = [], []
-        self._delay_done = self.canceller is None
-        # Task v11c step 3: the old route's fitted travel says nothing about this one.
-        self._echo_travel = 0.0
-        self._echo_travel_logged = False
-        self._anchor = {"mic": [], "ref": [], "gap": 0, "done": False}
-        self._pilot = None
-        self._pilot_prominence = None
-        self._anchor_ms = None
-        # 4. The recovery window (handoff 6.2): no automatic commands from unqualified audio.
-        self._recovery_until = time.monotonic() + self.tuning.recovery_s
+        # Issue #157: the whole state transition happens in ONE hold of the epoch lock. The
+        # capture thread processes each chunk under the same lock (_on_sample), so a chunk sees
+        # either the old epoch's coherent state or the new one's - never a None or closed
+        # canceller, never the old canceller with the new epoch's flushed reference.
+        with self._epoch_lock:
+            # 1. Flush the reference history: samples rendered into the OLD device's clock say nothing
+            #    about this one. Both reference kinds flush together (task 1's timeline and the ring).
+            if self.timeline is not None:
+                self.timeline.new_epoch(reason)
+            if self._ref_ring is not None:
+                self._ref_ring = ReferenceRing(REFERENCE_SECONDS * REFERENCE_RATE)
+            self._ref_anchor = None
+            # 2. Re-measure the latency before the first chunk of the new path is aligned.
+            self._remeasure_latency()
+            # 3. Recreate the canceller for the new path (one owner: the old one gives the path up
+            #    first), and restart the delay estimate - the delay itself is what changed.
+            self._recreate_canceller()
+            # The chain's delay machinery: an epoch is the only reset the learned delay ever gets
+            # (task 3 re-estimates, never rebuilds). ExactDelayLock holds the lock AND the fallback
+            # estimate, so dropping the lock drops both; ``_delay_tracker`` is the f137-era name of
+            # that estimate, cleared with it. The residual stage starts ungifted too: no delay of
+            # the old path may be handed to it.
+            self._delay_lock = None
+            self._echo_seed = None  # task v11d: the seed belongs to THIS path; a new chirp brings a new one
+            self._delay_tracker = None
+            self._residual_mask = (LockedResidualMask(rate=REFERENCE_RATE)
+                                   if self._echo_mode == "voxa" else None)
+            self._delay_mic, self._delay_ref = [], []
+            self._delay_done = self.canceller is None
+            # Task v11c step 3: the old route's fitted travel says nothing about this one.
+            self._echo_travel = 0.0
+            self._echo_travel_logged = False
+            self._anchor = {"mic": [], "ref": [], "gap": 0, "done": False}
+            self._pilot = None
+            self._pilot_prominence = None
+            self._anchor_ms = None
+            # 4. The recovery window (handoff 6.2): no automatic commands from unqualified audio.
+            self._recovery_until = time.monotonic() + self.tuning.recovery_s
         # Task v11d (rhY's 21:48 note): on EVERY epoch/device change the app should re-play
         # the pilot chirp instead of letting speech re-search +-400 ms of reflections over
         # the new path. The app wires this (voxa/window.py); the capture side never renders.
+        # Outside the lock: the replay renders audio and must not hold the capture thread out.
         if self.on_epoch is not None:
             try:
                 self.on_epoch()
@@ -664,44 +702,108 @@ class AudioCapture:
         self._echo_mode = mode
 
     def _recreate_canceller(self) -> None:
-        """Build a fresh canceller of the mode the capture path asked for, with this output's delay."""
+        """Build a fresh canceller of the mode the capture path asked for, with this output's delay.
+
+        Issue #157: the replacement is built BEFORE the live one is touched, and the swap itself
+        happens under ``_epoch_lock`` (:meth:`_publish_canceller`): a chunk that arrives mid-swap
+        is still processed by the old canceller - never a None window, never a closed instance.
+        DTLN's two ONNX sessions are built on a builder thread, so neither the watcher thread nor
+        the capture thread pays for the load.
+        """
         mode = self._echo_mode
-        old, self.canceller = self.canceller, None
-        if old is not None:
-            release_aec_owner(old)
-            with contextlib.suppress(Exception):
-                old.close()  # AEC3 exposes close(); the NLMS path does not
+        old = self.canceller
+        generation = self.epoch
         if mode == "webrtc":
             # The GStreamer DSP owns this pipeline's echo path: an epoch restarts the pipeline
-            # instead (``start`` re-runs it), which is also what re-opens its probe.
-            self.canceller = None
+            # (``start`` re-runs it), which is also what re-opens its probe.
+            self._publish_canceller(None, old, mode=mode)
+            return
+        if mode == "dtln":
+            # Issue #72, task v11c: the epoch used to DROP the DTLN stage - every live route
+            # change quietly lost the echo path ("alignment unhealthy: audio unqualified"
+            # on every decision, delay_samples 0, no echo delay line). The neural stage is
+            # rebuilt like any other canceller; it owns its delay, so nothing is seeded. Two
+            # ONNX sessions take long enough that the watcher thread must not pay for them:
+            # build off-thread, publish under the lock when ready, old canceller live until then.
+            threading.Thread(target=self._build_and_publish_dtln, args=(old, generation),
+                             name="voxa-dtln-build", daemon=True).start()
+            return
+        if mode not in ("aec3", "voxa"):
+            # "off" (or anything unknown): this epoch has no numpy canceller to rebuild; as
+            # before, the old one is given up and the capture flags are left alone.
+            self._publish_canceller(None, old, mode=mode)
             return
         try:
-            if mode == "aec3":
-                # A2DP/HFP buffer hundreds of milliseconds on top of the room: seed AEC3 with the
-                # delay its estimator may expect (task 10's table). A normal output keeps today's
-                # blind start, because a wrong seed costs more than it saves.
-                self.canceller = Aec3Canceller(stream_delay_ms=int(self.tuning.aec3_seed_ms))
-            elif mode == "voxa":
-                self.canceller = EchoCanceller()
-            elif mode == "dtln":
-                # Issue #72, task v11c: the epoch used to DROP the DTLN stage - every live route
-                # change quietly lost the echo path ("alignment unhealthy: audio unqualified"
-                # on every decision, delay_samples 0, no echo delay line). The neural stage is
-                # rebuilt like any other canceller; it owns its delay, so nothing is seeded.
-                self.canceller = DtlnCanceller()
-            else:
-                self.canceller = None
-                return
+            canceller = self._build_canceller(mode)
         except Exception as exc:  # noqa: BLE001 - the microphone must survive a canceller failure
             log.warning("echo canceller could not restart (%s): raw microphone, degraded state", exc)
-            self.canceller = None
-        self._canceller_enabled = self.canceller is not None
-        self._canceller_logged = False
-        self._canceller_failures = 0
-        self.apply_clock_drift()
-        log.info("echo canceller reborn (epoch %d, mode %s): %s", self.epoch, mode,
-                 type(self.canceller).__name__)
+            self._publish_canceller(None, old, mode=mode)
+            return
+        self._publish_canceller(canceller, old, mode=mode)
+
+    def _build_canceller(self, mode: str) -> Any:
+        """Construct ONE canceller of ``mode`` without claiming ownership (the publish step claims).
+
+        A2DP/HFP buffer hundreds of milliseconds on top of the room: AEC3 is seeded with the delay
+        its estimator may expect (task 10's table); a normal output keeps the blind start, because
+        a wrong seed costs more than it saves. The NLMS path claims nothing, exactly as before.
+        """
+        if mode == "aec3":
+            return Aec3Canceller(stream_delay_ms=int(self.tuning.aec3_seed_ms), claim=False)
+        if mode == "voxa":
+            return EchoCanceller()
+        if mode == "dtln":
+            return DtlnCanceller(claim=False)
+        raise ValueError(f"no canceller for echo mode {mode!r}")
+
+    def _build_and_publish_dtln(self, old: Any, generation: int) -> None:
+        """The DTLN builder thread (issue #157): construct off the watcher/capture threads, then
+        publish under the epoch lock. A newer epoch meanwhile drops this build as stale."""
+        try:
+            canceller = self._build_canceller("dtln")
+        except Exception as exc:  # noqa: BLE001 - the microphone must survive a canceller failure
+            log.warning("echo canceller could not restart (%s): raw microphone, degraded state", exc)
+            self._publish_canceller(None, old, mode="dtln", generation=generation)
+            return
+        self._publish_canceller(canceller, old, mode="dtln", generation=generation)
+
+    def _publish_canceller(self, new: Any, old: Any, *, mode: str,
+                           generation: int | None = None) -> None:
+        """Swap the live canceller under ``_epoch_lock`` (issue #157).
+
+        The old canceller stays live and published until the new one is ready, ownership passes in
+        the same lock hold, and the old one is closed only AFTER the swap - so no chunk can see a
+        None window or process with a closed instance. ``generation`` is the epoch the replacement
+        was built for: a build that arrives after a newer epoch already published (or after the
+        mode replaced the canceller) is dropped without ever being published.
+        """
+        with self._epoch_lock:
+            if generation is not None and (self.epoch != generation or self.canceller is not old):
+                log.info("echo canceller built for epoch %d arrived late; epoch %d is already live",
+                         generation, self.epoch)
+                if new is not None:
+                    with contextlib.suppress(Exception):
+                        new.close()  # never published: give up whatever it holds, if anything
+                return
+            if old is not None:
+                release_aec_owner(old)
+            if new is not None:
+                kind = {"aec3": "aec3", "dtln": "dtln"}.get(mode)
+                if kind is not None:
+                    claim_aec_owner(new, kind)
+            self.canceller = new
+            if old is not None:
+                with contextlib.suppress(Exception):
+                    old.close()  # AEC3/DTLN expose close(); the NLMS path does not
+            if mode not in ("aec3", "voxa", "dtln"):
+                return  # "webrtc"/"off": no numpy canceller in this mode; the pipeline restart
+                # (or the app) owns these flags, exactly as the old early return left them
+            self._canceller_enabled = new is not None
+            self._canceller_logged = False
+            self._canceller_failures = 0
+            self.apply_clock_drift()
+            log.info("echo canceller reborn (epoch %d, mode %s): %s", self.epoch, mode,
+                     type(new).__name__)
 
     def _remeasure_latency(self) -> float | None:
         """Read the live capture latency again (an epoch may have changed the driver's buffer)."""
@@ -890,6 +992,7 @@ class AudioCapture:
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message::error", self._on_bus_error)
+        bus.connect("message::eos", self._on_bus_eos)  # issue #158: starvation reaches the app too
         result = pipeline.set_state(gst.State.PLAYING)
         if result == gst.StateChangeReturn.ASYNC:
             # Live sources report NO_PREROLL; anything else still pending gets 3 s to settle.
@@ -966,9 +1069,15 @@ class AudioCapture:
         # microphone sampled the first of these samples (roadmap task 1).
         self._last_arrival = time.monotonic()
 
-        if self.canceller is not None and self._canceller_enabled:
-            self._maybe_estimate_delay(pcm)
-        pcm = self._mix_or_passthrough(pcm)
+        # Issue #157: one chunk is processed entirely under the epoch lock, so a device change
+        # landing mid-chunk waits for this chunk to finish with the OLD epoch's coherent state;
+        # the swap (begin_epoch -> _publish_canceller) takes the same lock. A chunk never sees a
+        # None or closed canceller, and never mixes the old canceller with the new epoch's
+        # flushed reference. The app callbacks below run OUTSIDE the lock: they are the app's.
+        with self._epoch_lock:
+            if self.canceller is not None and self._canceller_enabled:
+                self._maybe_estimate_delay(pcm)
+            pcm = self._mix_or_passthrough(pcm)
 
         level = self._rms(pcm)
         try:
@@ -1019,42 +1128,49 @@ class AudioCapture:
 
     def _mix_or_passthrough(self, pcm: bytes) -> bytes:
         """Clean ``pcm`` against the reference when a canceller is active; never break recording."""
-        if self.canceller is None or not self._canceller_enabled:
+        # Issue #157: ONE canceller snapshot per chunk, taken under the epoch lock (re-entrant
+        # with _on_sample's hold). A concurrent epoch publishes its replacement only after this
+        # returns, so this chunk is processed entirely with the instance snapshotted here -
+        # never a None window, never an instance closed underneath it, never a mixture of the
+        # old canceller with the new epoch's flushed reference.
+        with self._epoch_lock:
+            canceller = self.canceller
+            if canceller is None or not self._canceller_enabled:
+                self._mic_counter += len(pcm) // 2
+                return pcm
+            window = self._reference_window(len(pcm) // 2)
+            if window is None:
+                self._mic_counter += len(pcm) // 2
+                return pcm
+            try:
+                self._note_mic_level(pcm)
+                if self.reference_via() == "timeline":
+                    self._ref_level = self._reference_rms(window)
+                    cleaned = clean_chunk(pcm, window, canceller)
+                else:
+                    cleaned = mix_chunk(pcm, self._ref_ring, self._mic_counter, canceller,
+                                        self._ref_anchor or 0)
+            except Exception as exc:  # noqa: BLE001 - recording must never break
+                # vfix4: one bad chunk is not a dead canceller. Count consecutive failures and keep
+                # the canceller alive so later chunks retry it; give up for the session only after
+                # many in a row (rc6 killed echo cancelling for the whole session on one IndexError).
+                self._canceller_failures += 1
+                if not self._canceller_logged:
+                    log.warning("echo canceller failed; using raw microphone: %s", exc)
+                    self._canceller_logged = True
+                if self._canceller_failures >= CANCELLER_FAILURE_LIMIT:
+                    log.warning("echo canceller failed %d chunks in a row; echo cancelling is off "
+                                "for this session", self._canceller_failures)
+                    self._canceller_enabled = False
+                self._mic_counter += len(pcm) // 2
+                return pcm
+            self._canceller_failures = 0
+            cleaned = self._residual_stage(cleaned, pcm, window)
+            # f173: stage the frame the joint double-talk gate will read on the hearing worker. No
+            # model runs here: the bytes plus the delay/margin/ERLE the canceller and mask measured.
+            self._note_joint_frame(cleaned, pcm, window)
             self._mic_counter += len(pcm) // 2
-            return pcm
-        window = self._reference_window(len(pcm) // 2)
-        if window is None:
-            self._mic_counter += len(pcm) // 2
-            return pcm
-        try:
-            self._note_mic_level(pcm)
-            if self.reference_via() == "timeline":
-                self._ref_level = self._reference_rms(window)
-                cleaned = clean_chunk(pcm, window, self.canceller)
-            else:
-                cleaned = mix_chunk(pcm, self._ref_ring, self._mic_counter, self.canceller,
-                                    self._ref_anchor or 0)
-        except Exception as exc:  # noqa: BLE001 - recording must never break
-            # vfix4: one bad chunk is not a dead canceller. Count consecutive failures and keep
-            # the canceller alive so later chunks retry it; give up for the session only after
-            # many in a row (rc6 killed echo cancelling for the whole session on one IndexError).
-            self._canceller_failures += 1
-            if not self._canceller_logged:
-                log.warning("echo canceller failed; using raw microphone: %s", exc)
-                self._canceller_logged = True
-            if self._canceller_failures >= CANCELLER_FAILURE_LIMIT:
-                log.warning("echo canceller failed %d chunks in a row; echo cancelling is off "
-                            "for this session", self._canceller_failures)
-                self._canceller_enabled = False
-            self._mic_counter += len(pcm) // 2
-            return pcm
-        self._canceller_failures = 0
-        cleaned = self._residual_stage(cleaned, pcm, window)
-        # f173: stage the frame the joint double-talk gate will read on the hearing worker. No
-        # model runs here: the bytes plus the delay/margin/ERLE the canceller and mask measured.
-        self._note_joint_frame(cleaned, pcm, window)
-        self._mic_counter += len(pcm) // 2
-        return cleaned
+            return cleaned
 
     def _note_mic_level(self, pcm: bytes) -> None:
         """Remember the loudest microphone level she is learning at, for :func:`anccal.profile_is_current`."""
@@ -1579,8 +1695,24 @@ class AudioCapture:
         detail = f"{error.message}"
         if debug:
             detail = f"{detail} ({debug})"
+        self._pipeline_failed(detail)
+
+    def _on_bus_eos(self, _bus, _message) -> None:
+        """Issue #158: EOS on the capture bus means the source starved or went away - the same
+        failure path as an error message, so the app hears about it and the pipeline comes down."""
+        self._pipeline_failed("the capture source reached end-of-stream (starved or disconnected)")
+
+    def _pipeline_failed(self, detail: str) -> None:
+        """The ONE failure path for the capture bus: tell the app, then tear the pipeline down.
+
+        Issue #158: the app's callback is guarded - a callback that raises must not skip stop(),
+        or the session is left with a dead pipeline and no way back.
+        """
         if self._on_error is not None:
-            self._on_error(detail)
+            try:
+                self._on_error(detail)
+            except Exception:  # noqa: BLE001 - the teardown must run even if the callback fails
+                log.exception("the app's capture-error callback raised; tearing the pipeline down anyway")
         self.stop()
 
     @property
@@ -1664,7 +1796,9 @@ class AudioCapture:
 
     def stop(self) -> None:
         self._save_hearing_profile()
-        self.stop_device_watch()
+        # Issue #158: halt the watcher's thread but REMEMBER the app wanted it - a restart via
+        # start() re-arms it, so a transient bus error does not end device epochs for good.
+        self._halt_device_watch()
         gst = _ensure_gstreamer() if (self.pipeline is not None or self._ref_pipeline is not None) else None
         pipeline, self.pipeline = self.pipeline, None
         ref_pipeline, self._ref_pipeline = self._ref_pipeline, None
