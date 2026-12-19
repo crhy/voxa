@@ -324,20 +324,23 @@ these commands use no network at all.
 ## Not built yet
 
 Tracked as issues: adaptive noise cancellation (#72), first-boot welcome (#76), slimming the
-download (#75), messages, email triage, calendar sync beyond one-way pull with collection discovery (both built; two-way, periodic and push stay open), phone calls, purchases and the other assistant plans (#41–#67).
+download (#75), messages, calendar sync beyond one-way pull with collection discovery (both built; two-way, periodic and push stay open), phone calls, purchases and the other assistant plans (#41–#67).
 For #41 the first step is in — the keyring wrapper, and the plain profile (name, home address,
 phone number) said and read back; speaking a secret by voice is in too: kept and forgotten by name,
 the reply names the key only, and the value never reaches the action log. Still open there: using
 those fields inside forms.
 download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67).
-Email reading is built (#56 part 1) and replying by dictation is built too (#56); receipt emails are filed
-into the spending ledger (f652) and tracking numbers from the inbox into the orders ledger (f654); tickets
-stay open — no filing destination exists for them yet.
-Email reading is built (#56 part 1); replying by dictation, unsubscribing and archiving in bulk are not.
+Email is mostly built (#56): reading over read-only IMAP, summarising, replying by dictation into a draft
+the mail program opens for you to press Send (f627), bulk newsletter clean-up with unsubscribe links (f636),
+receipt emails filed into the spending ledger (f652), tracking numbers from the inbox into the orders ledger
+(f654), and triage — the digest and attention read-back (f645) plus the per-category unread counts,
+reply-needed, receipts, tickets, newsletters and other mail (f673, the optional detail argument of
+`mail_triage`). Still open for #56: attachments, provider APIs, the Gmail-through-browser fallback and
+pressing Send for you; ticket emails are found by `mail_find` but have no filing destination yet.
 The record, archive and calendar hand-off of the meeting and call notes (#65) are in; what is left there is
 consent-gated live capture with a visible indicator, speaker identification beyond “Name:” prefixes, and a
 summary written by the AI model rather than by sentence rules.
-download (#75), messages, email triage, calendar, phone calls, purchases and the other assistant plans (#41–#67),
+download (#75), messages, calendar, phone calls, purchases and the other assistant plans (#41–#67),
 and #116's big brain itself — its model choice, the GPU split and the review sampling rate stay open.
 ---
 

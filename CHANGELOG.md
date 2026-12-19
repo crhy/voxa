@@ -11,6 +11,13 @@
   f666's "fill the name field with ... stays unrouted": naming a single field now types into it, while bare
   "fill the form" / "fill in this form" keep routing to `form_fill` and "fill and submit the form" (no
   field/value) stays unrouted. `tests/test_f672_field_fill_routing.py`.
+- **Email triage sorts the unread inbox into categories: who needs a reply, receipts, tickets, newsletters and other mail** (f673; crhy/voxa#56).
+  The f645 `mail_triage` digest and attention read-back are unchanged; the tool grew an optional `detail`
+  argument that adds the per-category unread counts and one concise spoken line ("By category: 2 need a
+  reply, 1 is a receipt ..."). The categories are rule-built from the headers the digest already reads -
+  a Re:/Fwd: subject or a known contact needs a reply, mailfind's own hint words mark the receipts and
+  tickets, and bulk words or a no-reply sender address mark the newsletters - so no body is downloaded,
+  nothing new is fetched and nothing is marked, moved or sent. `tests/test_f673_email_triage.py`.
 
 ## 0.1.13-rc1 — 2026-12-18 (pre-release)
 
