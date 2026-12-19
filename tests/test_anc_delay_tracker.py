@@ -178,6 +178,19 @@ def test_tracker_coherence_guard_rejects_near_end_dominant():
     assert upd is None
 
 
+def test_tracker_utterance_buffer_is_bounded_on_a_long_reply():
+    # vrel3 (issue #156): the utterance buffer is a rolling window, not the whole reply, so the
+    # audio it retains stays capped no matter how long the utterance runs. Before the fix the
+    # buffer grew with the reply (a 30 s reply retained the full 30 s on both mic and ref).
+    ref, mic = path(30, 592.0)
+    tr = DelayTracker(sample_rate=SR)
+    peak = 0
+    for i in range(0, len(mic), 320):
+        tr.observe(mic[i:i + 320], ref[i:i + 320])
+        peak = max(peak, sum(buf.size for buf in tr._utt_mic))
+    assert peak < 2 * tr._window, peak
+
+
 # ---------------------------------------------------------------------------
 # 3. The canceller filter is KEPT between utterances: set_offset re-points the reference
 #    offset without dropping weights/convergence; the silent gap never rebuilds it.
