@@ -2757,6 +2757,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # Test builds: what was heard without a wake word goes to barge.log (local only), so a missed
         # "Voxa, …" can be explained. Remove or make optional before a release.
         self.conversation.on_ignored = self._trace_ignored
+        # Task vdict3 (#188 cause 4, #87): a bare "start dictation" starts dictation with no
+        # wake word, logged as its own barge.log event; paused (#136), only the wake word acts.
+        self.conversation.on_wakeless_dictation = self._trace_wakeless_dictation
+        self.conversation.is_paused = lambda: self.assistant.is_paused
         self.conversation.start()
         try:
             self._prepare_microphone()

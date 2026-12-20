@@ -594,6 +594,13 @@ class ConversationController:
         # thread takes, so the handover is guarded.
         self._turn_lock = threading.Lock()
         self.on_ignored = None
+        # Task vdict3 (issue #188 cause 4, #87): set by the window so a wake-word-free
+        # dictation start ("start dictation") is traced to barge.log as its own event.
+        self.on_wakeless_dictation: Callable[[str], None] | None = None
+        # Issue #136: set by the window to the assistant's pause state. Paused, only the
+        # wake word may act, so the wake-word-free dictation acceptance below is skipped.
+        # None = never paused (tests and the bench build the controller directly).
+        self.is_paused: Callable[[], bool] | None = None
         # Optional echo filter (see voxa/ownspeech.py): set by the window so a
         # transcript that is (part of) what Voxa was saying is dropped, not fed
         # to the wake check, the prompt or a barge-in candidate. None = off.
@@ -1401,6 +1408,20 @@ class ConversationController:
                         remainder = strip_wake_word(text, self.wake_word)
                         self.last_heard = text
                 if remainder is None:
+                    # Task vdict3 (issue #188 cause 4, #87 regression): in conversation
+                    # mode ONE request needs no wake word - a whole-utterance dictation
+                    # start ("start dictation", "dictation", "start dictation in Pluma"),
+                    # exact phrase only and punctuation-insensitive; nothing else is
+                    # wake-word-free. Paused (#136) stays wake-word-only, so the pause
+                    # state is checked here rather than left to the window's prompt gate.
+                    if (is_start_dictation(text)
+                            and not (self.is_paused is not None and self.is_paused())):
+                        if self.stop_event.is_set():
+                            break
+                        if self.on_wakeless_dictation is not None:
+                            self.on_wakeless_dictation(text)
+                        self.on_prompt(text)
+                        continue
                     # No wake word: accept it as a follow-up only while the window is
                     # open, its speech began INSIDE the window, it is clearly addressed
                     # to Voxa (at least two words and a routed call, continuation or
