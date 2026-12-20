@@ -351,20 +351,46 @@ class OllamaClient:
             return True
         return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
 
-    def _small_brain_request_on_gpu(self, model: str) -> bool:
-        """The decision ``generate_stream`` sends, without asking Ollama again.
+    def _brain_num_gpu(self, model: str) -> int | None:
+        """The ``num_gpu`` this brain request carries, or None to leave the fit to Ollama.
 
-        The picker (``small_brain_on_gpu``) measures the size once per model and
-        fills ``_SMALL_BRAIN_SIZES``; a request re-reads the free VRAM, which
-        follows Strata loading and unloading between turns. A model the picker
-        has never seen keeps today's behaviour: no num_gpu in the request.
+        Task vdict10 (issue #188): only the NVIDIA cards count. Ollama's CUDA path
+        holds weights in video memory, and the field run's mixed probe read the AMD
+        iGPU's shared memory as 3.3 GB free while the RTX 3050 Ti came back unreadable
+        - so the old all-or-nothing fit sent ``num_gpu 0`` for every brain over ~2.5 GB
+        and the whole model ran on the CPU at 590 %. A card whose memory is readable
+        but only partly free buys that many layers, never 0; free VRAM that is unknown
+        (no CUDA card, or one that reads nothing) omits the option so Ollama fits the
+        model itself rather than being told the processor.
         """
         if self._small_brain_on_gpu is not None:
-            return self._small_brain_on_gpu
+            # Told, e.g. by a test or a saved "processor" choice (task vx04).
+            return 0 if not self._small_brain_on_gpu else None
+        # The size the picker measured once per model (fills _SMALL_BRAIN_SIZES); a
+        # model it has never seen keeps today's behaviour: no num_gpu in the request.
         size = _SMALL_BRAIN_SIZES.get(_small_brain_model_key(model))
         if size is None:
-            return True
-        return hardware.small_brain_on_gpu(size, hardware.free_gpu_vram_bytes())
+            return None
+        picked = hardware.cuda_card_with_most_free_vram()
+        if picked is None:
+            # No CUDA card on this machine: Ollama's own fit (ROCm, Vulkan, CPU).
+            return None
+        _ordinal, card = picked
+        if card.total_vram_gb is None:
+            # The card is listed but its memory does not read: omit, never force the CPU.
+            return None
+        free_bytes = int((card.total_vram_gb - (card.used_vram_gb or 0.0)) * (1024.0**3))
+        blocks = self._model_block_count(model)
+        if blocks:
+            # Partial offload: the layers whose weights fit the video memory the
+            # hearing model and the voice left, minus the same margin vdict1 uses.
+            budget = free_bytes - BRAIN_VRAM_MARGIN_BYTES
+            if budget <= 0:
+                return 0
+            return max(1, min(blocks, int(budget * blocks / size)))
+        # The layer count is unknown: fall back to vx04's all-or-nothing fit on this
+        # card, so a known-full machine still says CPU and a roomy one stays Ollama's.
+        return 0 if not hardware.small_brain_on_gpu(size, (free_bytes,)) else None
 
     def _hearing_aware_num_gpu(self, model: str) -> int | None:
         """The layer count that fits in the video memory the hearing model left,
@@ -593,10 +619,14 @@ class OllamaClient:
             # Task vdict1 step 8 (issue #188): the hearing model holds the card,
             # so the brain rides only on the video memory Whisper left behind.
             body["options"]["num_gpu"] = hearing_layers
-        elif not self._small_brain_request_on_gpu(model):
-            # The GPUs can't hold this brain: every request says so, before
-            # Ollama starts fitting layers, spilling and aborting the load (vx04).
-            body["options"]["num_gpu"] = 0
+        else:
+            # Task vdict10 (issue #188): hearing off the card, the brain is placed on
+            # the NVIDIA cards alone - a partial offload sized to their free video
+            # memory, never a flat 0 because an AMD iGPU's shared memory or an
+            # unreadable card made the old all-or-nothing fit say "no".
+            brain_layers = self._brain_num_gpu(model)
+            if brain_layers is not None:
+                body["options"]["num_gpu"] = brain_layers
         stream_timeout = self._small_brain_timeout(model)
         if chat:
             body["messages"] = [dict(message) for message in messages]
