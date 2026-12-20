@@ -10,6 +10,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Guards against the suite's hang history (issue #181); pytest-timeout below
+    # fails an individual hung test first.
+    timeout-minutes: 60
     # The suite exercises GTK, GStreamer, PulseAudio tools, ffmpeg and speexdsp for real, so it runs
     # in the same Fedora container as the UI job (Ubuntu's libadwaita is too old) with those installed.
     # Fedora 44 = Python 3.14 like the developer machines; Fedora 45's 3.15 has no onnxruntime wheel yet.
@@ -27,7 +30,7 @@ jobs:
             /usr/lib64/girepository-1.0/cairo-1.0.typelib pulseaudio-utils ffmpeg-free speexdsp \
             xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers libglvnd-gles adwaita-icon-theme dbus-daemon \
             appstream desktop-file-utils python3-pillow xdg-user-dirs espeak-ng util-linux
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # voxa.APP_VERSION is the single source of the version. This fails the build if
       # pyproject, the AppStream release entry or a release tag disagree with it, and
       # derives the versioned bundle names (Voxa-<version>-x86_64.flatpak and
@@ -58,6 +61,9 @@ jobs:
           GDK_BACKEND: x11
           LIBGL_ALWAYS_SOFTWARE: "1"
         # As a normal user: tests of read-only folders cannot hold for root.
+        # -m "not network" keeps the live-web search test out of the default CI run
+        # (run it on demand with -m network); --timeout fails a hung test before the
+        # job timeout has to kill the whole run (issue #181).
         run: |
           useradd -m tester
           chown -R tester "$GITHUB_WORKSPACE"
@@ -65,12 +71,12 @@ jobs:
           # files are deselected with -m "not slow"); pushes to main and release tags keep the full
           # run, so nothing is weakened or dropped from the validating run. The slow files are the
           # ones --durations measured as slowest (real downloads, timing waits, window/model I/O).
-          marker_args=()
+          marker_args=(-m "not network")
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            marker_args=(-m "not slow")
+            marker_args=(-m "not slow and not network")
           fi
           runuser -u tester -- env GSK_RENDERER=cairo GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 HOME=/home/tester \
-            dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider "${marker_args[@]}"
+            dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider "${marker_args[@]}" --timeout=600
       - name: Validate AppStream, desktop file and Flatpak manifest
         run: |
           appstreamcli validate --no-net io.github.crhy.voxa.metainfo.xml
@@ -84,8 +90,10 @@ jobs:
   # Voxa needs libadwaita 1.6+ (Adw.Spinner, Adw.ToolbarView...), newer than Ubuntu's.
   gtk-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
-      image: fedora:latest
+      # Pinned to the same image as the test job (issue #181): fedora:latest drifted.
+      image: fedora:44
     steps:
       - name: Install GTK 4, libadwaita, Xvfb and test tools
         run: |
@@ -93,7 +101,7 @@ jobs:
             python3-cairo cairo-gobject gobject-introspection gdk-pixbuf2 gstreamer1-plugins-base python3-pillow \
             /usr/lib64/girepository-1.0/cairo-1.0.typelib python3-aiohttp \
             xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers libglvnd-gles adwaita-icon-theme
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: UI and window tests
         # No GPU on the runner: use GTK's software renderer and Mesa's software GL.
         env:
@@ -105,11 +113,12 @@ jobs:
   flatpak:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Stable cache key: a commit sha is unique per run and never hits a cache
       # from a previous build, so key on the manifest contents plus runtime
       # version instead.
@@ -128,7 +137,7 @@ jobs:
       # The generator does not emit cleanup: entries, so after regenerating, re-add
       # [ /lib/debug, /share/debug ] to the wheel modules that carry compiled code
       # (issue #75); tests/test_flatpak_payload.py fails the build if they go missing.
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: io.github.crhy.voxa.yml
           branch: master
@@ -172,7 +181,7 @@ jobs:
           test -s "$checkout/export/share/icons/hicolor/256x256/apps/io.github.crhy.voxa.png"
           flatpak build-update-repo "$repo"
       - name: Upload Flatpak bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Voxa-Flatpak
           path: ${{ needs.test.outputs.artifact }}
@@ -185,7 +194,7 @@ jobs:
         run: flatpak build-update-repo --generate-static-deltas voxa-repo
       - name: Upload the update repository
         if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Voxa-update-repo
           path: voxa-repo
@@ -198,11 +207,12 @@ jobs:
   flatpak-voxatest:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compute Flatpak cache key
         shell: bash
         run: |
@@ -210,7 +220,7 @@ jobs:
           hash=$(sha256sum io.github.crhy.voxatest.yml | cut -c1-16)
           echo "cache-key=flatpak-builder-voxatest-${runtime}-${hash}" >> "$GITHUB_OUTPUT"
         id: flatpak-cache
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6
         with:
           manifest-path: io.github.crhy.voxatest.yml
           branch: master
@@ -244,7 +254,7 @@ jobs:
           test -s "$checkout/export/share/icons/hicolor/256x256/apps/io.github.crhy.voxatest.png"
           flatpak build-update-repo "$repo"
       - name: Upload VoxaTest Flatpak bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: VoxaTest-Flatpak
           path: ${{ needs.test.outputs.voxatest-artifact }}
@@ -256,6 +266,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     needs: [test, gtk-tests, flatpak]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -263,7 +274,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Voxa-update-repo
           path: site/flatpak-repo
@@ -277,12 +288,12 @@ jobs:
           Comment=Voxa, a local-first voice assistant for Linux
           RuntimeRepo=https://flathub.org/repo/flathub.flatpakrepo
           REPO
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
 
   # Creates the GitHub release on tags. A tag with a "-" (v0.1.13-rc1) is a
   # pre-release: marked prerelease, never latest, and carrying the bundle with
@@ -292,13 +303,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() && (needs.pages.result == 'success' || needs.pages.result == 'skipped')
     needs: [test, gtk-tests, flatpak, flatpak-voxatest, pages]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Voxa-Flatpak
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: VoxaTest-Flatpak
       - name: Determine release assets
@@ -319,10 +331,12 @@ jobs:
             echo "$files"
             echo 'ASSETS'
           } >> "$GITHUB_OUTPUT"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: Voxa ${{ github.ref_name }}
-          draft: false
+          # Draft so the release is published by hand once its attachments are
+          # checked (issue #181); CI never publishes it on its own.
+          draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true

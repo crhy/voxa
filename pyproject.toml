@@ -56,6 +56,7 @@ markers = [
     # vrel20 (crhy/voxa#182): the slowest test files, measured with --durations. The fast PR run
     # deselects them (-m "not slow"); main and tags keep the full run. See .github/workflows/build.yml.
     "slow: long-running tests (real downloads, timing waits, window/model I/O); excluded from the fast PR run.",
+    "network: reaches the live network; excluded from the default CI run (run on demand with -m network)",
 ]
 
 [tool.ruff]
