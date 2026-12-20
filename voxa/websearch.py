@@ -351,6 +351,19 @@ def _clean(fragment: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
 
 
+# Wikipedia search/summary text carries footnote markers ("[b]", "[12]",
+# "[citation needed]", "[note 1]") that the small brain copies into its answer
+# (#188): they must never reach the prompt or the spoken text.
+_FOOTNOTE_MARKER = re.compile(
+    r"\s*\[(?:[a-z]{1,3}|\d{1,3}|citation needed|better source needed|note \d{1,2}|update|when)\]"
+)
+
+
+def strip_footnote_markers(text: str) -> str:
+    """Text without Wikipedia footnote markers like [a], [12] and [citation needed]."""
+    return _FOOTNOTE_MARKER.sub("", text)
+
+
 def _real_url(href: str) -> str:
     href = html.unescape(href)
     parsed = urllib.parse.urlparse(href)
@@ -831,7 +844,10 @@ def format_for_prompt(
         "then name the source if useful."
     ]
     for number, item in enumerate(results[:MAX_RESULTS], 1):
-        lines.append(f"{number}. {item.title} — {item.snippet[:300]} ({item.url})")
+        lines.append(
+            f"{number}. {strip_footnote_markers(item.title)} — "
+            f"{strip_footnote_markers(item.snippet)[:300]} ({item.url})"
+        )
     lines.append(f"Today is {current_date.day} {current_date.strftime('%B %Y')}.")
     lines.append(f"Question: {query}")
     return "\n".join(lines)
@@ -880,7 +896,7 @@ def grounded_answer(reply: str, results: list[SearchResult], query: str) -> str:
     ungrounded = overlap < _GROUNDED_OVERLAP or bool(reply_numbers - source_numbers)
     if not ungrounded:
         kept = " ".join(_sentences(reply)[:_GROUNDED_KEEP_SENTENCES])
-        return _trim_words(kept, _GROUNDED_KEEP_WORDS)
+        return strip_footnote_markers(_trim_words(kept, _GROUNDED_KEEP_WORDS))
     query_words = _content_words(query)
     scored: list[tuple[int, str, str]] = []
     for item in results:
@@ -893,7 +909,7 @@ def grounded_answer(reply: str, results: list[SearchResult], query: str) -> str:
     # answered the question); the source follows it.
     chosen = [entry for entry in scored if entry[0] > 0][:1] or scored[:1]
     text = _trim_words(chosen[0][1], _GROUNDED_LEAD_WORDS)
-    return f"{text} — from {chosen[0][2]}"
+    return strip_footnote_markers(f"{text} — from {chosen[0][2]}")
 
 
 def search_record_fields(query: str, results: list[SearchResult], failed: bool) -> dict:
