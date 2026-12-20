@@ -13,6 +13,7 @@ from voxa.faceinstall import (
     install,
     install_command,
     parse_manifest,
+    verify_manifest,
 )
 
 SHA_A = "a" * 64
@@ -337,3 +338,123 @@ def _tiny_tar_xz() -> bytes:
         info.size = 5
         tar.addfile(info, io.BytesIO(b"hello"))
     return buf.getvalue()
+
+
+# --- crhy/voxa#162: the manifest is pinned, and the unpack refuses escaping members ---
+
+
+def _bundle_tar_xz(members: list[dict]) -> bytes:
+    """A tar.xz built from {name, type?, linkname?, data?} member dicts."""
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:xz") as tar:
+        for member in members:
+            info = tarfile.TarInfo(member["name"])
+            info.type = member.get("type", tarfile.REGTYPE)
+            if member.get("linkname"):
+                info.linkname = member["linkname"]
+            data = member.get("data", b"")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data) if data else None)
+    return buf.getvalue()
+
+
+def _run_install_script(tmp_path, fh_name: str, payload: bytes):
+    """Run INSTALL_SCRIPT with the part already downloaded (sha matches), no network needed."""
+    home = tmp_path / "home"
+    dl = home / ".local/share/voxa" / f"{fh_name}.download"
+    dl.mkdir(parents=True)
+    (dl / "p0").write_bytes(payload)
+    sha = hashlib.sha256(payload).hexdigest()
+    argv = ["bash", "-c", INSTALL_SCRIPT, "bash", "1", "1", "p0", "https://x/p0", str(len(payload)), sha]
+    env = dict(os.environ, HOME=str(home))
+    return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60), home
+
+
+def test_verify_manifest_accepts_the_pinned_bytes(monkeypatch):
+    import voxa.faceinstall as fi
+
+    raw = _good_manifest_text().encode("utf-8")
+    monkeypatch.setattr(fi, "MANIFEST_SHA256", hashlib.sha256(raw).hexdigest())
+    verify_manifest(raw)  # must not raise
+
+
+def test_verify_manifest_refuses_anything_else(monkeypatch):
+    import voxa.faceinstall as fi
+
+    monkeypatch.setattr(fi, "MANIFEST_SHA256", "f" * 64)
+    with pytest.raises(ValueError, match="has not pinned"):
+        verify_manifest(b'{"parts": []}')
+
+
+def test_fetch_manifest_verifies_the_pin_before_parsing(monkeypatch):
+    import voxa.faceinstall as fi
+
+    raw = _good_manifest_text().encode("utf-8")
+    monkeypatch.setattr(fi, "MANIFEST_SHA256", hashlib.sha256(raw).hexdigest())
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self):
+            return raw
+
+    monkeypatch.setattr(fi.urllib.request, "urlopen", lambda url, timeout=15.0: FakeResponse())
+    manifest = fi.fetch_manifest()
+    assert manifest.version == "1"
+
+
+def test_fetch_manifest_refuses_a_manifest_that_is_not_the_pinned_one(monkeypatch):
+    import voxa.faceinstall as fi
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self):
+            return _good_manifest_text().encode("utf-8") + b" "
+
+    monkeypatch.setattr(fi.urllib.request, "urlopen", lambda url, timeout=15.0: FakeResponse())
+    with pytest.raises(ValueError, match="has not pinned"):
+        fi.fetch_manifest()
+
+
+def test_the_script_refuses_a_member_that_escapes_the_install_folder(tmp_path):
+    import tarfile
+
+    payload = _bundle_tar_xz([
+        {"name": "hello.txt", "data": b"hello"},
+        {"name": "../evil.txt", "data": b"bad"},
+        {"name": "esc", "type": tarfile.SYMTYPE, "linkname": "/etc/passwd"},
+        {"name": "dev", "type": tarfile.CHRTYPE},
+    ])
+    result, home = _run_install_script(tmp_path, "face-server", payload)
+    assert "ERROR unpack" in result.stdout
+    assert not (home / ".local/share/voxa/face-server").exists()
+    assert not (home / ".local/share/voxa/evil.txt").exists()
+
+
+def test_the_script_installs_a_good_bundle_with_its_relative_links(tmp_path):
+    import tarfile
+
+    payload = _bundle_tar_xz([
+        {"name": "hello.txt", "data": b"hello"},
+        {"name": "sub/ok.txt", "data": b"ok!!"},
+        {"name": "venvlink", "type": tarfile.SYMTYPE, "linkname": "hello.txt"},
+    ])
+    result, home = _run_install_script(tmp_path, "face-server", payload)
+    assert result.stdout.split()[-1] == "DONE"
+    installed = home / ".local/share/voxa/face-server"
+    assert (installed / "hello.txt").read_text() == "hello"
+    assert (installed / "sub/ok.txt").read_text() == "ok!!"
+    assert os.readlink(installed / "venvlink") == "hello.txt"
+    assert (installed / "BUNDLE_VERSION").read_text().strip() == "1"

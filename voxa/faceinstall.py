@@ -11,6 +11,7 @@ either way, so a peer or a web seed can only ever make the download faster, neve
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -24,6 +25,11 @@ from voxa.hardware import MEASURED_HEADROOM, measured_need_gb
 from voxa.torrentsource import TorrentMeta, read_torrent, total_length, web_seed_urls_for
 
 MANIFEST_URL = "https://github.com/crhy/voxa/releases/download/face-server-1/face-server-1.json"
+# crhy/voxa#162: the release tag's assets are mutable, so the part sha256s the manifest
+# carries are only as trustworthy as the manifest itself. This pin is the trust root:
+# fetch_manifest refuses any manifest whose own bytes are not this digest, before a single
+# part hash inside it is believed. Bump it per face bundle release: sha256sum face-server-1.json
+MANIFEST_SHA256 = "ee31d1f77a3d8655e7bc367169b24ae586963d698d8213b0d4ef1f1a0f21bb52"
 # Task vx33: the face server's measured peak is 3844 MiB (docs/notes/voxa-3050-budget.md);
 # the install gate asks for that peak plus headroom, read from hardware.py's measured table.
 MIN_VRAM_GB = round(measured_need_gb("face", MEASURED_HEADROOM), 2)
@@ -84,7 +90,26 @@ for ((i=0; i<nparts; i++)); do
 done
 rm -rf "$NEW"; mkdir -p "$NEW"
 echo UNPACKING
-cat "${p_name[@]/#/$DL/}" | tar -xJ -C "$NEW" || { echo "ERROR unpack"; exit 1; }
+# crhy/voxa#162: unpack with a safe member filter mirroring installer.py's _safe_extract:
+# absolute paths, ".." escapes, symlink/hardlink escapes and device members are refused
+# (fail closed), so a mutable release can never write outside $NEW.
+cat "${p_name[@]/#/$DL/}" | python3 -c '
+import sys, tarfile
+dest = sys.argv[1]
+try:
+    with tarfile.open(fileobj=sys.stdin.buffer, mode="r|xz") as tar:
+        try:
+            tar.extractall(dest, filter="data")
+        except TypeError:  # Python before 3.11.4 has no filter keyword: check by hand.
+            for member in tar:
+                parts = member.name.split("/")
+                if member.name.startswith("/") or ".." in parts or member.issym() or member.islnk():
+                    raise tarfile.ExtractError("unsafe entry " + repr(member.name)) from None
+                tar.extract(member, dest)
+except (tarfile.TarError, OSError) as exc:
+    print("unpack rejected: " + str(exc), file=sys.stderr)
+    sys.exit(1)
+' "$NEW" || { echo "ERROR unpack"; exit 1; }
 while [ "$#" -gt 0 ]; do
   epath=$1; eurl=$2; ebytes=$3; esha=$4
   shift 4
@@ -203,10 +228,28 @@ def parse_manifest(text: str, torrent: TorrentMeta | None = None) -> Manifest:
     return manifest
 
 
+def verify_manifest(raw: bytes) -> None:
+    """Fail closed unless the manifest's own bytes are the pinned release manifest.
+
+    The release tag's assets are mutable, so the part sha256s inside the manifest are only
+    as trustworthy as the manifest itself (crhy/voxa#162). This pin is checked before any
+    part hash is believed; bump MANIFEST_SHA256 per bundle release (sha256sum face-server-1.json).
+    """
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest == MANIFEST_SHA256:
+        return
+    raise ValueError(
+        f"The High face bundle manifest has SHA-256 {digest}, which Voxa has not pinned, "
+        "so Voxa will not trust the part hashes inside it. Review the manifest, then bump "
+        "MANIFEST_SHA256 in voxa/faceinstall.py (sha256sum face-server-1.json)."
+    )
+
+
 def fetch_manifest(timeout: float = 15.0) -> Manifest:
     with urllib.request.urlopen(MANIFEST_URL, timeout=timeout) as resp:
-        text = resp.read().decode("utf-8")
-    return parse_manifest(text)
+        raw = resp.read()
+    verify_manifest(raw)
+    return parse_manifest(raw.decode("utf-8"))
 
 
 def gpu_problem() -> str:
