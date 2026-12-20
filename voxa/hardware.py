@@ -172,6 +172,12 @@ def no_gpu_suggestions(
     them, so the summary is never empty. With one (issue #144) the list scales
     with the machine: the default brain leads, then every curated model the
     processor can carry - at most a quarter of the RAM - biggest first.
+
+    Task vrel21 (issue #144): a catalog that holds nothing the processor can
+    carry is left honestly empty. Only the built-in ladder's smallest rung
+    stands in (the picker is never empty on the machine Voxa ships for, #152);
+    a custom catalog's first entry is not necessarily a rung that runs
+    anywhere, so it is never promised as a stand-in.
     """
     entries = catalog or MODEL_CATALOG
     by_name = {model.name: model for model in entries}
@@ -186,7 +192,10 @@ def no_gpu_suggestions(
         key=lambda model: model.approx_gb,
         reverse=True,
     )
-    return ([default] if default is not None else []) + rest or [entries[0]]
+    result = ([default] if default is not None else []) + rest
+    if result:
+        return result
+    return [entries[0]] if entries is MODEL_CATALOG else []
 
 
 def default_brain_first(

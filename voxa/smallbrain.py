@@ -195,6 +195,47 @@ def brain_suggestions(
     return list(reversed(fitting))[:limit]
 
 
+def brain_recommendations(
+    available_gb: float,
+    reserved_gb: float = 0.0,
+    limit: int = 3,
+    *,
+    ceiling_gb: float | None = None,
+) -> list[ModelFile]:
+    """The GGUF brains the llama.cpp backend is offered (issue #144, task vrel21).
+
+    The same shape the Ollama paths get from hardware.default_brain_first and the
+    CPU RAM-share ceiling: Spaced 0.8b - the default brain - leads whenever this
+    machine can carry it, and the size-ranked ladder follows behind it, never
+    duplicating the default. ``ceiling_gb`` is the sizing a CPU-only machine is
+    held to - its RAM share, the figure hardware.no_gpu_suggestions applies to
+    the Ollama catalog: only brains within that share are offered, so a machine
+    with RAM to burn is not handed a model the processor could never carry
+    beside the desktop. Without a ceiling the machine is sized by the headroom
+    rule, as brain_suggestions does. A machine nothing fits still gets the
+    lightest brain rather than the empty list the issue reported.
+    """
+    # BRAINS is the full ladder - the default brain included - so the default is
+    # sized against the machine like every other rung (issue #144: it was the one
+    # brain the suggestion paths never offered).
+    if ceiling_gb is not None:
+        ladder = [model for model in BRAINS if approx_gb(model) <= ceiling_gb]
+    else:
+        usable_gb = max(available_gb - reserved_gb, 0.0)
+        ladder = [model for model in BRAINS if fits_machine(model, usable_gb)]
+    if not ladder:
+        return [LIGHTEST_BRAIN]
+    rest = sorted(
+        (model for model in ladder if model is not SPACED_BRAIN),
+        key=approx_gb,
+        reverse=True,
+    )[:limit]
+    if any(model is SPACED_BRAIN for model in ladder):
+        # The default leads, the size-ranked rungs follow behind it, never twice.
+        return [SPACED_BRAIN, *rest]
+    return rest
+
+
 def fit_note(model: ModelFile, available_gb: float, reserved_gb: float = 0.0) -> str:
     """The brains-page note saying whether a rung is worth this machine's memory.
 
