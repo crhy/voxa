@@ -96,3 +96,18 @@ def test_a_settled_word_that_changes_form_waits_for_the_final_pass() -> None:
     assert screen.text == "hello world "  # never rewritten mid-sentence
     live.final("Hello, world again.")
     assert screen.text == "Hello, world again. "
+
+
+def test_a_partial_that_lands_after_the_final_pass_changes_nothing() -> None:
+    """Task vdict2 (issue #188 step 2): a partial pass started before the segment
+    ended can land after the final pass corrected the sentence. Its text is stale -
+    the final pass is newer - so it must not retype anything over the correction."""
+    live, screen = _live()
+    live.partial("the cat sat on the")
+    live.partial("the cat sat on the mat and slept all afternoon")
+    assert screen.text == "the cat sat on the "
+    live.final("the cat sat on the mat and slept all afternoon.")
+    assert screen.text == "the cat sat on the mat and slept all afternoon. "
+    # The stale partial pass lands now, after the final pass: nothing happens.
+    live.partial("the cat sat on the mat and slept")
+    assert screen.text == "the cat sat on the mat and slept all afternoon. "

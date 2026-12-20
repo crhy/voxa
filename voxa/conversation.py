@@ -25,12 +25,29 @@ from .endpoint import (
     smart_turn_model_path,
 )
 from .pausewords import is_pause_mishearing, is_pause_request
-from .transcription import WhisperService
+from .transcription import WhisperService, dictation_prompt
 from .vocabulary import build_hint, refresh_app_names
 
 # A polite opener before the wake word ("hey", "ok", "okay") still addresses her, and the
 # wake word itself may contain one ("hey voice assistant"): both count as an address.
 _OPENER_PREFIX = re.compile(r"^(?:okay|ok|hey)\b[\s,]*", re.IGNORECASE)
+
+
+def _trace_dictation_final(seconds: float) -> None:
+    """One ``dictation-final`` line in barge.log per dictated segment (task vdict2,
+    issue #188 step 3): the final pass's own wall time. The field report measured it
+    at 1.4-8.5 s while the live partial passes shared the Whisper lock; the line is
+    timings only, never the words. Never raises: tracing is no reason for dictation
+    to fail."""
+    try:
+        from .agent.actionlog import default_path
+
+        path = default_path().with_name("barge.log")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{time.strftime('%H:%M:%S')} dictation-final ms={int(seconds * 1000)}\n")
+    except Exception:  # noqa: BLE001 - tracing must never disturb dictation
+        logging.debug("dictation-final trace failed", exc_info=True)
 
 
 def strip_wake_word(text: str, wake_word: str) -> str | None:
@@ -507,6 +524,17 @@ class ConversationController:
         # every 0.7 s while dictating, so words are typed before the pause. One pass at a time.
         self.on_partial_text: Callable[[str], None] | None = None
         self._partial_running = threading.Event()
+        # Task vdict2 (issue #188 step 2): the final pass never waits behind the live
+        # partial passes. ``_final_pass_pending`` is set when a segment ends and stays
+        # set until the final pass is done, so no new partial starts in between; a
+        # partial already running finishes, but ``_final_generation`` retires its
+        # result when it lands - the final pass is newer and must never be overwritten.
+        self._final_pass_pending = threading.Event()
+        self._final_generation = 0
+        # Task vdict2 (issue #188 step 1): the text dictated so far in this session
+        # (window._last_dictated), set by the window while dictating, so the dictation
+        # final pass decodes with context. None when there is nothing to carry.
+        self.dictation_context: Callable[[], str] | None = None
         # Quick transcript captured at the early pause, reused by _run when the
         # utterance ended early and early_final_pass is False.
         self._early_text: str | None = None
@@ -616,6 +644,18 @@ class ConversationController:
             self._prompt_hint = build_hint(refresh_app_names(), self.wake_word, people=spellings.names())
         except Exception as exc:  # noqa: BLE001 - hint boundary, never fatal
             logging.debug("prompt hint build failed: %s", exc)
+
+    def _dictation_context_text(self) -> str:
+        """The text dictated so far in this session (task vdict2); "" when there is none.
+
+        A hook that raises loses the context, never the transcription pass itself."""
+        if self.dictation_context is None:
+            return ""
+        try:
+            return self.dictation_context() or ""
+        except Exception:  # noqa: BLE001 - context boundary, never fatal
+            logging.debug("dictation context hook failed: ", exc_info=True)
+            return ""
 
     def feed(self, pcm: bytes, level: float, seq: int | None = None, *,
              raw: bytes | None = None) -> None:
@@ -843,7 +883,15 @@ class ConversationController:
             return
         if self._partial_running.is_set():
             return  # the previous pass is still reading; never pile passes on the model
+        if self._final_pass_pending.is_set():
+            # Task vdict2 (issue #188 step 2): the segment ended - the final pass owns
+            # the model from here on. No new partial starts until it is done.
+            return
         self._partial_running.set()
+        # Task vdict2: the final pass's generation at the start of this pass. When the
+        # segment ends before it lands, its result is stale and is dropped: the final
+        # pass is newer and must never be overwritten by it.
+        generation = self._final_generation
         language = self.prompt_language or self.language
         hint = self._prompt_hint
 
@@ -851,7 +899,7 @@ class ConversationController:
             try:
                 text = (self.prompt_whisper.transcribe(segment, language, hint)
                         if hint else self.prompt_whisper.transcribe(segment, language))
-                if text and self.keep_prompt:
+                if text and self.keep_prompt and generation == self._final_generation:
                     callback(text)
             except Exception:  # noqa: BLE001 - a lost partial only delays typing
                 logging.debug("live dictation pass failed", exc_info=True)
@@ -1068,7 +1116,15 @@ class ConversationController:
             prompt_model = whisper is self.prompt_whisper
             start = time.perf_counter() if prompt_model else 0.0
             language = self.prompt_language if prompt_model and self.prompt_language else self.language
-            if hint:
+            # Task vdict2 (issue #188 cause 2): while dictating, the final pass is
+            # decoded with the dictation profile - a wider beam and the text dictated
+            # so far as context - so a segment no longer decodes cold. The wake and
+            # command passes keep exactly the old call.
+            dictation = prompt_model and self.keep_prompt
+            if dictation:
+                hint = dictation_prompt(hint, self._dictation_context_text())
+                text = whisper.transcribe(segment, language, hint, hotwords, mode="dictation")
+            elif hint:
                 text = whisper.transcribe(segment, language, hint, hotwords)
             else:
                 text = whisper.transcribe(segment, language)
@@ -1277,6 +1333,9 @@ class ConversationController:
 
     def _run(self) -> None:
         while not self.stop_event.is_set():
+            # Task vdict2 (issue #188 step 2): the previous segment's final pass is
+            # done - the next utterance's live partial passes may run again.
+            self._final_pass_pending.clear()
             keep = self.keep_prompt
             # Dictation mode never times out: the user keeps talking until they
             # say "stop dictating".
@@ -1293,6 +1352,14 @@ class ConversationController:
                 continue
 
             self.on_timing("speech_end")
+
+            if self.keep_prompt:
+                # Task vdict2 (issue #188 step 2): the segment ended - the final pass
+                # owns the model from here on. No new partial pass starts until it is
+                # done, and the one already running has its result retired when it
+                # lands (the final pass is newer).
+                self._final_pass_pending.set()
+                self._final_generation += 1
 
             prefix_text, prefix_bytes, _prefix_words = self.take_turn_prefix()
             prefixed = bool(prefix_text)
@@ -1329,8 +1396,15 @@ class ConversationController:
                     )
                 # The pause pass is a cache keyed on the exact audio: a miss simply
                 # falls through to the final pass over the whole utterance.
+                dictation_final = self.keep_prompt and whisper is self.prompt_whisper
+                final_started = time.perf_counter()
                 text = (cached if cached is not None
                         else self._transcribe(segment, whisper, hint=hint, hotwords=hotwords))
+                if dictation_final:
+                    # Task vdict2 step 3 (issue #188): the field report's 1.4-8.5 s
+                    # outliers were final passes waiting behind the live partials;
+                    # the per-segment wall time now lands in barge.log, timings only.
+                    _trace_dictation_final(time.perf_counter() - final_started)
             if not text:
                 continue
             self.on_timing("transcribed")

@@ -3916,6 +3916,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if self.conversation is not None:
             self.conversation.hold_prompt()
             self.conversation.on_partial_text = self._live_dictation.partial
+            # Task vdict2 (issue #188): the dictation final pass decodes with the text
+            # dictated so far as context - _last_dictated is the session's most recent
+            # dictated segment, reset to "" when dictation starts.
+            self.conversation.dictation_context = lambda: self._last_dictated
         if target:
             # Focusing the destination can take seconds: do it in parallel, dictation starts now.
             def focus_destination() -> None:
@@ -3953,6 +3957,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._live_dictation.close()
         if self.conversation is not None:
             self.conversation.on_partial_text = None
+            self.conversation.dictation_context = None
             self.conversation.release_prompt()
 
     def _start_issue_flow(self, project: str, heard: str) -> None:

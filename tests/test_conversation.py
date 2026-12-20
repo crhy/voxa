@@ -289,7 +289,8 @@ class QueueTranscriber:
     def __init__(self, texts: list[str]) -> None:
         self.texts = list(texts)
 
-    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "") -> str:
+    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "",
+                   mode: str = "command") -> str:
         return self.texts.pop(0) if self.texts else ""
 
 
@@ -477,7 +478,8 @@ class HintRecordingTranscriber:
         self.hints: list[str] = []
         self.hotwords: list[str] = []
 
-    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "") -> str:
+    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "",
+                   mode: str = "command") -> str:
         self.hints.append(hint)
         self.hotwords.append(hotwords)
         return self.texts.pop(0) if self.texts else ""
@@ -613,7 +615,8 @@ class _ConstTranscriber:
     def __init__(self, text: str) -> None:
         self.text = text
 
-    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "") -> str:
+    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "",
+                   mode: str = "command") -> str:
         return self.text
 
 
