@@ -263,10 +263,13 @@ def test_a_model_question_is_logged_as_unrouted(window) -> None:
     window.ask_ai("what is the capital of France")
     assert _settle(window, lambda: window._fake_client.queries)
     records = window.action_log.read()
-    assert len(records) == 1
-    assert records[0]["route"] == "model"
+    # The pre-call record is always the first one written for the question (before the
+    # model is called); the completion record may already be in the log by now, so the
+    # count is not asserted - the route and the untouched tool registry are.
+    assert records and records[0]["route"] == "model"
     assert records[0]["heard"] == "what is the capital of France"
     assert records[0]["ok"] is None
+    assert registry.calls == []
 
 
 def test_send_it_calls_send_gmail_at_once(window) -> None:
@@ -572,6 +575,11 @@ def test_cancelling_stops_the_browser_task_after_the_current_step(window, monkey
         def generate_stream(self, model, prompt, cancel_event, on_chunk, messages=None) -> str:
             self.n += 1
             if self.n == 1:
+                # Block until the test sets the cancel event: the current step is then
+                # provably in flight when the cancel arrives, so the loop-top should_stop
+                # after it always sees the cancel and the task stops after this step -
+                # no race against the test thread's next statement.
+                cancel_event.wait()
                 return '{"tool": "click_on", "args": {"text": "Opening hours"}}'
             cancel_event.wait()
             return '{"done": true, "say": "Never reported."}'
@@ -743,6 +751,11 @@ def _fast_model_wait(monkeypatch):
 
 def test_dialog_shows_starting_then_the_installed_models(window, monkeypatch) -> None:
     _fast_model_wait(monkeypatch)
+    # The "Starting Ollama…" placeholder only lives between the first failed attempt and
+    # the retry; _fast_model_wait's 10 ms retry delay is shorter than a starved test thread
+    # can stay off the CPU, so both idles land in one pump and the placeholder is never
+    # observed. Hold the retry longer than any realistic pump gap.
+    monkeypatch.setattr("voxa.preferences_mixin.MODEL_WAIT_DELAY", 0.3)
     window.settings.ai_backend = "ollama"
     shared = FlakyClient()
     monkeypatch.setattr("voxa.window.OllamaClient", lambda *a, **k: shared)

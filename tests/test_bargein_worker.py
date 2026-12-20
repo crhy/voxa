@@ -402,6 +402,12 @@ def _live_hearing_workers() -> list[threading.Thread]:
             if t.name == "voxa-hearing" and t.is_alive()]
 
 
+def _owned(live: list[threading.Thread], before: list[threading.Thread]) -> list[threading.Thread]:
+    """The live hearing workers this test spawned (identity, so a leaked worker
+    from another test can never stand in for one of ours)."""
+    return [t for t in live if t not in before]
+
+
 def test_double_start_stop_never_doubles_the_worker() -> None:
     """Issue #168: stop() used to clear the thread handle even when the worker was still
     inside a long ASR/candidate call, so the next start() spawned a SECOND worker sharing the
@@ -409,6 +415,9 @@ def test_double_start_stop_never_doubles_the_worker() -> None:
     gone, and a restart must wait for the old worker to exit - never double up."""
     stuck = BlockingController()
     director = HearingDirector(controller=stuck, sample_queue=8)
+    # Other tests in the session may leave hearing workers alive; count only the workers this
+    # test spawns, so the assertions are about doubling - not about the whole process.
+    before = _live_hearing_workers()
     director.start()
     director.submit(sample(level=0.9))
     deadline = time.monotonic() + 3.0
@@ -420,15 +429,17 @@ def test_double_start_stop_never_doubles_the_worker() -> None:
     director.stop()
     assert director._thread is not None and director._thread.is_alive(), \
         "stop() must keep the thread handle while the worker is still inside a long call"
-    assert len(_live_hearing_workers()) == 1
+    assert len(_owned(_live_hearing_workers(), before)) == 1
 
     # Restart: let the blocked worker finish, then start again. Exactly one worker may exist.
     stuck.block.set()
     director.start()
-    assert len(_live_hearing_workers()) == 1, \
-        f"a restart stacked a second worker: {len(_live_hearing_workers())} alive"
+    owned = _owned(_live_hearing_workers(), before)
+    assert len(owned) == 1, \
+        f"a restart stacked a second worker: {len(owned)} of this test's workers alive"
     director.stop()
-    assert len(_live_hearing_workers()) == 0
+    assert not _owned(_live_hearing_workers(), before), \
+        "this test's hearing worker outlived stop()"
 
 
 def test_generation_counter_is_consistent_under_concurrent_push_and_judge() -> None:
