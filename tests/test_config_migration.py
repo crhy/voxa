@@ -108,6 +108,24 @@ def test_an_explicit_edge_choice_is_never_migrated(tmp_path: Path) -> None:
     assert loaded.tts_voice_user_picked is True
 
 
+def test_an_untouched_edge_default_migrates_to_the_characters_local_voice(tmp_path: Path) -> None:
+    """vdict9 (#188): both shipped Edge defaults move to the character's designed local voice
+    when the profile carries no voice-picked marker. The result is asserted by its literal
+    value - the released-schema test above computes its expectation with the production
+    mapping and so could not catch a broken one."""
+    loaded = _store(tmp_path / "aria", {"tts_voice": "en-US-AriaNeural"}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+    loaded = _store(tmp_path / "emily", {"tts_voice": "en-IE-EmilyNeural"}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+    loaded = _store(tmp_path / "grace", {"tts_voice": "en-US-AriaNeural", "character_id": "grace"}).load()
+    assert loaded.tts_voice == "local:grace"
+
+    loaded = _store(tmp_path / "legacy", {"avatar": "grace", "tts_voice": "en-IE-EmilyNeural"}).load()
+    assert loaded.tts_voice == "local:grace"
+
+
 def test_a_config_from_a_newer_version_loads_and_ignores_unknown_keys(tmp_path: Path) -> None:
     payload = {**RELEASED_SCHEMAS["voxa-0.1.1"], "some_future_setting": {"nested": True}, "avatar": "porcelain-grace"}
     loaded = _store(tmp_path, payload).load()
