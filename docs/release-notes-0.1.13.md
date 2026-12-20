@@ -1,0 +1,93 @@
+# Voxa 0.1.13-rc1 — release notes (DRAFT, not published)
+
+Prepared 2026-12-20 from branch `strata/vrel27-voxa-release-0113-prep` (fleet task vrel27,
+issue #180). **Nothing is tagged, published or installed by this task**: the live VoxaTest
+run rhY approves comes first, and Claude does the tag/release after it.
+
+## What changed
+
+The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry in
+`CHANGELOG.md`, which folds in the vrel1–vrel26 fixes (issues #154–#183, #132, #143, #144,
+#147, #148) plus the rc-cycle features. In short:
+
+- **Hearing/echo pipeline stability** (vrel1–vrel4, vrel9–vrel12): bounded reference-mask
+  history and DTLN buffers, GCC-PHAT off the capture thread, canceller built before it is
+  published, swallowed AEC3/reference failures surfaced, AEC3 never discards a partial
+  frame, one reference window per mic chunk, DeviceWatcher wake-event polling.
+- **Worker lifecycle** (vrel5, vrel8): TTS finish gated on generation currency, prepared-file
+  leaks stopped, hearing/dictation/conversation worker restarts can no longer double the
+  thread, control queue bounded.
+- **Safety and secrets** (vrel6, vrel13–vrel16): declared tool risk and timeout enforced with
+  a spoken yes, secrets ride stdin never argv, action log masks speech and meta, keyring
+  migration keeps 0600, backup redaction fails closed, face/voice bundle manifest SHA-256
+  pinned with a safe tarfile filter.
+- **Endpointing and interruption** (vrel7, vrel23, vrel24, vrel25): bounded TTS stream waits,
+  INTERRUPTED reachable from every state adjacent to speaking, the acoustic verdict vetoes
+  the early endpoint cut, live dictation typing chunked with xdotool-timeout reconciliation.
+- **Sizing and slow machines** (vrel21, vrel22): Spaced 0.8b leads the GGUF brain
+  suggestions, card-less machines sized against their RAM share, redundant Whisper passes
+  per turn bounded.
+- **Release engineering** (vrel18–vrel20, vrel26): CI hardened (SHA-pinned actions,
+  timeouts, draft releases), tests run against a throwaway HOME/XDG, `release_check.py`
+  requires the changelog entry, timeline RLock + atomic profile writes, NVML sources
+  verified, p2p seeds https-only.
+- **New rc-cycle features** per the CHANGELOG entry: browser field-fill routing (f672, #63),
+  email triage categories (f673, #56), subscription recognition and bill reminders (#60),
+  the graphics-card picker (#9, #113), receipt logging (#62), IMAP inbox reading (#56),
+  meeting notes (#65), exchange-backed Bitcoin answers (#46), and more.
+
+## Gate (offline, this branch)
+
+- `python3 -m ruff check voxa tests`: clean.
+- Full offline suite under `xvfb-run`: **7276 passed, 5 skipped, 0 failed** in 540.90 s
+  (fleet invocation: `PYTHONPATH=/Voxa/.venv/lib/python3.14/site-packages xvfb-run -a
+  python3 -m pytest -q -p no:cacheprovider`; the bare system interpreter lacks
+  faster-whisper/pycryptodome/yt-dlp). Log: `.tmp-validation/vrel27-gate-venv2.log`.
+- Four test functions in `tests/test_bargein_worker.py` and `tests/test_window_tools.py`
+  were timing/race-flaky under load and are de-flaked in commit `3a9a2759` (test-only
+  changes, no product code): the barge-in worker test now counts only its own hearing
+  workers (other tests leak live threads), the model-question log test asserts the
+  deterministic pre-call record, and the dialog-placeholder and browser-cancel tests hold
+  the transient state long enough to be observed deterministically.
+
+## Scorecard (`tools/voxa_scorecard.py`, recorded evidence only)
+
+- **rc11 recorded run** (`.tmp-validation/vrel27-scorecard-rc11.json`, from
+  `docs/voxatest/live-rc11-20261213/`): **0 wake violations (PASS)**, 72 requests /
+  65 replies, first-reply latency **p50 495 ms, p90 871 ms** (p99 1624 ms, mean 581.5 ms,
+  max 1767 ms). VoxaTest 123/123.
+- **session-20261213-1737**: 0 wake violations, p50 908 ms / p90 1087 ms.
+- **Live state logs (2026-12-19, older installed app)**: 3 wake violations (FAIL) — all
+  virtual-mic test utterances at 04:27/04:32/04:58, not real-room speech; p50 502 ms /
+  p90 1261 ms.
+- Versus the 0.1.12 baseline (p50 ~0.5 s, p90 ~1.0 s) the recorded rc11 numbers are at or
+  slightly better. Caveat from `docs/SPEED.md`: these are recorded-evidence numbers, not a
+  target baseline; the live targets (median ≤ 600 ms, p90 ≤ 900 ms) stay unmeasured until
+  an idle-machine live run.
+
+## Flatpak bundle
+
+- `~/Voxa-0.1.13-rc1-local.flatpak`, built locally from `io.github.crhy.voxa.yml`
+  (`flatpak-builder --user --state-dir=.flatpak-builder --repo=.build/repo .build/rel27
+  io.github.crhy.voxa.yml`, then `flatpak build-bundle`). **Not installed, not started.**
+- One manifest fix was needed: the pycryptodome 4.8.0 x86_64 wheel sha256 pin in
+  `python3-requirements-flatpak.json` did not match what PyPI serves (commit `9d7299d7`;
+  all 82 pinned sources re-verified against the PyPI JSON API).
+
+## Known issues
+
+From the CHANGELOG `### Still open`:
+
+- Which big-brain model to run, how the GPU is split between the two brains, and the
+  review sampling rate remain to be decided by measurement (#116 §7); the escalation prompt
+  and the disagreement-to-VoxaTest-case improvement loop are not built yet.
+- The High face download can arrive from more than one source; published checksums are
+  checked either way (#117).
+- Repo findings from this task: there is no `AGENTS.md` in voxa (the task says to read it);
+  the existing tag `v0.1.13-rc1` points at `9db89e34` (2026-12-18) — whether to move it to
+  this branch or cut an rc2 is a decision for rhY/Claude after the live run.
+
+## What this task did NOT do
+
+No tag, no GitHub release, no issue closed, no push, no PR. No sound played, no mic
+recorded, no system volume touched, no Flatpak installed, no Voxa instance started.
