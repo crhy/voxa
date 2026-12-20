@@ -200,7 +200,9 @@ def _brain_report() -> str:
     if launch == "cpu":
         return f"Voxa keeps her brain on the processor: {reason}."
     chosen, _reason = hardware.pick_brain_device(devices, reserved_gb=reserved, busy=busy)
-    saved = next((device for device in devices if device.device_id == launch), None)
+    # The launch id is backend-facing (task vdict6): on a mixed listing
+    # its ordinal is not the card's device_id, so find_card translates.
+    saved = hardware.find_card(devices, launch)
     card = saved if saved is not None else chosen
     prefix = "Voxa is on" if saved is not None else "On the automatic setting Voxa takes"
     return f"{prefix} {hardware.describe_device(card)}: {reason}."

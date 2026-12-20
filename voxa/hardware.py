@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -268,21 +269,42 @@ def detect_gpu_vram_gb(sysfs_base: Path = Path("/sys/class/drm")) -> float | Non
 # whatever ``nvidia-smi`` is on the PATH (the non-Flatpak dev case).
 _BUNDLED_NVIDIA_SMI = Path("/app/lib/nvml/nvidia-smi")
 
+# The Flatpak marker every Voxa build runs under; the repo uses the same check
+# (mail.py, apps.py) to know when a host program has to be reached through
+# ``flatpak-spawn``.
+IN_FLATPAK = os.path.exists("/.flatpak-info")
+
 
 def _nvidia_smi_command() -> str:
     return str(_BUNDLED_NVIDIA_SMI) if _BUNDLED_NVIDIA_SMI.exists() else "nvidia-smi"
 
 
+def _run_nvidia_smi(query_args: tuple[str, ...]) -> subprocess.CompletedProcess | None:
+    """One nvidia-smi query: the bundled copy first, the host's copy second.
+
+    Task vdict6 (crhy/voxa#188): the bundle's NVML (610.57.04, Spaced Linux)
+    does not match every host driver - on the field laptop it failed and the
+    NVIDIA card came back with no memory figures at all, which is how an AMD
+    iGPU ended up the only readable card. Inside the Flatpak the host's own
+    nvidia-smi always matches the host driver, so it is the second try; on a
+    machine without the Flatpak there is no host to reach and the single try
+    stands. None when nothing could be run, which keeps the caller's
+    "card unreadable" path rather than inventing a card.
+    """
+    commands: list[list[str]] = [[_nvidia_smi_command(), *query_args]]
+    if IN_FLATPAK:
+        commands.append(["flatpak-spawn", "--host", "--directory=/", "nvidia-smi", *query_args])
+    for command in commands:
+        try:
+            return subprocess.run(command, capture_output=True, text=True, timeout=5.0, check=True)
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return None
+
+
 def _nvidia_vram_gb() -> float | None:
-    try:
-        result = subprocess.run(
-            [_nvidia_smi_command(), "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
+    result = _run_nvidia_smi(("--query-gpu=memory.total", "--format=csv,noheader,nounits"))
+    if result is None:
         return None
     try:
         values = [float(line.strip()) for line in result.stdout.splitlines() if line.strip()]
@@ -343,6 +365,13 @@ class GpuDevice:
     # AMD side are different cards, and a saved choice has to survive a reboot
     # into the other tool's listing.
     device_id: str
+    # The card's PCI address when sysfs knows it (``0000:01:00.0``), None
+    # otherwise. Task vdict6 (crhy/voxa#188): the backends number the NVIDIA
+    # cards by PCI bus order, and the mixed listing's position is not that
+    # number, so the bus id is what orders one vendor's cards for the ordinal
+    # ``backend_ordinals`` computes. The sysfs probe fills it; the tool probes
+    # leave it None because their own listing order already is PCI order.
+    pci_bus_id: str | None = None
 
 
 def _gpu_device(
@@ -352,6 +381,7 @@ def _gpu_device(
     total_gb: float | None = None,
     used_gb: float | None = None,
     utilization: float | None = None,
+    bus_id: str | None = None,
 ) -> GpuDevice:
     """Build one card entry; the id is always derived, never typed by hand."""
     return GpuDevice(
@@ -362,6 +392,7 @@ def _gpu_device(
         used_vram_gb=used_gb,
         utilization_percent=utilization,
         device_id=f"{vendor}:{index}",
+        pci_bus_id=bus_id,
     )
 
 
@@ -391,19 +422,10 @@ def _vendor_words(vendor: str) -> str:
 
 def _nvidia_devices() -> list[GpuDevice]:
     """One line per card from nvidia-smi: index, name, memory total/used, use %."""
-    try:
-        result = subprocess.run(
-            [
-                _nvidia_smi_command(),
-                "--query-gpu=index,name,memory.total,memory.used,utilization.gpu",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
+    result = _run_nvidia_smi(
+        ("--query-gpu=index,name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits")
+    )
+    if result is None:
         return []
     devices: list[GpuDevice] = []
     for position, line in enumerate(result.stdout.splitlines()):
@@ -488,6 +510,24 @@ def _drm_card_number(path: Path) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# A PCI address as sysfs spells it: domain, bus, device, function.
+_PCI_BUS_ID = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.\d")
+
+
+def _pci_bus_id(device_dir: Path) -> str | None:
+    """The card's PCI address from its sysfs device link, or None.
+
+    ``/sys/class/drm/cardN/device`` is a symlink to the card's PCI address
+    (``.../0000:01:00.0``). Task vdict6 (crhy/voxa#188) needs it because the
+    mixed listing is ordered by card number while the backends number one
+    vendor's cards by PCI bus order, and the two orders are not the same on a
+    machine whose cards are not laid out in card-number order. A throwaway
+    directory (the tests' sysfs fixture) is not a symlink and reads as None.
+    """
+    name = Path(os.path.realpath(device_dir)).name.lower()
+    return name if _PCI_BUS_ID.fullmatch(name) else None
+
+
 def _sysfs_amdgpu_devices(base: Path = Path("/sys/class/drm")) -> list[GpuDevice]:
     """Cards read straight from sysfs when no GPU tool is installed.
 
@@ -510,6 +550,7 @@ def _sysfs_amdgpu_devices(base: Path = Path("/sys/class/drm")) -> list[GpuDevice
                 name,
                 total_b / (1024.0**3) if total_b is not None else None,
                 used_b / (1024.0**3) if used_b is not None else None,
+                bus_id=_pci_bus_id(device_dir),
             )
         )
     return devices
@@ -757,6 +798,89 @@ def card_with_most_free_vram(devices: list[GpuDevice] | None = None) -> int | No
     return chosen_index
 
 
+# Task vdict6 (crhy/voxa#188): the mixed listing ``detect_gpu_devices`` returns
+# is ordered by card number, but CTranslate2, ``CUDA_VISIBLE_DEVICES`` and
+# llama.cpp's ``--main-gpu`` address an NVIDIA card by its position among the
+# NVIDIA cards in PCI bus order. On the field laptop (AMD iGPU + RTX 3050 Ti)
+# the sysfs fallback puts the NVIDIA card at listing index 1 while CUDA knows
+# it only as cuda:0 - and the old code handed the mixed index to CTranslate2,
+# which failed to load and dropped Whisper onto the processor in silence.
+
+
+def backend_ordinals(devices: list[GpuDevice], vendor: str) -> dict[int, int]:
+    """Map one vendor's listing positions to the ordinals its backend uses.
+
+    The result says "the card at listing index N is backend ordinal M for
+    this vendor": NVIDIA's is the CUDA device number, AMD's the HIP one. The
+    cards of a vendor are ordered by PCI bus id where sysfs read one and by
+    listing position otherwise (the tool probes already list in PCI order);
+    an empty dict means the vendor has no card on this machine.
+    """
+    same_vendor = [device for device in devices if device.vendor == vendor]
+    ordered = sorted(same_vendor, key=lambda device: (device.pci_bus_id or "", device.index))
+    return {device.index: ordinal for ordinal, device in enumerate(ordered)}
+
+
+def cuda_card_with_most_free_vram(devices: list[GpuDevice] | None = None) -> tuple[int, GpuDevice] | None:
+    """The CUDA ordinal of the NVIDIA card with the most free VRAM, and the card.
+
+    Task vdict6 (crhy/voxa#188): only the NVIDIA cards are considered - an
+    AMD or Intel card is not a CUDA device, whatever its memory figures say -
+    and the answer is the card's CUDA ordinal, never its position in the
+    mixed listing. Measured cards compete on free VRAM, ties to the lower
+    ordinal; when no NVIDIA card's memory can be read the first one is
+    returned as "unknown, try it" rather than losing the machine to a card
+    that reads nothing. None when the machine has no NVIDIA card at all.
+    """
+    cards = list(detect_gpu_devices() if devices is None else devices)
+    ordinals = backend_ordinals(cards, "nvidia")
+    if not ordinals:
+        return None
+    chosen: tuple[int, GpuDevice] | None = None
+    chosen_free: float | None = None
+    for device in cards:
+        if device.vendor != "nvidia":
+            continue
+        ordinal = ordinals[device.index]
+        free = None if device.total_vram_gb is None else device.total_vram_gb - (device.used_vram_gb or 0.0)
+        if free is None:
+            if chosen is None:
+                chosen = (ordinal, device)
+            continue
+        if chosen_free is None or free > chosen_free:
+            chosen_free = free
+            chosen = (ordinal, device)
+    return chosen
+
+
+def find_card(devices: list[GpuDevice], device_id: str) -> GpuDevice | None:
+    """The card a launch-facing id names, or None.
+
+    ``resolve_brain_device`` answers in "<vendor>:<backend ordinal>" (task
+    vdict6), which on a mixed listing is not the card's ``device_id``: the
+    vendor scopes the search and the ordinal picks that vendor's card in
+    backend order. A bare ordinal (what ``CUDA_VISIBLE_DEVICES`` and
+    ``--main-gpu`` carry, no vendor attached) is read as an NVIDIA one first,
+    because every card Voxa numbers that way is a CUDA card, and falls back
+    to the listing position on a machine without one.
+    """
+    text = str(device_id).strip()
+    parsed = parse_device_id(text)
+    if parsed is not None:
+        vendor, ordinal = parsed
+    else:
+        if not text.isdigit():
+            return None
+        return find_card(devices, f"nvidia:{text}") or next(
+            (device for device in devices if device.index == int(text)), None
+        )
+    ordinals = backend_ordinals(devices, vendor)
+    return next(
+        (device for device in devices if device.vendor == vendor and ordinals.get(device.index) == ordinal),
+        None,
+    )
+
+
 def parse_device_id(value: str) -> tuple[str, int] | None:
     """Split a saved card id ("nvidia:1") into vendor token and index.
 
@@ -789,6 +913,13 @@ def resolve_brain_device(
     pick - but the reason still says which card ``pick_brain_device`` would
     take, because that is the card Voxa moves to when the user says to put
     her on the other one.
+
+    The card id returned for a chosen card is the backend-facing one
+    (task vdict6, crhy/voxa#188): "<vendor>:<backend ordinal>", the number
+    ``CUDA_VISIBLE_DEVICES``, ``--main-gpu`` and CTranslate2 address the card
+    by. On a single-vendor machine that is the saved id unchanged; on a mixed
+    listing it is renumbered into the vendor's own order, because the saved
+    id names a position in the mixed listing the backends do not share.
     """
     choice = str(saved or "").strip().casefold()
     if choice == "cpu":
@@ -811,7 +942,10 @@ def resolve_brain_device(
                     f"GPU {found.index} has only {free_gb:.1f} GB free, so the small brain "
                     "cannot fit with room to spare and stays on the processor"
                 )
-            return found.device_id, f"you chose GPU {found.index}, a {_vendor_words(found.vendor)} card"
+            ordinals = backend_ordinals(devices, found.vendor)
+            ordinal = ordinals.get(found.index)
+            backend_id = f"{found.vendor}:{ordinal}" if ordinal is not None else found.device_id
+            return backend_id, f"you chose GPU {found.index}, a {_vendor_words(found.vendor)} card"
         return "auto", f"the saved card {wanted} is not in this machine today, so the backend picks the card"
 
     chosen, reason = pick_brain_device(devices, reserved_gb=reserved_gb, busy=busy)
