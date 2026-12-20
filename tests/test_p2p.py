@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import os
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -88,6 +90,20 @@ def write_torrent(tmp_path: Path, name: str, webseed: str = "") -> str:
     return url.as_uri()
 
 
+# Issue #183: the web seed a .torrent may carry is https-only now, so the fallback tests
+# seed with an https URL and a fake opener serves its bytes from memory (the .invalid TLD
+# never resolves; the opener never lets the request reach the network).
+WEBSEED = "https://example.invalid/model.gguf"
+
+
+def fake_opener(request, timeout=None):
+    """Serve the fake https web seed from memory; everything else (the file:// .torrent)
+    goes to the real urlopen."""
+    if request.full_url.startswith("https://"):
+        return io.BytesIO(PAYLOAD)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
 def progress_records() -> tuple[list, object]:
     seen: list[tuple[int, int]] = []
 
@@ -132,48 +148,51 @@ def test_fetch_wrong_hash_deletes_the_file_and_raises(tmp_path) -> None:
 
 
 def test_fetch_stalled_swarm_falls_back_to_https(tmp_path) -> None:
-    plain = tmp_path / "plain" / "model.gguf"
-    plain.parent.mkdir()
-    plain.write_bytes(PAYLOAD)
     sha = hashlib.sha256(PAYLOAD).hexdigest()
-    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=plain.as_uri())
+    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=WEBSEED)
     aria2c = fake_aria2c(tmp_path, "stall")
     stats: dict = {}
     path = p2p.fetch(
         torrent_url, tmp_path / "dl", sha, lambda *a: None,
-        threading.Event(), stall_timeout=1.0, aria2c=aria2c, stats=stats,
+        threading.Event(), stall_timeout=1.0, aria2c=aria2c, stats=stats, opener=fake_opener,
     )
     assert path.read_bytes() == PAYLOAD
-    assert stats["mode"] == "https"
+    assert stats["mode"] == "https" and stats["webseed"] is True
 
 
 def test_fetch_missing_aria2c_falls_back_to_https(tmp_path) -> None:
-    plain = tmp_path / "plain" / "model.gguf"
-    plain.parent.mkdir()
-    plain.write_bytes(PAYLOAD)
     sha = hashlib.sha256(PAYLOAD).hexdigest()
-    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=plain.as_uri())
+    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=WEBSEED)
     stats: dict = {}
     path = p2p.fetch(
         torrent_url, tmp_path / "dl", sha, lambda *a: None,
-        threading.Event(), aria2c=str(tmp_path / "no-aria2c"), stats=stats,
+        threading.Event(), aria2c=str(tmp_path / "no-aria2c"), stats=stats, opener=fake_opener,
     )
     assert path.read_bytes() == PAYLOAD
     assert stats["mode"] == "https" and stats["webseed"] is True
 
 
 def test_fetch_aria2c_failure_falls_back_to_https(tmp_path) -> None:
-    plain = tmp_path / "plain" / "model.gguf"
-    plain.parent.mkdir()
-    plain.write_bytes(PAYLOAD)
     sha = hashlib.sha256(PAYLOAD).hexdigest()
-    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=plain.as_uri())
+    torrent_url = write_torrent(tmp_path, "model.gguf", webseed=WEBSEED)
     aria2c = fake_aria2c(tmp_path, "crash")
     path = p2p.fetch(
         torrent_url, tmp_path / "dl", sha, lambda *a: None,
-        threading.Event(), aria2c=aria2c,
+        threading.Event(), aria2c=aria2c, opener=fake_opener,
     )
     assert path.read_bytes() == PAYLOAD
+
+
+def test_web_seed_extraction_is_https_only() -> None:
+    """Issue #183: only an https:// web seed is taken - the same bar torrentsource.web_seed_urls
+    holds. A plain http seed can be rewritten on the way to the machine, and a file:// entry is a
+    local path, never a release URL; neither may steer the plain-HTTPS fallback."""
+    https = p2p._decoded_torrent(make_torrent("model.gguf", 10, "https://example.invalid/m.gguf"))
+    assert https is not None and https.webseed == "https://example.invalid/m.gguf"
+    plain_http = p2p._decoded_torrent(make_torrent("model.gguf", 10, "http://example.invalid/m.gguf"))
+    assert plain_http is not None and plain_http.webseed == ""
+    local = p2p._decoded_torrent(make_torrent("model.gguf", 10, "file:///tmp/m.gguf"))
+    assert local is not None and local.webseed == ""
 
 
 def test_seeding_pauses_on_a_metered_connection(tmp_path) -> None:

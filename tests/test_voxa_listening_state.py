@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import pathlib
 
+import voxa.listening as listening
 from voxa.listening import default_path, read_state, write_state
 
 
@@ -35,6 +38,25 @@ def test_write_creates_the_folder_and_active_carries_no_reason(tmp_path):
     write_state(path, True)
     state = read_state(path)
     assert state is not None and state["active"] is True and state["reason"] == ""
+
+
+def test_write_state_lands_atomically_and_leaves_no_tmp(tmp_path, monkeypatch):
+    """Issue #183: VoxaTest reads this file while the app writes it, so the state must never
+    appear half-written: the bytes go to a temp name, then one os.replace onto the file."""
+    path = tmp_path / "voxa" / "listening.json"
+    real_replace = os.replace
+    replaced = []
+
+    def record_replace(src, dst):
+        replaced.append((str(src), str(dst)))
+        assert json.loads(pathlib.Path(src).read_text(encoding="utf-8"))["active"] is True
+        real_replace(src, dst)
+
+    monkeypatch.setattr(listening.os, "replace", record_replace)
+    write_state(path, True)
+    assert replaced and replaced[0][1] == str(path)
+    assert not list(path.parent.glob("*.tmp"))
+    assert read_state(path)["active"] is True
 
 
 def test_read_state_is_honest_about_garbage(tmp_path):

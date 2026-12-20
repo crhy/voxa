@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +82,13 @@ def test_signals(sample_rate: int = 16000) -> list[tuple[str, np.ndarray]]:
 def _safe(name: str) -> str:
     """Filesystem-safe form of a device name."""
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "x"
+
+
+#: Issue #183: every profile writer holds this lock across its load-merge-write, so two
+#: writers (the pilot seed from the hearing worker, the learned filter from stop()) can
+#: never interleave and clobber each other's keys. Readers need no lock: the write is
+#: atomic, so a reader sees either the old profile or the new one, whole.
+_PROFILE_LOCK = threading.Lock()
 
 
 def profile_path(sink: str, source: str) -> Path:
@@ -157,23 +165,35 @@ def calibrate(play_and_record, signals=None, target_db: float = 30.0,
 
 
 def _write_profile(sink: str, source: str, payload: dict) -> Path:
-    """Write one hearing profile for a speaker/microphone pair; returns the path written."""
+    """Write one hearing profile for a speaker/microphone pair; returns the path written.
+
+    Issue #183: the bytes go to a temporary name first, then onto the profile with one
+    atomic ``os.replace``. A reader of the profile path sees either the whole old file
+    or the whole new one, never a half-written one, and a crash mid-write leaves no
+    partial file behind.
+    """
     path = profile_path(sink, source)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload))
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload))
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
 def save_profile(result: CalibrationResult, sink: str, source: str) -> Path:
     """Write the best filter state to disk; returns the path written."""
-    return _write_profile(sink, source, _with_previous_seed({
-        "delay": int(result.delay),
-        "state": result.state,
-        "sink": sink,
-        "source": source,
-        "level": float(result.level),
-        "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }, sink, source))
+    with _PROFILE_LOCK:
+        return _write_profile(sink, source, _with_previous_seed({
+            "delay": int(result.delay),
+            "state": result.state,
+            "sink": sink,
+            "source": source,
+            "level": float(result.level),
+            "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }, sink, source))
 
 
 def save_live_state(state: dict, delay: int, sink: str, source: str,
@@ -183,14 +203,15 @@ def save_live_state(state: dict, delay: int, sink: str, source: str,
     The live listening path keeps adapting during normal use; the filter Voxa ends up with becomes
     the starting point for the next time she hears through this speaker and microphone.
     """
-    return _write_profile(sink, source, _with_previous_seed({
-        "delay": int(delay),
-        "state": state,
-        "sink": sink,
-        "source": source,
-        "level": float(level) if level is not None else 0.0,
-        "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    }, sink, source))
+    with _PROFILE_LOCK:
+        return _write_profile(sink, source, _with_previous_seed({
+            "delay": int(delay),
+            "state": state,
+            "sink": sink,
+            "source": source,
+            "level": float(level) if level is not None else 0.0,
+            "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }, sink, source))
 
 
 # Task v11d (rhY's 21:48 note): the pilot chirp's travel is stored with the profile,
@@ -205,15 +226,16 @@ ECHO_SEED_MIN_PROMINENCE = 31.6  # ~30 dB over the search median
 def save_echo_seed(sink: str, source: str, travel_ms: float, prominence: float,
                    sample_rate: int) -> Path:
     """Remember one resolved pilot chirp for this device pair; merge, never clobber."""
-    return _write_profile(sink, source, _with_filter_of(
-        {
-            ECHO_SEED_KEY: {
-                "travel_ms": float(travel_ms),
-                "prominence": float(prominence),
-                "sample_rate": int(sample_rate),
-                "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            },
-        }, sink, source))
+    with _PROFILE_LOCK:
+        return _write_profile(sink, source, _with_filter_of(
+            {
+                ECHO_SEED_KEY: {
+                    "travel_ms": float(travel_ms),
+                    "prominence": float(prominence),
+                    "sample_rate": int(sample_rate),
+                    "saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                },
+            }, sink, source))
 
 
 def echo_seed(profile: dict | None, sample_rate: int,

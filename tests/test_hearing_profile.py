@@ -9,8 +9,10 @@ from the saved filter is never worse than starting blank.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -320,3 +322,68 @@ def test_stop_does_not_save_a_non_nlms_export(tmp_path, monkeypatch):
     capture.hearing_profile_applied = True
     capture.stop()
     assert anccal.load_profile(SINK, MIC) is None
+
+
+# --- issue #183: the profile write is atomic and its load-merge-write is serialized ----------------
+
+
+def test_the_profile_write_lands_atomically_and_leaves_no_tmp(tmp_path, monkeypatch):
+    """A reader must never see a half-written profile, and a crash mid-write must leave no
+    partial file behind: the bytes go to a temp name, then one os.replace onto the profile."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    real_replace = os.replace
+    replaced = []
+
+    def record_replace(src, dst):
+        # At the moment of the swap the temp file already holds the whole profile, and the
+        # destination is the profile path itself - the rename is the only thing that touches it.
+        replaced.append((str(src), str(dst)))
+        assert json.loads(pathlib.Path(src).read_text())["delay"] == 12
+        real_replace(src, dst)
+
+    monkeypatch.setattr(anccal.os, "replace", record_replace)
+    path = anccal.save_live_state({"w": [1.0]}, 12, SINK, MIC, 0.3)
+    assert replaced and replaced[0][1] == str(path)
+    assert not list(path.parent.glob("*.tmp"))  # nothing left behind
+
+
+def test_a_failed_profile_write_keeps_the_old_profile_whole(tmp_path, monkeypatch):
+    """If the swap fails the previous profile is still on disk, intact, and no temp file lingers."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    anccal.save_echo_seed(SINK, MIC, -18.0, 100.0, SR)
+    before = anccal.load_profile(SINK, MIC)
+
+    def boom(src, dst):
+        raise OSError("swap failed")
+
+    monkeypatch.setattr(anccal.os, "replace", boom)
+    with pytest.raises(OSError):
+        anccal.save_live_state({"w": [2.0]}, 99, SINK, MIC)
+    assert not list(anccal.profile_path(SINK, MIC).parent.glob("*.tmp"))
+    assert anccal.load_profile(SINK, MIC) == before
+
+
+def test_concurrent_profile_writers_never_clobber_each_other(tmp_path, monkeypatch):
+    """The pilot seed and the learned filter are two writers of ONE file. Each holds
+    _PROFILE_LOCK across its load-merge-write, so neither can interleave and drop the
+    other's key - whichever finishes last still carries both."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    barrier = threading.Barrier(2)
+
+    def seed_writer():
+        barrier.wait()
+        anccal.save_echo_seed(SINK, MIC, -18.0, 100.0, SR)
+
+    def filter_writer():
+        barrier.wait()
+        anccal.save_live_state({"w": [1.0]}, 12, SINK, MIC, 0.3)
+
+    threads = [threading.Thread(target=seed_writer), threading.Thread(target=filter_writer)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    profile = anccal.load_profile(SINK, MIC)
+    assert profile is not None
+    assert profile["delay"] == 12 and profile["state"]["w"] == [1.0]  # the filter landed
+    assert anccal.echo_seed(profile, SR) == -18.0  # and the seed survived beside it

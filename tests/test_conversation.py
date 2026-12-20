@@ -956,3 +956,29 @@ def test_slow_machine_skip_is_logged_once_per_turn(caplog) -> None:
     with caplog.at_level(logging.INFO):
         controller._skip_for_slow_machine()
     assert len([r for r in caplog.records if "slow machine" in r.getMessage()]) == 2
+
+
+def test_debug_logs_do_not_carry_the_users_raw_words(caplog) -> None:
+    """Issue #183: the own-speech filter used to log the user's words verbatim at debug level.
+    It now logs a length + short sha256 fingerprint, so what was said never lands on disk."""
+    secret = "open the secret document"
+    controller, _prompts, _exits = _make_controller([])
+
+    class EchoingOwnSpeech:
+        def active(self) -> bool:
+            return True
+
+        def features(self, text, protect=None):
+            return {}
+
+        def is_echo(self, text, protect=None, evidence=None, confirmed_user=False, **_kw):
+            return True
+
+    controller.own_speech = EchoingOwnSpeech()
+    with caplog.at_level(logging.DEBUG):
+        dropped = controller._filter_own_speech(secret)
+    assert dropped is None, "the whole utterance is her own voice: it is dropped"
+    debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
+    assert any("ignored her own words" in m for m in debug)
+    assert all(secret not in m for m in debug), "the raw words must not reach the log"
+    assert any("sha256:" in m and f"{len(secret)} chars" in m for m in debug)

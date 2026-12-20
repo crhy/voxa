@@ -330,10 +330,13 @@ class RenderTimeline:
         self.epoch = 0
         self.ring = SampleRing(int(self.sample_rate * self.seconds), channels)
         self._clock = clock
-        self._lock = threading.Lock()
+        # Reentrant: submit() takes this lock and the channel-layout check inside it calls
+        # new_epoch(), which takes the same lock (issue #183).
+        self._lock = threading.RLock()
         self._anchors: deque[Chunk] = deque(maxlen=512)
         self._generations: dict[str, Generation] = {}
-        self._order: deque[str] = deque(maxlen=64)
+        # No maxlen: open() evicts the oldest generation itself, and prunes _foreign with it.
+        self._order: deque[str] = deque()
         self._next_playable: float | None = None
         self._foreign: set[str] = set()
         # Issue #72 / task v08: the reply she is speaking right now, if any. Every piece of it is
@@ -493,6 +496,9 @@ class RenderTimeline:
                 oldest = self._order.popleft()
                 if oldest != item.id:
                     self._generations.pop(oldest, None)
+                    # Issue #183: the foreign set is pruned with the generation it belongs to,
+                    # so it stays bounded the way the tracked generations are.
+                    self._foreign.discard(oldest)
         return item
 
     def generation(self, generation: str) -> Generation | None:
@@ -551,15 +557,17 @@ class RenderTimeline:
             arr = arr.reshape(-1, 1)
         if arr.shape[0] == 0:
             return None
-        if arr.shape[1] != self.ring.channels:
-            # A stereo reply on a mono timeline (or the other way round) is a route change, not a
-            # reason to lose the reference: start a new epoch with the layout the sink really got.
-            self.new_epoch(f"output layout {self.ring.channels} -> {arr.shape[1]} channel",
-                           channels=arr.shape[1])
         stamp = self._clock() if now is None else float(now)
         latency = self._query_latency(sink)
         peak = float(np.max(np.abs(arr))) if arr.size else 0.0
         with self._lock:
+            if arr.shape[1] != self.ring.channels:
+                # A stereo reply on a mono timeline (or the other way round) is a route change, not a
+                # reason to lose the reference: start a new epoch with the layout the sink really got.
+                # Issue #183: inside the lock, so the layout change and the chunk that carries it
+                # are one atomic step - a concurrent submit can no longer slip between the two.
+                self.new_epoch(f"output layout {self.ring.channels} -> {arr.shape[1]} channel",
+                               channels=arr.shape[1])
             if str(generation) in self._foreign:
                 # A foreign stream (VoxaTest's test voice) reached the tap: it is not Voxa's echo,
                 # so it never enters the ring, whatever the mixer did with it.
@@ -712,9 +720,12 @@ class RenderTimeline:
     def counters(self) -> dict:
         """generated / submitted / cancelled / estimated-audible, over every tracked generation."""
         with self._lock:
-            items = list(self._generations.values())
-        out = {"generated": 0, "submitted": 0, "cancelled": 0, "audible": 0, "generations": len(items)}
-        for item in items:
+            return self._counters_locked()
+
+    def _counters_locked(self) -> dict:
+        out = {"generated": 0, "submitted": 0, "cancelled": 0, "audible": 0,
+               "generations": len(self._generations)}
+        for item in self._generations.values():
             out["generated"] += item.generated
             out["submitted"] += item.submitted
             out["cancelled"] += item.cancelled
@@ -722,9 +733,12 @@ class RenderTimeline:
         return out
 
     def snapshot(self) -> dict:
-        return {"epoch": self.epoch, "sample_rate": self.sample_rate, "channels": self.channels,
-                "total_samples": self.total, "anchors": len(self._anchors),
-                **self.counters()}
+        # Issue #183: one consistent read of the epoch, the ring, the anchors and the counters,
+        # under the one lock - they used to be read piece by piece while the tap could move on.
+        with self._lock:
+            return {"epoch": self.epoch, "sample_rate": self.sample_rate, "channels": self.channels,
+                    "total_samples": self.ring.total, "anchors": len(self._anchors),
+                    **self._counters_locked()}
 
     # -- internals (callers hold the lock) --------------------------------------
 

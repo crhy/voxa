@@ -7,6 +7,17 @@ A secret's value is registered here by voxa/agent/secrets.py whenever it passes
 through the keyring store, and every appended record is masked before it is
 written: this one chokepoint covers every log site, so a value spoken into a
 save_secret command never reaches the file.
+
+Retention and deletion (issue #183): unlike the turn log (voxa/agent/turnlog.py,
+opt-in via ``Settings.turn_log`` with a ``turn_log_clear`` tool), this log is
+always on - the window builds it unconditionally - and it is bounded by rotation
+rather than by a clear command. Once the file passes ``max_bytes`` (2 MB by
+default) the next append moves it to ``actions.jsonl.1`` and starts a fresh one,
+so only the live file plus one backup are ever kept (the backup is overwritten on
+the following rotation); nothing is kept indefinitely and no history older than
+that backup survives. There is no "clear action log" tool: to delete it, remove
+the file at :func:`default_path` (``VOXA_ACTION_LOG``, else the XDG state dir's
+``voxa/actions.jsonl``) together with its ``.1`` backup.
 """
 
 from __future__ import annotations
