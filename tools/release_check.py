@@ -8,6 +8,8 @@ Everything else is derived from it or must agree with it:
 * the About dialog imports ``APP_VERSION``
 * the newest ``<release>`` in the AppStream metainfo must equal it
 * a release tag must be ``v<APP_VERSION>``
+* CHANGELOG.md must carry a ``## <APP_VERSION>`` entry (vrel18, #180: the
+  changelog is enforced at tagging, and Unreleased stays a single section)
 * the Flatpak bundles are named ``Voxa-<version>-<arch>.flatpak`` and
   ``VoxaTest-<version>-<arch>.flatpak`` (vrep0r: VoxaTest ships beside Voxa)
 
@@ -91,6 +93,20 @@ def check(root: Path = ROOT, tag: str | None = None) -> list[str]:
     latest = metainfo_latest_release(root)
     if latest != version:
         problems.append(f"AppStream metainfo's newest release is {latest!r} but APP_VERSION is {version!r}")
+
+    # vrel18 (#180): tagging a version the changelog does not describe is refused.
+    # The entry may carry a date after the version, as every released section does.
+    changelog = root / "CHANGELOG.md"
+    if not changelog.is_file():
+        problems.append("CHANGELOG.md is missing; a release needs a '## <version>' entry in it")
+    elif not any(
+        re.match(rf"^##\s+{re.escape(version)}(?:\s|$)", line)
+        for line in changelog.read_text(encoding="utf-8").splitlines()
+    ):
+        problems.append(
+            f"CHANGELOG.md has no '## {version}' entry; rename the Unreleased section to "
+            "the release version before tagging"
+        )
 
     # vrep0r: the VoxaTest bundle ships beside Voxa's on every release tag, so its
     # build inputs must exist and carry the app id the install button installs.

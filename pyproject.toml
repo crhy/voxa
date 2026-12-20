@@ -8,10 +8,45 @@ name = "voxa"
 dynamic = ["version"]
 description = "Native Linux voice dictation and local AI desktop application"
 requires-python = ">=3.11"
+# The one place the runtime dependencies are written (vrel18, crhy/voxa#179):
+# pip install . installs the avatar, yt-dlp, echo-canceller, endpoint, Claude
+# and report-delivery features too, so nothing is silently missing. The Flatpak
+# list (packaging/flatpak/requirements.txt) is generated from this; a drift
+# check lives in tests/test_release_metadata.py.
 dependencies = [
   "faster-whisper>=1.2,<2",
   "numpy>=2.0,<3",
   "edge-tts>=7.4.2,<8",
+  "PyOpenGL>=3.1,<4",
+  # Pure-Python GLB reader for downloaded 3D avatar models (no native build step).
+  "pygltflib>=1.16,<2",
+  "yt-dlp",
+  "yt-dlp-ejs==0.8.0",
+  # WebRTC AEC3 echo canceller (roadmap hearing task 2). Imported lazily by voxa/anc.py: without it
+  # Voxa falls back to her own NLMS canceller and says so. Apache-2.0, prebuilt wheels for Linux
+  # x86_64/aarch64; it statically links WebRTC AEC3 (verified by symbol table, see voxa/anc.py).
+  "pywebrtc-audio>=0.2,<0.3",
+  # Smart Turn v3.1 endpoint model (roadmap hearing task 9): the 8 MB ONNX classifier voxa/endpoint.py
+  # runs on the whole turn at a pause. Imported lazily; without it the pause rules fall back to the
+  # 700 ms silence they had before. MIT, prebuilt manylinux wheels.
+  # DTLN-aec neural echo stage (Hearing 2 h04, the default echo_mode). Imported lazily by voxa/dtln.py:
+  # without onnxruntime or the shipped weights Voxa falls back to her own NLMS canceller and says so.
+  # MIT, prebuilt manylinux wheels; the weights themselves are in voxa/data/dtln (see SOURCES.md there).
+  "onnxruntime>=1.30,<2",
+  # The official Anthropic SDK (crhy/voxa#137, task vx01): voxa/agent/claudebrain.py streams
+  # Claude answers with it when the big brain is "claude". Imported lazily: without it the
+  # claude provider is simply not a big brain, and every other path works. MIT, pure-Python
+  # wheel over httpx/pydantic; the key is never in a file, it lives in the system keyring.
+  "anthropic==2.17.0",
+  # rust-nostr's Python bindings (task vrep1): voxa/reportsend.py sends the problem report's
+  # NIP-17/NIP-44 DM and signs the Blossom BUD-11 upload auth with it. Imported lazily: without
+  # it Send is simply unavailable and the report still previews and saves. MIT/Apache-2.0,
+  # prebuilt manylinux wheels (abi3) for x86_64/aarch64, no runtime dependencies.
+  "nostr-sdk>=0.45,<0.46",
+  # AES-256-GCM for the report blob (task vrep1): the zip is encrypted under a fresh throwaway
+  # key before it goes to Blossom, and the key rides inside the encrypted DM. Imported lazily by
+  # voxa/reportsend.py; BSD, prebuilt manylinux wheels (abi3) for x86_64/aarch64.
+  "pycryptodome>=4.8,<5",
 ]
 
 [tool.pytest.ini_options]
