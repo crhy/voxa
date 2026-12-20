@@ -17,14 +17,14 @@ Transition policy
 enforces this policy (anything not listed is rejected)::
 
     OFFLINE   -> READY
-    READY     -> LISTENING | THINKING | WORKING | PAUSED | DICTATING
+    READY     -> LISTENING | THINKING | WORKING | PAUSED | DICTATING | INTERRUPTED
     LISTENING -> THINKING | READY | PAUSED | DICTATING | INTERRUPTED
     THINKING  -> SPEAKING | READY | WORKING | WAITING | PAUSED | INTERRUPTED
     SPEAKING  -> READY | LISTENING | THINKING | PAUSED | DICTATING | INTERRUPTED
-    DICTATING -> READY | LISTENING | PAUSED
+    DICTATING -> READY | LISTENING | PAUSED | INTERRUPTED
     WORKING   -> WAITING | READY | THINKING | SPEAKING | PAUSED | INTERRUPTED
-    WAITING   -> WORKING | READY | PAUSED
-    PAUSED    -> READY
+    WAITING   -> WORKING | READY | PAUSED | INTERRUPTED
+    PAUSED    -> READY | INTERRUPTED
     ERROR     -> READY | PAUSED
     INTERRUPTED -> LISTENING | THINKING | READY | PAUSED | DICTATING
     (any state) -> OFFLINE and ERROR;  staying in the same state is always fine
@@ -32,6 +32,14 @@ enforces this policy (anything not listed is rejected)::
 ``THINKING`` may follow ``READY`` directly because a wake phrase can already
 carry its request. ``SPEAKING -> LISTENING`` is barge-in: the user talks over
 Voxa, so speech stops and Voxa listens.
+
+Issue #143 (task vrel23) made ``INTERRUPTED`` reachable from every state
+adjacent to speaking: a spoken cancel/stop or a pause that cut off a reply in
+flight lands ``INTERRUPTED`` first and then settles (``READY`` via abandon,
+``PAUSED`` via pause), so the interruption is visible from wherever it happened.
+A cancel while idle interrupted nothing and signals nothing. ``OFFLINE`` and
+``ERROR`` keep their semantics: nothing new may be reached from them, and both
+stay reachable from everywhere.
 
 Generations
 -----------
@@ -90,14 +98,14 @@ _ANYTIME = frozenset({_S.OFFLINE, _S.ERROR})  # every state may go OFFLINE or ER
 #: The explicit transition policy (see the module docstring).
 ALLOWED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
     _S.OFFLINE: frozenset({_S.READY}) | _ANYTIME,
-    _S.READY: frozenset({_S.LISTENING, _S.THINKING, _S.WORKING, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
+    _S.READY: frozenset({_S.LISTENING, _S.THINKING, _S.WORKING, _S.PAUSED, _S.DICTATING, _S.INTERRUPTED}) | _ANYTIME,
     _S.LISTENING: frozenset({_S.THINKING, _S.READY, _S.PAUSED, _S.DICTATING, _S.INTERRUPTED}) | _ANYTIME,
     _S.THINKING: frozenset({_S.SPEAKING, _S.READY, _S.WORKING, _S.WAITING, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
     _S.SPEAKING: frozenset({_S.READY, _S.LISTENING, _S.THINKING, _S.PAUSED, _S.DICTATING, _S.INTERRUPTED}) | _ANYTIME,
-    _S.DICTATING: frozenset({_S.READY, _S.LISTENING, _S.PAUSED}) | _ANYTIME,
+    _S.DICTATING: frozenset({_S.READY, _S.LISTENING, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
     _S.WORKING: frozenset({_S.WAITING, _S.READY, _S.THINKING, _S.SPEAKING, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
-    _S.WAITING: frozenset({_S.WORKING, _S.READY, _S.PAUSED}) | _ANYTIME,
-    _S.PAUSED: frozenset({_S.READY}) | _ANYTIME,
+    _S.WAITING: frozenset({_S.WORKING, _S.READY, _S.PAUSED, _S.INTERRUPTED}) | _ANYTIME,
+    _S.PAUSED: frozenset({_S.READY, _S.INTERRUPTED}) | _ANYTIME,
     _S.ERROR: frozenset({_S.READY, _S.PAUSED}) | _ANYTIME,
     _S.INTERRUPTED: frozenset({_S.LISTENING, _S.THINKING, _S.READY, _S.PAUSED, _S.DICTATING}) | _ANYTIME,
 }

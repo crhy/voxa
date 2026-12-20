@@ -78,6 +78,16 @@ class AssistantController:
     def is_paused(self) -> bool:
         return self.model.state is AssistantState.PAUSED
 
+    @property
+    def reply_in_progress(self) -> bool:
+        """True while a reply - or a request that will produce one - is in flight.
+
+        Issue #143 (task vrel23): the spoken cancel/stop and pause paths ask this
+        before they signal INTERRUPTED - an interruption that cut off nothing says
+        nothing.
+        """
+        return self.model.state in _REPLY_IN_PROGRESS
+
     # ------------------------------------------------------------- ACTIVE / OFFLINE
 
     def activate(self) -> bool:
