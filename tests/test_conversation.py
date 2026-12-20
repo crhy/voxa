@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 
 import pytest
@@ -168,6 +169,72 @@ def test_stop_during_transcription_drops_prompt_callback() -> None:
 
     assert prompts == []
     assert woken == []
+
+
+class BlockingWhisper:
+    """Holds the worker inside a transcription until released, reproducing a conversation
+    stuck mid-utterance when stop()/a restart arrives (issue #173)."""
+
+    def __init__(self) -> None:
+        self.entered = threading.Event()
+        self.block = threading.Event()
+
+    def transcribe(self, segment, language, hint="", hotwords="", **kwargs) -> str:
+        self.entered.set()
+        self.block.wait(5.0)
+        return ""
+
+
+def _live_conversation_workers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate()
+            if t.name == "conversation-worker" and t.is_alive()]
+
+
+def test_double_start_stop_never_doubles_the_worker(monkeypatch) -> None:
+    """Issue #173: the old stop() returned without joining and the old start() overwrote
+    self.thread unconditionally (and spawned a fresh hint builder every time), so a restart
+    could stack a SECOND conversation-worker on top of one still inside a long transcription,
+    and clear the SHARED stop event the superseded worker's segment loop was still polling.
+    The handle must survive until the worker is really gone, and a restart must wait for the
+    old worker to exit rather than double up."""
+    monkeypatch.setattr("voxa.conversation.refresh_app_names", lambda: [])
+    controller = ConversationController(
+        wake_whisper=BlockingWhisper(),
+        prompt_whisper=BlockingWhisper(),
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=100,
+        voice_detector=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    controller.start()
+    loud = (b"\x00\x10" * 1000, 1000.0)
+    quiet = (b"\x00\x00" * 1000, 0.0)
+    for _ in range(10):
+        controller.feed(*loud)
+    for _ in range(5):
+        controller.feed(*quiet)
+    assert controller.wake_whisper.entered.wait(3.0), \
+        "the worker never reached the blocking transcription"
+
+    # stop() while the worker is blocked: the join times out and the handle must stay.
+    controller.stop()
+    assert controller.thread is not None and controller.thread.is_alive(), \
+        "stop() must keep the thread handle while the worker is still inside a long call"
+    assert len(_live_conversation_workers()) == 1
+
+    # Restart: release the blocked worker, then start again. Exactly one worker may exist.
+    controller.wake_whisper.block.set()
+    controller.start()
+    assert len(_live_conversation_workers()) == 1, \
+        f"a restart stacked a second worker: {len(_live_conversation_workers())} alive"
+    controller.stop()
+    assert len(_live_conversation_workers()) == 0
 
 
 def test_strip_wake_word_tolerates_close_misspelling_at_start() -> None:
