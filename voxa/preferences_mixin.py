@@ -39,7 +39,12 @@ from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .onset import level_dbfs  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
-from .speech import ensure_local_voice_server, local_voice_installed  # noqa: E402
+from .speech import (  # noqa: E402
+    bundled_kokoro_voice,
+    ensure_local_voice_server,
+    play_sample_file,
+    voice_sample_path,
+)
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.list_factory import string_item_factory  # noqa: E402
@@ -1100,18 +1105,147 @@ class PreferencesMixin:
             whisper_row.set_selected(1)
         listening_group.add(whisper_row)
 
-        voice_group = Adw.PreferencesGroup(title="Voice")
-        speech_page.add(voice_group)
-        voice_row = Adw.ComboRow(
+        # vdict9 (crhy/voxa#188): the Voice section lists the designed LOCAL voices -
+        # they speak from the bundled Kokoro weights with no network - with a Play-sample
+        # button for the selected one and a one-time Download row for the voice whose
+        # design is not speakable from the weights installed here. The Microsoft online
+        # voices moved to their own opt-in group below: never the default (#188).
+        voice_group = Adw.PreferencesGroup(
             title="Voice",
-            subtitle="Natural online voice, with an offline fallback",
+            description=(
+                "Voxa's designed voices speak on this machine. The local voices need no "
+                "network; a voice marked for download installs once, then works offline like the rest."
+            ),
         )
-        voice_row.set_model(Gtk.StringList.new([label for label, _voice in TTS_VOICES]))
-        voice_ids = [voice_id for _label, voice_id in TTS_VOICES]
+        speech_page.add(voice_group)
+        local_voices = [(label, voice_id) for label, voice_id in TTS_VOICES if voice_id.startswith("local:")]
+        online_voices = [(label, voice_id) for label, voice_id in TTS_VOICES if not voice_id.startswith("local:")]
+        voice_ids = [voice_id for _label, voice_id in local_voices]
+        online_ids = [voice_id for _label, voice_id in online_voices]
+        all_voice_ids = [voice_id for _label, voice_id in TTS_VOICES]
+        # The one selection both pickers write: whichever voice was picked last is what
+        # _save_preferences saves. A dict because the dialog closure outlives neither
+        # picker's "selected" signal nor the dialog itself.
+        voice_pick: dict[str, str] = {
+            "id": self.settings.tts_voice if self.settings.tts_voice in all_voice_ids else voice_ids[0]
+        }
+
+        voice_row = Adw.ComboRow(title="Voice", subtitle="Designed locally — speaks with no network")
+        voice_row.set_model(Gtk.StringList.new([label for label, _voice in local_voices]))
         voice_row.set_selected(
-            voice_ids.index(self.settings.tts_voice) if self.settings.tts_voice in voice_ids else 0
+            voice_ids.index(voice_pick["id"]) if voice_pick["id"] in voice_ids else 0
         )
+
+        def _on_local_voice_selected(row, _property) -> None:
+            voice_pick["id"] = local_voices[min(row.get_selected(), len(local_voices) - 1)][1]
+            _refresh_voice_download()
+
+        voice_row.connect("notify::selected", _on_local_voice_selected)
         voice_group.add(voice_row)
+
+        # Play-sample: the pre-rendered clip each designed voice shipped with
+        # (voice-server/voices/<id>.wav), from whichever copy of the bundle is here.
+        sample_row = Adw.ActionRow(title="Play sample", subtitle="Hear the voice selected above")
+        sample_button = Gtk.Button(label="Play", valign=Gtk.Align.CENTER)
+
+        def _play_selected_sample(_btn) -> None:
+            voice_id = voice_pick["id"]
+            if voice_id.startswith("local:"):
+                sample = voice_sample_path(voice_id)
+                if sample is not None and play_sample_file(sample):
+                    return
+                self._toast(f"No sample clip for {voice_id.split(':', 1)[-1]} is installed here.")
+            else:
+                self._toast("Online voices have no bundled sample; Voxa speaks with one on the next reply.")
+
+        sample_button.connect("clicked", _play_selected_sample)
+        sample_row.add_suffix(sample_button)
+        voice_group.add(sample_row)
+
+        # Download row: for the selected local voice that is NOT speakable from the
+        # weights installed here (a fresh machine, or a design that needs the heavy
+        # host engine). voiceinstall.install verifies the sha256, is cancellable and
+        # installs atomically (INSTALL_SCRIPT unpacks into .new then moves it).
+        download_row = Adw.ActionRow(title="Download", visible=False)
+        download_button = Gtk.Button(label="Download", valign=Gtk.Align.CENTER)
+        download_row.add_suffix(download_button)
+        voice_group.add(download_row)
+        voice_download_cancel = threading.Event()
+
+        def _fetch_download_size_note() -> None:
+            def worker() -> None:
+                from . import voiceinstall
+
+                try:
+                    manifest = voiceinstall.fetch_manifest()
+                    note = f"One-time download — about {manifest.download_bytes / 1e6:.0f} MB."
+                except Exception:  # noqa: BLE001 - unreachable means "size unknown", not an error
+                    note = "The voice server bundle is unreachable right now."
+                idle(download_row.set_subtitle, note)
+
+            threading.Thread(target=worker, name="voice-size", daemon=True).start()
+
+        def _refresh_voice_download() -> None:
+            voice_id = voice_pick["id"]
+            if voice_id.startswith("local:") and not bundled_kokoro_voice(voice_id):
+                download_row.set_visible(True)
+                download_row.set_subtitle("Checking the bundle size…")
+                _fetch_download_size_note()
+            else:
+                download_row.set_visible(False)
+
+        def _start_voice_download(btn) -> None:
+            from . import voiceinstall
+
+            btn.set_sensitive(False)
+            voice_download_cancel.clear()
+
+            def on_progress(_fraction: float, text: str) -> None:
+                if not voice_download_cancel.is_set():
+                    idle(download_row.set_subtitle, text)
+
+            def worker() -> None:
+                try:
+                    manifest = voiceinstall.fetch_manifest()
+                except Exception:  # noqa: BLE001 - a dead network toasts, never crashes
+                    idle(self._toast, "Could not reach the voice server bundle.")
+                    idle(btn.set_sensitive, True)
+                    return
+                ok, error = voiceinstall.install(manifest, on_progress, voice_download_cancel)
+                if ok:
+                    idle(download_row.set_visible, False)
+                    idle(self._toast, "The voice server is installed.")
+                    idle(ensure_local_voice_server, voice_pick["id"])
+                else:
+                    if error and error != "Cancelled.":
+                        idle(self._toast, error)
+                    idle(btn.set_sensitive, True)
+
+            threading.Thread(target=worker, name="voice-download", daemon=True).start()
+
+        download_button.connect("clicked", _start_voice_download)
+        dialog.connect("closed", lambda *_: voice_download_cancel.set())
+        _refresh_voice_download()
+
+        online_group = Adw.PreferencesGroup(
+            title="Online voices (Microsoft)",
+            description=(
+                "Microsoft's online voices — an opt-in choice, never the default. "
+                "They need a network connection; the local voices above do not."
+            ),
+        )
+        speech_page.add(online_group)
+        online_voice_row = Adw.ComboRow(title="Voice", subtitle="Choosing one here switches Voxa to it")
+        online_voice_row.set_model(Gtk.StringList.new([label for label, _voice in online_voices]))
+        online_voice_row.set_selected(
+            online_ids.index(voice_pick["id"]) if voice_pick["id"] in online_ids else 0
+        )
+
+        def _on_online_voice_selected(row, _property) -> None:
+            voice_pick["id"] = online_voices[min(row.get_selected(), len(online_voices) - 1)][1]
+
+        online_voice_row.connect("notify::selected", _on_online_voice_selected)
+        online_group.add(online_voice_row)
 
         def _sync_voice_from_character(row, _property) -> None:
             selected_index = row.get_selected()
@@ -1119,15 +1253,15 @@ class PreferencesMixin:
             avatar = get_avatar(character_id)
             if avatar is None:
                 return
-            # vx17: a character's local voice is its DESIGNED voice ("local:<id>"), used
-            # whenever the local voice server is installed; Aoife's designed voice is
-            # Maggie's. Only when it is not installed does the picker drop to the
-            # character's Edge voice as today.
+            # vx17 + vdict9: a character speaks with its DESIGNED voice ("local:<id>");
+            # Aoife's designed voice is Maggie's. The designed voice now ships with the
+            # app, so it is the selection whenever the character has one designed.
             designed = f"local:{'maggie' if avatar.id == 'aoife' else avatar.id}"
-            installed = local_voice_installed()
-            chosen = designed if installed and designed in voice_ids else avatar.voice
+            chosen = designed if designed in voice_ids else avatar.voice
             if chosen in voice_ids:
+                voice_pick["id"] = chosen
                 voice_row.set_selected(voice_ids.index(chosen))
+                _refresh_voice_download()
 
         character_row.connect("notify::selected", _sync_voice_from_character)
         rate_row = Adw.SpinRow.new_with_range(80, 350, 5)
@@ -1523,7 +1657,7 @@ class PreferencesMixin:
             wake_word_row,
             character_row,
             location_row,
-            voice_row,
+            voice_pick,
             rate_row,
             provider_row,
             key_row,
@@ -1558,7 +1692,7 @@ class PreferencesMixin:
         wake_word_row,
         character_row,
         location_row,
-        voice_row,
+        voice_pick,
         rate_row,
         provider_row,
         key_row,
@@ -1648,7 +1782,13 @@ class PreferencesMixin:
         self.settings.character_id = self._character_ids[
             min(character_row.get_selected(), len(self._character_ids) - 1)
         ]
-        self.settings.tts_voice = TTS_VOICES[voice_row.get_selected()][1]
+        previous_voice = self.settings.tts_voice
+        self.settings.tts_voice = voice_pick["id"]
+        if self.settings.tts_voice != previous_voice:
+            # vdict9 (#188): the selection changed in this dialog, so it is the user's
+            # explicit choice and the untouched-default voice migration never overrides
+            # it again (the same marker discipline as vdict1's whisper_user_picked).
+            self.settings.tts_voice_user_picked = True
         ensure_local_voice_server(self.settings.tts_voice)  # vx19: picking Maggie supervises her server
         self.settings.tts_rate = int(rate_row.get_value())
         self.config_store.save(self.settings)

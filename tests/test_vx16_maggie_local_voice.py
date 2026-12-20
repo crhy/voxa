@@ -119,8 +119,9 @@ def test_maggie_is_a_preferences_voice_option() -> None:
     assert ids.count("local:maggie") == 1
 
 
-def test_default_voice_unchanged_by_maggie() -> None:
-    assert Settings().tts_voice == "en-US-AriaNeural"
+def test_default_voice_is_the_local_voice_from_vdict9() -> None:
+    # vdict9 (#188, release blocker): a fresh config speaks with Maggie, not Microsoft.
+    assert Settings().tts_voice == "local:maggie"
 
 
 def test_voice_id_helpers() -> None:

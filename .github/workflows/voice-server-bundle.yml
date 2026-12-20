@@ -1,0 +1,84 @@
+name: Voice server bundle
+
+# Task vdict9 (crhy/voxa#188): voxa/voiceinstall.py's MANIFEST_URL pointed at
+# https://github.com/crhy/voxa/releases/download/voice-server-1/voice-server-1.json,
+# which 404'd - the bundle was never published. This workflow publishes it: one
+# tar.xz part carrying the voice-server code, the designed voices and the pinned
+# Kokoro-82M v1.0 weights (Apache-2.0, hexgrad/Kokoro-82M), plus the generated
+# manifest JSON, both attached to the voice-server-1 GitHub release.
+#
+# Publish: push the tag (git tag voice-server-1 && git push origin voice-server-1)
+# or run this workflow manually. Re-running --clobbers the release's assets, so
+# fixing the bundle is a tag delete + re-push (or a manual dispatch).
+#
+# The bundle ships WITHOUT a venv: run-voice-server.sh falls back to the host's
+# python3 (or VOXA_VOICE_PYTHON), and the Flatpak speaks every Kokoro voice
+# in-process from its own bundled weights, so the host server is only needed for
+# the heavy engines (Chatterbox / Qwen3-TTS) whose weights are not published yet.
+# tests/test_voice_server_publish.py asserts the URL the code uses is the URL this
+# workflow produces, and that its weight pins match the Flatpak manifest's.
+
+on:
+  push:
+    tags: ['voice-server-*']
+  workflow_dispatch:
+
+jobs:
+  voice-server-bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the voice-server bundle and its manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE=voice-server-bundle
+          mkdir -p "$BUNDLE/models/kokoro"
+          cp voice-server/voice_server.py voice-server/run-voice-server.sh "$BUNDLE/"
+          cp -r voice-server/voices "$BUNDLE/voices"
+          # The same pinned Kokoro-82M v1.0 weights the Flatpak bundles (Apache-2.0);
+          # the pins must match io.github.crhy.voxa.yml's voxa-kokoro module (a test
+          # asserts it).
+          curl -fsSL -o "$BUNDLE/models/kokoro/model.onnx" \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+          curl -fsSL -o "$BUNDLE/models/kokoro/voices.bin" \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+          echo "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5  $BUNDLE/models/kokoro/model.onnx" | sha256sum -c
+          echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  $BUNDLE/models/kokoro/voices.bin" | sha256sum -c
+          tar -cJf voice-server-1.tar.xz -C "$BUNDLE" .
+          DOWNLOAD_BYTES=$(stat -c %s voice-server-1.tar.xz)
+          INSTALL_BYTES=$(du -sb "$BUNDLE" | cut -f1)
+          SHA=$(sha256sum voice-server-1.tar.xz | cut -d' ' -f1)
+          DOWNLOAD_BYTES="$DOWNLOAD_BYTES" INSTALL_BYTES="$INSTALL_BYTES" SHA="$SHA" python3 - <<'JSON'
+          import json
+          import os
+
+          manifest = {
+              "version": "voice-server-1",
+              "download_bytes": int(os.environ["DOWNLOAD_BYTES"]),
+              "install_bytes": int(os.environ["INSTALL_BYTES"]),
+              "parts": [
+                  {
+                      "name": "voice-server-1.tar.xz",
+                      "url": "https://github.com/crhy/voxa/releases/download/voice-server-1/voice-server-1.tar.xz",
+                      "bytes": int(os.environ["DOWNLOAD_BYTES"]),
+                      "sha256": os.environ["SHA"],
+                  }
+              ],
+          }
+          with open("voice-server-1.json", "w", encoding="utf-8") as handle:
+              json.dump(manifest, handle, indent=2)
+              handle.write("\n")
+          JSON
+      - name: Publish to the voice-server-1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view voice-server-1 >/dev/null 2>&1 || gh release create voice-server-1 \
+            --title "Voxa voice server bundle 1" \
+            --notes "The bundle voxa/voiceinstall.py installs into ~/.local/share/voxa/voice-server for the heavy voice engines (task vdict9, crhy/voxa#188). Kokoro-82M v1.0 weights: Apache-2.0 (hexgrad/Kokoro-82M); the voice designs are Voxa's own."
+          gh release upload voice-server-1 voice-server-1.tar.xz voice-server-1.json --clobber

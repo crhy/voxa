@@ -32,6 +32,11 @@ GLib: Any = None
 
 NATURAL_VOICE_ATTEMPTS = 2
 NATURAL_VOICE_RETRY_SECONDS = 0.35
+# vdict9 (#171): a streaming voice that goes quiet mid-piece for longer than this hands
+# the rest of the reply to the local voice; before the first audio byte the same silence
+# is a failed start and takes the retry/offline ladder (the old permanent wait is gone).
+STREAM_STALL_FALLBACK_SECONDS = 1.5
+NATURAL_NO_AUDIO_TIMEOUT_SECONDS = 15.0
 LOGGER = logging.getLogger(__name__)
 
 # Roadmap task 4 (voxa-hearing research report 4): keep TTS output peaks around -3 dBFS so the
@@ -316,36 +321,204 @@ def synthesize_local_voice_stream(
     return True
 
 
-def _kokoro_paths(voice: str) -> tuple[Path, Path, dict]:
-    """(model.onnx, voices.bin, provenance JSON) of the installed Kokoro blend."""
-    home = os.path.expanduser("~")
-    bundle = Path(home) / ".local" / "share" / "voxa" / "voice-server"
-    model = Path(os.environ.get("VOXA_KOKORO_MODEL") or bundle / "models" / "kokoro" / "model.onnx")
-    voices_bin = Path(os.environ.get("VOXA_KOKORO_VOICES") or bundle / "models" / "kokoro" / "voices.bin")
-    meta: dict = {}
-    meta_path = Path(os.environ.get("VOXA_VOICE_CLIPS") or bundle / "voices") / f"{voice}.json"
-    if meta_path.is_file():
-        with contextlib.suppress(ValueError, OSError):
-            loaded = json.loads(meta_path.read_text())
-            meta = loaded if isinstance(loaded, dict) else {}
-    return model, voices_bin, meta
+# vdict9 (crhy/voxa#188, release blocker): the Flatpak bundles Kokoro-82M's fp32 ONNX
+# graph, the shared voices.bin and every designed voice JSON under /app/share/voxa, so
+# EVERY user speaks with a local Kokoro voice from a fresh install - no host install,
+# no network, no Microsoft. The fp32 graph is the measured choice: on the test machine
+# (2026-12-19) int8 ran at RTF ~1.2 on CPU while fp32 ran at RTF ~0.25, and both were
+# word-perfect, so int8's size saving would have cost real-time speech (see the
+# voxa-kokoro module's comment in io.github.crhy.voxa.yml). The host voice-server
+# (voiceinstall.py) remains only for the heavy engines (Chatterbox / Qwen3-TTS designs)
+# that the bundle is too big for.
+BUNDLED_MODEL_DIR = "/app/share/voxa/models/kokoro"
+BUNDLED_VOICE_DIR = "/app/share/voxa/voices"
+
+_KOKORO_CACHE: dict[tuple[str, str, str], object] = {}
+
+
+def _host_voice_bundle() -> Path:
+    return Path(os.path.expanduser("~")) / ".local" / "share" / "voxa" / "voice-server"
+
+
+def _first_existing_file(*candidates: str) -> Path | None:
+    for candidate in candidates:
+        if candidate:
+            path = Path(candidate)
+            if path.is_file():
+                return path
+    return None
+
+
+def kokoro_model_path() -> Path | None:
+    """The Kokoro-82M ONNX graph that is installed here: env override, then the host
+    voice-server bundle, then the Flatpak's own copy (vdict9). None when nowhere."""
+    return _first_existing_file(
+        os.environ.get("VOXA_KOKORO_MODEL", ""),
+        str(_host_voice_bundle() / "models" / "kokoro" / "model.onnx"),
+        f"{BUNDLED_MODEL_DIR}/model.onnx",
+    )
+
+
+def kokoro_voices_path() -> Path | None:
+    """The shared Kokoro embedding archive (voices.bin), same search order as the model."""
+    return _first_existing_file(
+        os.environ.get("VOXA_KOKORO_VOICES", ""),
+        str(_host_voice_bundle() / "models" / "kokoro" / "voices.bin"),
+        f"{BUNDLED_MODEL_DIR}/voices.bin",
+    )
+
+
+def designed_voice_meta(voice: str) -> dict:
+    """The designed voice's provenance JSON: env clips dir, then the host bundle, then
+    the Flatpak's bundled copy (vdict9). {} when the voice has no design file here."""
+    for directory in (
+        os.environ.get("VOXA_VOICE_CLIPS", ""),
+        str(_host_voice_bundle() / "voices"),
+        BUNDLED_VOICE_DIR,
+    ):
+        if not directory:
+            continue
+        meta_path = Path(directory) / f"{voice}.json"
+        if meta_path.is_file():
+            with contextlib.suppress(ValueError, OSError):
+                loaded = json.loads(meta_path.read_text())
+                if isinstance(loaded, dict):
+                    return loaded
+    return {}
+
+
+def bundled_kokoro_voice(voice: str) -> bool:
+    """True when this voice's designed Kokoro blend can be spoken from the weights that
+    are installed on this machine (vdict9: the Flatpak bundle or a host install)."""
+    if not designed_voice_meta(local_voice_name(voice)).get("blend"):
+        return False
+    return kokoro_model_path() is not None and kokoro_voices_path() is not None
+
+
+def voice_sample_path(voice: str) -> Path | None:
+    """The pre-rendered sample clip of a designed voice (vdict9 step 3: the Play-sample
+    button), searched where the voice's design files live: the env clips dir, the host
+    voice-server bundle, the Flatpak's bundled copy, then a dev checkout's
+    voice-server/voices. None when no clip is installed here."""
+    name = local_voice_name(voice)
+    if not name:
+        return None
+    clips_dir = os.environ.get("VOXA_VOICE_CLIPS", "").strip()
+    repo_voices = Path(__file__).resolve().parents[1] / "voice-server" / "voices"
+    return _first_existing_file(
+        f"{clips_dir}/{name}.wav" if clips_dir else "",
+        str(_host_voice_bundle() / "voices" / f"{name}.wav"),
+        f"{BUNDLED_VOICE_DIR}/{name}.wav",
+        str(repo_voices / f"{name}.wav"),
+    )
+
+
+_SAMPLE_PIPELINES: list[Any] = []
+
+
+def _on_sample_bus_message(_bus, message, pipeline) -> bool:
+    if Gst is None:
+        return False
+    if message.type in (Gst.MessageType.EOS, Gst.MessageType.ERROR):
+        pipeline.set_state(Gst.State.NULL)
+    return True
+
+
+def play_sample_file(path: str | Path) -> bool:
+    """Play one pre-rendered voice sample through the app's output (vdict9 step 3).
+
+    The previous sample is torn down, so only one plays at a time; VOXA_AUDIO_SINK
+    redirects it like every other speech path, which is how the tests hear it. False
+    when the clip is missing or GStreamer is unavailable - the caller toasts."""
+    path = Path(path)
+    if not path.is_file():
+        return False
+    try:
+        _ensure_gstreamer()
+    except Exception:  # noqa: BLE001 - no GStreamer here means no sample playback
+        return False
+    try:
+        for old in _SAMPLE_PIPELINES:
+            old.set_state(Gst.State.NULL)
+        _SAMPLE_PIPELINES.clear()
+        pipeline = Gst.parse_launch(
+            f'filesrc location="{path}" ! decodebin ! audioconvert ! {_audio_sink_tail()}'
+        )
+        bus = pipeline.get_bus()
+        bus.add_signal_watch()
+        bus.connect("message", _on_sample_bus_message, pipeline)
+        _SAMPLE_PIPELINES.append(pipeline)
+        pipeline.set_state(Gst.State.PLAYING)
+        return True
+    except Exception:  # noqa: BLE001 - a bad uri or a missing element means no playback
+        return False
+
+
+def _kokoro_onnx_provider() -> str:
+    """vdict9 step 5: Kokoro rides the graphics card ONLY when the GPU plan gives the
+    voice a card after Whisper and the brain; otherwise, and on a CPU-only runtime,
+    it stays on the processor (the measured laptop RTF said int8 on CPU is no slower)."""
+    card = ""
+    if _GPU_ENV_PROVIDER is not None:
+        try:
+            card = (_GPU_ENV_PROVIDER() or {}).get("CUDA_VISIBLE_DEVICES") or ""
+        except Exception:  # noqa: BLE001 - a broken probe must never break speech
+            card = ""
+    if not card or card.strip().lower() == "cpu":
+        return "CPUExecutionProvider"
+    try:
+        import onnxruntime
+
+        if "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+            return "CUDAExecutionProvider"
+    except Exception:  # noqa: BLE001 - no onnxruntime here means the CPU path
+        pass
+    return "CPUExecutionProvider"
+
+
+def _kokoro_instance(model: Path, voices_bin: Path):
+    """The cached Kokoro session: the model is loaded once per process, so the FIRST
+    reply does not pay the load and every later piece is warm (vx28's promise)."""
+    import kokoro_onnx
+
+    provider = _kokoro_onnx_provider()
+    key = (str(model), str(voices_bin), provider)
+    instance = _KOKORO_CACHE.get(key)
+    if instance is None:
+        previous = os.environ.get("ONNX_PROVIDER")
+        os.environ["ONNX_PROVIDER"] = provider
+        try:
+            instance = kokoro_onnx.Kokoro(str(model), str(voices_bin))
+        finally:
+            if previous is None:
+                os.environ.pop("ONNX_PROVIDER", None)
+            else:
+                os.environ["ONNX_PROVIDER"] = previous
+        _KOKORO_CACHE[key] = instance
+    return instance
+
+
+def _kokoro_paths(voice: str) -> tuple[Path | None, Path | None, dict]:
+    """(model.onnx, voices.bin, provenance JSON) of the installed Kokoro blend, or
+    None entries when a piece of it is not on this machine (vdict9 search order)."""
+    return kokoro_model_path(), kokoro_voices_path(), designed_voice_meta(voice)
 
 
 def in_process_kokoro_chunks(text: str, voice: str, on_chunk) -> bool:
-    """Last local resort before another voice: synthesize Maggie in THIS process (vx19).
+    """Speak a designed Kokoro voice in THIS process (vdict9: the primary local path).
 
-    Used when the voice server cannot be started at all: the same Kokoro blend, the same
-    machine, loaded on the fly and streamed through the same tapped pipeline. False when
-    the weights or the runtime are not here (the caller's ladder ends at Emily).
+    The Flatpak bundles the weights, so this needs no host install and no network; the
+    session is cached per process, and the same tapped pipeline carries the audio. False
+    when the weights, the design file or the runtime are not here (the caller's ladder
+    continues with the host voice server, then Emily).
     """
     try:
-        import kokoro_onnx  # noqa: PLC0415 - optional runtime, only on the fallback path
         import numpy as np
-    except ImportError:
+    except ImportError:  # pragma: no cover - the runtime is bundled with the app
         return False
     model, voices_bin, meta = _kokoro_paths(local_voice_name(voice))
     weights = dict(meta.get("blend") or {})
-    if not model.is_file() or not voices_bin.is_file() or not weights:
+    if model is None or voices_bin is None or not weights:
         return False
     try:
         embeddings = np.load(voices_bin)
@@ -356,7 +529,7 @@ def in_process_kokoro_chunks(text: str, voice: str, on_chunk) -> bool:
         for (_name, weight, part) in zip(weights, weights.values(), parts, strict=True):
             piece = part * (weight / total)
             style = piece if style is None else style + piece
-        kokoro = kokoro_onnx.Kokoro(str(model), str(voices_bin))
+        kokoro = _kokoro_instance(model, voices_bin)
 
         async def _stream() -> None:
             async for audio, rate in kokoro.create_stream(
@@ -606,20 +779,40 @@ def default_supervisor() -> VoiceServerSupervisor:
 
 
 def local_voice_installed() -> bool:
-    """True when Maggie's voice server is installed on this host (vx17: the character
-    picker offers a designed local voice only when it is, before supervising anything)."""
+    """True when a local voice can speak on this machine (vdict9: the Flatpak bundles
+    Kokoro, so every designed local voice is installed out of the box; a host voice-server
+    bundle still counts, for the heavy engines and for source installs)."""
+    if kokoro_model_path() is not None and kokoro_voices_path() is not None:
+        return True
     return voice_server_command() is not None
 
 
+def _warm_bundled_kokoro(voice: str) -> None:
+    """Load the bundled Kokoro session in the background so the first reply does not pay
+    the model load (vx28's promise, now for the in-process path vdict9 made primary)."""
+
+    def worker() -> None:
+        try:
+            in_process_kokoro_chunks("Warming up.", voice, lambda _chunk: None)
+        except Exception:  # noqa: BLE001 - a warm-up failure must never break anything
+            LOGGER.debug("bundled Kokoro warm-up failed", exc_info=True)
+
+    threading.Thread(target=worker, name="kokoro-warmup", daemon=True).start()
+
+
 def ensure_local_voice_server(voice: str) -> str:
-    """Keep Maggie's voice server supervised whenever the chosen voice is local (vx19).
+    """Make the chosen local voice speakable (vdict9: the bundled Kokoro blend is the
+    primary local path; the host voice server is supervised only for the heavy engines).
 
     Returns the voice to speak with, so a window can ask inline. The one-attempt-per-process
     rule is gone: a supervisor keeps the server up (health check, restart with backoff,
     warm-up after every start) and speech NEVER switches voice while it is starting.
     """
     if is_local_voice(voice):
-        default_supervisor().ensure()
+        if bundled_kokoro_voice(voice):
+            _warm_bundled_kokoro(voice)
+        else:
+            default_supervisor().ensure()
     return voice
 
 # Speech engines may pronounce Markdown emphasis and list markers as
@@ -971,6 +1164,10 @@ class SpeechService:
         # the sink probe's first buffer; on_delivery_gap(gap_seconds) fires for every stall.
         self.on_first_pcm: Callable[[float, float | None], None] | None = None
         self.on_delivery_gap: Callable[[float], None] | None = None
+        # vdict9 (#171): fires once when a streaming voice goes quiet mid-piece for more
+        # than STREAM_STALL_FALLBACK_SECONDS. The window hands the REST of the reply to
+        # the local voice; the piece being played finishes what arrived.
+        self.on_stream_stall: Callable[[], None] | None = None
 
     def attach_render_timeline(self, timeline: Any | None) -> None:
         """Give this service the render timeline to submit its own playback to (roadmap task 1)."""
@@ -1204,6 +1401,14 @@ class SpeechService:
         each announced. Never unheard: the PCM goes through the same appsrc ->
         render-tap -> sink chain edge-tts streams into, so the reference follows Maggie.
         """
+        # vdict9: the bundled Kokoro blend (Flatpak or host install) speaks in-process
+        # first - no host server needed; the supervisor below is the heavy-engine path.
+        if bundled_kokoro_voice(voice):
+            if self._speak_local_chunks(
+                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk), cancel_event
+            ):
+                return
+
         supervisor = default_supervisor()
         if supervisor.active() and not supervisor.ready_or_exhausted(cancel_event):
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
@@ -1265,6 +1470,12 @@ class SpeechService:
         Returns None only when the ladder has already been announced (the external server
         is down, or the launcher gave up and in-process Kokoro is not available either).
         """
+        # vdict9: the bundled Kokoro blend is the primary local path for a prepared piece.
+        if bundled_kokoro_voice(voice):
+            wav = self._in_process_kokoro_wav(text, voice)
+            if wav is not None:
+                return wav
+
         supervisor = default_supervisor()
         if not supervisor.active():
             try:
@@ -1908,7 +2119,23 @@ class SpeechService:
         cancelled = False
         stream = communicate.stream()
         try:
-            async for message in stream:
+            # vdict9 (#171): never await a stalled socket forever. Before the first byte
+            # the silence is a failed start (the retry/offline ladder below); mid-piece it
+            # is a stall: the piece ends with what arrived and the window hands the rest
+            # of the reply to the local voice.
+            while True:
+                timeout = (
+                    STREAM_STALL_FALLBACK_SECONDS if received_audio else NATURAL_NO_AUDIO_TIMEOUT_SECONDS
+                )
+                try:
+                    message = await asyncio.wait_for(stream.__anext__(), timeout=timeout)
+                except TimeoutError:
+                    if received_audio:
+                        _ui_once(self._emit_stream_stall, cancel_event)
+                        break
+                    raise RuntimeError("The speech service went silent.") from None
+                except StopAsyncIteration:
+                    break
                 if cancel_event.is_set() or cancel_event is not self.cancel_event:
                     cancelled = True
                     break
@@ -1953,6 +2180,16 @@ class SpeechService:
     ) -> None:
         received_audio.set()
         _ui_once(self._emit_started_for, cancel_event)
+
+    def _emit_stream_stall(self, cancel_event: threading.Event) -> None:
+        """vdict9 (#171): tell the window its streaming voice stalled mid-piece. Only for
+        the generation still speaking, and never louder than the sound itself."""
+        if self.on_stream_stall is None or not self._is_current(cancel_event):
+            return
+        try:
+            self.on_stream_stall()
+        except Exception:  # noqa: BLE001 - measuring and switching must never stop the sound
+            LOGGER.warning("stream-stall hook failed", exc_info=True)
 
     def _begin_offline_fallback(
         self,

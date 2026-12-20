@@ -28,6 +28,25 @@ BIG_BRAIN_PROVIDERS = ("local", "claude", "openai")
 BIG_BRAIN_CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_TTS_RATE = 230
 LEGACY_DEFAULT_TTS_RATES = (180, 225, 250)
+# vdict9 (crhy/voxa#188, release blocker, owner decision 2026-12-19): every user
+# speaks with a local Kokoro voice by default. A new config gets Maggie; the
+# Edge voices below were shipped as the untouched default and a profile that
+# never picked a voice by hand moves off them to the character's local voice.
+DEFAULT_TTS_VOICE = "local:maggie"
+UNTOUCHED_EDGE_TTS_VOICES = ("en-US-AriaNeural", "en-IE-EmilyNeural")
+
+
+def designed_local_voice(character_id: str | None = "") -> str:
+    """The designed local voice of a character (vdict9): "local:<id>", Aoife's is Maggie's.
+
+    The same mapping the character picker offers (voxa/preferences_mixin.py): a
+    roster character answers with its own Kokoro blend, and an unknown or empty
+    character (the Classic badge) with Maggie.
+    """
+    avatar = get_avatar(character_id) if character_id else None
+    if avatar is None or avatar.id == "aoife":
+        return "local:maggie"
+    return f"local:{avatar.id}"
 
 
 def normalize_gpu_choice(value: object) -> str:
@@ -200,7 +219,12 @@ class Settings:
     # Milliseconds the lips run ahead of the reported audio position (compensates sound-card and display delay).
     lip_sync_lead_ms: int = 160
     tts_rate: int = DEFAULT_TTS_RATE
-    tts_voice: str = "en-US-AriaNeural"
+    # vdict9 (#188): the release default is a local Kokoro voice, never a Microsoft one.
+    tts_voice: str = DEFAULT_TTS_VOICE
+    # vdict9 (#188, like vdict1's whisper_user_picked): True once the user picked a
+    # voice by hand (Preferences or the character picker). Only an untouched profile
+    # migrates off the shipped Edge defaults; an explicit choice is never overridden.
+    tts_voice_user_picked: bool = False
     appearance: str = "system"
     auto_speak: bool = True
     # vx21: when his fact base has notes that answer a question, Voxa reads them
@@ -268,7 +292,7 @@ class Settings:
         self.tts_rate = max(80, min(350, int(self.tts_rate)))
         if self.appearance not in {"system", "light", "dark"}:
             self.appearance = "system"
-        self.tts_voice = (self.tts_voice or "en-US-AriaNeural").strip()
+        self.tts_voice = (self.tts_voice or DEFAULT_TTS_VOICE).strip()
         self.silence_ms = max(300, min(4000, int(self.silence_ms)))
         self.early_silence_ms = max(150, min(800, int(self.early_silence_ms)))
         self.voice_threshold = max(50, min(5000, int(self.voice_threshold)))
@@ -382,6 +406,13 @@ class ConfigStore:
         # profile that explicitly chose "webrtc" carries the marker and is left untouched.
         if "echo_mode_user_picked" not in payload and payload.get("echo_mode") == "webrtc":
             clean["echo_mode"] = "dtln"
+        # vdict9 (#188, release blocker): the release default is a local Kokoro voice. A
+        # profile that never picked a voice by hand (no ``tts_voice_user_picked`` marker)
+        # and still carries a shipped Edge default moves to the character's designed
+        # local voice; a profile that explicitly chose one carries the marker and is left
+        # alone, exactly like the echo-mode migration above.
+        if "tts_voice_user_picked" not in payload and payload.get("tts_voice") in UNTOUCHED_EDGE_TTS_VOICES:
+            clean["tts_voice"] = designed_local_voice(clean.get("character_id"))
         # Profiles from before early endpointing persisted 900 ms, which was
         # then the default. Keeping that legacy value adds a perceptible pause
         # after every request. The absence of ``early_silence_ms`` identifies

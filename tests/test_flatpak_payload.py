@@ -25,13 +25,15 @@ WHEELS = "python3-requirements-flatpak.json"
 COMPILED_MODULES = ("espeak-ng", "nvidia-cuda-runtime", "llama-cpp", "voxa")
 
 # Wheel modules that carry compiled extension code. hf-xet and PyYAML ride with
-# the hub; ctranslate2, onnxruntime, numpy and tokenizers ride with faster-whisper.
+# the hub; ctranslate2, onnxruntime, numpy and tokenizers ride with faster-whisper;
+# espeakng-loader ships the compiled espeak-ng shared library (task vdict9).
 COMPILED_WHEELS = (
     "python3-huggingface-hub",
     "python3-av",
     "python3-faster-whisper",
     "python3-numpy",
     "python3-PyOpenGL",
+    "python3-kokoro-onnx",
 )
 
 

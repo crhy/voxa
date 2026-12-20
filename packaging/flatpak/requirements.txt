@@ -41,3 +41,9 @@ yt-dlp-ejs==0.8.0
 # the wheel module pins them (python3-requirements-flatpak.json, sha256-verified).
 nostr-sdk>=0.45,<0.46
 pycryptodome>=4.8,<5
+# kokoro-onnx: the bundled default voice (task vdict9, crhy/voxa#188). Kokoro-82M v1.0
+# speaks the 21 designed character blends in-process (voxa/speech.py), so a fresh install
+# has a local voice with no host install and no network. numpy/onnxruntime/attrs/
+# typing-extensions ride with the modules above; espeakng-loader, phonemizer, joblib,
+# cloudpickle and dlinfo are its remaining tree (sha256-verified in the wheel module).
+kokoro-onnx>=0.6,<0.7
