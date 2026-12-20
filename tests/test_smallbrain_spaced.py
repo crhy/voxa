@@ -122,6 +122,7 @@ def test_migration_rule_old_default_becomes_spaced_explicit_picks_kept() -> None
 
 def test_welcome_falls_back_to_small_when_spaced_download_fails(monkeypatch, tmp_path) -> None:
     """A 404/network failure on Spaced downloads SMALL_BRAIN instead, no question asked."""
+    import voxa.hearing_mixin as hm
     import voxa.window as w
 
     saved: list[str] = []
@@ -134,7 +135,9 @@ def test_welcome_falls_back_to_small_when_spaced_download_fails(monkeypatch, tmp
         return dest
 
     monkeypatch.setattr(w.smallbrain, "download", fake_download)
-    monkeypatch.setattr(w, "idle", lambda fn, *a, **k: fn(*a, **k))
+    # The download runs from HearingMixin, which resolves idle in its own
+    # namespace: the synchronous stand-in has to replace that binding.
+    monkeypatch.setattr(hm, "idle", lambda fn, *a, **k: fn(*a, **k))
 
     settings = Settings()
     ns = type(
@@ -167,13 +170,16 @@ def test_welcome_falls_back_to_small_when_spaced_download_fails(monkeypatch, tmp
 
 def test_welcome_cancel_of_spaced_download_does_not_fall_back(monkeypatch) -> None:
     """A cancel (not a failure) stops the welcome download; it is not a 404."""
+    import voxa.hearing_mixin as hm
     import voxa.window as w
 
     def fake_download(model, *, on_progress, cancel, directory=None):
         raise DownloadCancelled()
 
     monkeypatch.setattr(w.smallbrain, "download", fake_download)
-    monkeypatch.setattr(w, "idle", lambda fn, *a, **k: fn(*a, **k))
+    # The download runs from HearingMixin, which resolves idle in its own
+    # namespace: the synchronous stand-in has to replace that binding.
+    monkeypatch.setattr(hm, "idle", lambda fn, *a, **k: fn(*a, **k))
 
     settings = Settings()
     ns = type(
