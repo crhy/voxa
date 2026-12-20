@@ -218,3 +218,60 @@ def test_publication_waits_for_gtk_tests_and_update_repository():
     jobs = workflow["jobs"]
     assert {"test", "gtk-tests", "flatpak"} <= set(jobs["pages"]["needs"])
     assert {"test", "gtk-tests", "flatpak", "pages"} <= set(jobs["release"]["needs"])
+
+
+def test_ci_actions_are_sha_pinned_and_dependabot_watches_them() -> None:
+    """issue #181: a mutable tag can move under the workflow between runs; the SHA is
+    the audit trail, and dependabot is what keeps the pins current."""
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8"))
+    uses = [step["uses"] for job in workflow["jobs"].values() for step in job["steps"] if "uses" in step]
+    assert uses
+    pinned = re.compile(r"^\S+@[0-9a-f]{40}$")
+    for use in uses:
+        assert pinned.match(use), f"action is not SHA-pinned: {use}"
+
+    dependabot = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    assert "github-actions" in [update["package-ecosystem"] for update in dependabot["updates"]]
+
+
+def test_every_ci_job_has_a_timeout_and_both_fedora_containers_are_pinned() -> None:
+    """issue #181: a hung suite must not hold a runner forever, and both Fedora jobs
+    run the same pinned image (fedora:latest drifted)."""
+    import yaml
+
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8"))["jobs"]
+    for name, job in jobs.items():
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and timeout > 0, f"job {name} has no timeout-minutes"
+    assert jobs["test"]["container"]["image"] == "fedora:44"
+    assert jobs["gtk-tests"]["container"]["image"] == jobs["test"]["container"]["image"]
+
+
+def test_ci_runs_pytest_under_a_timeout_and_excludes_the_network_test() -> None:
+    """issue #181: the suite has hung before, so pytest-timeout fails one hung test
+    before the job timeout kills the run; the default CI run never reaches the live
+    web, and the live test stays runnable on demand with -m network."""
+    workflow = (ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8")
+    assert "--timeout=" in workflow
+    assert '-m "not network"' in workflow
+    assert "pytest-timeout" in (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    markers = project["tool"]["pytest"]["ini_options"]["markers"]
+    assert any(marker.startswith("network:") for marker in markers)
+
+    websearch_tests = (ROOT / "tests" / "test_websearch.py").read_text(encoding="utf-8")
+    assert "@pytest.mark.network" in websearch_tests
+
+
+def test_the_github_release_is_created_as_a_draft() -> None:
+    """issue #181: CI builds the release but a person publishes it once the attachments
+    are checked; publishing at once ships unreviewed bundles."""
+    import yaml
+
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["release"]["steps"]
+    gh_release = next(step for step in steps if step.get("uses", "").startswith("softprops/"))
+    assert gh_release["with"]["draft"] is True
