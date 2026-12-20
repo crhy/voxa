@@ -420,3 +420,329 @@ def test_stop_gives_up_the_canceller_claim_and_start_reclaims_it(monkeypatch) ->
     assert anc.aec_owner() is canceller  # start() re-claimed for the session that is running
     cap.stop()
     assert anc.aec_owner() is None  # the stopped session gave the path up
+
+
+# ---------------------------------------------------------------------------
+# Task vdict8 (issue #188): the echo chain sleeps while idle and wakes with the reply.
+# ---------------------------------------------------------------------------
+
+
+class _FakeClock:
+    """A monotonic clock the test drives by hand.
+
+    The capture path (through voxa.audio's ``time``) and the render timeline both read THIS one
+    clock, so every alignment between microphone chunks and rendered audio is exact and no test
+    ever sleeps.
+    """
+
+    def __init__(self, start: float = 100.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _fake_gst_for_samples():
+    """A tiny fake Gst module: only what :meth:`AudioCapture._on_sample` touches."""
+    gst = types.ModuleType("Gst")
+    gst.MapFlags = types.SimpleNamespace(READ=1)
+    gst.FlowReturn = types.SimpleNamespace(OK=0, ERROR=-1)
+    return gst
+
+
+def _install_fake_clock(monkeypatch, clock):
+    """Point voxa.audio's clock and GStreamer at fakes driven by ``clock``; returns the fake gst."""
+    fake_time = types.SimpleNamespace(monotonic=clock, time=clock, sleep=time.sleep)
+    monkeypatch.setattr(audio_mod, "time", fake_time)
+    gst = _fake_gst_for_samples()
+    monkeypatch.setattr(audio_mod, "_ensure_gstreamer", lambda: gst)
+    return gst
+
+
+class _FakeMapped:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+
+class _FakeBuffer:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def map(self, _flags):
+        return True, _FakeMapped(self._data)
+
+    def unmap(self, _mapped) -> None:
+        pass
+
+
+class _FakeSample:
+    def __init__(self, data: bytes) -> None:
+        self._buffer = _FakeBuffer(data)
+
+    def get_buffer(self):
+        return self._buffer
+
+
+class _CannedSink:
+    """An appsink stand-in: hands out the canned chunks in order, repeating the last when spent."""
+
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = list(chunks) or [_mic_chunk(0)]
+
+    def emit(self, _signal: str):
+        chunk = self._chunks.pop(0) if len(self._chunks) > 1 else self._chunks[0]
+        return _FakeSample(chunk)
+
+
+class CountingCanceller:
+    """Stands in for the shipping canceller: counts the chunks it is handed and does a fixed,
+    measurable amount of spectral work per chunk, so the CPU-budget test has a real chain to
+    weigh against the idle path."""
+
+    continuous = False
+    delay_samples = 0
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self._window = np.hanning(int(0.02 * audio_mod.REFERENCE_RATE)).astype(np.float32)
+
+    def process(self, mic, ref):
+        self.calls += 1
+        mic_f = np.asarray(mic, dtype=np.float32)
+        ref_f = np.asarray(ref, dtype=np.float32)
+        n = min(mic_f.size, ref_f.size)
+        mic_f, ref_f = mic_f[:n], ref_f[:n]
+        spec_m = np.fft.rfft(mic_f * self._window[:n])
+        spec_r = np.fft.rfft(ref_f * self._window[:n])
+        gain = np.clip(np.abs(spec_r) / (np.abs(spec_m) + 1e-6), 0.1, 1.0)
+        return np.fft.irfft(spec_m * gain, n=n)[:n].astype(np.float32)
+
+
+def _mic_chunk(seed: int) -> bytes:
+    """20 ms of deterministic microphone noise at the reference rate (320 int16 samples)."""
+    rng = np.random.default_rng(seed)
+    n = int(0.02 * audio_mod.REFERENCE_RATE)
+    return rng.integers(-4000, 4000, size=n, dtype=np.int16).tobytes()
+
+
+def _gated_capture(clock) -> tuple[AudioCapture, CountingCanceller, list]:
+    """A capture wired exactly like the shipping own-render mode, on a hand-driven clock."""
+    from voxa.timeline import RenderTimeline
+
+    cap = AudioCapture()
+    cap._echo_mode = "voxa"
+    canceller = CountingCanceller()
+    cap.canceller = canceller
+    cap._canceller_enabled = True
+    cap.use_own_reference(RenderTimeline(clock=clock))
+    delivered: list[tuple[bytes, float]] = []
+    cap._on_audio = lambda pcm, level: delivered.append((pcm, level))
+    return cap, canceller, delivered
+
+
+def _feed(cap, clock, n, sink, gst) -> None:
+    """Drive ``n`` chunks of 20 ms through the capture callback, one clock tick apart."""
+    for _ in range(n):
+        clock.now += 0.02
+        assert cap._on_sample(sink, None) is gst.FlowReturn.OK
+
+
+def _render_speech(timeline, clock, seconds: float = 0.6) -> None:
+    """Submit loud rendered audio audible AT the current clock moment, so the chunks fed next
+    have a live reference window (the pre-roll's windows, which end at the clock moment, stay
+    blank: there was no echo to cancel before the reply started)."""
+    timeline.submit(np.full(int(seconds * audio_mod.REFERENCE_RATE), 0.3, dtype=np.float32),
+                    generation=f"reply-{clock.now:.3f}", path="tts", now=clock.now)
+
+
+def test_the_echo_chain_sleeps_idle_and_wakes_with_the_reply_and_its_tail(monkeypatch) -> None:
+    """Task vdict8 step 2 (issue #188): the expensive per-chunk work - the canceller, the
+    reference alignment and the reference window - only runs while there is something to cancel:
+    her reply being rendered (the timeline's turn, live through the echo tail) or the pilot
+    chirp still resolving. Idle listening keeps the raw microphone flowing to the wake-word path
+    and buffers the pre-roll, which the waking chain picks up exactly once."""
+    clock = _FakeClock()
+    gst = _install_fake_clock(monkeypatch, clock)
+    cap, canceller, delivered = _gated_capture(clock)
+    sink = _CannedSink([_mic_chunk(0)])
+
+    # Idle: nobody speaks and no reply is rendering. The chain must not run at all, but the raw
+    # microphone still reaches the app (the wake-word/VAD path runs on it).
+    _feed(cap, clock, 10, sink, gst)
+    assert canceller.calls == 0
+    assert len(delivered) == 10
+    assert cap._echo_chain_needed() is False
+    assert cap._preroll_samples == 10 * int(0.02 * audio_mod.REFERENCE_RATE)
+
+    # Her reply starts: the chain wakes, and every chunk with a live reference reaches it. The
+    # pre-roll (buffered before the reply) has a blank reference - nothing was playing yet - so
+    # it passes through untouched; the live chunks are cleaned.
+    cap.timeline.open_turn(now=clock.now)
+    _render_speech(cap.timeline, clock)
+    _feed(cap, clock, 3, sink, gst)
+    assert canceller.calls == 3
+    assert cap.timeline.turn_is_live() is True
+    assert cap._echo_chain_live is True
+    assert cap._preroll_samples == 0  # the wake drained it exactly once
+
+    # The reply ends: the turn is CLOSED but the echo tail (ECHO_TAIL_SECONDS) still needs the
+    # chain - the room and the microphone are still carrying the end of what she said.
+    cap.timeline.close_turn(now=clock.now)
+    _feed(cap, clock, 3, sink, gst)
+    assert canceller.calls == 6
+    assert cap.timeline.turn_is_live() is True
+
+    # The tail passes: idle again. The chain sleeps and the pre-roll starts refilling.
+    clock.now += audio_mod.PREROLL_SECONDS + audio_mod.BLANK_WINDOW_LOG_SECONDS + 1.0
+    _feed(cap, clock, 5, sink, gst)
+    assert canceller.calls == 6  # frozen: the expired turn wakes nothing
+    assert cap._echo_chain_needed() is False
+    assert cap._preroll_samples == 5 * int(0.02 * audio_mod.REFERENCE_RATE)
+
+    # A new reply: the chain wakes again and flushes the new pre-roll exactly once.
+    cap.timeline.open_turn(now=clock.now)
+    _render_speech(cap.timeline, clock)
+    _feed(cap, clock, 1, sink, gst)
+    assert canceller.calls == 7
+    assert cap._preroll_samples == 0
+    assert cap.timeline.turn_is_live() is True
+
+
+def test_the_pre_roll_keeps_at_least_300ms_of_speech_for_the_waking_chain(monkeypatch) -> None:
+    """Task vdict8 step 2 (issue #188): the pre-roll ring buffers the raw microphone while the
+    chain sleeps, bounded at PREROLL_SECONDS, so the first syllable of the reply is not lost when
+    the chain wakes. The flushed chunks are delivered to the app byte-for-byte (their references
+    are blank - the reply had not started - so the canceller never sees them)."""
+    clock = _FakeClock()
+    gst = _install_fake_clock(monkeypatch, clock)
+    cap, canceller, delivered = _gated_capture(clock)
+    sink = _CannedSink([_mic_chunk(i) for i in range(60)])
+
+    _feed(cap, clock, 30, sink, gst)  # 600 ms of idle audio
+    cap_samples = int(0.02 * audio_mod.REFERENCE_RATE)
+    assert cap._preroll_samples == int(audio_mod.PREROLL_SECONDS * audio_mod.REFERENCE_RATE)
+    assert cap._preroll_samples >= int(0.3 * audio_mod.REFERENCE_RATE)  # >= the first 300 ms
+    assert len(cap._preroll) == int(audio_mod.PREROLL_SECONDS * audio_mod.REFERENCE_RATE) // cap_samples
+
+    cap.timeline.open_turn(now=clock.now)
+    _render_speech(cap.timeline, clock)
+    _feed(cap, clock, 1, sink, gst)  # the wake: flush + the live chunk
+
+    assert canceller.calls == 1  # only the live chunk has a reference; the pre-roll is blank
+    assert cap._preroll_samples == 0 and len(cap._preroll) == 0
+    flushed = [pcm for pcm, _level in delivered[30:55]]
+    assert flushed == [pcm for pcm, _level in delivered[5:30]]  # the newest 25 idle chunks, intact
+    assert len(delivered) == 30 + 25 + 1
+
+
+def test_driving_capture_chunks_never_creates_a_thread(monkeypatch) -> None:
+    """Task vdict8 step 5 (issue #188): in the field the Python thread names had reached
+    Dummy-29675 after ~11 minutes of idle listening (~40/s = one per capture chunk). The capture
+    path must not spawn anything per chunk: the chunk is processed synchronously on the streaming
+    thread, and the hearing worker is fed from a bounded ring, not from a thread per chunk."""
+    clock = _FakeClock()
+    gst = _install_fake_clock(monkeypatch, clock)
+    cap, canceller, _delivered = _gated_capture(clock)
+    sink = _CannedSink([_mic_chunk(0)])
+
+    threads_before = {t.name for t in threading.enumerate()}
+    _feed(cap, clock, 40, sink, gst)  # 40 idle chunks
+    cap.timeline.open_turn(now=clock.now)
+    _render_speech(cap.timeline, clock)
+    _feed(cap, clock, 10, sink, gst)  # 10 live chunks, including the pre-roll flush
+    threads_after = {t.name for t in threading.enumerate()}
+    assert threads_after == threads_before
+    assert canceller.calls > 0  # the chain really ran: the test is not vacuous
+
+
+def test_ten_seconds_of_idle_capture_costs_a_fraction_of_the_old_chain_cpu(monkeypatch) -> None:
+    """Task vdict8 step 5 (issue #188): the CPU-budget smoke test with fake audio.
+
+    The field measured 118 % of one core while idle (IdeaPad, Ryzen 5 5600H, 0.1.13-rc1 Flatpak):
+    11.8 CPU-seconds per 10 s of wall time, 94 % of it in the GStreamer streaming thread running
+    the always-on echo chain. This test weighs the SAME 10 s of audio driven through the old
+    always-on chain against the gated idle path. The owner's real-hardware command:
+    ``top -b -n2 -d5 -H -p $(pgrep -f voxa.py)``."""
+    clock = _FakeClock()
+    gst = _install_fake_clock(monkeypatch, clock)
+    n_chunks = int(10.0 / 0.02)  # 10 s of audio at 20 ms per chunk
+
+    # The old behaviour: no gate - the chain ran on every chunk, idle or not.
+    cap_old, old_canceller, _old_delivered = _gated_capture(clock)
+    cap_old._echo_chain_needed = lambda: True
+    sink_old = _CannedSink([_mic_chunk(0)])
+    cpu_old = 0.0
+    t0 = time.process_time()
+    for i in range(n_chunks):
+        if i % 20 == 0:
+            _render_speech(cap_old.timeline, clock, seconds=0.5)
+        clock.now += 0.02
+        assert cap_old._on_sample(sink_old, None) is gst.FlowReturn.OK
+    cpu_old = time.process_time() - t0
+    assert old_canceller.calls == n_chunks  # the old path really cleaned every chunk
+
+    # The gated idle path: the same 10 s of audio, the chain asleep.
+    cap_idle, idle_canceller, _idle_delivered = _gated_capture(clock)
+    sink_idle = _CannedSink([_mic_chunk(0)])
+    clock.now = 200.0
+    cpu_idle = 0.0
+    t0 = time.process_time()
+    _feed(cap_idle, clock, n_chunks, sink_idle, gst)
+    cpu_idle = time.process_time() - t0
+    assert idle_canceller.calls == 0
+
+    # The idle path is a small fraction of the old figure - and a rounding error against the
+    # field's 11.8 CPU-seconds per 10 s (the old figure's own per-chunk work is what this
+    # machine-independent ratio measures).
+    assert cpu_idle < cpu_old / 4.0
+    assert cpu_idle < 1.0  # generous ceiling: the old figure was 11.8 s per 10 s of wall time
+
+
+def test_the_blank_reference_window_log_is_rate_limited(monkeypatch) -> None:
+    """Task vdict8 step 4 (issue #165): the field measured ~60 "reference window blank" lines
+    per second with idle capture - one per chunk, from the capture thread. The diagnostic is
+    still worth having, but it is now rate-limited to at most one line per
+    BLANK_WINDOW_LOG_SECONDS, and the suppressed count rides along in that one line."""
+    clock = _FakeClock()
+    gst = _install_fake_clock(monkeypatch, clock)
+
+    class FakeLog:
+        def __init__(self) -> None:
+            self.infos: list[str] = []
+
+        def info(self, msg, *args) -> None:
+            self.infos.append(msg % args if args else msg)
+
+        def debug(self, *args, **kwargs) -> None:
+            pass
+
+        def warn(self, *args, **kwargs) -> None:
+            pass
+
+        def error(self, *args, **kwargs) -> None:
+            pass
+
+        def critical(self, *args, **kwargs) -> None:
+            pass
+
+        def exception(self, *args, **kwargs) -> None:
+            pass
+
+    FakeLog.warning = FakeLog.warn
+
+    fake_log = FakeLog()
+    monkeypatch.setattr(audio_mod, "log", fake_log)
+    cap, canceller, _delivered = _gated_capture(clock)
+    sink = _CannedSink([_mic_chunk(0)])
+
+    # Rendered audio from 10 s ago: the timeline is not empty, but no reference window overlaps
+    # the chunks arriving now - every one of them is blank.
+    cap.timeline.submit(np.full(int(0.6 * audio_mod.REFERENCE_RATE), 0.3, dtype=np.float32),
+                        generation="stale", path="tts", now=clock.now - 10.0)
+    cap.timeline.open_turn(now=clock.now)  # the chain runs: the turn is live
+    _feed(cap, clock, 50, sink, gst)
+
+    blank_lines = [m for m in fake_log.infos if "reference window blank" in m]
+    assert len(blank_lines) == 1  # one line, not one per chunk (the old figure: ~60/s)
+    assert cap._blank_log_suppressed == 99  # 2 blank windows per chunk x 50 chunks - 1 logged
+    assert canceller.calls == 0  # a blank reference is silence: the canceller is never fed a lie
