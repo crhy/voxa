@@ -27,10 +27,15 @@ INSTALL_SCRIPT_URL = "https://ollama.com/install.sh"
 RELEASES_BASE_URL = "https://github.com/ollama/ollama"
 
 # Scripts Voxa is willing to hand to a root shell, keyed by SHA-256 of their exact
-# bytes. Left empty on purpose: a digest may only be added after a human has read
-# the script it pins. Run ``python tools/pin_ollama_installer.py`` to fetch the
-# current script and print the line to paste here (see docs/notes/voxa-verify-before-root.md).
-PINNED_SCRIPT_DIGESTS: dict[str, str] = {}
+# bytes. A digest may only be added after a human has read the script it pins. Run
+# ``python tools/pin_ollama_installer.py`` to fetch the current script and print the
+# line to paste here (see docs/notes/voxa-verify-before-root.md).
+# Task vdict11 (#185): the first pin — the script read on 2026-12-19 installs
+# whatever ollama.com/download serves at run time; the pin covers the script's
+# bytes, not the release it fetches. Re-run the tool to re-verify.
+PINNED_SCRIPT_DIGESTS: dict[str, str] = {
+    "17659c2456c9e65a3b11056b76da51774911cb822f47bf44f7f3ecc0c40528a8": "Ollama install.sh, read 2026-12-19",
+}
 
 
 class InstallerError(RuntimeError):

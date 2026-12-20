@@ -48,3 +48,13 @@ authenticated against the SHA-256 that release publishes, into a user-owned
 [[voxa-ollama-release-install]]. `install_ollama` above (and the empty pin list,
 so it still refuses unless a human pins a digest) stays tested but is not wired
 to anything.
+
+**Addendum (vdict11, 2026-12-19):** the script path is wired again. Issue crhy/voxa#185
+(field run on the IdeaPad): "Update Ollama" installed 0.40.24 into the Flatpak data
+folder while the Ollama actually serving was the host's 0.24.0 system service, so the
+update silently did nothing. The update flow now offers two choices when the serving
+Ollama is the host's and too old: (a) update the system Ollama through `install_ollama`
+— which is why the first real digest was pinned on 2026-12-19, the script read before
+pinning installs whatever ollama.com/download serves at run time — or (b) run Voxa's own
+Ollama on a separate port. The success report is gated on `GET /api/version` from the
+server actually in use, never on the file on disk.
