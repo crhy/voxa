@@ -41,6 +41,12 @@ PREROLL_SECONDS = 0.5
 # never per chunk at INFO.
 BLANK_WINDOW_LOG_SECONDS = 5.0
 
+# Task vrel11 (issue #166): "no caller handed a window" is distinct from "this chunk has no
+# reference". The stages below default to recomputing the window themselves (their pre-vrel11
+# behaviour, which direct callers and tests still rely on); the capture path hands them the one
+# window it already built for the chunk. An explicit ``None`` means "no reference for this chunk".
+_WINDOW_UNSET: Any = object()
+
 
 def _ensure_gstreamer() -> Any:
     """The GStreamer module, or None when PyGObject is not installed here (never raises, so a
@@ -1193,9 +1199,14 @@ class AudioCapture:
         delivered: list[tuple[bytes, float]] = []
         for pcm, arrival in buffered:
             self._last_arrival = arrival
+            # Task vrel11 (issue #166): a pre-roll chunk is a real chunk - it gets the ONE
+            # window the per-chunk path builds, not a second read of the timeline per stage.
             if self.canceller is not None and self._canceller_enabled:
-                self._maybe_estimate_delay(pcm)
-            cleaned = self._mix_or_passthrough(pcm)
+                window = self._reference_window(len(pcm) // 2)
+                self._maybe_estimate_delay(pcm, window)
+                cleaned = self._mix_or_passthrough(pcm, window)
+            else:
+                cleaned = self._mix_or_passthrough(pcm)
             delivered.append((cleaned, self._rms(cleaned)))
         self._last_arrival = live_arrival
         return delivered
@@ -1230,9 +1241,18 @@ class AudioCapture:
                 if not self._echo_chain_live:
                     self._echo_chain_live = True
                     flushed = self._flush_preroll()
+                window = _WINDOW_UNSET
                 if self.canceller is not None and self._canceller_enabled:
-                    self._maybe_estimate_delay(pcm)
-                pcm = self._mix_or_passthrough(pcm)
+                    # Task vrel11 (issue #166): ONE window per microphone chunk. The delay lock,
+                    # the wide anchor, the pilot pair and the canceller all read the SAME
+                    # reference for these samples; before this they each re-derived it from the
+                    # timeline, and any stage that moved ``_echo_travel`` mid-chunk made the next
+                    # stage read a DIFFERENT window than the one that proved it. The stages take
+                    # it as given - the trade is that a travel re-parked in this chunk shows up in
+                    # their windows one chunk later, never inside the chunk.
+                    window = self._reference_window(len(pcm) // 2)
+                    self._maybe_estimate_delay(pcm, window)
+                pcm = self._mix_or_passthrough(pcm, window)
             else:
                 self._echo_chain_live = False
                 pcm = self._idle_chunk(pcm)
@@ -1299,8 +1319,11 @@ class AudioCapture:
             self._ref_anchor = self._mic_counter + samples - self._ref_ring.total
         return self._ref_ring.window(self._mic_counter - (self._ref_anchor or 0), samples)
 
-    def _mix_or_passthrough(self, pcm: bytes) -> bytes:
-        """Clean ``pcm`` against the reference when a canceller is active; never break recording."""
+    def _mix_or_passthrough(self, pcm: bytes, window: Any = _WINDOW_UNSET) -> bytes:
+        """Clean ``pcm`` against the reference when a canceller is active; never break recording.
+
+        Task vrel11 (issue #166): ``window`` is the reference window the capture path built once
+        for this chunk; the default recomputes it for direct callers."""
         # Issue #157: ONE canceller snapshot per chunk, taken under the epoch lock (re-entrant
         # with _on_sample's hold). A concurrent epoch publishes its replacement only after this
         # returns, so this chunk is processed entirely with the instance snapshotted here -
@@ -1311,7 +1334,8 @@ class AudioCapture:
             if canceller is None or not self._canceller_enabled:
                 self._mic_counter += len(pcm) // 2
                 return pcm
-            window = self._reference_window(len(pcm) // 2)
+            if window is _WINDOW_UNSET:
+                window = self._reference_window(len(pcm) // 2)
             if window is None:
                 self._mic_counter += len(pcm) // 2
                 return pcm
@@ -1489,7 +1513,7 @@ class AudioCapture:
             self._residual_retry_turn = turn_id
             return cleaned
 
-    def _maybe_estimate_delay(self, pcm: bytes) -> None:
+    def _maybe_estimate_delay(self, pcm: bytes, window: Any = _WINDOW_UNSET) -> None:
         """Track the echo delay and the clock drift continuously (roadmap task 3), through
         the exact lock issue #72/task f168 shipped: the render timeline's :class:`ExactAligner`
         lock (roadmap Hearing 2) drives the canceller's reference while it is proven, and the
@@ -1501,18 +1525,26 @@ class AudioCapture:
         drift in ppm (above 50 ppm the drift flag latches and the interpolated offsets resample
         the reference), and an abrupt jump is an explicit epoch the drift never sees. The
         canceller NEVER rebuilds per sentence: only its reference offset is re-pointed, its
-        filter, convergence and double-talk state carry across utterances."""
+        filter, convergence and double-talk state carry across utterances.
+
+        Task vrel11 (issue #166): ``window`` is the reference window the capture path already
+        built for this chunk, so every stage below reads the SAME reference; the default
+        recomputes it for direct callers."""
+        if window is _WINDOW_UNSET:
+            window = self._reference_window(len(pcm) // 2)
         # Task v11c step 4: the wide anchor runs whatever the canceller does with the delay,
         # dtln included - that mode owns the delay internally and reported nothing, which is
         # exactly why no "echo delay:" line ever appeared live.
-        self._observe_wide_anchor(pcm)
-        self._observe_pilot(pcm)
+        self._observe_wide_anchor(pcm, ref=window)
+        self._observe_pilot(pcm, ref=window)
         if (getattr(self.canceller, "delay_managed_internally", False)
                 and self._echo_mode == "dtln"):
             # Task v11c step 3: the neural stage owns its delay inside its 32 ms analysis
             # window, but the reference it is HANDED must still start at the right place:
             # the exact lock measures the map-vs-microphone travel per chunk and
             # _reference_window reads at it. Tracked continuously, like every lock.
+            # vrel11: deliberately UNSHIFTED - this stage is what MEASURES the travel the
+            # shared window is shifted by, so it must not read a window that travel moved.
             self._fit_echo_travel(pcm)
             self._delay_done = True
             return
@@ -1528,7 +1560,6 @@ class AudioCapture:
             self._delay_lock = ExactDelayLock(
                 sample_rate=REFERENCE_RATE, canceller=self.canceller)
             self._seed_delay_lock()
-        window = self._reference_window(len(pcm) // 2)
         if window is None:
             return
         mic = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
@@ -1601,7 +1632,7 @@ class AudioCapture:
     _ANCHOR_GAP_FRAMES = 40
     _ANCHOR_SEARCH_S = 0.4
 
-    def _observe_wide_anchor(self, pcm: bytes) -> None:
+    def _observe_wide_anchor(self, pcm: bytes, ref: Any = _WINDOW_UNSET) -> None:
         """Accumulate one reply of (microphone, aligned reference) and anchor it once per reply.
 
         The reference window is the aligned one (:meth:`_reference_window`: what the render
@@ -1611,7 +1642,8 @@ class AudioCapture:
         landing on a junk path outside every sane travel) and only a prominence-gated peak
         inside it parks the reference. The sign is the echo's own travel (+ = the microphone
         hears the reference after the map promised it)."""
-        ref = self._reference_window(len(pcm) // 2)
+        if ref is _WINDOW_UNSET:
+            ref = self._reference_window(len(pcm) // 2)
         st = self._anchor
         if ref is None:
             st["gap"] += 1
@@ -1766,11 +1798,12 @@ class AudioCapture:
                 log.info("echo delay: locked instantly from the saved pilot seed "
                          "(%.1f ms travel)", seed)
 
-    def _observe_pilot(self, pcm: bytes) -> None:
+    def _observe_pilot(self, pcm: bytes, ref: Any = _WINDOW_UNSET) -> None:
         st = getattr(self, "_pilot", None)
         if st is None or st["done"]:
             return
-        ref = self._reference_window(len(pcm) // 2)
+        if ref is _WINDOW_UNSET:
+            ref = self._reference_window(len(pcm) // 2)
         if ref is not None and np.any(ref):
             st["silent"] = 0
             st["mic"].append(np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0)

@@ -7,6 +7,11 @@ the map right when those numbers move.
 
 from __future__ import annotations
 
+import inspect
+import threading
+import time
+import types
+
 import numpy as np
 import pytest
 
@@ -16,6 +21,7 @@ from voxa.timeline import (
     FixedSinkClock,
     GstSinkClock,
     RenderTimeline,
+    _tap_callback,
     attach_render_tap,
 )
 
@@ -37,6 +43,16 @@ class FakeSink:
 def ramp(samples: int, *, start: float = 0.0) -> np.ndarray:
     """A ramp that identifies each sample by its value, so a window can be checked exactly."""
     return (np.arange(samples, dtype=np.float32) + start) / 1000.0
+
+
+class _HandClock:
+    """A monotonic clock the test advances by hand: no test here ever sleeps."""
+
+    def __init__(self, start: float = 100.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
 
 
 # --------------------------------------------------------------------------- the map
@@ -328,6 +344,45 @@ class FakeGst:
         OK = "ok"
 
 
+class _CannedTapSink:
+    """An appsink stand-in for the tap callback: hands out one canned buffer, forever.
+
+    Only what ``_tap_callback`` touches: ``emit("pull-sample")`` -> ``get_buffer`` -> ``map`` /
+    ``unmap``, and ``get_caps`` (deliberately absent, so the tap reads the buffer as mono).
+    """
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def emit(self, _signal: str):
+        return _CannedTapSample(self.data)
+
+
+class _CannedTapSample:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def get_buffer(self):
+        return _CannedTapBuffer(self.data)
+
+    def get_caps(self):
+        return None
+
+    def get_segment(self):
+        return None
+
+
+class _CannedTapBuffer:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def map(self, _flags):
+        return True, type("Mapped", (), {"data": self.data})()
+
+    def unmap(self, _mapped) -> None:
+        return None
+
+
 def test_the_tap_is_inserted_between_the_playback_path_and_the_sink() -> None:
     sink = FakeElement("autoaudiosink")
     upstream = FakeElement("audioresample")
@@ -435,6 +490,49 @@ def test_the_tap_callback_hands_the_timeline_the_pcm_it_was_given() -> None:
     assert np.allclose(timeline.reference_window(mic_start=100.0, length=320), ramp(320))
     # A buffer the tap cannot read is dropped, never raised: the sound must keep playing.
     assert callback(object()) == FakeGst.FlowReturn.OK
+
+
+def test_a_busy_timeline_lock_never_stalls_the_render_tap() -> None:
+    """Issue #169: the tap runs on the playback streaming thread, in front of the sink.
+
+    The capture path holds the timeline lock for a whole microphone chunk, so a blocking submit
+    here put the capture path's worst case directly in the audio path: a stalled reference would
+    stall her voice. The tap tries the lock once, sheds the buffer when it is busy and COUNTS the
+    hole - the reference is visibly incomplete, and playback never waits for it.
+    """
+    timeline = RenderTimeline(sample_rate=RATE, clock=lambda: 100.0)
+    timeline.open("g1", "tts-file")
+    assert timeline.submit(ramp(320), generation="g1", path="tts-file", now=100.0) is not None
+
+    callback = _tap_callback(timeline, "g1", "tts-file", FakeGst, None)
+    payload = ramp(320, start=320).astype("<f4").tobytes()
+    timeline._lock.acquire()  # the capture path is mid-chunk: the timeline is busy
+    finished: list[object] = []
+    try:
+        # The tap is a streaming-thread callback: run it there, and hold it to the one thing the
+        # audio path needs - it must come back whether or not the timeline is free.
+        worker = threading.Thread(target=lambda: finished.append(
+            callback(_CannedTapSink(payload))), daemon=True)
+        started = time.monotonic()
+        worker.start()
+        worker.join(timeout=1.0)
+        waited = time.monotonic() - started
+    finally:
+        timeline._lock.release()
+        worker.join(timeout=1.0)
+    assert not worker.is_alive(), "the render tap blocked on the timeline lock"
+    assert waited < 0.05, f"the tap waited {waited:.3f} s for the timeline lock"
+    assert finished == [FakeGst.FlowReturn.OK]
+    # The hole is counted, not silent, and the ring really did not take the buffer.
+    assert timeline.reference_gap_buffers == 1
+    assert timeline.reference_gap_samples == 320
+    assert timeline.total == 320
+    assert timeline.snapshot()["reference_gap_buffers"] == 1
+    # The next buffer, with the lock free, is submitted like any other: shedding is per buffer.
+    assert timeline.submit_tapped(ramp(320, start=320), generation="g1", path="tts-file",
+                                  now=100.02) is not None
+    assert timeline.reference_gap_buffers == 1
+    assert timeline.total == 640
 
 
 # --------------------------------------------------------------------------- the capture path
@@ -564,6 +662,94 @@ def test_the_canceller_receives_the_timeline_window_and_the_mic_is_still_cleaned
     capture._mix_or_passthrough(mic.tobytes())
     assert np.allclose(capture.canceller.seen[1], ramp(320, start=3520))
     assert np.frombuffer(cleaned, dtype="<i2").shape == (320,)
+
+
+def test_each_microphone_chunk_builds_its_reference_window_exactly_once(monkeypatch) -> None:
+    """Issue #166: one reference window per microphone chunk, handed to every stage that reads it.
+
+    The delay lock, the wide anchor, the pilot pair and the canceller all read the reference for
+    the SAME microphone samples. Before vrel11 each of them re-derived it from the timeline, and
+    any stage that re-pointed ``_echo_travel`` mid-chunk left the next stage reading a DIFFERENT
+    window than the one that proved it.
+    """
+    import voxa.audio as audio_mod
+
+    clock = _HandClock(100.28)  # the render below is audible from 100.04: the chunks land inside it
+    fake_time = types.SimpleNamespace(monotonic=clock, time=clock, sleep=time.sleep)
+    monkeypatch.setattr(audio_mod, "time", fake_time)
+    gst = types.ModuleType("Gst")
+    gst.MapFlags = types.SimpleNamespace(READ=1)
+    gst.FlowReturn = types.SimpleNamespace(OK=0, ERROR=-1)
+    monkeypatch.setattr(audio_mod, "_ensure_gstreamer", lambda: gst)
+
+    class Canceller:
+        delay_samples = 0
+
+        def __init__(self) -> None:
+            self.seen: list[np.ndarray] = []
+
+        def process(self, mic, ref):
+            self.seen.append(np.asarray(ref))
+            return mic
+
+    capture = AudioCapture()
+    timeline = RenderTimeline(sample_rate=RATE, clock=clock)
+    timeline.open("g1", "tts-file")
+    capture.use_own_reference(timeline)
+    for index in range(40):  # 0.8 s of render, audible across the chunks fed below
+        timeline.submit(ramp(320, start=index * 320), generation="g1", path="tts-file",
+                        sink=FakeSink(0.04), now=100.0 + index * 0.02)
+    timeline.open_turn(now=100.0)  # the chain runs: her reply is on the map
+    canceller = Canceller()
+    capture.canceller = canceller
+    capture.set_capture_latency(0.02)
+
+    built: list[np.ndarray] = []
+    real_window = capture._reference_window
+    # A tree without the vrel11 handoff has no ``window``/``ref`` parameter on those stages at
+    # all; this test must then fail on the COUNT, not on an AttributeError.
+    unset = getattr(audio_mod, "_WINDOW_UNSET", None)
+
+    def counting_window(samples: int) -> np.ndarray | None:
+        window = real_window(samples)
+        built.append(window)
+        return window
+
+    monkeypatch.setattr(capture, "_reference_window", counting_window)
+
+    handed: dict[str, list[object]] = {name: [] for name in (
+        "_maybe_estimate_delay", "_observe_wide_anchor", "_observe_pilot", "_mix_or_passthrough")}
+
+    def recorder(_real, _name):
+        def record(*args, **kwargs):
+            bound = inspect.signature(_real).bind(*args, **kwargs)
+            bound.apply_defaults()
+            key = "window" if "window" in bound.arguments else "ref"
+            window = bound.arguments.get(key)
+            if window is not None and window is not unset:
+                handed[_name].append(window)
+            return _real(*args, **kwargs)
+
+        return record
+
+    for name in handed:
+        monkeypatch.setattr(capture, name, recorder(getattr(capture, name), name))
+
+    sink = _CannedTapSink(np.zeros(320, dtype="<i2").tobytes())
+    for _ in range(3):  # three 20 ms chunks, 20 ms apart
+        clock.now += 0.02
+        assert capture._on_sample(sink, None) is gst.FlowReturn.OK
+
+    assert len(built) == 3, f"{len(built)} reference windows for 3 chunks: each stage re-reads it"
+    assert len(canceller.seen) == 3  # the chain really ran: this is not a test of a no-op
+    for name, windows in handed.items():
+        assert windows, f"{name} was never handed a window"
+        assert all(window is built[0] or window is built[1] or window is built[2]
+                   for window in windows), f"{name} read a window nobody built"
+    # Every stage in one chunk reads the SAME object: the chunk has one reference, not four.
+    for index in range(3):
+        for name in handed:
+            assert handed[name][index] is built[index], name
 
 
 def test_an_empty_timeline_falls_back_to_the_ring_it_was_fed() -> None:
