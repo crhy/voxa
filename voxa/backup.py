@@ -13,7 +13,9 @@ Design notes
   re-pull).
 - Secret-looking keys in configuration files (API keys, tokens, passwords)
   are redacted to a marker value by default; the original values are never
-  stored in the archive.
+  stored in the archive. A configuration file that will not parse is refused
+  outright rather than copied raw: redaction that fails open leaks secrets
+  (issue #177).
 - Every stored item is hashed (SHA-256) into a versioned manifest that also
   records the app/build version, creation time, host name, and the inventory
   of Ollama models (name, digest, size, per-blob SHA-256).
@@ -22,7 +24,9 @@ Design notes
 - Restore verifies every restored item against the manifest after writing,
   supports ``--dry-run`` and selective restore by kind or model name, and
   never silently overwrites a destination file that is newer than the
-  backup's (``--force`` overrides).
+  backup's (``--force`` overrides). An archive whose format is newer than
+  this build supports is refused; one written by a newer Voxa version is
+  restored with a printed notice (issue #178).
 
 Command line (installed as ``voxa-backup``)::
 
@@ -78,9 +82,15 @@ SECRET_KEY_BASES = (
     "credential",
 )
 
+# A bare "key" is a secret under its own name: OpenCode's auth.json keeps a
+# provider's credential under exactly this key (issue #177). Matched exactly,
+# so "monkey", "keyboard" and friends stay untouched.
+SECRET_KEY_EXACT = ("key",)
+
 # Values that look like well-known credential material even under odd keys.
 SECRET_VALUE_PREFIXES = (
     "sk-",
+    "sk-ant-",
     "sk_live_",
     "sk_test_",
     "ghp_",
@@ -253,6 +263,8 @@ def _looks_like_gpg_data(data: bytes) -> bool:
 
 def _is_secret_key(key: str) -> bool:
     lowered = key.lower().replace("-", "_").replace(" ", "_")
+    if lowered in SECRET_KEY_EXACT:
+        return True
     return any(base in lowered for base in SECRET_KEY_BASES)
 
 
@@ -525,7 +537,14 @@ def _read_config_bytes(path: Path, redact: bool) -> tuple[bytes, list[str]]:
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return raw, []
+        # Fail closed (issue #177): a config that will not parse may carry
+        # secrets redaction never sees, so its raw bytes never enter the
+        # archive. The backup aborts; the owner fixes or removes the file and
+        # runs create again.
+        raise BackupError(
+            f"Refusing to back up {path}: it is not valid JSON, so any secrets it holds "
+            "could not be redacted. Fix or remove the file, then back up again."
+        ) from None
     redacted, redacted_paths = redact_payload(payload)
     text = json.dumps(redacted, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     return text.encode("utf-8"), redacted_paths
@@ -769,6 +788,20 @@ def _item_matches_filters(entry: dict[str, Any], only_kinds: set[str] | None, on
     return True
 
 
+def _version_tuple(version: str) -> tuple[int, ...]:
+    """A dotted version as an integer tuple for comparison. A pre-release
+    suffix like "-rc1" is dropped, so 0.1.13-rc1 and 0.1.13 compare equal."""
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        digits = ""
+        for char in chunk:
+            if not char.isdigit():
+                break
+            digits += char
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
 def restore_backup(
     archive_path: Path,
     *,
@@ -813,6 +846,23 @@ def restore_backup(
         report["format"] = manifest.get("format")
         report["created"] = manifest.get("created")
         report["app_version"] = manifest.get("app_version")
+        # Issue #178: an older build must not silently downgrade a newer
+        # backup. A newer archive format is refused outright - this build
+        # could misread its structure - while a newer app version only warns:
+        # its items are still readable, and the config store carries over the
+        # keys it does not know (voxa/config.py).
+        archive_format = manifest.get("format")
+        if isinstance(archive_format, int) and archive_format > BACKUP_FORMAT_VERSION:
+            raise BackupError(
+                f"Archive format {archive_format} is newer than this build supports "
+                f"({BACKUP_FORMAT_VERSION}); update Voxa before restoring it."
+            )
+        archive_version = str(manifest.get("app_version") or "")
+        if archive_version and _version_tuple(archive_version) > _version_tuple(APP_VERSION):
+            warn(
+                f"Archive was created by Voxa {archive_version}, newer than this build "
+                f"({APP_VERSION}); settings it added after this version may be ignored."
+            )
         entries = manifest.get("items", [])
         index_by_key = {entry["key"]: entry for entry in entries}
         for item_name, entry in index_by_key.items():

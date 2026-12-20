@@ -108,6 +108,12 @@ Restore behaviour:
   (`Skipped (destination newer than backup)`), and the exit code is `2`.
   Use `--force` to overwrite anyway. This guarantees a restore never silently
   overwrites newer configuration.
+- **Newer-archive guard (#178):** an archive whose `format` is newer than
+  this build supports is refused outright (update Voxa first); an archive
+  created by a newer Voxa version is restored with a printed notice that
+  settings added after this version may be ignored. The Voxa settings store
+  likewise carries over config keys it does not know on save, so an older
+  build never strips a newer one's settings.
 - Files are written atomically (`<name>.tmp` → verify → rename).
 - `--dry-run` reports what would be restored without touching anything.
 - `--only config,model_manifest,model_blob` restricts by kind (comma list).
@@ -122,7 +128,7 @@ Restore behaviour:
 | Code | Meaning                                               |
 |------|-------------------------------------------------------|
 | 0    | Success (dry-run or full restore, no newer skips)     |
-| 1    | Error: bad archive, hash/checksum mismatch, missing passphrase, GPG failure |
+| 1    | Error: bad archive, archive format newer than supported, hash/checksum mismatch, missing passphrase, GPG failure |
 | 2    | Restore completed but one or more destinations were skipped because they are newer than the backup |
 
 ## Redaction policy
@@ -131,13 +137,18 @@ JSON configuration files are scanned at backup time. A string value is
 replaced with the literal `REDACTED-IN-BACKUP` when:
 
 - its key looks like a secret (contains `api_key`, `apikey`, `api-key`,
-  `token`, `secret`, `password`, `passwd`, or `credential`), or
-- the value starts with a well-known credential prefix: `sk-`, `sk_live_`,
-  `sk_test_`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `gplb_`,
-  `xoxb-`, `xoxp-`.
+  `token`, `secret`, `password`, `passwd`, or `credential`), or is exactly
+  `key` (OpenCode's `auth.json` carries a provider's credential under that
+  bare key), or
+- the value starts with a well-known credential prefix: `sk-`, `sk-ant-`,
+  `sk_live_`, `sk_test_`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`,
+  `gplb_`, `xoxb-`, `xoxp-`.
 
 The redacted keys are recorded (as dotted paths) in the manifest and reported
-again at restore time. Original secret values never enter the archive. This is
+again at restore time. Original secret values never enter the archive. A
+configuration file that is not valid JSON is never copied raw: redaction
+cannot see inside it, so `create` refuses it with an error (fail closed,
+#177) — fix or remove the file, then back up again. Redaction is
 best-effort masking, not a guarantee — keep the archive encrypted regardless.
 
 ## Clean-machine recovery test

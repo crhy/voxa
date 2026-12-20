@@ -448,7 +448,27 @@ class ConfigStore:
             value = str(payload.pop(field_name, "") or "").strip()
             if value:
                 self.secrets.store(field_name, value)
+        # Issue #178: keys this build does not know are carried over from the
+        # file on disk, so an older build never silently strips a newer
+        # config's settings on the next save.
+        payload.update(self._unknown_fields_from_disk())
         self._write_config_file(payload)
+
+    def _unknown_fields_from_disk(self) -> dict[str, Any]:
+        """The config-file keys this build does not know, kept verbatim.
+
+        A config written by a newer Voxa can hold settings this build has no
+        field for. Dropping them on save would destroy them; they are read
+        back from the file being replaced and written out again unchanged.
+        """
+        try:
+            existing = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(existing, dict):
+            return {}
+        accepted = {field.name for field in fields(Settings)}
+        return {key: value for key, value in existing.items() if key not in accepted}
 
     def _write_config_file(self, payload: dict[str, Any]) -> None:
         """Write the settings JSON atomically, owner-only (issue #176).
