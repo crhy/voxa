@@ -396,6 +396,11 @@ class VoicePipelineMixin:
         except Exception:  # noqa: BLE001 - tracing must never disturb the conversation
             pass
 
+    def _trace_wakeless_dictation(self, text: str) -> None:
+        """Task vdict3 (#188 cause 4, #87): a bare "start dictation" needs no wake word.
+        Logged as its OWN barge.log event, distinct from the no-wake drops it replaces."""
+        self._barge_trace("wakeless-dictation", heard=text[:120])
+
     # ------------------------------------------- turn stage accounting (issue #69, vspeed1)
 
     def _stage_journal(self):

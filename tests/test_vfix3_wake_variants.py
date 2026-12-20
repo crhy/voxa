@@ -163,3 +163,57 @@ def test_controller_never_wakes_on_narration(heard: str) -> None:
     _drive(controller)
     assert woken == []
     assert controller._prompts == []
+
+
+# ------------------------------------------------- task vdict3: wake-word-free dictation (#87, #188 cause 4)
+# rhY's field log (issue #188): "Start dictation." was dropped twice as no-wake; only
+# "Voxa start dictation." worked. #87 (closed) asked that a bare "Dictation" start
+# dictation. The ONE request that needs no wake word in conversation mode is a
+# whole-utterance dictation start - exact phrase only, punctuation-insensitive.
+# Paused (#136) stays wake-word-only.
+
+
+def test_bare_start_dictation_starts_dictation_without_a_wake_word() -> None:
+    woken: list[str] = []
+    events: list[str] = []
+    controller = _make_controller("Start dictation.", woken)
+    controller.on_wakeless_dictation = events.append
+    controller.start()
+    _drive(controller)
+    assert controller._prompts == ["Start dictation."]
+    assert events == ["Start dictation."]  # a distinct barge.log event, not a no-wake drop
+    assert woken == []  # no wake word was spoken: she is not woken, the request just runs
+
+
+def test_start_dictation_with_a_destination_needs_no_wake_word() -> None:
+    woken: list[str] = []
+    controller = _make_controller("start dictation in Pluma", woken)
+    controller.start()
+    _drive(controller)
+    assert controller._prompts == ["start dictation in Pluma"]
+    assert woken == []
+
+
+def test_a_bare_dictation_request_is_dropped_while_paused() -> None:
+    """Issue #136: paused, nothing but the wake word may act - even an exact dictation start."""
+    woken: list[str] = []
+    controller = _make_controller("Start dictation.", woken)
+    controller.is_paused = lambda: True
+    controller.start()
+    _drive(controller)
+    assert controller._prompts == []
+    assert woken == []
+
+
+@pytest.mark.parametrize("heard", [
+    "The dictation was garbled.",
+    "I really enjoy dictation.",
+    "Start the dictation of the minutes, please.",
+])
+def test_a_sentence_merely_containing_dictation_never_acts(heard: str) -> None:
+    woken: list[str] = []
+    controller = _make_controller(heard, woken)
+    controller.start()
+    _drive(controller)
+    assert controller._prompts == []
+    assert woken == []
