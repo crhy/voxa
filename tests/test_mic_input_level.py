@@ -13,6 +13,7 @@ import types
 from voxa.config import Settings
 from voxa.miclevel import (
     MAX_SOURCE_PERCENT,
+    TARGET_PEAK_DBFS,
     calibrate,
     note_user_change,
     parse_source_volume,
@@ -56,12 +57,17 @@ def test_parse_source_volume() -> None:
 
 
 def test_target_percent_moves_toward_the_target_without_clipping() -> None:
-    # quiet capture at 40 dB below target -> push it up (but never above the ceiling)
-    assert target_percent(50, -55.0) == MAX_SOURCE_PERCENT or target_percent(50, -55.0) > 50
-    # too hot and clipping -> pull it down
-    assert target_percent(100, -2.0) < 100
-    # about right -> stays near current
-    assert abs(target_percent(80, -20.0) - 80) <= 4
+    assert TARGET_PEAK_DBFS == -7.0
+    assert target_percent(50, -55.0) == MAX_SOURCE_PERCENT
+    assert target_percent(80, -7.0) == 80
+    assert target_percent(50, -20.0) == 82
+    assert target_percent(100, 0.0) == 76
+
+
+def test_small_reduction_is_applied_in_the_red_zone() -> None:
+    runner = FakePactl(volume=40)
+    calibrate(MIC_ID, {}, peak_dbfs=-6.0, source=SOURCE, runner=runner)
+    assert runner.set_calls == [(SOURCE, 38)]
 
 
 def test_calibration_sets_only_that_source_and_remembers_the_level() -> None:

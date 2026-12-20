@@ -21,8 +21,9 @@ from collections.abc import Callable
 
 from .echo import _pactl, source_for
 
-# Speech should peak around here: loud enough to beat the room, never near 0 dBFS.
-TARGET_PEAK_DBFS = -20.0
+# Match Spaced Sound Manager, one dB below its red zone.
+TARGET_PEAK_DBFS = -7.0
+RED_ZONE_DBFS = -6.0
 # A peak this hot is clipping: the gain must come down even if that is a big step.
 CLIP_DBFS = -1.0
 # PulseAudio source-volume range Voxa will ever set (percent, over-amplification allowed).
@@ -42,18 +43,14 @@ def target_percent(current: int, peak_dbfs: float,
                    target: float = TARGET_PEAK_DBFS) -> int:
     """The source volume that would move a measured ``peak_dbfs`` to ``target``.
 
-    PulseAudio source volume is a linear amplitude scale, so a dB move is a ratio:
-    ``new = current * 10**((target - peak) / 20)``. Clipped speech (a peak at or above
-    :data:`CLIP_DBFS`) always comes down. The result is kept in the sound server's range.
+    PulseAudio software amplitude is the cube of the displayed volume
+    fraction, so a 20 dB amplitude change takes a 10**(20/60) volume ratio.
     """
-    if current <= 0:
-        current = MIN_SOURCE_PERCENT
+    current = max(current, MIN_SOURCE_PERCENT)
     delta = target - peak_dbfs
-    # Never push gain up past the target by more than the clip guard wants; and pull it
-    # down whenever the capture clips.
     if peak_dbfs >= CLIP_DBFS:
-        delta = min(delta, target - peak_dbfs)
-    scale = 10.0 ** (delta / 20.0)
+        delta = min(0.0, delta)
+    scale = 10.0 ** (delta / 60.0)
     scaled = current * scale
     return int(max(MIN_SOURCE_PERCENT, min(MAX_SOURCE_PERCENT, round(scaled))))
 
@@ -122,7 +119,7 @@ def calibrate(microphone_id: str, mic_levels: dict, peak_dbfs: float,
     want = target_percent(current, peak_dbfs)
     result["current"] = current
     result["target"] = want
-    if abs(want - current) < STEP_TOLERANCE_PERCENT:
+    if want == current or (peak_dbfs < RED_ZONE_DBFS and abs(want - current) < STEP_TOLERANCE_PERCENT):
         result["reason"] = "already at target"
         apply_level(microphone_id, mic_levels, current)
         return result
