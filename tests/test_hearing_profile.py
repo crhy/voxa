@@ -13,17 +13,28 @@ import pathlib
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import anc_signals  # noqa: E402
 
-from voxa import anccal
-from voxa.anc import EchoCanceller, erle_db, estimate_delay
+from voxa import anc, anccal
+from voxa.anc import Aec3Canceller, EchoCanceller, aec3_available, erle_db, estimate_delay
 from voxa.audio import REFERENCE_RATE, REFERENCE_SECONDS, AudioCapture, ReferenceRing
 
 SR = 16000
 SINK = "alsa_output.pci-0_0.monitor"
 MIC = "alsa:7C:device_2"
+
+needs_aec3 = pytest.mark.skipif(not aec3_available(), reason="pywebrtc-audio not installed")
+
+
+@pytest.fixture(autouse=True)
+def _no_lingering_owner():
+    """Every test starts and ends with nobody owning the echo path (the AEC3 tests claim one)."""
+    anc._AEC_OWNER = None
+    yield
+    anc._AEC_OWNER = None
 
 
 def feed(canceller, mic, ref, chunk=160):
@@ -241,3 +252,69 @@ def test_set_echo_mode_voxa_starts_from_the_profile(tmp_path, monkeypatch):
     assert capture.hearing_profile_applied is True
     assert capture.canceller._delay == delay
     assert np.max(np.abs(capture.canceller.weights)) > 0.0
+
+
+# --- issue #164: the profile is the NLMS filter's, and nothing else -------------------------------
+
+
+@needs_aec3
+def test_a_saved_profile_does_not_clobber_a_selected_aec3(tmp_path, monkeypatch):
+    """apply_hearing_profile used to construct an EchoCanceller and assign it over whatever
+    canceller was installed - including the AEC3 stage set_echo_mode had just selected. The
+    hearing profile is Voxa's own NLMS filter: it only ever starts an EchoCanceller."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    ref, mic, delay = pair()
+    anccal.save_live_state(learned_state(ref, mic, delay).export_state(), delay, SINK, MIC, 0.3)
+    capture = AudioCapture()
+    capture.hearing_microphone = MIC
+    capture.set_echo_mode("aec3", SINK)
+    assert isinstance(capture.canceller, Aec3Canceller)  # the selected stage keeps its place
+    assert capture.hearing_profile_applied is False
+    assert anccal.load_profile(SINK, MIC) is not None  # the profile waits for the NLMS stage
+
+
+def test_a_saved_profile_never_replaces_a_foreign_canceller(tmp_path, monkeypatch):
+    """The DTLN half of issue #164: any canceller that is not an EchoCanceller keeps its place."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    ref, mic, delay = pair()
+    anccal.save_live_state(learned_state(ref, mic, delay).export_state(), delay, SINK, MIC, 0.3)
+    capture = AudioCapture()
+
+    class ForeignCanceller:  # stands in for the DTLN stage: no onnxruntime needed here
+        pass
+
+    foreign = ForeignCanceller()
+    capture.canceller = foreign
+    assert capture.apply_hearing_profile(SINK, MIC) is False
+    assert capture.canceller is foreign
+    assert capture.hearing_profile_applied is False
+
+
+@needs_aec3
+def test_restoring_an_aec3_shaped_profile_degrades_instead_of_raising(tmp_path, monkeypatch, caplog):
+    """The old bug saved any canceller's export_state as a hearing profile, and AEC3's export
+    carries no 'taps' - restoring one raised KeyError. It must degrade to no-restore with a warn."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    anccal.save_live_state(Aec3Canceller(claim=False).export_state(), 0, SINK, MIC, 0.3)
+    capture = AudioCapture()
+    capture.canceller = EchoCanceller()
+    assert capture.apply_hearing_profile(SINK, MIC) is False
+    assert capture.hearing_profile_applied is False
+    assert capture.hearing_profile_stale is True
+    assert isinstance(capture.canceller, EchoCanceller)
+    assert capture.canceller.weights is None
+    assert any("not an NLMS filter" in record.getMessage() for record in caplog.records)
+
+
+def test_stop_does_not_save_a_non_nlms_export(tmp_path, monkeypatch):
+    """_save_hearing_profile used to save ANY canceller's export as a hearing profile. Only the
+    EchoCanceller's export is one; an AEC3 stage must leave the saved profile alone."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    capture = AudioCapture()
+    capture.canceller = Aec3Canceller(claim=False)
+    capture.canceller._converged = 10.0  # as if it had removed real echo
+    capture.hearing_sink, capture.hearing_microphone = SINK, MIC
+    capture.hearing_level = 0.3
+    capture.hearing_profile_applied = True
+    capture.stop()
+    assert anccal.load_profile(SINK, MIC) is None

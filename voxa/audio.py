@@ -2033,20 +2033,22 @@ class AudioCapture:
         """Save the filter the running canceller learned, under this speaker/microphone pair.
 
         Only a filter that actually did work is worth remembering: it must have adapted on real
-        reference material and removed at least 3 dB of the computer's own sound.
+        reference material and removed at least 3 dB of the computer's own sound. The hearing
+        profile IS Voxa's own NLMS filter, so only an EchoCanceller's export may be saved as one
+        (issue #164): an AEC3 stage exports other state and a DTLN stage exports none, and saving
+        either under this name would leave a profile no EchoCanceller can load back.
         """
         canceller = self.canceller
         if canceller is None or not self.hearing_sink or not self.hearing_microphone:
             return
-        if not self.hearing_profile_applied and getattr(canceller, "_blocks_adapted", 0) <= 0:
+        if not isinstance(canceller, EchoCanceller):
             return
-        if getattr(canceller, "converged_db", 0.0) < 3.0:
+        if not self.hearing_profile_applied and canceller._blocks_adapted <= 0:
             return
-        export = getattr(canceller, "export_state", None)
-        if export is None:
+        if canceller.converged_db < 3.0:
             return
         try:
-            anccal.save_live_state(export(), getattr(canceller, "_delay", 0), self.hearing_sink,
+            anccal.save_live_state(canceller.export_state(), canceller._delay, self.hearing_sink,
                                    self.hearing_microphone, self.hearing_level)
         except (OSError, ValueError, TypeError):
             log.info("could not save the hearing profile for %s/%s", self.hearing_sink,
@@ -2060,8 +2062,11 @@ class AudioCapture:
         """Start the canceller from the hearing profile saved for this speaker/microphone pair.
 
         Returns True when the saved filter was loaded, False when echo cancellation is off, when no
-        profile exists for the pair, or when the saved one belongs to another speaker or a very
-        different volume (then Voxa adapts from scratch and sets :attr:`hearing_profile_stale`).
+        profile exists for the pair, when the running canceller is not an EchoCanceller (the saved
+        filter is Voxa's own NLMS one: it only ever starts an EchoCanceller and never replaces a
+        selected AEC3 or DTLN stage), or when the saved one belongs to another speaker, a very
+        different volume, or is not an NLMS filter at all (then Voxa adapts from scratch and sets
+        :attr:`hearing_profile_stale`).
         Either way the pair is remembered, so what the running canceller learns can be saved back
         by :meth:`stop`.
         """
@@ -2075,10 +2080,23 @@ class AudioCapture:
         profile = anccal.load_profile(sink, source)
         if profile is None:
             return False
+        if not isinstance(self.canceller, EchoCanceller):
+            # Issue #164: the hearing profile is Voxa's own NLMS filter. It only ever starts an
+            # EchoCanceller - a selected AEC3 or DTLN stage keeps its place, never clobbered.
+            log.info("hearing profile for %s/%s kept for the NLMS stage; %s is running",
+                     sink, source, type(self.canceller).__name__)
+            return False
         canceller = EchoCanceller(delay=int(profile.get("delay", 0) or 0))
         state = profile.get("state")
         if isinstance(state, dict):
-            canceller.load_state(state)
+            backend = state.get("backend")
+            if backend in (None, "nlms") and "taps" in state and "weights" in state:
+                canceller.load_state(state)
+            else:
+                # Issue #164: a profile saved by the old bug carries another canceller's export
+                # (AEC3 has no readable filter). Degrade to adapting from scratch, never raise.
+                log.warning("saved hearing profile for %s/%s is not an NLMS filter "
+                            "(backend=%r); adapting from scratch", sink, source, backend)
         if canceller.weights is None or not anccal.profile_is_current(profile, sink, source, level):
             self.hearing_profile_stale = True
             log.info("saved profile is for a different speaker or volume; adapting from scratch")
