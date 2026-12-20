@@ -25,6 +25,8 @@ Adw.init()
 from voxa.ui.shell import AssistantShell  # noqa: E402
 from voxa.ui.state import AssistantModel  # noqa: E402
 
+pytestmark = pytest.mark.slow
+
 #: The long task text rhY saw: many rows, each of them wrapping.
 LONG_TASK = "Update the Spaced Linux website and republish every downloadable ISO image"
 LONG_DETAIL = "Checking every internal link and rewriting the download table for twelve releases"

@@ -25,6 +25,8 @@ from voxa.smallbrain import (
     path_for,
 )
 
+pytestmark = pytest.mark.slow
+
 SPACED_URL = "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-12.26-Q4_K_M.gguf"
 
 

@@ -17,6 +17,8 @@ import pytest
 
 import tools.record_session as rs
 
+pytestmark = pytest.mark.slow
+
 SR = rs.SR
 SHIFT40 = int(round(0.040 * SR))  # the fake playback->mic delay: 40 ms
 ONE_MS = SR // 1000  # 48 samples at 48 kHz

@@ -22,6 +22,8 @@ from voxa import anc, anccal
 from voxa.anc import Aec3Canceller, EchoCanceller, aec3_available, erle_db, estimate_delay
 from voxa.audio import REFERENCE_RATE, REFERENCE_SECONDS, AudioCapture, ReferenceRing
 
+pytestmark = pytest.mark.slow
+
 SR = 16000
 SINK = "alsa_output.pci-0_0.monitor"
 MIC = "alsa:7C:device_2"

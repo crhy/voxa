@@ -21,6 +21,8 @@ from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
 from voxa.config import Settings
 from voxa.openai_compat import OpenAICompatibleClient
 
+pytestmark = pytest.mark.slow
+
 CANNED_MODELS = {"object": "list", "data": [{"id": "fake-big"}, {"id": "other-model"}]}
 ANSWER = "The sky is red because of Rayleigh scattering, and it was measured twice."
 

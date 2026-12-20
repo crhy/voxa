@@ -29,6 +29,8 @@ from voxa.ollama import ModelInfo, OllamaError  # noqa: E402
 from voxa.openai_compat import OpenAICompatibleError  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
+pytestmark = pytest.mark.slow
+
 SERVER_DOWN = "Server not answering"
 
 

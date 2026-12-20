@@ -27,6 +27,8 @@ import voxa.window as window_module  # noqa: E402
 from voxa.config import BIG_BRAIN_CLAUDE_EFFORTS  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
+pytestmark = pytest.mark.slow
+
 
 def _pump(iterations: int = 60) -> None:
     ctx = GLib.MainContext.default()

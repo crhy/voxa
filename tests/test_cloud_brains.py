@@ -32,6 +32,8 @@ from voxa.agent.claudebrain import ClaudeBrain
 from voxa.agent.secrets import SecretStore
 from voxa.config import Settings
 
+pytestmark = pytest.mark.slow
+
 ANSWER = "The sky is red because of Rayleigh scattering, and it was measured twice."
 
 

@@ -61,8 +61,16 @@ jobs:
         run: |
           useradd -m tester
           chown -R tester "$GITHUB_WORKSPACE"
+          # vrel20 (crhy/voxa#182): fast/full split. A pull request runs the fast set (the slowest
+          # files are deselected with -m "not slow"); pushes to main and release tags keep the full
+          # run, so nothing is weakened or dropped from the validating run. The slow files are the
+          # ones --durations measured as slowest (real downloads, timing waits, window/model I/O).
+          marker_args=()
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            marker_args=(-m "not slow")
+          fi
           runuser -u tester -- env GSK_RENDERER=cairo GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 HOME=/home/tester \
-            dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider
+            dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider "${marker_args[@]}"
       - name: Validate AppStream, desktop file and Flatpak manifest
         run: |
           appstreamcli validate --no-net io.github.crhy.voxa.metainfo.xml
