@@ -24,6 +24,11 @@ from .agent.spoken_text import _SEND, _STOP, _UNDO, format_dictation
 #: are never typed early: "stop" might be the start of "stop dictating".
 CONTROL_PHRASES = tuple(sorted(_STOP | _UNDO | _SEND))
 
+#: Long additions are typed in chunks of this many characters (issue #174): every chunk
+#: that lands advances ``typed``, so a timeout can never cost more than the chunk in
+#: flight and the next pass never re-types what is already on screen.
+_TYPE_CHUNK = 64
+
 
 def _norm(word: str) -> str:
     return re.sub(r"[^\w']", "", word.lower())
@@ -52,6 +57,10 @@ class LiveDictation:
         self._lock = threading.Lock()
         self.typed = ""  # what this utterance has put on screen so far
         self._previous: list[str] = []
+        # Issue #174: set when a chunk timed out without reporting how much of it
+        # landed, so ``typed`` is only an upper bound and the screen may be missing
+        # its tail. The next final() erases the whole session footprint and retypes.
+        self._needs_rebuild = False
 
     def _could_be_control(self, words: list[str]) -> bool:
         said = " ".join(_norm(w) for w in words).strip()
@@ -78,21 +87,68 @@ class LiveDictation:
                 return ""  # a settled word changed its form: the final pass fixes it
             added = target[len(self.typed):]
             if added:
-                self._type(added)
-                self.typed = target
+                self._type_added(added, target)
             return added
+
+    def _type_added(self, added: str, target: str) -> None:
+        """Type ``added`` in chunks, advancing ``typed`` as each chunk lands.
+
+        Issue #174: one long ``xdotool type`` run could time out after typing
+        part of its text, leaving ``typed`` stale so the next pass re-typed
+        what was already on screen. Chunks bound the loss, and the deadline in
+        :func:`voxa.agent.tools.typing.type_text` scales with the text so slow
+        runs are not cut off mid-word. A run that still fails may have put part
+        of its chunk on screen. When the error carries ``landed`` the typed-text
+        state is reconciled to exactly that much. Otherwise the chunk is assumed
+        to have landed whole - the one assumption the next pass can never undo
+        by duplicating - and ``_needs_rebuild`` records that the screen may be
+        missing the chunk's tail, so the next final() rebuilds the utterance.
+        The error is raised for the session to surface once; the remaining
+        chunks are left to the next pass.
+        """
+        pos = len(self.typed)
+        for start in range(0, len(added), _TYPE_CHUNK):
+            chunk = added[start:start + _TYPE_CHUNK]
+            try:
+                self._type(chunk)
+            except Exception as exc:
+                landed = getattr(exc, "landed", None)
+                if isinstance(landed, int):
+                    self.typed = target[:pos + max(0, min(landed, len(chunk)))]
+                else:
+                    self.typed = target[:pos + len(chunk)]
+                    self._needs_rebuild = True
+                raise
+            pos += len(chunk)
+            self.typed = target[:pos]
 
     def final(self, text: str) -> str:
         """The utterance ended with ``text``: make the screen say exactly that, once."""
         target = format_dictation(text)
         with self._lock:
-            keep = _common_prefix_len(self.typed, target)
-            if len(self.typed) > keep:
-                self._erase(len(self.typed) - keep)
-            if target[keep:]:
-                self._type(target[keep:])
-            self.typed = ""
-            self._previous = []
+            try:
+                if self._needs_rebuild:
+                    # Issue #174: a chunk timed out without saying how much landed,
+                    # so the screen may be missing its tail and ``typed`` is only an
+                    # upper bound. Erase the whole session footprint and retype the
+                    # corrected sentence once, rather than trust the stale boundary.
+                    self._erase(len(self.typed))
+                    if target:
+                        self._type(target)
+                else:
+                    keep = _common_prefix_len(self.typed, target)
+                    if len(self.typed) > keep:
+                        self._erase(len(self.typed) - keep)
+                    if target[keep:]:
+                        self._type(target[keep:])
+            finally:
+                # Issue #174: the reset runs even when the correction itself
+                # raises - a failed _type used to skip it and leave the next
+                # utterance dictating from a stale ``typed``. The failure still
+                # propagates, so the session surfaces it once.
+                self.typed = ""
+                self._previous = []
+                self._needs_rebuild = False
         return target
 
     def discard(self) -> int:
@@ -103,6 +159,7 @@ class LiveDictation:
                 self._erase(count)
             self.typed = ""
             self._previous = []
+            self._needs_rebuild = False
         return count
 
 

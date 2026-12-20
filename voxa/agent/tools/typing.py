@@ -84,6 +84,17 @@ def xdotool_available() -> bool:
     return shutil.which("xdotool") is not None
 
 
+def _type_timeout(length: int) -> float:
+    """The xdotool deadline for a run of ``length`` characters, scaled with the text.
+
+    xdotool types with --delay 12 (12 ms between keystrokes) plus its own
+    per-keystroke work, so a fixed 30 s cut long dictation off mid-word and
+    left the chunk half on screen (issue #174). The floor keeps the old
+    deadline for short runs, so a stuck X server still fails promptly.
+    """
+    return 30.0 + 0.05 * length
+
+
 def type_text(text: str) -> None:
     """Type text into the window that currently has focus, waiting for it to land."""
     if voxa.simulation.actions_simulated():
@@ -91,7 +102,7 @@ def type_text(text: str) -> None:
         return
     subprocess.run(
         host_command(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text]),
-        timeout=30,
+        timeout=_type_timeout(len(text)),
         check=True,
     )
 
