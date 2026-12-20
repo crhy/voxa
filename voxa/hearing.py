@@ -38,6 +38,11 @@ from .bargein import FRAME_MS
 # (100+ hearing-drop lines per minute live). At the bench's 20 ms frame this is >= 2 s.
 SAMPLE_QUEUE = 100
 DECISION_QUEUE = 8
+# Issue #168: the turn-event queue is bounded too. It only ever carries a handful of events per
+# reply, so this bound is never reached in practice - it exists so a worker that stalls for a
+# very long time accumulates a finite backlog (the module docstring's bounded promise), and the
+# drops it forces are counted and traced rather than silent.
+CONTROL_QUEUE = 64
 POLL_SECONDS = 0.25
 
 
@@ -135,30 +140,62 @@ class HearingDirector:
         # AND the turn events, and _push dropped the OLDEST item when full - which could be
         # a ReplyStarted/TurnStarted/ReplyEnded, corrupting the gate's turn state (she no
         # longer knew she was speaking, or what she was saying, and her own echo became the
-        # user). Control events ride their OWN unbounded queue and are never dropped.
-        self._control: queue.Queue = queue.Queue()
+        # user). Control events ride their OWN queue, so frame drops never touch them.
+        # Issue #168: that queue is now BOUNDED (CONTROL_QUEUE) too - the turn events only
+        # number a handful per reply, so the bound is never reached in practice, but a worker
+        # that stalls for a very long time can no longer grow it without limit. A forced drop
+        # is counted (``control_dropped``) and traced, never silent.
+        self._control: queue.Queue = queue.Queue(maxsize=CONTROL_QUEUE)
+        self._control_dropped = 0
         self._decisions: deque[BargeOutcome] = deque(maxlen=max(1, decision_queue))
+        # Issue #168: the generation and the drop accounting are written by the frame clock
+        # (submit/invalidate) and read or reset by the worker thread (_judge), so every access
+        # to them happens under this lock - the read-modify-write of the dropped audio time
+        # must not lose an update between the two threads.
+        self._gen_lock = threading.Lock()
         self._generation = 0
         self._dropped = 0
         self._dropped_audio_ms = 0.0
         self._stale = 0
+        # Issue #168: the thread handle is only cleared once its worker has actually exited,
+        # so a stop() whose join timed out leaves the handle in place and a following start()
+        # can never spawn a second worker on top of one that is still inside a long call.
+        self._thread_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
     def start(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._drain, name="voxa-hearing", daemon=True)
-        self._thread.start()
+        # Issue #168: the old worker must be GONE before a new one exists - two workers would
+        # share the controller, the queues and the generation. A worker that is already running
+        # is left alone; a worker that is still exiting (stop() was called, its join timed out
+        # because it sits inside a long ASR/candidate call) is waited for here, so the restart
+        # blocks until the old thread has exited and then spawns exactly one replacement.
+        with self._thread_lock:
+            thread = self._thread
+            if thread is not None and thread.is_alive():
+                if not self._stop.is_set():
+                    return
+                thread.join()
+            self._thread = None
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._drain, name="voxa-hearing", daemon=True)
+            self._thread.start()
 
     def stop(self, join: bool = True) -> None:
         self._stop.set()
-        if self._thread is None:
-            return
-        if join:
-            self._thread.join(timeout=2.0)
-        self._thread = None
+        with self._thread_lock:
+            thread = self._thread
+            if thread is None:
+                return
+            if join:
+                thread.join(timeout=2.0)
+            if thread.is_alive():
+                # The worker is still inside a long call (or join=False did not wait for it).
+                # The handle stays so a following start() waits for THIS thread to exit and
+                # never spawns a second worker next to it (issue #168: the old stop() cleared
+                # the handle unconditionally here, and the restart doubled the worker).
+                return
+            self._thread = None
 
     def _drain(self) -> None:
         while not self._stop.is_set():
@@ -167,8 +204,10 @@ class HearingDirector:
             # AND the turn events, and _push dropped the OLDEST item when full - which could be
             # a ReplyStarted/TurnStarted/ReplyEnded, corrupting the gate's turn state (she no
             # longer knew she was speaking, and her echo became the user). Control events ride
-            # their OWN unbounded queue and are taken BEFORE any frame, so the turn state is
-            # never dropped and never more than one already-running frame behind.
+            # their OWN queue and are taken BEFORE any frame, so the turn state is never more
+            # than one already-running frame behind. Issue #168: that queue is bounded now -
+            # a drop there means the worker stalled long enough to fill CONTROL_QUEUE, and it
+            # is counted (control_dropped) and traced, never silent.
             if not self._drain_control():
                 break
             try:
@@ -202,15 +241,25 @@ class HearingDirector:
 
     def _judge(self, event: object) -> None:
         if isinstance(event, HearingSample):
-            if event.generation != self._generation:
-                self._stale += 1
+            # Issue #168: the generation and the dropped-audio accounting are written by the
+            # frame clock (submit/invalidate) and read or reset here on the worker thread, so
+            # the read-modify-write happens under the lock. The controller call itself stays
+            # OUTSIDE the lock - it can be a model pass and must not hold the frame clock up.
+            with self._gen_lock:
+                stale = event.generation != self._generation
+                dropped_audio_ms = 0.0
+                if stale:
+                    self._stale += 1
+                else:
+                    dropped_audio_ms = self._dropped_audio_ms
+                    self._dropped_audio_ms = 0.0
+            if stale:
                 return
-            if self._dropped_audio_ms:
+            if dropped_audio_ms:
                 # This frame also stands for the dropped frames' audio (see _push): the gate's
                 # windows are counted in milliseconds of audio, and the mic timeline must not
                 # drift from the render map because the worker was busy.
-                event.dt_ms += self._dropped_audio_ms
-                self._dropped_audio_ms = 0.0
+                event.dt_ms += dropped_audio_ms
             outcome = self.controller.observe(
                 event.level01,
                 speaking=event.speaking,
@@ -226,7 +275,8 @@ class HearingDirector:
                 dt_ms=event.dt_ms,
                 ref_level01=event.ref_level01,
             )
-            outcome.generation = self._generation
+            with self._gen_lock:
+                outcome.generation = self._generation
             self._deliver(outcome)
         elif isinstance(event, ReplyStarted):
             self.controller.reply_started(event.text)
@@ -264,8 +314,12 @@ class HearingDirector:
             oldest = self._events.get_nowait()
         except queue.Empty:
             return False
-        self._dropped += 1
-        self._dropped_audio_ms += getattr(oldest, "dt_ms", 0.0)
+        # Issue #168: the drop accounting is a read-modify-write shared with the worker thread
+        # (_judge resets it), so it happens under the lock - an unguarded += here could lose an
+        # update against the worker's reset and silently under-count the dropped audio.
+        with self._gen_lock:
+            self._dropped += 1
+            self._dropped_audio_ms += getattr(oldest, "dt_ms", 0.0)
         if self._trace is not None:
             try:
                 self._trace("hearing-drop", dropped=self._dropped, queued=self._events.qsize())
@@ -275,15 +329,43 @@ class HearingDirector:
             self._events.put_nowait(sample)
             return True
         except queue.Full:
-            self._dropped += 1
-            self._dropped_audio_ms += getattr(sample, "dt_ms", 0.0)
+            with self._gen_lock:
+                self._dropped += 1
+                self._dropped_audio_ms += getattr(sample, "dt_ms", 0.0)
             return False
 
     def _push_control(self, event: object) -> bool:
-        """Queue a turn event. Bounded by nothing, dropped by nothing: the gate's turn state
-        is exactly what the drop-oldest policy must NEVER corrupt (issue #72, v11d)."""
-        self._control.put_nowait(event)
-        return True
+        """Queue a turn event. The gate's turn state is what the drop-oldest policy must NEVER
+        corrupt (issue #72, v11d) - which is why turn events never share the frame queue.
+        Issue #168: the queue is bounded, so a worker stalled long enough to fill it forces a
+        drop after all - the OLDEST (most stale) turn event goes, and the drop is counted
+        (``control_dropped``) and traced rather than silent. A reply only numbers a handful of
+        these events, so in practice the bound is never reached."""
+        try:
+            self._control.put_nowait(event)
+            return True
+        except queue.Full:
+            pass
+        try:
+            self._control.get_nowait()
+        except queue.Empty:
+            return False
+        self._control_dropped += 1
+        if self._trace is not None:
+            try:
+                self._trace(
+                    "hearing-control-drop",
+                    dropped=self._control_dropped,
+                    queued=self._control.qsize(),
+                )
+            except Exception:
+                pass
+        try:
+            self._control.put_nowait(event)
+            return True
+        except queue.Full:
+            self._control_dropped += 1
+            return False
 
     def submit(self, sample: HearingSample) -> bool:
         """Hand one frame's evidence over. Never blocks, whatever the worker is doing."""
@@ -321,17 +403,24 @@ class HearingDirector:
         Returns the new generation, which is what the caller stamps on the callbacks its own
         synthesis and prefetch still hold.
         """
-        self._generation += 1
-        while True:
-            try:
-                event = self._events.get_nowait()
-            except queue.Empty:
-                break
-            if isinstance(event, HearingSample) and event.generation != self._generation:
-                self._stale += 1
+        # Issue #168: the generation bump and the stale accounting are shared with the worker
+        # thread (_judge), so they happen under the lock - an unguarded += could lose an
+        # increment when a yield races the worker. The controller call stays outside the lock.
+        with self._gen_lock:
+            self._generation += 1
+            generation = self._generation
+            stale_now = 0
+            while True:
+                try:
+                    event = self._events.get_nowait()
+                except queue.Empty:
+                    break
+                if isinstance(event, HearingSample) and event.generation != generation:
+                    stale_now += 1
+            self._stale += stale_now
         self._decisions.clear()
         self.controller.invalidate()
-        return self._generation
+        return generation
 
     def poll(self) -> BargeOutcome | None:
         """Take the oldest decision waiting for the frame clock."""
@@ -341,6 +430,13 @@ class HearingDirector:
     def dropped(self) -> int:
         """Samples thrown away because the worker could not keep up."""
         return self._dropped
+
+    @property
+    def control_dropped(self) -> int:
+        """Turn events forced out of the bounded control queue (issue #168). Never reached in
+        practice - a reply only numbers a handful of them - so a non-zero count means the worker
+        stalled long enough to need the bound."""
+        return self._control_dropped
 
     @property
     def stale(self) -> int:
@@ -354,7 +450,7 @@ class HearingDirector:
 
     @property
     def pending_frames(self) -> int:
-        """Frames waiting to be judged - the BOUNDED half (turn events are never bounded)."""
+        """Frames waiting to be judged on the sample queue (turn events ride the control queue)."""
         return self._events.qsize()
 
     @property

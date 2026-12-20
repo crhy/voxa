@@ -151,6 +151,65 @@ def test_stop_during_transcription_drops_text_callback() -> None:
     assert texts == []
 
 
+class BlockingTranscriber:
+    """Holds the worker inside a transcription until released, reproducing a dictation
+    stuck in a long pass when stop()/a restart arrives (issue #173)."""
+
+    def __init__(self) -> None:
+        self.entered = threading.Event()
+        self.block = threading.Event()
+
+    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "") -> str:
+        self.entered.set()
+        self.block.wait(5.0)
+        return ""
+
+
+def _live_dictation_workers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate()
+            if t.name == "dictation-worker" and t.is_alive()]
+
+
+def test_double_start_stop_never_doubles_the_worker() -> None:
+    """Issue #173: the old stop() returned without joining and the old start() overwrote
+    self.thread unconditionally, so a restart could stack a SECOND dictation-worker on top of
+    one still inside a long transcription - both then sharing the queue and the stop event.
+    The handle must survive until the worker is really gone, and a restart must wait for the
+    old worker to exit rather than double up."""
+    controller = DictationController(
+        whisper=BlockingTranscriber(),
+        language="en",
+        threshold=500,
+        silence_ms=100,
+        max_segment_seconds=5.0,
+        on_text=lambda _text: None,
+        on_status=lambda _status: None,
+        on_auto_stop=lambda: None,
+        on_error=lambda _error: None,
+    )
+    controller.start()
+    for _ in range(10):
+        controller.feed(*LOUD_CHUNK)
+    for _ in range(5):
+        controller.feed(*QUIET_CHUNK)
+    assert controller.whisper.entered.wait(3.0), \
+        "the worker never reached the blocking transcription"
+
+    # stop() while the worker is blocked: the join times out and the handle must stay.
+    controller.stop()
+    assert controller.thread is not None and controller.thread.is_alive(), \
+        "stop() must keep the thread handle while the worker is still inside a long call"
+    assert len(_live_dictation_workers()) == 1
+
+    # Restart: release the blocked worker, then start again. Exactly one worker may exist.
+    controller.whisper.block.set()
+    controller.start()
+    assert len(_live_dictation_workers()) == 1, \
+        f"a restart stacked a second worker: {len(_live_dictation_workers())} alive"
+    controller.stop()
+    assert len(_live_dictation_workers()) == 0
+
+
 def test_dictation_caps_long_general_command_segments() -> None:
     controller = DictationController(
         whisper=object(),
