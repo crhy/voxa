@@ -15,6 +15,7 @@ from . import miclevel, ollama_update, smallbrain, speechfit, voxatest_install, 
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
+    CPU_MODEL_CEILING_SHARE,
     MODEL_CATALOG,
     card_label,
     default_brain_first,
@@ -78,9 +79,19 @@ class PreferencesMixin:
         a filtered catalog and a machine too small for the brain are both left
         alone. The CPU list is sized and ordered by no_gpu_suggestions itself,
         which already leaves the default out when the machine is too small.
+
+        Task vrel21 (issue #144) brings the llama.cpp path to the same shape:
+        smallbrain.brain_recommendations leads with the default GGUF brain
+        (Spaced 0.8b) when the machine can carry it, and a machine without a
+        card is sized against its RAM share - the same ceiling no_gpu_suggestions
+        applies to the Ollama catalog - so neither backend offers a model this
+        machine could never carry.
         """
         if self.settings.ai_backend == "llamacpp":
-            return smallbrain.brain_suggestions(available_gb, reserved_gb=reserved_gb)
+            ceiling_gb = None if source == "GPU VRAM" else available_gb * CPU_MODEL_CEILING_SHARE
+            return smallbrain.brain_recommendations(
+                available_gb, reserved_gb=reserved_gb, ceiling_gb=ceiling_gb
+            )
         if source == "GPU VRAM":
             return default_brain_first(
                 suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb),
