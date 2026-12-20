@@ -36,6 +36,37 @@ def test_speaking_and_listening_can_reach_interrupted(source: AssistantState) ->
     assert can_transition(source, AssistantState.INTERRUPTED)
 
 
+@pytest.mark.parametrize("source", [
+    AssistantState.READY,
+    AssistantState.WAITING,
+    AssistantState.PAUSED,
+    AssistantState.DICTATING,
+])
+def test_every_state_adjacent_to_speaking_can_reach_interrupted(source: AssistantState) -> None:
+    """Issue #143 (task vrel23): the transitions this task opened. A spoken cancel/stop
+    or a pause that cut off a reply lands INTERRUPTED from wherever it happened, so the
+    states adjacent to speaking no longer reject it silently."""
+    assert can_transition(source, AssistantState.INTERRUPTED)
+
+
+def test_offline_and_error_still_refuse_interrupted() -> None:
+    """Issue #143 (task vrel23): the new edges do not touch OFFLINE/ERROR semantics."""
+    assert not can_transition(AssistantState.OFFLINE, AssistantState.INTERRUPTED)
+    assert not can_transition(AssistantState.ERROR, AssistantState.INTERRUPTED)
+
+
+def test_ready_can_land_interrupted_and_report_it() -> None:
+    """Issue #143 (task vrel23): the repro - from READY the INTERRUPTED move used to be
+    rejected silently; it now applies and fires the callback."""
+    model = AssistantModel()
+    seen: list[AssistantState] = []
+    model.on_state_changed = lambda state, _detail: seen.append(state)
+    assert model.set_state(AssistantState.READY)
+    assert model.set_state(AssistantState.INTERRUPTED)
+    assert model.state is AssistantState.INTERRUPTED
+    assert seen[-1] is AssistantState.INTERRUPTED
+
+
 def test_interrupted_recovers_to_listening() -> None:
     assert can_transition(AssistantState.INTERRUPTED, AssistantState.LISTENING)
     assert can_transition(AssistantState.INTERRUPTED, AssistantState.THINKING)

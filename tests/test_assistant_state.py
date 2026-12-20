@@ -25,6 +25,9 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.THINKING,
         AssistantState.WORKING,
         AssistantState.PAUSED,
+        # Issue #143 (vrel23): a spoken cancel/stop or pause that cut off a reply
+        # lands INTERRUPTED from every state adjacent to speaking, READY included.
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -43,6 +46,7 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.READY,
         AssistantState.LISTENING,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
@@ -84,12 +88,14 @@ EXPECTED_TRANSITIONS: dict[AssistantState, frozenset[AssistantState]] = {
         AssistantState.WORKING,
         AssistantState.READY,
         AssistantState.PAUSED,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },
     AssistantState.PAUSED: {
         AssistantState.PAUSED,
         AssistantState.READY,
+        AssistantState.INTERRUPTED,
         AssistantState.OFFLINE,
         AssistantState.ERROR,
     },

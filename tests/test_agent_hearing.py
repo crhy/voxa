@@ -1,12 +1,13 @@
-"""Hearing pipeline tests: what the command normalizer hears, and the close-order
+"""Hearing pipeline tests: what the command normalizer hears, the close-order
 guarantee of issue #188 (task vdict7) - the window's close must never race the
 native workers, the field SIGSEGV that arrived with every "Voxa closed" on
-2026-12-19.
+2026-12-19 - and the visible "Interrupted" of issue #143 (task vrel23).
 """
 
 from __future__ import annotations
 
 import faulthandler
+import logging
 import threading
 import time
 
@@ -29,6 +30,7 @@ from test_window_regression import FakeAudio, FakeSpeech  # noqa: E402
 import voxa.window as window_module  # noqa: E402
 from voxa import query_controller  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
+from voxa.ui.state import AssistantState  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
 
@@ -417,3 +419,107 @@ def test_the_dictation_session_feeds_the_read_back(close_window) -> None:
     finally:
         win._external_dictation = False
         typing_mod.LAST_DICTATED = ""
+
+# ------------------------------------- issue #143 (task vrel23): a visible "Interrupted"
+
+def _speak_a_reply(win) -> None:
+    """Put the real window into SPEAKING with a reply in flight, as a real turn does."""
+    assert win.assistant.activate() is True
+    token = win.assistant.token()
+    win.assistant.wake(token)
+    win.assistant.prompt_accepted(token)
+    win._conversation_speak("A long answer")
+    assert win.assistant_model.state is AssistantState.SPEAKING
+
+
+def test_a_spoken_cancel_during_speech_lands_on_interrupted_then_settles_ready(close_window) -> None:
+    """Issue #143 (task vrel23): "cancel" said while Voxa is speaking used to abandon the
+    reply with no visible "Interrupted". The state machine now lands INTERRUPTED first and
+    only then settles back to READY - the assistant stays ACTIVE, the microphone stays on."""
+    win = close_window
+    _speak_a_reply(win)
+    seen: list[AssistantState] = []
+    win.assistant_model.on_state_changed = lambda state, _detail: seen.append(state)
+
+    win._on_conversation_exit("cancel")
+
+    assert seen == [AssistantState.INTERRUPTED, AssistantState.READY]
+    assert win.assistant_model.state is AssistantState.READY
+    assert win.audio.is_active
+
+
+def test_a_spoken_stop_during_speech_lands_on_interrupted_then_settles_ready(close_window) -> None:
+    """Issue #143 (task vrel23): the same for "stop" - the reply in flight is interrupted
+    visibly before the interface is blanked and the assistant settles to READY."""
+    win = close_window
+    _speak_a_reply(win)
+    seen: list[AssistantState] = []
+    win.assistant_model.on_state_changed = lambda state, _detail: seen.append(state)
+
+    win._on_conversation_exit("stop")
+
+    assert seen == [AssistantState.INTERRUPTED, AssistantState.READY]
+    assert win.assistant_model.state is AssistantState.READY
+
+
+def test_pausing_mid_reply_lands_on_interrupted_then_paused(close_window) -> None:
+    """Issue #143 (task vrel23): the pause path uses the same INTERRUPTED signalling when a
+    reply was actually in flight: INTERRUPTED first, then the pause settles into PAUSED."""
+    win = close_window
+    _speak_a_reply(win)
+    seen: list[AssistantState] = []
+    win.assistant_model.on_state_changed = lambda state, _detail: seen.append(state)
+
+    win._pause_now()
+
+    assert seen == [AssistantState.INTERRUPTED, AssistantState.PAUSED]
+    assert win.assistant_model.state is AssistantState.PAUSED
+
+
+def test_a_spoken_cancel_while_idle_signals_nothing_interrupted(close_window) -> None:
+    """Issue #143 (task vrel23): "not when idle" - a cancel with no reply in flight keeps
+    the old behaviour: straight back to READY, no INTERRUPTED event and no toast."""
+    win = close_window
+    assert win.assistant.activate() is True
+    assert win.assistant_model.state is AssistantState.READY
+    toasts: list[str] = []
+    seen: list[AssistantState] = []
+    win._toast = toasts.append
+    win.assistant_model.on_state_changed = lambda state, _detail: seen.append(state)
+
+    win._on_conversation_exit("cancel")
+
+    assert seen == []
+    assert toasts == []
+    assert win.assistant_model.state is AssistantState.READY
+
+
+def test_a_paused_assistant_pause_signals_nothing_interrupted(close_window) -> None:
+    """Issue #143 (task vrel23): pausing while already paused (or idle) interrupts nothing."""
+    win = close_window
+    assert win.assistant.activate() is True
+    win._pause_now()  # idle pause: straight to PAUSED, no INTERRUPTED
+    assert win.assistant_model.state is AssistantState.PAUSED
+    seen: list[AssistantState] = []
+    win.assistant_model.on_state_changed = lambda state, _detail: seen.append(state)
+
+    win._pause_now()  # already paused: nothing happens, nothing is signalled
+
+    assert seen == []
+    assert win.assistant_model.state is AssistantState.PAUSED
+
+
+def test_a_rejected_interrupted_is_logged_and_toasted(close_window, monkeypatch, caplog) -> None:
+    """Issue #143 (task vrel23): a rejection of the INTERRUPTED move is never silent.
+    OFFLINE refuses it, so this drives the rejection end to end: one logged WARNING and
+    one user-visible toast, and the state does not move."""
+    win = close_window
+    toasts: list[str] = []
+    monkeypatch.setattr(win, "_toast", toasts.append)
+
+    with caplog.at_level(logging.WARNING):
+        assert win._land_interrupted() is False
+
+    assert win.assistant_model.state is AssistantState.OFFLINE
+    assert toasts == ["Interrupted."]
+    assert any("Interrupted" in record.getMessage() for record in caplog.records)
