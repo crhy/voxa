@@ -959,6 +959,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self.conversation.open_followup(0)
         self.own_speech.finished()      # the reply she was cut off saying stays remembered: its echo must not wake her
         self._note_reply_end()
+        # Issue #143 (task vrel23): pausing mid-reply interrupts that reply - land the
+        # visible INTERRUPTED state and say so, before the pause settles into PAUSED.
+        # A pause while idle interrupted nothing and signals nothing.
+        if self.assistant.reply_in_progress:
+            if self._land_interrupted():
+                self._toast("Interrupted.")
         self.assistant.pause()
         self._set_status(f"Paused — say “{self.settings.wake_word}” to continue")
 
@@ -1644,6 +1650,20 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def _toast(self, text: str) -> None:
         self.shell.show_notice(text)
+
+    def _land_interrupted(self) -> bool:
+        """Issue #143 (task vrel23): make an interruption visible - the INTERRUPTED state.
+
+        Every path that takes the floor mid-reply (barge-in, acoustic yield, spoken
+        cancel/stop, pause) lands here. A rejection is never silent: the state machine
+        refuses a stale generation or a move the table forbids, so the refusal is
+        logged and toasted, and the user still sees that she was interrupted.
+        """
+        applied = self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
+        if not applied:
+            logging.warning("could not land Interrupted: refused from %s", self.assistant_model.state.name)
+            self._toast("Interrupted.")
+        return applied
 
     def _on_transcribe_timing(self, model: str, audio_seconds: float, processing_seconds: float) -> None:
         """Record one real prompt transcription's speed; offer a lighter model when this one lags."""
@@ -3380,7 +3400,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 self.conversation.arm_prompt()
             # Issue #143: the yield used to leave the face in its old state with no visible
             # "Interrupted"; land it in the INTERRUPTED state so the caption says so.
-            self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
+            self._land_interrupted()
             self._set_status("Listening…", busy=True)
             return False
         if outcome.action != "interrupt":
@@ -3422,7 +3442,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.assistant.barge_in(self.assistant.token())
         # Issue #143: barge_in lands on LISTENING; also show the visible INTERRUPTED state so the
         # face says "Interrupted" instead of only a transient toast.
-        self.assistant_model.set_state(AssistantState.INTERRUPTED, "")
+        self._land_interrupted()
         self._toast("Interrupted — go ahead.")
         self._set_status("Listening for your request…", busy=True)
         return False

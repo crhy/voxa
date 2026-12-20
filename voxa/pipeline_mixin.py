@@ -136,6 +136,12 @@ class VoicePipelineMixin:
         else:
             # A spoken "cancel": the request was abandoned and its late completion is
             # ignored on purpose, so the assistant must be returned to READY right here.
+            # Issue #143 (task vrel23): a cancel/stop that cut off a reply actually in
+            # flight lands the visible INTERRUPTED state and says so, before the settle
+            # to READY. A cancel while idle interrupted nothing and signals nothing.
+            if self.assistant.reply_in_progress:
+                if self._land_interrupted():
+                    self._toast("Interrupted.")
             self._end_query_task("cancelled")
             self.assistant.abandon(self.assistant.token())
             if kind == "stop":
