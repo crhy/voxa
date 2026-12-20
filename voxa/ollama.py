@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import os
 import re
 import threading
@@ -27,6 +28,8 @@ from .backend import (
     classify_error_text,
     is_memory_error,
 )
+
+log = logging.getLogger("voxa.ollama")
 
 
 class OllamaError(BackendError):
@@ -55,8 +58,23 @@ _THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 # Context is grown only after Ollama reports that the current allocation is
 # too small.  Keeping a ceiling prevents one unusually large document from
 # asking Ollama for an unreasonably large KV cache; older conversation turns
-# are discarded beyond this point instead.
+# are discarded beyond this point.
 MAX_AUTO_CONTEXT_TOKENS = 32768
+
+# Task vdict10 (issue #188): a chat request whose rough token estimate is under
+# this floor is sent as it is, without probing /api/show for the model's
+# context. Short requests fit every context seen in the field and must not pay
+# an HTTP round trip per turn; the field case that motivated the probe was
+# 5378 tokens against a 4096 allocation ("truncating input prompt limit=4096
+# prompt=5378 keep=4 new=4096" - the system prompt at the head went with it).
+PROMPT_PROBE_TOKEN_FLOOR = 1024
+
+
+def _estimate_prompt_tokens(messages: list[dict]) -> int:
+    """A rough token count of a chat request: about four characters a token, plus
+    a few tokens of chat-template structure per message. Only ever a budget
+    heuristic - the error-driven path uses Ollama's own count."""
+    return sum(len(str(message.get("content", ""))) // 4 + 4 for message in messages)
 
 
 def _context_error_limits(detail: str) -> tuple[int, int] | None:
@@ -229,6 +247,13 @@ def version_at_least(version: str, minimum: str = MIN_OLLAMA_VERSION) -> bool:
 # per client, and a model change must decide again.
 _SMALL_BRAIN_SIZES: dict[str, int] = {}
 _SMALL_BRAIN_STREAMED: set[str] = set()
+
+# Model name -> the context window /api/show reports (None when the model does
+# not say), held for the process for the same reason as the caches above: a
+# fresh client is built per request, so vdict10's proactive prompt budget must
+# not probe /api/show on every turn of a long conversation. A failed read is
+# never cached - a momentarily unreachable server must not decide later turns.
+_MODEL_CONTEXT_LIMITS: dict[str, int | None] = {}
 
 # Task vdict1 step 8 (issue #188's second field run): with the hearing model
 # resident on a card, Ollama's own layer fit takes whatever is left and the
@@ -524,6 +549,9 @@ class OllamaClient:
 
     def _model_context_limit(self, model: str) -> int | None:
         """Return the context window advertised by the model, if available."""
+        cache_key = _small_brain_model_key(model)
+        if cache_key in _MODEL_CONTEXT_LIMITS:
+            return _MODEL_CONTEXT_LIMITS[cache_key]
         payload = json.dumps({"model": model}).encode("utf-8")
         request = urllib.request.Request(
             f"{self.base_url}/api/show",
@@ -535,9 +563,12 @@ class OllamaClient:
             with open_url(request, timeout=self.timeout) as response:
                 reply = json.load(response)
         except (OSError, http.client.HTTPException, ValueError):
+            # A failed read is not cached: a server that was momentarily
+            # unreachable must not decide later turns.
             return None
         model_info = reply.get("model_info", {}) if isinstance(reply, dict) else {}
         if not isinstance(model_info, dict):
+            _MODEL_CONTEXT_LIMITS[cache_key] = None
             return None
         limits: list[int] = []
         for key, value in model_info.items():
@@ -547,7 +578,9 @@ class OllamaClient:
                 limits.append(int(value))
             except (TypeError, ValueError):
                 continue
-        return max(limits) if limits else None
+        limit = max(limits) if limits else None
+        _MODEL_CONTEXT_LIMITS[cache_key] = limit
+        return limit
 
     def _larger_context(
         self, model: str, prompt_tokens: int, current_context: int, num_predict: int
@@ -562,6 +595,38 @@ class OllamaClient:
         target = 1 << (needed - 1).bit_length()
         target = min(target, model_limit, MAX_AUTO_CONTEXT_TOKENS)
         return target if target > current_context else None
+
+    def _fit_to_model_context(self, model: str, body: dict, num_predict: int) -> None:
+        """Trim a chat request so Ollama never has to truncate it server-side.
+
+        Task vdict10 (issue #188), field run 2026-12-19: a ~5.4k-token
+        conversation went to a model with a 4096 allocation and Ollama cut it
+        silently ("truncating input prompt limit=4096 prompt=5378 keep=4
+        new=4096"), dropping the system prompt at the head. The request is now
+        built against the context /api/show reports for the model - asked once
+        per model and cached: the system prompt and the current request are
+        kept, the oldest turns go first, and when even that is not enough the
+        largest message (the injected notes live in the system one) is capped
+        by _discard_oldest_history's edge trim. Short requests keep today's
+        behaviour and pay no probe; the error-driven growth below stays as the
+        backstop for a context the model does not report."""
+        estimate = _estimate_prompt_tokens(body["messages"])
+        if estimate < PROMPT_PROBE_TOKEN_FLOOR:
+            return
+        limit = self._model_context_limit(model)
+        if limit is None:
+            log.info(
+                "ollama: %s does not report its context; sending a ~%d-token prompt untrimmed",
+                model, estimate,
+            )
+            return
+        budget = limit - min(max(num_predict, 0), 1024)
+        while estimate > budget and _discard_oldest_history(body):
+            estimate = _estimate_prompt_tokens(body["messages"])
+        log.info(
+            "ollama: %s context %d tokens; prompt estimate %d, %d messages sent",
+            model, limit, estimate, len(body["messages"]),
+        )
 
     def list_models(self) -> list[str]:
         names = [item.get("name", "") for item in self._list_models_payload()]
@@ -630,6 +695,7 @@ class OllamaClient:
         stream_timeout = self._small_brain_timeout(model)
         if chat:
             body["messages"] = [dict(message) for message in messages]
+            self._fit_to_model_context(model, body, num_predict)
         else:
             body["prompt"] = prompt.strip()
         endpoint = "/api/chat" if chat else "/api/generate"

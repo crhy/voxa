@@ -1,13 +1,17 @@
 """vdict10 (crhy/voxa#188): the brain is placed on the NVIDIA cards only, with a
-partial offload, and an unknown card's memory never forces the whole model onto
-the CPU.
+partial offload, an unknown card's memory never forces the whole model onto
+the CPU, and a chat request is trimmed to the context the model reports before
+it is sent, so Ollama never truncates it server-side.
 
 The field run these tests are built on (IdeaPad, 2026-12-19): an AMD Cezanne iGPU
 plus an RTX 3050 Ti 4 GB under Flatpak. ``free_gpu_vram_bytes`` returned
 ``(None, 3.3 GB)`` - the NVIDIA card unreadable, the iGPU's shared memory counted
 as free - and the all-or-nothing ``small_brain_on_gpu`` then sent ``num_gpu 0`` for
 every brain over ~2.5 GB: the whole Qwen3-4B on the CPU at 590 % with ``size_vram
-0`` while the 4 GB card sat idle. No real card, subprocess or model is touched.
+0`` while the 4 GB card sat idle. And the same run's conversation was ~5378 tokens
+against a 4096 allocation, which Ollama cut silently at the head ("truncating input
+prompt limit=4096 prompt=5378 keep=4 new=4096"), dropping the system prompt. No real
+card, subprocess or model is touched.
 """
 
 from __future__ import annotations
@@ -32,11 +36,13 @@ def _fresh_state():
     ollama._HEARING_NUM_GPU.clear()
     ollama._SMALL_BRAIN_SIZES.clear()
     ollama._SMALL_BRAIN_STREAMED.clear()
+    ollama._MODEL_CONTEXT_LIMITS.clear()
     yield
     ollama.set_hearing_on_gpu(False)
     ollama._HEARING_NUM_GPU.clear()
     ollama._SMALL_BRAIN_SIZES.clear()
     ollama._SMALL_BRAIN_STREAMED.clear()
+    ollama._MODEL_CONTEXT_LIMITS.clear()
 
 
 def _card(index: int, vendor: str, total: float | None = None, used: float | None = None,
@@ -145,3 +151,95 @@ def test_a_known_full_nvidia_card_still_says_cpu(monkeypatch) -> None:
             model="spaced:0.8b-facts", prompt="hi", cancel_event=threading.Event(), on_chunk=lambda _c: None
         )
     assert _request_body(mocked)["options"]["num_gpu"] == 0
+
+
+# --- step 2: the request is trimmed to the model's own context, never truncated by Ollama
+
+
+def test_a_long_conversation_is_trimmed_to_the_models_context() -> None:
+    # The field case: a ~5.4k-token conversation went to a 4096-token model and
+    # Ollama cut it silently, dropping the system prompt at the head. The client
+    # now trims first: probe the context once, keep the system prompt and the
+    # current request, discard the oldest turns until the estimate fits.
+    turn = "lorem ipsum dolor sit amet " * 50
+    history = [
+        {"role": "system", "content": "persona " * 100},
+        *[
+            {"role": role, "content": f"{turn}{i}"}
+            for i, role in enumerate(["user", "assistant"] * 6)
+        ],
+        {"role": "user", "content": "read that back to me"},
+    ]
+    assert ollama._estimate_prompt_tokens(history) > 4096
+    model_info = FakeResponse(b'{"model_info":{"qwen35.context_length":4096}}')
+    answer = FakeResponse(b'{"response":"ok","done":true}\n')
+    with patch("voxa.ollama.open_url", side_effect=[model_info, answer]) as mocked:
+        ollama.OllamaClient().generate_stream(
+            model="qwen3.5:4b-trim",
+            prompt="read that back to me",
+            cancel_event=threading.Event(),
+            on_chunk=lambda _c: None,
+            messages=history,
+        )
+    chat_requests = [
+        c.args[0] for c in mocked.call_args_list if c.args[0].full_url.endswith("/api/chat")
+    ]
+    assert len(chat_requests) == 1, "one /api/show probe, then a single chat request"
+    sent = json.loads(chat_requests[0].data)["messages"]
+    assert sent[0] == history[0], "the system prompt survives the trim"
+    assert sent[-1] == history[-1], "the current request survives the trim"
+    assert len(sent) < len(history), "the oldest turns were dropped"
+    assert ollama._estimate_prompt_tokens(sent) <= 4096 - 768
+
+
+def test_a_huge_system_message_is_capped_when_no_history_is_left() -> None:
+    # The field prompt was ~5.4k tokens for a one-line request: history plus the
+    # fact-base notes injected into the system message. With no turns to drop, the
+    # system message itself is capped at its edges so the request still fits the
+    # model's context, and the newest turn goes out untouched.
+    history = [
+        {"role": "system", "content": "persona " * 2000 + "\n\n" + "fact line. " * 500},
+        {"role": "user", "content": "what is two plus two"},
+    ]
+    model_info = FakeResponse(b'{"model_info":{"notes.context_length":4096}}')
+    answer = FakeResponse(b'{"response":"Four.","done":true}\n')
+    with patch("voxa.ollama.open_url", side_effect=[model_info, answer]) as mocked:
+        ollama.OllamaClient().generate_stream(
+            model="notes-cap",
+            prompt="what is two plus two",
+            cancel_event=threading.Event(),
+            on_chunk=lambda _c: None,
+            messages=history,
+        )
+    chat_requests = [
+        c.args[0] for c in mocked.call_args_list if c.args[0].full_url.endswith("/api/chat")
+    ]
+    assert len(chat_requests) == 1
+    body = json.loads(chat_requests[0].data)
+    assert body["messages"][-1] == history[-1]
+    capped = body["messages"][0]["content"]
+    assert len(capped) < len(history[0]["content"])
+    assert "omitted" in capped
+    assert ollama._estimate_prompt_tokens(body["messages"]) <= 4096 - 768
+
+
+def test_a_short_request_never_probes_the_context() -> None:
+    # The probe floor: a short conversation goes out as-is in a single request -
+    # no /api/show round trip per turn. The error-driven growth in test_ollama.py
+    # relies on the first open_url call being the chat request.
+    history = [
+        {"role": "system", "content": "be brief"},
+        {"role": "user", "content": "and you?"},
+    ]
+    answer = FakeResponse(b'{"response":"Fine.","done":true}\n')
+    with patch("voxa.ollama.open_url", return_value=answer) as mocked:
+        ollama.OllamaClient().generate_stream(
+            model="short-probe",
+            prompt="and you?",
+            cancel_event=threading.Event(),
+            on_chunk=lambda _c: None,
+            messages=history,
+        )
+    assert mocked.call_count == 1
+    assert mocked.call_args[0][0].full_url.endswith("/api/chat")
+    assert json.loads(mocked.call_args[0][0].data)["messages"] == history
