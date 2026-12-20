@@ -684,7 +684,7 @@
                 },
                 {
                     "type": "file",
-                    "url": "https://files.pythonhosted.org/packages/60/e1/a27e5a60a725a5ee1fd5a57596f07b724d02ff317f134e86cb6e3d9db968/kokoro_onnx-0.6.1-py3-none-any.whl",
+                    "path": "packaging/flatpak/wheels/kokoro_onnx-0.6.1-py3-none-any.whl",
                     "sha256": "50c8de4950d601df41428ee5462a48c8a78bef441bf671f2492e070ef44d8a32"
                 },
                 {
