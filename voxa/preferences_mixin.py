@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
+from . import ollama_update, smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
@@ -26,7 +26,14 @@ from .hardware import (  # noqa: E402
     reserved_gpu_gb,
     suggest_models,
 )
-from .installer import InstallerError, install_ollama_release, is_flatpak  # noqa: E402
+from .installer import (  # noqa: E402
+    InstallerError,
+    host_has_ollama,
+    install_ollama,
+    install_ollama_release,
+    installed_ollama_binary,
+    is_flatpak,
+)
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
@@ -77,16 +84,13 @@ class PreferencesMixin:
                 suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb),
                 catalog=catalog, available_gb=available_gb - reserved_gb)
         return no_gpu_suggestions(catalog, ram_gb=available_gb)
-    def _start_ollama_install(self) -> None:
-        if self._installing:
-            self._toast("Ollama installation is already running.")
-            return
-        self._installing = True
+    def _ollama_progress_dialog(self, info_text: str):
+        """The progress dialog every Ollama update path runs in (task vdict11,
+        #185 step 4): a live log of the install or restart, and a Cancel that
+        stops it where it stands."""
         cancel_event = threading.Event()
         self._install_cancel = cancel_event
-        generation = self._install_generation.bump()
-
-        dialog = Adw.Dialog(title="Installing Ollama", content_width=560, content_height=420)
+        dialog = Adw.Dialog(title="Ollama update", content_width=560, content_height=420)
         toolbar = Adw.ToolbarView()
         dialog.set_child(toolbar)
         toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
@@ -98,12 +102,7 @@ class PreferencesMixin:
         box.set_margin_end(12)
         toolbar.set_content(box)
 
-        info = Gtk.Label(
-            label="This downloads the official installer from ollama.com and runs it as "
-            "root. You'll be asked for your password.",
-            wrap=True,
-            xalign=0,
-        )
+        info = Gtk.Label(label=info_text, wrap=True, xalign=0)
         box.append(info)
 
         log_view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
@@ -131,24 +130,190 @@ class PreferencesMixin:
         cancel_button.connect("clicked", on_cancel)
         dialog.connect("closed", lambda *_: cancel_event.set())
         dialog.present(self)
+        return dialog, append_log, cancel_event
+
+    def _start_ollama_install(self) -> None:
+        if self._installing:
+            self._toast("Ollama installation is already running.")
+            return
+        self._installing = True
+        generation = self._install_generation.bump()
+
+        dialog, append_log, cancel_event = self._ollama_progress_dialog(
+            "Checking which Ollama is actually serving, then updating the one Voxa needs."
+        )
 
         def worker() -> None:
-            try:
-                exit_code = install_ollama_release(
-                    on_output=lambda line: idle(append_log, line),
-                    cancel_event=cancel_event,
-                )
-            except InstallerError as exc:
-                idle(self._on_install_finished, dialog, False, str(exc), generation)
+            # Step 1 (task vdict11, #185): ask the server that is actually
+            # serving which version it is — the file on disk is never the
+            # answer; the field failure was an update that installed 0.40.24
+            # while the host's 0.24.0 kept serving.
+            served = ollama_update.served_version(self.settings.ollama_url)
+            idle(append_log, f"The Ollama in use reports version: {served or '(no answer)'}")
+            state = ollama_update.update_state(
+                served,
+                host_on_path=host_has_ollama(),
+                pinned_binary=bool(self.settings.managed_ollama_binary),
+            )
+            if state == ollama_update.STATE_UP_TO_DATE:
+                idle(self._on_install_finished, dialog, True,
+                     f"Ollama {served} is already serving — nothing to update.", generation)
                 return
-            if cancel_event.is_set():
-                idle(self._on_install_finished, dialog, False, "Installation cancelled.", generation)
-            elif exit_code == 0:
-                idle(self._on_install_finished, dialog, True, "Ollama installed successfully.", generation)
-            else:
-                idle(self._on_install_finished, dialog, False, f"Installer exited with status {exit_code}.", generation)
+            if state == ollama_update.STATE_CHOOSE:
+                idle(self._on_choose_ollama_update, dialog, served, generation)
+                return
+            # STATE_NO_SERVER / STATE_UPDATE_OWN: the verified release install,
+            # then the restart and the re-check (#185 step 3).
+            self._run_update_flow(dialog, append_log, cancel_event, generation, "")
 
         threading.Thread(target=worker, name="ollama-install", daemon=True).start()
+
+    def _on_choose_ollama_update(self, dialog: Adw.Dialog, served: str, generation: int) -> bool:
+        """Step 2 (task vdict11, #185): the Ollama serving is the host's and
+        it is too old — say so plainly and offer the two real choices, never
+        install a copy that will not be used."""
+        if generation is not None and not self._install_generation.is_current(generation):
+            return False
+        dialog.close()
+        choice_dialog = Adw.Dialog(title="Ollama update", content_width=560, content_height=300)
+        toolbar = Adw.ToolbarView()
+        choice_dialog.set_child(toolbar)
+        toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(14)
+        box.set_margin_bottom(14)
+        box.set_margin_start(14)
+        box.set_margin_end(14)
+        toolbar.set_content(box)
+
+        info = Gtk.Label(
+            label=(
+                f"Your system Ollama {served} is running and is too old for Voxa's brain. "
+                "Update the system Ollama with your password, or run Voxa's own Ollama "
+                "on its own port and leave the system one alone."
+            ),
+            wrap=True,
+            xalign=0,
+        )
+        box.append(info)
+
+        picked = False
+
+        def pick(choice: str) -> None:
+            nonlocal picked
+            picked = True
+            choice_dialog.close()
+            self._start_ollama_update_flow(choice, generation)
+
+        update_button = Gtk.Button(label="Update the system Ollama", halign=Gtk.Align.START)
+        update_button.connect("clicked", lambda *_: pick("a"))
+        own_button = Gtk.Button(label="Use Voxa's own Ollama", halign=Gtk.Align.START)
+        own_button.connect("clicked", lambda *_: pick("b"))
+        cancel_button = Gtk.Button(label="Cancel", halign=Gtk.Align.END)
+        box.append(update_button)
+        box.append(own_button)
+        box.append(cancel_button)
+
+        def on_closed(*_args) -> None:
+            # Cancelling the choice retires this run; picking one hands
+            # _installing to the flow's own completion.
+            if not picked and self._install_generation.is_current(generation):
+                self._installing = False
+
+        choice_dialog.connect("closed", on_closed)
+        choice_dialog.present(self)
+        return False
+
+    def _start_ollama_update_flow(self, choice: str, generation: int) -> None:
+        """The progress dialog and worker for one of the two choices (#185)."""
+        info_text = (
+            "This downloads the official installer from ollama.com and runs it as root. You'll be asked for your password."
+            if choice == "a"
+            else "Voxa installs its own Ollama if it is not there yet, switches to it on its own port, and re-checks the version it is serving."
+        )
+        dialog, append_log, cancel_event = self._ollama_progress_dialog(info_text)
+        threading.Thread(
+            target=self._run_update_flow,
+            args=(dialog, append_log, cancel_event, generation, choice),
+            name=f"ollama-update-{choice or 'release'}",
+            daemon=True,
+        ).start()
+
+    def _run_update_flow(self, dialog: Adw.Dialog, append_log, cancel_event: threading.Event, generation: int, choice: str) -> None:
+        """Run one update path to its re-check in the calling (worker) thread
+        (task vdict11, #185 step 3): the version the server in use answers
+        with is the verdict — an installer's exit code is never success."""
+
+        def probe() -> str:
+            return ollama_update.served_version(self.settings.ollama_url)
+
+        try:
+            if choice == "a":
+                ok, served = ollama_update.run_choice_a(
+                    install_privileged=install_ollama,
+                    probe=probe,
+                    cancel_event=cancel_event,
+                    on_output=lambda line: idle(append_log, line),
+                )
+            elif choice == "b":
+                ok, served = ollama_update.run_choice_b(
+                    settings=self.settings,
+                    private_binary=installed_ollama_binary(),
+                    install_release=install_ollama_release,
+                    save_settings=lambda: self.config_store.save(self.settings),
+                    restart_server=self.ai_server.restart,
+                    probe=probe,
+                    cancel_event=cancel_event,
+                    on_output=lambda line: idle(append_log, line),
+                    pull_default_brain=lambda: self._pull_default_brain(cancel_event, append_log),
+                )
+            else:
+                ok, served = ollama_update.run_release_update(
+                    install_release=install_ollama_release,
+                    restart_server=self.ai_server.restart,
+                    probe=probe,
+                    cancel_event=cancel_event,
+                    on_output=lambda line: idle(append_log, line),
+                )
+        except (InstallerError, OllamaError) as exc:
+            idle(self._on_install_finished, dialog, False, str(exc), generation)
+            return
+        if cancel_event.is_set():
+            idle(self._on_install_finished, dialog, False, "Installation cancelled.", generation)
+            return
+        idle(self._on_install_finished, dialog, ok, self._update_message(ok, served, choice), generation)
+
+    def _pull_default_brain(self, cancel_event: threading.Event, append_log) -> None:
+        """Re-create the default brain on the server Voxa now talks to (#185
+        choice (b)): Voxa's own Ollama starts empty, so the configured model
+        is pulled into it with live progress."""
+        model = self.settings.ollama_model
+        client = OllamaClient(ollama_update.MANAGED_OLLAMA_URL)
+
+        def progress(_status: str, completed: int, total: int) -> None:
+            if total > 0:
+                idle(append_log, f"Pulling {model}: {completed * 100 // total}% ({completed >> 20} / {total >> 20} MiB)")
+            else:
+                idle(append_log, f"Pulling {model}…")
+
+        client.pull_model(model, cancel_event=cancel_event, on_progress=progress)
+
+    def _update_message(self, ok: bool, served: str, choice: str) -> str:
+        """What the update flow says when it is done (#185): the served
+        version, never the file on disk, and the one command that fits the
+        path the user picked."""
+        if ok:
+            return f"Ollama {served} is installed and serving — the update took effect."
+        if not served:
+            return "The update ran, but no Ollama is answering on the address Voxa uses yet."
+        hint = (
+            "If Ollama runs as a service, restart it with: sudo systemctl restart ollama"
+            if choice == "a"
+            else "Voxa restarts its own Ollama; if you started one by hand, close it and run the update again."
+        )
+        return f"Ollama is still serving {served} — the update did not take effect. {hint}"
+
     def _on_install_finished(self, dialog: Adw.Dialog, success: bool, message: str, generation: int | None = None) -> bool:
         if generation is not None and not self._install_generation.is_current(generation):
             # A newer install (or OFFLINE) retired this run: its dialog and
@@ -158,11 +323,11 @@ class PreferencesMixin:
         dialog.close()
         self._toast(message)
         if success:
-            # The server start at launch failed while Ollama was not installed; nothing retries it, so start it
-            # now, or the model list and the first download wait for a server that never comes (#112, #71).
-            # Behavior differs per backend: an Ollama install only matters when Ollama IS the backend.
-            if self.settings.ai_backend == "ollama":
-                self._restart_ai_server_async()
+            # The restart itself now happens inside the update flow, before its
+            # re-check (task vdict11, #185 step 3): by the time this runs, the
+            # server in use is already the one that answered with the new
+            # version, so there is nothing left to start but the model list —
+            # and, when the welcome flow sent the user here, the first brain.
             self._refresh_ollama_models()
             if self._welcome_followup:
                 self._download_welcome_model()
