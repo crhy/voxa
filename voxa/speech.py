@@ -1598,6 +1598,14 @@ class SpeechService:
             except Exception as exc:  # noqa: BLE001 - missing dependency boundary
                 item.error = str(exc)
             finally:
+                # Issue #160: discard() marks cancelled, but while a fetch is still
+                # running item.path is empty, so it has nothing to unlink there.
+                # Whoever finished writing the file unlinks it, or a piece discarded
+                # mid-fetch leaks its temp file.
+                if item.cancelled.is_set() and item.path:
+                    with contextlib.suppress(OSError):
+                        os.unlink(item.path)
+                    item.path = ""
                 item.ready.set()
 
         threading.Thread(target=worker, name="natural-speech-prepare", daemon=True).start()
@@ -1626,7 +1634,7 @@ class SpeechService:
             if not item.text.strip():
                 # vf04: an emoji/markup-only reply has nothing to speak: finish
                 # at once (on_done, no TTS call, no error).
-                _ui_once(self._finish_done)
+                _ui_once(self._finish_done, cancel_event)
                 return
             if item.error or not item.path:
                 _ui_once(self._begin_offline_fallback, item.text, item.rate, cancel_event, item.error or "no audio")
@@ -2148,9 +2156,14 @@ class SpeechService:
             self.stream_tag_applied = apply_stream_tag(element, gst if gst is not None else Gst)
         except Exception:  # noqa: BLE001 - tagging is never a reason for speech to fail
             self.stream_tag_applied = {}
-    def _finish_done(self) -> bool:
-        """Clean end for an utterance with nothing to speak: on_done, no audio, no error."""
-        if self._finished:
+    def _finish_done(self, cancel_event: threading.Event) -> bool:
+        """Clean end for an utterance with nothing to speak: on_done, no audio, no error.
+
+        Gated on the utterance's own cancel token (issue #159), like ``_on_eos`` and
+        ``_emit_started_for``: a piece superseded before its queued finish ran must not
+        tear down the newer reply's pipeline or fire the newer reply's ``on_done``.
+        """
+        if not self._is_current(cancel_event) or self._finished:
             return False
         self._finished = True
         self._finish_media()

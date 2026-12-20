@@ -646,3 +646,113 @@ def test_the_speech_service_opens_one_generation_per_utterance_and_closes_it_on_
     plain = SpeechService()
     assert plain._open_generation("tts-file") is None
     plain.stop()
+
+
+# ------------------------------------------------------- prepared speech: the finish race and the leak
+
+def test_a_stale_prepared_finish_is_a_noop_once_a_newer_reply_is_current(monkeypatch, tmp_path) -> None:
+    """Issue #159: a prepared piece superseded before its queued finish ran must not tear down
+    the newer reply's pipeline or fire the newer reply's on_done - the barge-in keeps its audio."""
+    import time
+    from types import SimpleNamespace
+
+    import voxa.speech as speech_mod
+    from voxa.speech import SpeechService
+
+    captured: list[tuple] = []
+    monkeypatch.setattr(speech_mod, "_ui_once", lambda cb, *args: captured.append((cb, args)))
+    monkeypatch.setattr(speech_mod, "Gst", SimpleNamespace(State=SimpleNamespace(NULL="NULL")))
+    monkeypatch.setattr(speech_mod, "edge_tts", object())
+
+    speech = SpeechService()
+
+    # Reply A: an emoji-only piece. speak_prepared queues its clean finish on the UI thread.
+    item_a = speech.prepare("\U0001f60a", 180, "en-US-AriaNeural")
+    done_a: list[str] = []
+    speech.speak_prepared(item_a, on_started=lambda: None, on_done=lambda: done_a.append("a"),
+                          on_error=lambda _error: None)
+    deadline = time.monotonic() + 5
+    while not any(cb == speech._finish_done for cb, _ in captured):
+        assert time.monotonic() < deadline, "reply A never queued its finish"
+        time.sleep(0.01)
+
+    # Reply B: a newer utterance with real audio becomes the current reply.
+    audio = tmp_path / "reply-b.mp3"
+    audio.write_bytes(b"fake audio")
+
+    async def fake_fetch(_text, _rate, _voice, _should_stop):
+        return str(audio), []
+
+    monkeypatch.setattr(speech, "_fetch_to_file", fake_fetch)
+    item_b = speech.prepare("hello there", 180, "en-US-AriaNeural")
+    assert item_b.ready.wait(5)
+
+    done_b: list = []
+    speech.speak_prepared(item_b, on_started=lambda: None, on_done=lambda: done_b.append("b"),
+                          on_error=lambda error: done_b.append(("error", error)))
+
+    # B is mid-playback: its appsrc, pipeline and temp file are the current media.
+    class FakeAppSrc:
+        def __init__(self) -> None:
+            self.emitted: list[str] = []
+
+        def emit(self, name: str) -> None:
+            self.emitted.append(name)
+
+    class FakePipeline:
+        def __init__(self) -> None:
+            self.states: list = []
+
+        def set_state(self, state) -> None:
+            self.states.append(state)
+
+    appsrc, pipeline = FakeAppSrc(), FakePipeline()
+    speech.appsrc = appsrc
+    speech.pipeline = pipeline
+    speech.temp_path = str(audio)
+
+    # A's queued finish fires NOW, while B is the current reply: the race itself.
+    finish_cb, finish_args = next((cb, args) for cb, args in captured if cb == speech._finish_done)
+    finish_cb(*finish_args)
+
+    # The stale finish is a no-op: neither reply is marked done, and B's media is untouched.
+    assert done_a == []
+    assert done_b == []
+    assert pipeline.states == []
+    assert appsrc.emitted == []
+    assert audio.exists()
+    assert speech._finished is False
+
+
+def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp_path) -> None:
+    """Issue #160: a prepared piece discarded while its worker is still fetching must not leak
+    the temp file the late-finishing worker writes."""
+    import tempfile
+    import threading
+
+    import voxa.speech as speech_mod
+    from voxa.speech import SpeechService
+
+    monkeypatch.setattr(speech_mod, "cap_wav_peaks", lambda data, **_kwargs: data)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    speech = SpeechService()
+    started = threading.Event()
+    release = threading.Event()
+
+    def fake_local_wav(_text, _voice, _cancelled):
+        started.set()
+        assert release.wait(10), "the test never released the fetch"
+        return b"fake-wav-bytes"
+
+    monkeypatch.setattr(speech, "_prepared_local_wav", fake_local_wav)
+    item = speech.prepare("hello maggie", 180, "local:maggie")
+    assert started.wait(5), "the prepare worker never started"
+
+    item.discard()  # discarded mid-fetch: item.path is not assigned yet, so discard has nothing to unlink
+    release.set()
+    assert item.ready.wait(5), "the prepare worker never finished"
+
+    # The worker's cleanup unlinked the file it wrote; nothing is left on disk.
+    assert item.path == ""
+    assert list(tmp_path.glob("voxa-voice-*")) == []
