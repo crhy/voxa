@@ -9,7 +9,6 @@ import pytest
 from voxa import smallbrain, welcome
 from voxa.hardware import (
     CPU_MODEL_CEILING_SHARE,
-    DEFAULT_BRAIN_UNAVAILABLE_NOTE,
     DEFAULT_SUGGESTED_MODEL,
     MODEL_CATALOG,
     SMALL_BRAIN_NAMES,
@@ -29,7 +28,7 @@ from voxa.ui.model_selector import (  # noqa: E402
 
 
 def test_the_default_brain_is_in_the_catalog_and_named() -> None:
-    assert DEFAULT_SUGGESTED_MODEL == "spaced:0.8b"
+    assert DEFAULT_SUGGESTED_MODEL == "spaced:0.8b-facts"
     names = {model.name for model in MODEL_CATALOG}
     assert DEFAULT_SUGGESTED_MODEL in names
     assert SMALL_BRAIN_NAMES[0] == DEFAULT_SUGGESTED_MODEL
@@ -145,16 +144,18 @@ def test_empty_catalog_and_no_room_never_reinsert_the_default() -> None:
 
 
 def test_a_fresh_install_gets_its_brain_without_an_ollama_pull() -> None:
-    """Task vfix11br: spaced:0.8b is NOT a public Ollama pull (registry.ollama.ai
-    answered 404 for it on 2026-12-19), and a fresh install must not depend on one:
-    the default backend is llama.cpp, whose brain is the pinned GGUF release."""
-    assert smallbrain.DEFAULT_BRAIN is smallbrain.SPACED_BRAIN
-    assert smallbrain.BRAINS[0] is smallbrain.SPACED_BRAIN
-    assert smallbrain.SPACED_BRAIN.direct_url.startswith(
+    """Task vdict0 (#186): spaced:0.8b-facts is THE default brain. On Ollama it
+    is created locally from the pinned Q4_K_M GGUF and the vendored Modelfile
+    (braininstall), never pulled from a third-party library tag; on llama.cpp it
+    is the pinned facts GGUF release."""
+    assert smallbrain.DEFAULT_BRAIN is smallbrain.SPACED_FACTS_BRAIN
+    assert smallbrain.BRAINS[0] is smallbrain.SPACED_FACTS_BRAIN
+    assert smallbrain.DEFAULT_OLLAMA_MODEL == "spaced:0.8b-facts"
+    assert smallbrain.SPACED_FACTS_BRAIN.direct_url.startswith(
         "https://github.com/crhy/spaced-0.8b/releases/download/"
     )
-    assert smallbrain.SPACED_BRAIN.bytes == 684935520
-    assert len(smallbrain.SPACED_BRAIN.sha256) == 64
+    assert smallbrain.SPACED_FACTS_BRAIN.bytes == 684941472
+    assert len(smallbrain.SPACED_FACTS_BRAIN.sha256) == 64
 
 
 def test_a_fresh_ollama_install_pulls_the_public_smallest_rung() -> None:
@@ -164,14 +165,11 @@ def test_a_fresh_ollama_install_pulls_the_public_smallest_rung() -> None:
     assert welcome.SMALLEST_MODEL != DEFAULT_SUGGESTED_MODEL
 
 
-def test_the_default_brain_is_an_explicit_unavailable_result_on_ollama() -> None:
-    """Task vfix11br (issue #144): the Ollama recommendation never offers a chip
-    for a tag ollama.com does not have. The default brain arrives as an explicit
-    unavailable result that names how it actually comes; the other suggestions
-    stay pullable chips."""
+def test_the_default_brain_is_a_downloadable_recommended_row() -> None:
+    """Task vdict0 (#186): the "not on ollama.com" dead-end note is gone — the
+    default brain is a downloadable recommended row (the manager gives it an
+    Install button that runs braininstall) and the other suggestions stay
+    pullable chips."""
     entries = recommended_ollama_entries([DEFAULT_SUGGESTED_MODEL, "gemma3:1b", "qwen2.5:1.5b"])
-    assert entries[0] == (DEFAULT_SUGGESTED_MODEL, DEFAULT_BRAIN_UNAVAILABLE_NOTE)
-    assert entries[1] == ("gemma3:1b", None)
-    assert entries[2] == ("qwen2.5:1.5b", None)
-    assert "llama.cpp" in DEFAULT_BRAIN_UNAVAILABLE_NOTE
-    assert "elated_rhodes/spaced:0.8b-facts" in DEFAULT_BRAIN_UNAVAILABLE_NOTE
+    assert entries == [DEFAULT_SUGGESTED_MODEL, "gemma3:1b", "qwen2.5:1.5b"]
+    assert DEFAULT_SUGGESTED_MODEL == smallbrain.DEFAULT_OLLAMA_MODEL

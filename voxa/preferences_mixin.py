@@ -10,10 +10,11 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
+from . import braininstall, smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
+    DEFAULT_SUGGESTED_MODEL,
     MODEL_CATALOG,
     card_label,
     default_brain_first,
@@ -330,6 +331,10 @@ class PreferencesMixin:
         # server Voxa has only just started is still coming up, then rebuild in place.
         dialog_alive = [True]
         dialog.connect("closed", lambda *_: dialog_alive.__setitem__(0, False))
+        # Task vdict0 (#186): closing the dialog mid-install cancels it, the
+        # same way the brain manager's download is cancelled by the close.
+        install_cancel: list[threading.Event | None] = [None]
+        dialog.connect("closed", lambda *_: install_cancel[0].set() if install_cancel[0] else None)
 
         def list_installed() -> list[str]:
             client = OllamaClient(self.settings.ollama_url)
@@ -382,10 +387,11 @@ class PreferencesMixin:
         progress_bar = Gtk.ProgressBar(visible=False, show_text=True)
         pull_group.add(progress_bar)
 
-        # Issue #144 (task vfix11br): the recommendations are their own section,
-        # and the default brain is an explicit unavailable result rather than a
-        # chip - spaced:0.8b is not on ollama.com, so a chip would promise a
-        # download that can never succeed.
+        # Task vdict0 (#186): the default brain is the first recommended row —
+        # with size and an Install button that runs braininstall (the pinned
+        # Q4_K_M release file plus the vendored Modelfile, created on this
+        # machine) — and the "not on ollama.com" dead-end note is gone. The
+        # other suggestions stay pull chips.
         suggested_models = [name for name in self._suggested_models if name not in self.ollama_models]
         if suggested_models:
             recommended_group = Adw.PreferencesGroup(
@@ -394,24 +400,113 @@ class PreferencesMixin:
             )
             page.add(recommended_group)
             pullable: list[str] = []
-            for name, note in recommended_ollama_entries(suggested_models):
-                if note is not None:
-                    unavailable_row = Adw.ActionRow(title=name, subtitle=note)
-                    unavailable_row.set_tooltip_text(note)
-                    recommended_group.add(unavailable_row)
+            for name in recommended_ollama_entries(suggested_models):
+                if name == DEFAULT_SUGGESTED_MODEL:
+                    row = Adw.ActionRow(title=name)
+                    resting = f"About {smallbrain.SPACED_BRAIN.bytes / 1e6:.0f} MB — Voxa's brain"
+                    row.set_subtitle(resting)
+                    row.set_tooltip_text(
+                        "The pinned release file with the facts prompt, "
+                        "created in Ollama on this machine."
+                    )
+                    install_button = Gtk.Button(label="Install", valign=Gtk.Align.CENTER)
+                    row.add_suffix(install_button)
+                    recommended_group.add(row)
+
+                    def finish_install(
+                        ok: bool,
+                        message: str,
+                        name=name,
+                        row=row,
+                        button=install_button,
+                        resting=resting,
+                    ) -> None:
+                        if not dialog_alive[0]:  # the install outlived its dialog: settings stay untouched
+                            return
+                        button.set_sensitive(True)
+                        button.set_label("Install")
+                        if not ok:
+                            row.set_subtitle(resting)
+                            self._toast(message)
+                            return
+                        self._toast(message)
+                        try:
+                            models = OllamaClient(self.settings.ollama_url).list_models()
+                        except OllamaError:
+                            models = list(self.ollama_models)
+                            if name not in models:
+                                models.append(name)
+                        build_installed(models)
+                        apply_sizes(pulled_sizes[0])
+                        if not self.settings.ollama_model:
+                            # Nothing was selected: the new brain is what she thinks with.
+                            self.settings.ollama_model = name
+                            # vdict0: the user installed this brain by hand.
+                            self.settings.ollama_model_user_picked = True
+                            self.config_store.save(self.settings)
+                        self._apply_ollama_models(models)
+                        button.set_label("Installed")
+                        button.set_sensitive(False)
+
+                    def start_install(_btn, name=name, row=row, button=install_button) -> None:
+                        cancel_event = threading.Event()
+                        install_cancel[0] = cancel_event
+                        button.set_sensitive(False)
+                        button.set_label("Cancel")
+                        client = OllamaClient(self.settings.ollama_url)
+
+                        def on_progress(status: str, completed: int, total: int) -> None:
+                            if cancel_event.is_set():
+                                return
+                            if total > 0:
+                                idle(
+                                    row.set_subtitle,
+                                    f"{status} — {completed / 1e6:.0f} / {total / 1e6:.0f} MB",
+                                )
+                            else:
+                                idle(row.set_subtitle, status)
+
+                        def worker() -> None:
+                            try:
+                                braininstall.install_default_brain(
+                                    client,
+                                    cancel_event=cancel_event,
+                                    on_progress=lambda status, completed, total: idle(
+                                        on_progress, status, completed, total
+                                    ),
+                                )
+                            except (
+                                braininstall.OllamaTooOldError,
+                                smallbrain.DownloadError,
+                                OllamaError,
+                            ) as exc:
+                                idle(finish_install, False, str(exc))
+                            except smallbrain.DownloadCancelled:
+                                idle(finish_install, False, "Installation cancelled.")
+                            else:
+                                try:
+                                    pulled_sizes[0] = {
+                                        info.name: info.size_bytes
+                                        for info in client.list_models_detailed()
+                                    }
+                                except Exception:
+                                    pulled_sizes[0] = {}
+                                idle(finish_install, True, f"Installed {name}.")
+
+                        threading.Thread(target=worker, name="brain-install", daemon=True).start()
+
+                    def on_install_click(_btn, button=install_button) -> None:
+                        if button.get_label() == "Cancel":
+                            if install_cancel[0] is not None:
+                                install_cancel[0].set()
+                            button.set_label("Stopping…")
+                            button.set_sensitive(False)
+                            return
+                        start_install(_btn)
+
+                    install_button.connect("clicked", on_install_click)
                 else:
                     pullable.append(name)
-            if pullable:
-                suggestion_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-                suggestion_box.set_margin_top(4)
-                suggestion_box.set_margin_bottom(8)
-                suggestion_box.set_margin_start(12)
-                suggestion_box.set_margin_end(12)
-                for name in pullable:
-                    chip = Gtk.Button(label=name)
-                    chip.connect("clicked", lambda _btn, model=name: pull_row.set_text(model))
-                    suggestion_box.append(chip)
-                recommended_group.add(suggestion_box)
 
         smallest = MODEL_CATALOG[0].name
         if smallest not in suggested_models and smallest not in self.ollama_models:
@@ -473,6 +568,8 @@ class PreferencesMixin:
                 apply_sizes(pulled_sizes[0])  # the rebuilt rows must not wait forever either
                 if not selected_before[0]:
                     self.settings.ollama_model = name
+                    # vdict0: the user pulled this model by name; remember the pick.
+                    self.settings.ollama_model_user_picked = True
                     self.config_store.save(self.settings)
                 self._apply_ollama_models(models)
             pull_row.set_text("")
@@ -566,6 +663,8 @@ class PreferencesMixin:
 
         def select_brain(model: smallbrain.ModelFile) -> None:
             self.settings.llamacpp_model = str(smallbrain.path_for(model))
+            # vdict0: an explicit pick is remembered, the default-brain migration never overrides it.
+            self.settings.llamacpp_model_user_picked = True
             self.config_store.save(self.settings)
             self._restart_ai_server_async()
             self._toast(f"Now thinking with {model.label}.")
@@ -1423,16 +1522,22 @@ class PreferencesMixin:
         # The ComboRow's index 1 IS the Ollama backend; ask the row, not the name
         # (the backend was just set from the very same index two lines up).
         if backend_row.get_selected() == 1 and self.ollama_models:
-            self.settings.ollama_model = self.ollama_models[
-                min(ai_row.get_selected(), len(self.ollama_models) - 1)
-            ]
+            picked = self.ollama_models[min(ai_row.get_selected(), len(self.ollama_models) - 1)]
+            if picked != self.settings.ollama_model:
+                # vdict0: the user changed the model by hand; the default-brain
+                # migration only ever replaces an untouched old default.
+                self.settings.ollama_model_user_picked = True
+            self.settings.ollama_model = picked
         # The Brain combo, only when llama.cpp is the backend, writes the GGUF the
         # small brain thinks with. The placeholder item ("No brain downloaded")
         # matches no brain, so it leaves the configured path untouched.
         brain_selected = brain_combo.get_selected()
         brain_paths = getattr(brain_combo, "paths", [])
         if self.settings.ai_backend == "llamacpp" and 0 <= brain_selected < len(brain_paths):
-            self.settings.llamacpp_model = brain_paths[brain_selected]
+            picked = brain_paths[brain_selected]
+            if picked != self.settings.llamacpp_model:
+                self.settings.llamacpp_model_user_picked = True
+            self.settings.llamacpp_model = picked
         self.settings.llamacpp_url = llamacpp_row.get_text().strip()
         self.settings.ollama_url = endpoint_row.get_text().strip()
         self.settings.strata_url = strata_row.get_text().strip()

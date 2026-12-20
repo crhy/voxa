@@ -19,6 +19,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from . import (  # noqa: E402
     APP_ID,
     apps,
+    braininstall,
     documents,
     faceinstall,
     factsdb,
@@ -1110,12 +1111,16 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             path = smallbrain.path_for_label(name)
             if path and path != self.settings.llamacpp_model:
                 self.settings.llamacpp_model = path
+                # vdict0: an explicit pick is remembered, the default-brain migration never overrides it.
+                self.settings.llamacpp_model_user_picked = True
                 self.config_store.save(self.settings)
                 self._apply_model_combo(self.ollama_models)
                 self._restart_ai_server_async()
             return
         if name and name != self.settings.ollama_model:
             self.settings.ollama_model = name
+            # vdict0: an explicit pick is remembered, the default-brain migration never overrides it.
+            self.settings.ollama_model_user_picked = True
             self.config_store.save(self.settings)
             self._apply_model_combo(self.ollama_models)  # keep the legacy dropdown in step
             self._warm_up_model(name)
@@ -2101,11 +2106,17 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if models and (not current or not Path(current).is_file()):
                 self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
                 self.config_store.save(self.settings)
-            elif smallbrain.is_old_default_small(current) and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
-                # vd01: an existing user on the old SMALL default (who never picked
-                # another) switches to Spaced once it is downloaded; any other
+            elif (
+                not self.settings.llamacpp_model_user_picked
+                and current
+                in (str(smallbrain.path_for(smallbrain.SMALL_BRAIN)), str(smallbrain.path_for(smallbrain.SPACED_BRAIN)))
+                and smallbrain.is_installed(smallbrain.DEFAULT_BRAIN)
+            ):
+                # vdict0: a profile still on an older brain default — the pre-vd01
+                # small rung or the vd01 Spaced Q4_K_M — and who never picked one by
+                # hand, switches to the default brain once it is downloaded; any
                 # explicit pick is left alone.
-                self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
+                self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
                 self.config_store.save(self.settings)
                 self._restart_ai_server_async()
         elif models and self.settings.ollama_model not in models:
@@ -2125,8 +2136,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return False
 
     def _brain_is_spaced(self) -> bool:
-        return self.settings.ai_backend == "llamacpp" and self.settings.llamacpp_model == str(
-            smallbrain.path_for(smallbrain.SPACED_BRAIN)
+        # The default brain (task vdict0) or the legacy vd01 Spaced Q4_K_M asset:
+        # either way, the brain carrying the vendored facts SYSTEM prompt.
+        return self.settings.ai_backend == "llamacpp" and self.settings.llamacpp_model in (
+            str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN)),
+            str(smallbrain.path_for(smallbrain.SPACED_BRAIN)),
         )
 
     def _conversation_system_prompt(self) -> str:
@@ -2197,6 +2211,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             path = smallbrain.path_for_label(model)
             if path and path != self.settings.llamacpp_model:
                 self.settings.llamacpp_model = path
+                # vdict0: an explicit pick is remembered, the default-brain migration never overrides it.
+                self.settings.llamacpp_model_user_picked = True
                 self.config_store.save(self.settings)
                 self._refresh_conversation_system_prompt()
                 self._set_status(f"Asking with {model} from now on.")
@@ -2204,6 +2220,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         if model != self.settings.ollama_model:
             self.settings.ollama_model = model
+            # vdict0: an explicit pick is remembered, the default-brain migration never overrides it.
+            self.settings.ollama_model_user_picked = True
             self.config_store.save(self.settings)
             self._set_status(f"Asking with {model} from now on.")
             self._warm_up_model(model)
@@ -2328,16 +2346,18 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if self.settings.ai_backend == "llamacpp":
                 path = self.settings.llamacpp_model
                 ready = bool(path) and Path(path).is_file()
-                if not ready and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
-                    self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
-                    self.config_store.save(self.settings)
-                    ready = True
-                    idle(self._restart_ai_server_async)
-                elif not ready and smallbrain.is_installed(smallbrain.SMALL_BRAIN):
-                    self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SMALL_BRAIN))
-                    self.config_store.save(self.settings)
-                    ready = True
-                    idle(self._restart_ai_server_async)
+                if not ready:
+                    # First start: no configured brain is on disk, but one of the
+                    # rungs Voxa would offer may already be (an interrupted earlier
+                    # welcome); auto-select the first one installed, default first.
+                    for brain in (smallbrain.DEFAULT_BRAIN, smallbrain.SPACED_BRAIN, smallbrain.SMALL_BRAIN):
+                        if smallbrain.is_installed(brain):
+                            self.settings.llamacpp_model = str(smallbrain.path_for(brain))
+                            self.config_store.save(self.settings)
+                            ready = True
+                            break
+                    if ready:
+                        idle(self._restart_ai_server_async)
                 step = welcome.brain_step(ready)
             else:
                 step = welcome.probe(
@@ -2494,9 +2514,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return False
 
     def _download_small_brain(self) -> None:
-        """Fetch Voxa's default brain (Spaced 0.8b) with no further click; a failed
-        download falls back to the SMALL_BRAIN rung with no question asked, then
-        the engine starts and she says she is ready."""
+        """Fetch Voxa's default brain (Spaced 0.8b-facts) with no further click; a
+        failed download falls back to the SMALL_BRAIN rung with no question asked,
+        then the engine starts and she says she is ready."""
         if getattr(self, "_welcome_downloading", False):
             return
         self._welcome_downloading = True
@@ -2509,6 +2529,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if cancel_event.is_set():  # OFFLINE or window close cancelled the download: save nothing
                 return
             self.settings.llamacpp_model = str(path)
+            # vdict0: the user asked for this brain by name, the migration never overrides it.
+            self.settings.llamacpp_model_user_picked = True
             self.config_store.save(self.settings)
             self._restart_ai_server_async()
             self._refresh_conversation_system_prompt()
@@ -2519,7 +2541,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             def progress(done: int, total: int) -> None:
                 idle(self._set_status, welcome.brain_status(done, total), True)
 
-            model = smallbrain.SPACED_BRAIN
+            model = smallbrain.DEFAULT_BRAIN
             while True:
                 try:
                     path = smallbrain.download(model, on_progress=progress, cancel=cancel_event)
@@ -2530,7 +2552,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 except smallbrain.DownloadError as exc:
                     # Network/404/bad hash on the default: fall back to the smaller
                     # rung quietly, then give up only if that fails too.
-                    if model is smallbrain.SPACED_BRAIN:
+                    if model is smallbrain.DEFAULT_BRAIN:
                         model = smallbrain.SMALL_BRAIN
                         continue
                     self._welcome_downloading = False
@@ -2542,6 +2564,64 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
         threading.Thread(target=worker, name="welcome-brain", daemon=True).start()
 
+    def _install_welcome_brain(self) -> None:
+        """Welcome flow on Ollama: create the default brain locally — the pinned
+        Q4_K_M asset sha256-verified and imported with the vendored Modelfile, no
+        registry trust (braininstall). An Ollama too old to load it is offered
+        the update (#186) rather than left on a default that can never load; any
+        other failure falls to the model manager so the user can retry by hand."""
+        if getattr(self, "_welcome_downloading", False):
+            return
+        self._welcome_downloading = True
+        cancel_event = threading.Event()
+        self._welcome_cancel = cancel_event
+        generation = self._welcome_generation.value
+        self._set_status(welcome.brain_status(0, 0), busy=True)
+
+        def finish(name: str) -> None:
+            self._welcome_downloading = False
+            if cancel_event.is_set():  # OFFLINE or window close cancelled the install: save nothing
+                return
+            self.settings.ollama_model = name
+            # vdict0: the user asked for this brain by name, the migration never overrides it.
+            self.settings.ollama_model_user_picked = True
+            self.config_store.save(self.settings)
+            self._set_status("")
+            self._refresh_ollama_models()   # _apply_ollama_models then says "You're all set"
+
+        def worker() -> None:
+            client = OllamaClient(self.settings.ollama_url)
+            try:
+                name = braininstall.install_default_brain(
+                    client,
+                    cancel_event=cancel_event,
+                    on_progress=lambda status, done, total: idle(
+                        self._set_status, welcome.brain_status(done, total), True
+                    ),
+                )
+            except braininstall.OllamaTooOldError as exc:
+                self._welcome_downloading = False
+                idle(self._on_welcome_brain_too_old, str(exc), generation)
+            except smallbrain.DownloadCancelled:
+                self._welcome_downloading = False
+                idle(self._set_status, "")
+            except (OllamaError, smallbrain.DownloadError) as exc:
+                self._welcome_downloading = False
+                idle(self._on_welcome_download_done, False, str(exc), generation)
+            else:
+                idle(finish, name)
+
+        threading.Thread(target=worker, name="welcome-brain-install", daemon=True).start()
+
+    def _on_welcome_brain_too_old(self, message: str, generation: int | None = None) -> bool:
+        """This Ollama can never load the default brain (task vdict0): say why and
+        offer the Ollama update (#186), never a default that sits there broken."""
+        if generation is not None and not self._welcome_generation.is_current(generation):
+            return False
+        self._toast(message)
+        self._start_ollama_install()
+        return False
+
     def _on_welcome_primary(self, step: str) -> None:
         self.speech.stop()
         if step == "install":
@@ -2549,7 +2629,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         elif step == "model":
             self._download_welcome_model()
         elif step == "brain":
-            self._download_small_brain()
+            if self.settings.ai_backend == "ollama":
+                self._install_welcome_brain()
+            else:
+                self._download_small_brain()
 
     def _on_welcome_tutorial(self) -> None:
         host.spawn(["xdg-open", welcome.TUTORIAL_URL])

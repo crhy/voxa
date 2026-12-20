@@ -69,6 +69,8 @@ def test_released_configs_keep_every_saved_value(tmp_path: Path, name: str) -> N
     expected = dict(payload)
     if "selected_model" in expected:  # renamed in 0.4
         expected["ollama_model"] = expected.pop("selected_model")
+    if expected.get("ollama_model") == "qwen2.5:0.5b":  # vdict0: the untouched old default moved on
+        expected["ollama_model"] = "spaced:0.8b-facts"
     for key, value in expected.items():
         assert getattr(loaded, key) == value, f"{name}: {key} was not kept"
 
@@ -107,11 +109,12 @@ def test_legacy_avatar_key_maps_to_character_id(tmp_path: Path) -> None:
     assert loaded.character_id == "grace"
 
 
-def test_a_new_install_defaults_to_llamacpp_and_qwen(tmp_path: Path) -> None:
+def test_a_new_install_defaults_to_llamacpp_and_the_spaced_brain(tmp_path: Path) -> None:
     path = tmp_path / "voxa" / "config.json"
     loaded = ConfigStore(path).load()
     assert loaded.ai_backend == "llamacpp"
-    assert loaded.ollama_model == "qwen2.5:0.5b"
+    # Task vdict0 (#186): the default brain is Spaced 0.8b-facts, on Ollama by name.
+    assert loaded.ollama_model == "spaced:0.8b-facts"
 
 
 def test_read_only_load_leaves_legacy_files_alone(tmp_path: Path, monkeypatch) -> None:
@@ -153,3 +156,53 @@ def test_echo_mode_marker_survives_a_save_and_reload(tmp_path: Path) -> None:
     store.save(first)
     reloaded = store.load()
     assert reloaded.echo_mode == "webrtc" and reloaded.echo_mode_user_picked is True
+
+
+def test_untouched_qwen_default_migrates_to_the_spaced_brain(tmp_path: Path) -> None:
+    """Task vdict0 (#186): the default brain is Spaced 0.8b.
+
+    A profile that never picked a model by hand carries no ``ollama_model_user_picked``
+    marker (the whisper_untouched contract of vdict1), so its stale "qwen2.5:0.5b"
+    default moves to the new brain's name.
+    """
+    payload = {"ai_backend": "ollama", "ollama_model": "qwen2.5:0.5b"}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.ollama_model == "spaced:0.8b-facts"
+    assert loaded.ollama_model_user_picked is False
+
+
+def test_explicitly_chosen_qwen_is_never_migrated(tmp_path: Path) -> None:
+    """A user who deliberately selected "qwen2.5:0.5b" carries the marker and keeps it."""
+    payload = {"ai_backend": "ollama", "ollama_model": "qwen2.5:0.5b", "ollama_model_user_picked": True}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.ollama_model == "qwen2.5:0.5b"
+    assert loaded.ollama_model_user_picked is True
+
+
+def test_an_untouched_empty_brain_migrates_to_the_default_brain(tmp_path: Path) -> None:
+    """The llama.cpp brain is a file on disk: an untouched config points at the
+    default brain's pinned GGUF, which the welcome flow fetches (task vdict0)."""
+    from voxa import smallbrain
+
+    payload = {"ai_backend": "llamacpp", "llamacpp_model": ""}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.llamacpp_model == str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
+    assert loaded.llamacpp_model_user_picked is False
+
+
+def test_an_explicitly_chosen_brain_is_never_migrated(tmp_path: Path) -> None:
+    from voxa import smallbrain
+
+    other = str(smallbrain.path_for(smallbrain.SMALL_BRAIN))
+    payload = {"ai_backend": "llamacpp", "llamacpp_model": other, "llamacpp_model_user_picked": True}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.llamacpp_model == other
+    assert loaded.llamacpp_model_user_picked is True
+
+
+def test_model_picked_markers_survive_a_save_and_reload(tmp_path: Path) -> None:
+    store = _store(tmp_path, {"ollama_model": "qwen2.5:0.5b", "ollama_model_user_picked": True})
+    first = store.load()
+    store.save(first)
+    reloaded = store.load()
+    assert reloaded.ollama_model == "qwen2.5:0.5b" and reloaded.ollama_model_user_picked is True

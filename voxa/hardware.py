@@ -24,7 +24,7 @@ class ModelSuggestion:
 # catalog.refresh_catalog() re-measures these against Ollama's registry.
 MODEL_CATALOG: tuple[ModelSuggestion, ...] = (
     ModelSuggestion("qwen2.5:0.5b", 0.4, "Fastest, runs on almost anything"),
-    ModelSuggestion("spaced:0.8b", 0.8, "Voxa's own small brain, the default suggestion"),
+    ModelSuggestion("spaced:0.8b-facts", 0.8, "Voxa's own brain, with facts — the default"),
     ModelSuggestion("gemma3:1b", 0.8, "Very small, still writes coherently"),
     ModelSuggestion("qwen2.5:1.5b", 1.0, "Very fast, good for low-memory devices"),
     ModelSuggestion("llama3.2:3b", 2.0, "Good balance for laptops without a GPU"),
@@ -125,34 +125,23 @@ def _fits(available_gb: float, model: ModelSuggestion) -> bool:
 
 # The only Ollama brains a machine without a graphics card is offered. Keep
 # these names in the Ollama catalog; bundled GGUF brains are managed separately.
-# Issue #144: the default brain (spaced:0.8b, crhy/spaced-0.8b v12.26) leads.
-DEFAULT_SUGGESTED_MODEL = "spaced:0.8b"
+# Task vdict0 (#186): the default brain is spaced:0.8b-facts — the name the
+# brain install creates on this backend from the pinned Q4_K_M GGUF and the
+# vendored Modelfile (smallbrain.DEFAULT_OLLAMA_MODEL) — so it leads.
+DEFAULT_SUGGESTED_MODEL = "spaced:0.8b-facts"
 SMALL_BRAIN_NAMES = (DEFAULT_SUGGESTED_MODEL, "qwen2.5:0.5b", "gemma3:1b", "qwen2.5:1.5b")
 
-# Task vfix11br (issue #144): spaced:0.8b is rhY's own build and is NOT on
-# ollama.com - registry.ollama.ai answered 404 for library/spaced, crhy/spaced
-# and elated_rhodes/spaced:0.8b on 2026-12-19 - so on the Ollama backend the
-# default brain can never be pulled. The recommendation must not promise that
-# download: it says the tag is unavailable and names the two ways the brain
-# actually arrives (the llama.cpp backend's pinned GGUF release, and the public
-# facts tag on Ollama).
-DEFAULT_BRAIN_UNAVAILABLE_NOTE = (
-    "Not on ollama.com - Voxa's own brain. It ships with the llama.cpp "
-    "backend; on Ollama, pull elated_rhodes/spaced:0.8b-facts."
-)
 
+def recommended_ollama_entries(suggested: list[str]) -> list[str]:
+    """The Ollama model manager's "Recommended Models" rows: the suggested tags,
+    in display order, the default brain leading.
 
-def recommended_ollama_entries(suggested: list[str]) -> list[tuple[str, str | None]]:
-    """The Ollama model manager's "Recommended Models" rows: (tag, note).
-
-    ``note`` is None for a tag Ollama can pull; the default brain's note is the
-    explicit unavailable result (task vfix11br): a chip for it would be an
-    impossible download, so the section says what it is and how it arrives.
+    Task vdict0 (#186): the "not on ollama.com" dead-end note is gone — the
+    default brain is downloadable after all. The manager gives the default
+    brain's row an Install button (braininstall creates it from the pinned GGUF
+    and the vendored Modelfile) and the rest stay pull chips.
     """
-    return [
-        (name, DEFAULT_BRAIN_UNAVAILABLE_NOTE if name == DEFAULT_SUGGESTED_MODEL else None)
-        for name in suggested
-    ]
+    return list(suggested)
 
 # Issue #144: the most a CPU carries comfortably beside the desktop, as a share
 # of the machine's RAM. A roomy machine is offered a sensible set, not only the
@@ -196,7 +185,7 @@ def default_brain_first(
 ) -> list[ModelSuggestion]:
     """Lead a suggestion list with the default small brain (issue #144).
 
-    spaced:0.8b is what Voxa thinks with by default, so it is the first model
+    spaced:0.8b-facts is what Voxa thinks with by default, so it is the first model
     offered on any machine and the size-ranked ladder follows behind it. A list
     already holding it is reordered, not duplicated.
 

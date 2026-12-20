@@ -46,9 +46,11 @@ include = ["voxa*"]
 voxatest = ["data/*.json", "data/samples/*"]
 # The DTLN-aec echo stage weights (Hearing 2 h04): the two ONNX files, their MIT licence and the
 # provenance note travel with the voxa package (voxa/dtln.py resolves them under voxa/data/dtln).
-# spaced_prompt.txt (vd01) is the Spaced 0.8b Modelfile SYSTEM text used as the free-reply prompt.
+# spaced-0.8b-facts.Modelfile (vdict0, vendored byte-for-byte from the crhy/spaced-0.8b v12.26 release) is
+# the default brain's build file: its SYSTEM text is the raw llama.cpp/Ollama chat prompt and its FROM names
+# the facts GGUF. spaced_prompt.txt (vd01, plain Stage-0 prompt) was removed by vdict0.
 # voxa/factbase (vd03b, vendored from crhy/spaced-0.8b) reads its relation schema from schema.yaml.
-voxa = ["data/dtln/*.onnx", "data/dtln/LICENSE.DTLN-aec.txt", "data/dtln/SOURCES.md", "data/spaced_prompt.txt", "factbase/schema.yaml"]
+voxa = ["data/dtln/*.onnx", "data/dtln/LICENSE.DTLN-aec.txt", "data/dtln/SOURCES.md", "data/spaced-0.8b-facts.Modelfile", "factbase/schema.yaml"]
 
 [tool.setuptools.dynamic]
 # Name the package initializer explicitly.  The repository also has a legacy

@@ -59,13 +59,16 @@ def test_wake_word_falls_back_to_default_when_blank(tmp_path: Path) -> None:
     assert store.load().wake_word == "voxa"
 
 
-def test_ai_backend_defaults_to_llamacpp_and_qwen(tmp_path: Path) -> None:
-    store = ConfigStore(tmp_path / "config.json")
+def test_ai_backend_defaults_to_llamacpp_and_the_spaced_brain(tmp_path: Path) -> None:
+    store = ConfigStore(tmp_path / "voxa" / "config.json")
     assert store.load().ai_backend == "llamacpp"
-    assert store.load().ollama_model == "qwen2.5:0.5b"
+    # Task vdict0 (#186): the default brain is Spaced 0.8b-facts on both backends.
+    assert store.load().ollama_model == "spaced:0.8b-facts"
     assert store.load().llamacpp_url == "http://127.0.0.1:8781"
     assert Settings().ai_backend == "llamacpp"
-    assert Settings().ollama_model == "qwen2.5:0.5b"
+    assert Settings().ollama_model == "spaced:0.8b-facts"
+    assert Settings().ollama_model_user_picked is False
+    assert Settings().llamacpp_model_user_picked is False
 
 
 def test_existing_config_without_ai_backend_keeps_ollama(tmp_path: Path) -> None:

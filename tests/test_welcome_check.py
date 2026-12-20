@@ -51,14 +51,23 @@ def test_probe_recovers_after_two_failures():
         raise outcome
 
     rec.installed = lambda: True
-    assert probe("ollama", rec.installed, list_models, sleep=lambda s: None) == "ready"
+    # vdict0: a live server without the default brain offers the brain, not "ready".
+    assert probe("ollama", rec.installed, list_models, sleep=lambda s: None) == "brain"
     assert rec.list_calls == 3
 
 
 def test_probe_installed_no_models():
     rec = Recorder()
-    assert probe("ollama", rec.installed, rec.list_models, sleep=lambda s: None) == "model"
+    assert probe("ollama", rec.installed, rec.list_models, sleep=lambda s: None) == "brain"
     assert rec.list_calls == 1
+
+
+def test_probe_installed_with_the_default_brain_is_ready():
+    from voxa.smallbrain import DEFAULT_OLLAMA_MODEL
+
+    rec = Recorder()
+    rec.list_models = lambda: ["qwen2.5:0.5b", DEFAULT_OLLAMA_MODEL]
+    assert probe("ollama", rec.installed, rec.list_models, sleep=lambda s: None) == "ready"
 
 
 def test_probe_never_answers_uses_exactly_attempts_calls():

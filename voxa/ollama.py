@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import http.client
 import json
 import os
@@ -191,6 +192,37 @@ SMALL_BRAIN_KEEP_ALIVE = "30m"
 # keep_alive keeps the model resident afterwards, so the normal timeout does.
 SMALL_BRAIN_COLD_LOAD_SECONDS = 60.0
 SMALL_BRAIN_STREAM_SECONDS = 180.0
+
+# Task vdict0 (#186): the minimum Ollama that loads the Qwen3.5-based Spaced
+# 0.8b brain. The laptop's 0.24.0 fails the default brain's GGUF with "qwen3next:
+# layer 24 missing attn_qkv/attn_gate projections"; 0.32.13 is known good.
+# ``braininstall`` gates the default brain's import on this and, when the running
+# server is older, offers the Ollama update (#185) rather than leaving the user
+# on a default brain that can never load.
+MIN_OLLAMA_VERSION = "0.32.0"
+
+
+def _version_parts(version: str) -> tuple[int, ...] | None:
+    """A dotted version string as a tuple of integers, None when it is not one."""
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        if not chunk.isdigit():
+            return None
+        parts.append(int(chunk))
+    return tuple(parts) or None
+
+
+def version_at_least(version: str, minimum: str = MIN_OLLAMA_VERSION) -> bool:
+    """True when ``version`` is at least ``minimum``. A version that is not a
+    dotted number — including "" from a server that does not answer — reads as
+    too old: the caller offers the Ollama update rather than guessing."""
+    got = _version_parts(version)
+    if got is None:
+        return False
+    need = _version_parts(minimum) or ()
+    if len(got) < len(need):
+        got = got + (0,) * (len(need) - len(got))
+    return got >= need
 
 # Model name -> installed size as Ollama itself reports it, and the models that
 # have already streamed in this process. Module-level because Voxa builds a
@@ -426,6 +458,21 @@ class OllamaClient:
             return BackendStatus(up=True)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             return BackendStatus(up=False, detail=str(exc))
+
+    def version(self) -> str:
+        """The running Ollama server's version (``GET /api/version``), or "" when
+        it does not answer. Task vdict0: ``braininstall`` gates the default
+        brain's import on it — the structured create contract and the Qwen3.5
+        GGUF loading both need 0.32 or newer."""
+        request = urllib.request.Request(f"{self.base_url}/api/version", method="GET")
+        try:
+            with open_url(request, timeout=self.timeout) as response:
+                payload = json.load(response)
+        except (OSError, http.client.HTTPException, ValueError):
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        return str(payload.get("version") or "")
 
     def capabilities(self) -> BackendCapabilities:
         """Voxa starts Ollama itself, serves many requests at once, pulls models by API."""
@@ -724,6 +771,129 @@ class OllamaClient:
         except (OSError, http.client.HTTPException, ValueError) as exc:
             raise OllamaError(f"Pulling {name} failed: {exc}", kind=DOWN) from exc
 
+    def create_model(
+        self,
+        model: str,
+        *,
+        gguf_path: Path,
+        system: str,
+        parameters: dict,
+        cancel_event: threading.Event,
+        on_progress: Callable[[str, int, int], None],
+    ) -> None:
+        """Import a local GGUF as an Ollama model (task vdict0, #186).
+
+        Uses Ollama 0.32's structured ``/api/create`` contract: the file is
+        pushed as a content-addressed blob and the model is created from it,
+        carrying the vendored Modelfile's SYSTEM prompt and sampling
+        parameters. No template layer is sent: the facts build carries this
+        prompt as its chat template's default system message, and the
+        published spaced:0.8b-facts was created without one (measured
+        2026-12-19: the two manifests carry identical layers and both answer
+        identically).
+
+        Cancellation stops the import where it stands; as with ``pull_model``
+        the caller tells a cancelled import from a finished one via
+        ``cancel_event``. A cancelled import leaves no half-model: Ollama
+        writes the manifest last, and the blobs it already holds are
+        content-addressed and reusable.
+        """
+        name = model.strip()
+        if not name:
+            raise OllamaError("No model name was given.")
+        if cancel_event.is_set():
+            return
+        gguf = Path(gguf_path)
+        if not gguf.is_file():
+            raise OllamaError(f"The model file {gguf.name} is not on disk.")
+
+        # The blob endpoint is content-addressed: the digest is the address.
+        digest = hashlib.sha256()
+        with gguf.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+        blob = f"sha256:{digest.hexdigest()}"
+
+        # Push the file only when Ollama does not already hold these bytes.
+        exists = False
+        head = urllib.request.Request(f"{self.base_url}/api/blobs/{blob}", method="HEAD")
+        try:
+            with open_url(head, timeout=self.timeout) as response:
+                response.read()
+            exists = True
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+                kind = SERVER_ERROR if exc.code >= 500 else DOWN
+                raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise OllamaError(f"Could not reach Ollama to upload the model file: {exc}", kind=DOWN) from exc
+
+        if not exists:
+            if cancel_event.is_set():
+                return
+            handle = gguf.open("rb")
+            try:
+                request = urllib.request.Request(
+                    f"{self.base_url}/api/blobs/{blob}",
+                    data=handle,
+                    headers={"Content-Length": str(gguf.stat().st_size)},
+                    method="POST",
+                )
+                with open_url(request, timeout=1800) as response:
+                    response.read()
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+                kind = MODEL_MISSING if exc.code == 404 else (SERVER_ERROR if exc.code >= 500 else DOWN)
+                raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+            except (OSError, http.client.HTTPException, ValueError) as exc:
+                raise OllamaError(f"Uploading the model file failed: {exc}", kind=DOWN) from exc
+            finally:
+                handle.close()
+
+        body = {
+            "model": name,
+            "stream": True,
+            "files": {gguf.name: blob},
+            "system": system,
+            "parameters": parameters,
+        }
+        payload = json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}/api/create",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with open_url(request, timeout=1800) as response:
+                for raw_line in response:
+                    if cancel_event.is_set():
+                        break
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    if event.get("error"):
+                        raise OllamaError(str(event["error"]), kind=classify_error_text(str(event["error"])))
+                    status = str(event.get("status", ""))
+                    total = int(event.get("total", 0) or 0)
+                    completed = int(event.get("completed", 0) or 0)
+                    on_progress(status, completed, total)
+                    if status == "success":
+                        break
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            kind = SERVER_ERROR if exc.code >= 500 else DOWN
+            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+        except (OSError, http.client.HTTPException, ValueError) as exc:
+            raise OllamaError(f"Creating {name} failed: {exc}", kind=DOWN) from exc
+
     def delete_model(self, model: str) -> None:
         name = model.strip()
         if not name:
@@ -745,6 +915,33 @@ class OllamaClient:
             raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
         except (OSError, http.client.HTTPException) as exc:
             raise OllamaError(f"Could not delete {name}: {exc}", kind=DOWN) from exc
+
+    def copy_model(self, source: str, destination: str) -> None:
+        """Tag an installed model under another name (task vdict0): the registry
+        fallback pulls elated_rhodes/spaced:0.8b-facts and copies it to the
+        canonical spaced:0.8b-facts, so the configured default brain exists
+        under that name whichever source installed it."""
+        src = source.strip()
+        dst = destination.strip()
+        if not src or not dst:
+            raise OllamaError("Copying needs a source and a destination model name.")
+
+        payload = json.dumps({"source": src, "destination": dst}).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}/api/copy",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with open_url(request, timeout=self.timeout) as response:
+                response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            kind = MODEL_MISSING if exc.code == 404 else (SERVER_ERROR if exc.code >= 500 else DOWN)
+            raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail}", kind=kind) from exc
+        except (OSError, http.client.HTTPException) as exc:
+            raise OllamaError(f"Could not copy {src} to {dst}: {exc}", kind=DOWN) from exc
 
     def is_model_loaded(self, model: str) -> bool | None:
         """True when ``model`` is resident in memory, False when it is not, None when unknown."""

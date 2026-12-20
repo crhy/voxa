@@ -47,19 +47,53 @@ class ModelFile:
         return f"https://huggingface.co/{self.repo}/resolve/{self.revision}/{self.filename}"
 
 
-SPACED_PROMPT_FILE = Path(__file__).parent / "data" / "spaced_prompt.txt"
+SPACED_FACTS_MODELFILE = Path(__file__).parent / "data" / "spaced-0.8b-facts.Modelfile"
 
 
 def spaced_prompt() -> str:
-    """The SYSTEM text from crhy/spaced-0.8b's Modelfile, the prompt the model
-    scored its eval with; used as the free-reply system prompt when the brain is
-    Spaced 0.8b (task vd01)."""
-    return SPACED_PROMPT_FILE.read_text(encoding="utf-8")
+    """The SYSTEM text of the vendored crhy/spaced-0.8b v12.26 facts Modelfile
+    (task vdict0): one source of truth for both backends. These are the bytes
+    ``ollama create spaced:0.8b-facts`` receives, the default system message the
+    facts GGUF's chat template embeds (verified byte-for-byte identical), and
+    what the llama.cpp free-reply request sends. Returned raw — literal ``\\n``
+    escapes included — because the Modelfile parser, the GGUF template and the
+    release all carry these bytes; decoding them here would make the llama.cpp
+    prompt diverge from the one Ollama stores."""
+    for line in SPACED_FACTS_MODELFILE.read_text(encoding="utf-8").splitlines():
+        if line.startswith("SYSTEM "):
+            return line[len("SYSTEM ") :]
+    raise OSError(f"no SYSTEM line in {SPACED_FACTS_MODELFILE}")
+
+
+def spaced_parameters() -> dict[str, int | float]:
+    """The sampling parameters of the vendored facts Modelfile (num_ctx,
+    num_predict, temperature, top_p) in Modelfile order — the bytes ``ollama
+    create spaced:0.8b-facts`` receives as its parameters layer, and the same
+    figures the llama.cpp server is started with, so both backends sample
+    identically (task vdict0). Values keep their Modelfile form: whole numbers
+    as int, fractions as float."""
+    parameters: dict[str, int | float] = {}
+    for line in SPACED_FACTS_MODELFILE.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("PARAMETER "):
+            continue
+        name, _, value = line[len("PARAMETER ") :].partition(" ")
+        try:
+            parameters[name] = int(value)
+        except ValueError:
+            try:
+                parameters[name] = float(value)
+            except ValueError:
+                continue
+    return parameters
 
 
 # Spaced 0.8b ships as a GitHub release asset, not an HF revision, so it carries a
 # direct_url instead of repo/revision being a real HF pin. The facts (size and
 # digest) are the release's own; the download keeps the resume + sha256 checks.
+# Since vdict0 this asset is the Ollama import's ingredient (``ollama create
+# spaced:0.8b-facts`` FROMs it with the vendored Modelfile) and the legacy GGUF
+# of the vd01 default; the llama.cpp default brain is SPACED_FACTS_BRAIN. It is
+# not a BRAINS rung: that would be a second "Spaced 0.8b" row.
 SPACED_BRAIN = ModelFile(
     "Spaced 0.8b",
     "crhy/spaced-0.8b",
@@ -71,6 +105,24 @@ SPACED_BRAIN = ModelFile(
     # The swarm pin (task vd02b): the .torrent published next to the asset. Its
     # web seed is the asset URL above, so the download works even with no peers.
     "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-12.26-Q4_K_M.gguf.torrent",
+)
+
+# Spaced 0.8b-facts (task vdict0, owner decision 2026-12-19): THE default brain,
+# the same name and prompt on both backends. The llama.cpp backend downloads this
+# release asset — the Q4_K_M weights above plus the facts SYSTEM prompt baked
+# into the GGUF's chat template as its default system message — pinned by the
+# release SHA256SUMS. The Ollama backend imports the Q4_K_M asset with
+# ``ollama create spaced:0.8b-facts`` and the vendored Modelfile (spaced_prompt()
+# is that Modelfile's SYSTEM line), so no third-party registry is trusted. The
+# release publishes no .torrent for this asset, so torrent_url stays empty.
+SPACED_FACTS_BRAIN = ModelFile(
+    "Spaced 0.8b",
+    "crhy/spaced-0.8b",
+    "v12.26",
+    "spaced-0.8b-facts.gguf",
+    684941472,
+    "ee66ef022d45cd685aa962c6b4912651b309526df01f72fcc927dd0c99b36b30",
+    "https://github.com/crhy/spaced-0.8b/releases/download/v12.26/spaced-0.8b-facts.gguf",
 )
 
 SMALL_BRAIN = ModelFile(
@@ -121,19 +173,34 @@ LARGEST_BRAIN = ModelFile(
     "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
 )
 
-# Spaced first: BRAINS[0] is the brain the welcome fetches and the default
-# ``llamacpp_model`` (task vd01). The other rungs stay in the picker and in the
-# hardware-ranked suggestion ladder below.
-BRAINS = (SPACED_BRAIN, LIGHTEST_BRAIN, SMALL_BRAIN, MEDIUM_BRAIN, LARGE_BRAIN, LARGEST_BRAIN)
+# Spaced 0.8b-facts first: BRAINS[0] is the brain the welcome fetches and the
+# default ``llamacpp_model`` (task vdict0; vd01 put the Q4_K_M asset here). The
+# other rungs stay in the picker and in the hardware-ranked suggestion ladder
+# below. The Q4_K_M asset (SPACED_BRAIN) is not a rung: it would be a second
+# "Spaced 0.8b" row, and the facts build supersedes it.
+BRAINS = (
+    SPACED_FACTS_BRAIN,
+    LIGHTEST_BRAIN,
+    SMALL_BRAIN,
+    MEDIUM_BRAIN,
+    LARGE_BRAIN,
+    LARGEST_BRAIN,
+)
 
 # The GGUF suggestion ladder (crhy/voxa#130): the lightest-to-heaviest rungs a
 # machine is offered. Spaced 0.8b is the default rather than a suggestion, so it
 # is not a rung here; the ladder keeps ranking by size regardless of BRAINS order.
 SUGGESTION_BRAINS = (LIGHTEST_BRAIN, SMALL_BRAIN, MEDIUM_BRAIN, LARGE_BRAIN, LARGEST_BRAIN)
 
-# The brain Voxa selects when llama.cpp is the backend and none is configured:
-# Spaced 0.8b, the default small brain (task vd01).
-DEFAULT_BRAIN = SPACED_BRAIN
+# The brain Voxa selects when no model is configured on either backend: Spaced
+# 0.8b-facts (task vdict0, the owner decision of 2026-12-19). On Ollama the same
+# name is the model ``braininstall`` creates from the Q4_K_M asset and the
+# vendored Modelfile; on llama.cpp it is the pinned facts GGUF above.
+DEFAULT_BRAIN = SPACED_FACTS_BRAIN
+
+# The Ollama model name the default brain carries on that backend (task vdict0):
+# the name the config default, the suggestion ladder and the install flow all use.
+DEFAULT_OLLAMA_MODEL = "spaced:0.8b-facts"
 
 
 def is_old_default_small(path: str) -> bool:
@@ -146,13 +213,14 @@ def is_old_default_small(path: str) -> bool:
 
 
 def migrated_default(current: str) -> str:
-    """Step 2 migration rule: the old SMALL_BRAIN default switches to Spaced, but
-    any other explicit pick (or none) is kept exactly as it is.
+    """Step 2 migration rule: the old SMALL_BRAIN default switches to the default
+    brain (Spaced 0.8b-facts since vdict0), but any other explicit pick (or none)
+    is kept exactly as it is.
 
-    Whether the switch happens now is decided by the caller (only once Spaced is
-    downloaded and loaded once); this pure rule only says which value changes.
+    Whether the switch happens now is decided by the caller (only once the default
+    brain is downloaded); this pure rule only says which value changes.
     """
-    return str(path_for(SPACED_BRAIN)) if is_old_default_small(current) else current
+    return str(path_for(DEFAULT_BRAIN)) if is_old_default_small(current) else current
 
 
 def path_for(model: ModelFile, directory: Path | None = None) -> Path:
@@ -244,6 +312,10 @@ def label_for_path(path: str) -> str:
     for model in BRAINS:
         if str(path_for(model)) == path:
             return model.label
+    if path == str(path_for(SPACED_BRAIN)):
+        # Legacy (task vdict0): the vd01 Spaced Q4_K_M GGUF stays recognisable as
+        # "Spaced 0.8b" until the facts build replaces it; it is not a BRAINS rung.
+        return SPACED_BRAIN.label
     return ""
 
 

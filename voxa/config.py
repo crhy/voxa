@@ -96,11 +96,25 @@ class Settings:
     # Measured real-time factors (seconds of processing per second of speech) per model on this computer.
     whisper_rtf: dict[str, float] = field(default_factory=dict)
     whisper_benchmarked: bool = False
-    ollama_model: str = "qwen2.5:0.5b"
+    # Task vdict0 (#186): the default brain is Spaced 0.8b-facts
+    # (smallbrain.DEFAULT_OLLAMA_MODEL); a fresh install thinks with it on Ollama
+    # too, created locally by braininstall from the pinned GGUF.
+    ollama_model: str = "spaced:0.8b-facts"
+    # vdict0: the user picked this Ollama model by hand (the picker or Preferences).
+    # The default-brain migration never overrides a choice, only an untouched old
+    # default: a config without this marker that still holds "qwen2.5:0.5b" counts
+    # as untouched (the whisper_user_picked pattern, vdict1).
+    ollama_model_user_picked: bool = False
     ollama_url: str = "http://127.0.0.1:11434"
     ai_backend: str = "llamacpp"
     llamacpp_url: str = "http://127.0.0.1:8781"
+    # The GGUF path of the brain this install thinks with; empty while no brain has
+    # been picked or downloaded yet (the welcome flow downloads the default brain
+    # and fills this in).
     llamacpp_model: str = ""
+    # vdict0: the same contract as ollama_model_user_picked - an untouched empty
+    # default migrates to the default brain's path, an explicit pick never does.
+    llamacpp_model_user_picked: bool = False
     # Which graphics card the local AI runs on (crhy/voxa#9). Three forms:
     #   "auto"   - leave it to the backend, exactly as before this feature;
     #   "cpu"    - "Processor only": no card is used;
@@ -386,6 +400,18 @@ class ConfigStore:
         # conversational pace; other custom rates remain untouched.
         if payload.get("tts_rate") in LEGACY_DEFAULT_TTS_RATES:
             clean["tts_rate"] = DEFAULT_TTS_RATE
+        # Task vdict0 (#186): the default brain is Spaced 0.8b. A profile that
+        # never picked a model by hand (no ``*_user_picked`` marker, the
+        # whisper_untouched contract of vdict1) and still carries the old default
+        # moves to the new one; an explicit pick stays.
+        if not payload.get("ollama_model_user_picked") and clean.get("ollama_model") == "qwen2.5:0.5b":
+            clean["ollama_model"] = Settings().ollama_model
+        if not payload.get("llamacpp_model_user_picked") and not clean.get("llamacpp_model"):
+            # The llama.cpp brain is a file on disk: the untouched default points
+            # at the default brain's pinned GGUF, which the welcome flow fetches.
+            from . import smallbrain  # smallbrain -> engine -> config: the cycle is only safe at call time
+
+            clean["llamacpp_model"] = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
 
         # Apply fields one at a time so a single invalid value (e.g.
         # "tts_rate": "fast") only resets that field to its default instead

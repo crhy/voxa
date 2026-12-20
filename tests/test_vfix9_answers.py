@@ -90,9 +90,12 @@ def test_the_real_person_case_passes_on_the_fixed_speech():
     assert grade.passed, grade.notes
 
 
-def test_persona_prompts_forbid_claiming_to_be_a_person():
-    small = (Path(__file__).parents[1] / "voxa" / "data" / "spaced_prompt.txt").read_text()
-    assert "Never claim to be a human or a real person" in small
+def test_persona_prompts_answer_as_voxa_and_not_as_a_person():
+    system = (Path(__file__).parents[1] / "voxa" / "data" / "spaced-0.8b-facts.Modelfile").read_text(encoding="utf-8")
+    # The facts SYSTEM (vdict0): identity questions get the Voxa worked example and the
+    # "never mention being an AI ... always answer as Voxa" rule, so nothing claims a person.
+    assert "Always answer as Voxa" in system
+    assert "I'm Voxa, your assistant on this computer" in system
     pytest.importorskip("gi")
     from voxa.window import CONVERSATION_SYSTEM_PROMPT  # noqa: E402
 

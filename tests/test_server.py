@@ -6,6 +6,7 @@ import subprocess
 import urllib.error
 from unittest.mock import patch
 
+from voxa import smallbrain
 from voxa.config import Settings
 from voxa.server import (
     MAX_LOG_BYTES,
@@ -15,6 +16,7 @@ from voxa.server import (
     SERVER_STARTING,
     SERVER_UNAVAILABLE,
     AiServerManager,
+    _spaced_sampling_flags,
 )
 
 
@@ -293,8 +295,9 @@ def test_stop_without_process_returns_false() -> None:
 
 def test_stop_terminates_running_process_and_clears_handle() -> None:
     process = FakeProcess(running=True)
+    settings = Settings(ai_backend="ollama", ollama_url="http://127.0.0.1:11434")
     manager = AiServerManager(
-        Settings(ai_backend="ollama", ollama_url="http://127.0.0.1:11434"),
+        settings,
         popen=FakePopen(process),
         is_reachable=lambda _url: True,
         flatpak=lambda: False,
@@ -307,7 +310,8 @@ def test_stop_terminates_running_process_and_clears_handle() -> None:
     request = opener.call_args.args[0]
     assert request.full_url == "http://127.0.0.1:11434/api/generate"
     assert request.method == "POST"
-    assert request.data == b'{"model": "qwen2.5:0.5b", "keep_alive": 0}'
+    # The unload targets the configured brain, whatever the default is today.
+    assert request.data == f'{{"model": "{settings.ollama_model}", "keep_alive": 0}}'.encode()
     assert process.terminate_called is True
     assert process.wait_timeout == 5
     assert manager._process is None
@@ -471,3 +475,35 @@ def test_default_reachability_returns_false_for_connection_errors() -> None:
 
     with patch("voxa.server.open_url", side_effect=OSError("network down")):
         assert AiServerManager._default_is_reachable("http://127.0.0.1:11434") is False
+
+
+def test_spaced_sampling_flags_are_the_vendored_modelfiles() -> None:
+    # vdict0: both Spaced brains (the default facts build and the legacy Q4_K_M
+    # asset) sample like the Ollama model created from the same Modelfile.
+    expected = ["--temp", "0.2", "--top-p", "0.9"]
+    assert _spaced_sampling_flags(str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))) == expected
+    assert _spaced_sampling_flags(str(smallbrain.path_for(smallbrain.SPACED_BRAIN))) == expected
+    # Any other brain keeps llama.cpp's own sampling defaults.
+    assert _spaced_sampling_flags("/somewhere/else.gguf") == []
+    assert _spaced_sampling_flags("") == []
+
+
+def test_llamacpp_server_starts_the_spaced_brain_with_the_modelfile_sampling(monkeypatch) -> None:
+    monkeypatch.setattr("voxa.server.engine.bundled_server", lambda: None)
+    monkeypatch.setattr(AiServerManager, "_brain_choice", lambda _self: ("auto", "test"))
+    manager, _fake = _manager(
+        Settings(ai_backend="llamacpp", llamacpp_model=str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN)))
+    )
+    command, _env = manager._command("127.0.0.1", 8781)
+    assert command[:2] == ["llama-server", "--model"]
+    assert command[command.index("--temp") + 1] == "0.2"
+    assert command[command.index("--top-p") + 1] == "0.9"
+
+
+def test_llamacpp_server_leaves_other_brains_on_the_default_sampling(monkeypatch) -> None:
+    monkeypatch.setattr("voxa.server.engine.bundled_server", lambda: None)
+    monkeypatch.setattr(AiServerManager, "_brain_choice", lambda _self: ("auto", "test"))
+    manager, _fake = _manager(Settings(ai_backend="llamacpp", llamacpp_model="m.gguf"))
+    command, _env = manager._command("127.0.0.1", 8781)
+    assert "--temp" not in command
+    assert "--top-p" not in command

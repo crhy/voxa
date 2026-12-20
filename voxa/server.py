@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from . import engine, hardware
+from . import engine, hardware, smallbrain
 from .config import Settings, gpu_choice_index, normalize_gpu_choice
 from .installer import is_flatpak, ollama_program
 from .ollama import open_url
@@ -144,6 +144,22 @@ def _named_card_index(command: list[str]) -> int | None:
         if tail.isdigit():
             return int(tail)
     return None
+
+
+def _spaced_sampling_flags(model: str) -> list[str]:
+    """The llama-server flags that make the Spaced brain sample exactly like the
+    Ollama model created from the same vendored Modelfile (task vdict0): the
+    Modelfile's temperature and top-p, read from the one source of truth. The
+    context is already the engine's -c 8192 (= num_ctx) and num_predict is
+    per-request, so only these two complete the parity. Empty for any other
+    brain: those keep llama.cpp's own sampling defaults."""
+    if model not in (
+        str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN)),
+        str(smallbrain.path_for(smallbrain.SPACED_BRAIN)),
+    ):
+        return []
+    parameters = smallbrain.spaced_parameters()
+    return ["--temp", str(parameters["temperature"]), "--top-p", str(parameters["top_p"])]
 
 
 def _process_gone(pid: int) -> bool:
@@ -510,6 +526,11 @@ class AiServerManager:
         if not model:
             return None, None
 
+        # vdict0: the Spaced brain samples like the Ollama model built from the
+        # same Modelfile — temperature and top-p as server flags, whatever the
+        # card decision below says.
+        sampling = _spaced_sampling_flags(model)
+
         # Task vx04: decide before llama.cpp starts fitting layers. With the
         # cards full of another workload, the GGUF brain runs on the CPU. A
         # brain that is not on disk yet has no measured size and keeps today's
@@ -535,7 +556,7 @@ class AiServerManager:
             command = engine.server_command(
                 model, host, port, server=bundled, gpu_choice=choice, device=device, offload=offload
             )
-            return command, env_overrides
+            return command + sampling, env_overrides
 
         command = ["llama-server", "--model", model, "--host", host, "--port", str(port)]
         if not offload:
@@ -547,6 +568,7 @@ class AiServerManager:
             index = gpu_choice_index(choice)
             if index is not None:
                 command += ["--device", f"cuda:{index}"]
+        command += sampling
         if self._flatpak:
             command = self._host_command(command, env_overrides)
         return command, env_overrides
