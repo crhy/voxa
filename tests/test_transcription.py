@@ -6,7 +6,12 @@ import types
 
 import pytest
 
-from voxa.transcription import TranscriptionError, WhisperService, _cuda_compute_usable
+from voxa.transcription import (
+    TranscriptionError,
+    WhisperService,
+    _cuda_compute_usable,
+    dictation_prompt,
+)
 
 
 class FakeSegment:
@@ -282,3 +287,81 @@ def test_the_gate_decision_is_logged_with_the_free_and_needed_figures(tmp_path, 
     assert _gpu_has_room(GpuUsage(0.0, 1.75, 4.0)) is True
     line = (tmp_path / "state" / "voxa" / "barge.log").read_text(encoding="utf-8")
     assert "whisper-gate free=2.25 needed=1.43 room=True" in line
+
+
+def test_the_dictation_final_pass_decodes_with_a_wider_beam_and_no_wake_hotword(monkeypatch) -> None:
+    """Task vdict2 (issue #188 cause 2): every dictated segment was decoded cold
+    at beam 1, and the field output was garbled ("Ranch up to 13."). The dictation
+    profile decodes the final pass at beam 5, never with the wake hotword, and its
+    initial_prompt carries the app/people hint plus the text dictated so far."""
+
+    class RecordingModel:
+        def __init__(self, _name: str, **_kw) -> None:
+            self.kwargs: dict = {}
+
+        def transcribe(self, _audio, **kwargs):
+            self.kwargs = kwargs
+            return [FakeSegment("the dictation is almost perfect")], None
+
+    monkeypatch.setenv("VOXA_DEVICE", "cpu")
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=RecordingModel))
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("turbo", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    hint = dictation_prompt("Voxa. Commands: open, close. Apps: Pluma.",
+                            "the last sentence I dictated about Pluma.")
+    assert service.transcribe(b"\x00\x00" * 8, "en", hint, "Voxa", mode="dictation") \
+        == "the dictation is almost perfect"
+    kw = service._model.kwargs
+    assert kw["beam_size"] == 5
+    assert kw["hotwords"] is None  # a dictation pass never carries the wake word
+    assert kw["initial_prompt"] == (
+        "Voxa. Commands: open, close. Apps: Pluma. the last sentence I dictated about Pluma."
+    )
+
+
+def test_the_command_decode_profile_is_exactly_the_old_one(monkeypatch) -> None:
+    """Task vdict2: the wake/command passes stay exactly as they were - beam 1 and
+    the wake hotword when one is given - beside the new dictation profile."""
+
+    class RecordingModel:
+        def __init__(self, _name: str, **_kw) -> None:
+            self.kwargs: dict = {}
+
+        def transcribe(self, _audio, **kwargs):
+            self.kwargs = kwargs
+            return [FakeSegment("open the map")], None
+
+    monkeypatch.setenv("VOXA_DEVICE", "cpu")
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=RecordingModel))
+    service = WhisperService()
+    ready = threading.Event()
+    service.load_async("tiny", lambda *_a: ready.set(), lambda _e: None)
+    assert ready.wait(5)
+    service.transcribe(b"\x00\x00" * 8, "en", "Voxa.", "Voxa")
+    kw = service._model.kwargs
+    assert kw["beam_size"] == 1
+    assert kw["hotwords"] == "Voxa"
+    service.transcribe(b"\x00\x00" * 8, "en", "", "", mode="command")
+    assert service._model.kwargs["beam_size"] == 1
+
+
+def test_dictation_prompt_carries_the_session_context_trimmed_to_whole_words() -> None:
+    """Task vdict2 step 1: initial_prompt = the app/people hint plus the last ~200
+    characters of the text dictated so far in this session, trimmed to whole words -
+    never a word cut in half at the front."""
+    assert dictation_prompt("Apps: Pluma.", "Dear rhY, ") == "Apps: Pluma. Dear rhY,"
+    assert dictation_prompt("", "") == ""
+    assert dictation_prompt("Apps: Pluma.", "") == "Apps: Pluma."
+
+    # A context longer than the window: the tail is kept, and the partial word the
+    # cut lands on is dropped.
+    long_context = ("word " * 100).strip() + " tailword"
+    prompt = dictation_prompt("hint", long_context)
+    assert prompt.startswith("hint ")
+    tail = prompt[len("hint "):]
+    assert len(tail) <= 200
+    assert tail.split() and all(token in ("word", "tailword") for token in tail.split())

@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 
 import pytest
 
+from voxa.conversation import ConversationController
 from voxa.dictation import DICTATION_CHUNK_SECONDS, DictationController, segment_stream
 
 LOUD_CHUNK = (b"\x00\x10" * 1000, 1000.0)  # 2000 bytes, above any test threshold
@@ -414,3 +416,124 @@ def test_segment_stream_hands_the_growing_utterance_to_on_partial_before_the_pau
     assert len(partials) >= 3
     assert partials == sorted(partials) and len(set(partials)) == len(partials)  # it grows
     assert partials[0] >= 12800  # at least 0.4 s before the first pass
+
+
+class _GatedWhisper:
+    """Records every transcribe call with its mode. The first command-mode pass and
+    every dictation-mode pass block on a gate the test releases, so a test can watch
+    the final pass start while a partial pass is still running."""
+
+    def __init__(self, texts: dict[str, str]) -> None:
+        self.texts = texts
+        self.calls: list[str] = []
+        self.command_entered = threading.Event()
+        self.dictation_entered = threading.Event()
+        self.command_gate = threading.Event()
+        self.dictation_gate = threading.Event()
+        self._command_passes = 0
+
+    def transcribe(self, segment: bytes, language: str, hint: str = "", hotwords: str = "",
+                   mode: str = "command") -> str:
+        self.calls.append(mode)
+        if mode == "dictation":
+            self.dictation_entered.set()
+            assert self.dictation_gate.wait(5)
+        else:
+            self._command_passes += 1
+            if self._command_passes == 1:
+                self.command_entered.set()
+                assert self.command_gate.wait(5)
+        return self.texts.get(mode, "")
+
+
+def _dictating_controller(whisper: _GatedWhisper, on_partial_text) -> ConversationController:
+    controller = ConversationController(
+        wake_whisper=whisper,
+        prompt_whisper=whisper,
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=100,
+        max_segment_seconds=5.0,
+        voice_detector=False,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    controller.hold_prompt()
+    controller.on_partial_text = on_partial_text
+    return controller
+
+
+def test_the_dictation_final_pass_never_waits_behind_a_running_partial() -> None:
+    """Task vdict2 (issue #188 cause 3): the field report's 1.4-8.5 s outliers were
+    final passes waiting behind the live dictation partials on the model. Once the
+    segment ends the final pass owns the model: no new partial starts, and the final
+    pass - decoded with the dictation profile - runs while the one partial already
+    in flight finishes on its own."""
+    whisper = _GatedWhisper({"command": "a live partial", "dictation": "the final sentence"})
+    controller = _dictating_controller(whisper, lambda _text: None)
+
+    controller._dictation_partial(b"\x00\x00" * 1600)  # a partial is reading the utterance
+    assert whisper.command_entered.wait(5)
+
+    # The segment ends: the final pass owns the model from here on.
+    controller._final_pass_pending.set()
+    controller._final_generation += 1
+
+    # A new partial must not start while the final pass is owed the model.
+    controller._dictation_partial(b"\x00\x00" * 1600)
+    assert whisper.calls == ["command"]
+
+    final = threading.Thread(
+        target=controller._transcribe,
+        args=(b"\x00\x00" * 1600, whisper),
+        kwargs={"hint": "Apps: Pluma."},
+        daemon=True,
+    )
+    final.start()
+    # The final pass starts while the partial is still running - it never waits behind it.
+    assert whisper.dictation_entered.wait(5)
+    assert whisper.calls == ["command", "dictation"]
+
+    whisper.dictation_gate.set()
+    final.join(5)
+    whisper.command_gate.set()  # the in-flight partial finishes on its own
+    deadline = time.monotonic() + 5
+    while controller._partial_running.is_set() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    # The final pass is done: the next utterance's partial passes may run again.
+    controller._final_pass_pending.clear()
+    controller._dictation_partial(b"\x00\x00" * 1600)
+    deadline = time.monotonic() + 5
+    while len(whisper.calls) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert whisper.calls == ["command", "dictation", "command"]
+
+
+def test_a_partial_that_lands_after_the_segment_ended_is_dropped() -> None:
+    """Task vdict2 (issue #188 step 2): a partial pass started before the segment
+    ended is retired when it lands - its generation is older than the final pass's -
+    so its text never reaches the typed output and the final sentence survives."""
+    whisper = _GatedWhisper({"command": "a stale partial", "dictation": "the final sentence"})
+    typed: list[str] = []
+    controller = _dictating_controller(whisper, typed.append)
+
+    controller._dictation_partial(b"\x00\x00" * 1600)
+    assert whisper.command_entered.wait(5)
+
+    # The segment ends while the partial is still reading the utterance.
+    controller._final_pass_pending.set()
+    controller._final_generation += 1
+
+    whisper.command_gate.set()  # let the stale partial land
+    deadline = time.monotonic() + 5
+    while controller._partial_running.is_set() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert typed == []  # the stale partial's text is dropped: the final pass is newer
+
+    whisper.dictation_gate.set()  # the final pass runs straight through
+    text = controller._transcribe(b"\x00\x00" * 1600, whisper, hint="Apps: Pluma.")
+    assert text == "the final sentence"  # the final pass's text is delivered

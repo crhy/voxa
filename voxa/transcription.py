@@ -21,6 +21,36 @@ class TranscriptionError(RuntimeError):
     pass
 
 
+#: Task vdict2 (crhy/voxa#188 causes 2-3): the dictation final pass decodes with a
+#: wider beam than the wake/command passes, because a dictated segment decoded
+#: cold at beam 1 came out garbled in the field ("Ranch up to 13.").
+DICTATION_BEAM_SIZE = 5
+
+#: How much of the text dictated so far in this session the dictation final pass
+#: carries as context, in characters (task vdict2, trimmed to whole words).
+DICTATION_CONTEXT_CHARS = 200
+
+
+def dictation_prompt(hint: str, context: str,
+                     max_context_chars: int = DICTATION_CONTEXT_CHARS) -> str:
+    """The ``initial_prompt`` of a dictation final pass (task vdict2, issue #188).
+
+    The app/people vocabulary hint plus the last ``max_context_chars`` characters
+    of the text dictated so far in this session, trimmed to whole words - the
+    tail of the previous sentence, not a word cut in half. Each dictated segment
+    used to decode cold, which is why proper nouns and context were lost in
+    every field segment.
+    """
+    context = (context or "").strip()
+    if len(context) > max_context_chars:
+        context = context[-max_context_chars:]
+        # The cut landed mid-word: drop the partial word at the front.
+        cut = context.find(" ")
+        context = context[cut + 1:] if cut >= 0 else ""
+    parts = [part for part in ((hint or "").strip(), context) if part]
+    return " ".join(parts)
+
+
 def _cuda_compute_usable() -> bool:
     """True only when the CUDA *compute* stack (cuBLAS + cuDNN) can be loaded.
 
@@ -463,7 +493,16 @@ class WhisperService:
             pass
 
     def transcribe(self, pcm_s16le: bytes, language: str = "en", hint: str = "",
-                   hotwords: str = "") -> str:
+                   hotwords: str = "", mode: str = "command") -> str:
+        """One transcription pass. ``mode`` is the decode profile (task vdict2):
+
+        - ``"command"`` (the default, unchanged): the wake/command passes -
+          beam 1, and the wake word's hotword weight when one is given.
+        - ``"dictation"``: the final pass over a dictated segment - beam
+          :data:`DICTATION_BEAM_SIZE` and never a wake hotword; ``hint`` is
+          the :func:`dictation_prompt` the caller built (vocabulary hint plus
+          the text dictated so far), so the segment no longer decodes cold.
+        """
         if not pcm_s16le:
             return ""
         with self._lock:
@@ -476,10 +515,11 @@ class WhisperService:
 
         audio = np.frombuffer(pcm_s16le, dtype="<i2").astype(np.float32)
         audio /= 32768.0
+        dictation = mode == "dictation"
         segments, _info = model.transcribe(
             audio,
             language=language or None,
-            beam_size=1,
+            beam_size=DICTATION_BEAM_SIZE if dictation else 1,
             vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 350},
             condition_on_previous_text=False,
@@ -488,8 +528,9 @@ class WhisperService:
             # Issue #72, task v11e: bias the tiny wake model towards her own name. The wake
             # hint already carries it as initial_prompt; hotwords weights the token itself, so
             # a quiet far mic ("Boxa", "Vox") is heard as "Voxa" more often and the wake gate
-            # stops dropping the name.
-            hotwords=hotwords or None,
+            # stops dropping the name. A dictation final pass never carries the wake word
+            # (task vdict2): its bias is the dictated context in ``initial_prompt``.
+            hotwords=None if dictation else (hotwords or None),
         )
         # The generator consumes the model's work: materialize it so the confidence figures of
         # the segments we actually used can feed the barge-in hallucination guard (issue #72,
