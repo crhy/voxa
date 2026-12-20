@@ -280,6 +280,10 @@ class AudioCapture:
         # from the saved copy for this device pair, so later conversations lock instantly);
         # an epoch clears it - the app re-chirps instead of re-searching speech.
         self._echo_seed: float | None = None
+        # Issue #183: writing the seed's profile is I/O the capture thread must not pay for, so it
+        # runs on this named daemon thread (same reasoning as the DTLN build); stop() joins it so
+        # the seed always lands before the session ends.
+        self._echo_seed_worker: threading.Thread | None = None
         # Issue #72, task v11c step 3: the fitted travel from the loudspeaker to the microphone.
         # DTLN owns its internal delay but still needs the reference READ at the right place;
         # the exact lock feeds this number and _reference_window applies it.
@@ -1849,15 +1853,27 @@ class AudioCapture:
             self._delay_lock.seed_delay(self._echo_seed * REFERENCE_RATE)
 
     def _save_echo_seed(self, travel: float, prominence: float) -> None:
-        """Remember the chirp's travel for this device pair (voxa/anccal.py profile)."""
-        if not self.hearing_sink or not self.hearing_microphone:
+        """Remember the chirp's travel for this device pair (voxa/anccal.py profile).
+
+        Issue #183: this runs on the CAPTURE thread, which must not pay for the profile write's
+        disk I/O. The device pair and the resolved numbers are snapshotted here and the write
+        runs on a named daemon thread (the DTLN build's reasoning); stop() joins that thread, so
+        the seed lands before the session ends.
+        """
+        sink, source = self.hearing_sink, self.hearing_microphone
+        if not sink or not source:
             return
+        worker = threading.Thread(target=self._write_echo_seed, args=(sink, source, travel, prominence),
+                                  name="voxa-echo-seed", daemon=True)
+        self._echo_seed_worker = worker
+        worker.start()
+
+    def _write_echo_seed(self, sink: str, source: str, travel: float, prominence: float) -> None:
+        """The echo-seed profile write, off the capture thread (voxa-echo-seed)."""
         try:
-            anccal.save_echo_seed(self.hearing_sink, self.hearing_microphone,
-                                  travel * 1000.0, prominence, REFERENCE_RATE)
+            anccal.save_echo_seed(sink, source, travel * 1000.0, prominence, REFERENCE_RATE)
         except (OSError, ValueError, TypeError):
-            log.info("could not save the echo seed for %s/%s",
-                     self.hearing_sink, self.hearing_microphone)
+            log.info("could not save the echo seed for %s/%s", sink, source)
 
     @property
     def wide_anchor_ms(self) -> float | None:
@@ -2009,6 +2025,11 @@ class AudioCapture:
         return bool(self._delay_lock is not None and self._delay_lock.degraded)
 
     def stop(self) -> None:
+        # Issue #183: the echo-seed write runs off the capture thread on voxa-echo-seed; wait for
+        # it here so the profile is on disk before the session (and the hearing-profile save) ends.
+        worker, self._echo_seed_worker = self._echo_seed_worker, None
+        if worker is not None:
+            worker.join()
         self._save_hearing_profile()
         # Issue #158: halt the watcher's thread but REMEMBER the app wanted it - a restart via
         # start() re-arms it, so a transient bus error does not end device epochs for good.

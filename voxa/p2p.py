@@ -109,8 +109,11 @@ def _decoded_torrent(data: bytes) -> TorrentFields | None:
         urls = [urls]
     if not isinstance(urls, list):
         urls = []
+    # Issue #183: https-only, the same bar voxa/torrentsource.py::web_seed_urls holds: a plain
+    # http seed can be rewritten on the way to the machine and the release it stands for is
+    # published over https; a file:// entry is a local path, never a release URL.
     webseed = next(
-        (url.decode("utf-8") for url in urls if isinstance(url, bytes) and url.startswith((b"http", b"file"))),
+        (url.decode("utf-8") for url in urls if isinstance(url, bytes) and url.startswith(b"https://")),
         "",
     )
     return TorrentFields(filename, length, webseed)

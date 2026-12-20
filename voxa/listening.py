@@ -33,10 +33,19 @@ def default_path(environ: dict[str, str] | None = None) -> Path:
 
 
 def write_state(path: Path, active: bool, reason: str = "") -> None:
-    """Record the real state: when it changed and, when it did not, why."""
+    """Record the real state: when it changed and, when it did not, why.
+
+    Issue #183: the bytes go to a temporary name first, then onto the state file with
+    one atomic ``os.replace``, so a reader (VoxaTest) never sees a half-written file.
+    """
     payload = {"active": bool(active), "since": int(time.time()), "reason": str(reason or "")}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def read_state(path: Path) -> dict | None:

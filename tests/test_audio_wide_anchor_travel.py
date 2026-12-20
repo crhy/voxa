@@ -257,7 +257,11 @@ def test_a_clean_pilot_seeds_the_exact_lock_confidently_issue_72_v11d(tmp_path, 
     assert lock is not None
     assert lock.delay_confident                       # confident AT ONCE
     assert abs(lock.delay_frac + 288) <= 2
-    # stored for the pair...
+    # stored for the pair... issue #183 moved the write to the voxa-echo-seed thread, so wait
+    # for it (bounded); the assertion itself is unchanged.
+    worker = capture._echo_seed_worker
+    assert worker is not None, "a confident pilot must schedule the seed write"
+    worker.join(timeout=5.0)
     seed = anccal.echo_seed(anccal.load_profile("sinkT", "micT"), 16000)
     assert seed is not None and abs(seed + 18.0) <= 1.0
     # ...and a later conversation locks from it before its own chirp resolves

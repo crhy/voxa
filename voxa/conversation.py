@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import queue
 import re
@@ -219,6 +220,16 @@ _POLITE_OFFLINE_PHRASES = frozenset(
         "shut yourself down",
     }
 )
+
+
+def _text_digest(text: str) -> str:
+    """A short, non-revealing fingerprint of a transcript for the debug log (issue #183).
+
+    The debug log used to carry the user's own words; it now carries only the character count and
+    the first bytes of the text's sha256, enough to correlate a line across runs without putting
+    what was said on disk.
+    """
+    return f"{len(text)} chars, sha256:{hashlib.sha256(text.encode('utf-8')).hexdigest()[:8]}"
 
 
 def detect_exit_phrase(text: str, wake_word: str = "") -> str | None:
@@ -1186,7 +1197,7 @@ class ConversationController:
             self.last_filter_features = self.own_speech.features(text, protect=[self.wake_word])
             if self.own_speech.is_echo(text, protect=[self.wake_word],
                                         evidence=ev, confirmed_user=confirmed_user):
-                logging.debug("ignored her own words: %s", text)
+                logging.debug("ignored her own words: %s", _text_digest(text))
                 return None
             stripped, _share = self.own_speech.strip(text, protect=[self.wake_word],
                                                      evidence=ev, confirmed_user=confirmed_user,
@@ -1229,7 +1240,7 @@ class ConversationController:
         if epoch != self._early_epoch:
             # The utterance moved on while the tiny model read: the turn already
             # ended on its own path, so nothing here belongs to it any more.
-            logging.debug("early check landed on a stale utterance: %s", text)
+            logging.debug("early check landed on a stale utterance: %s", _text_digest(text))
             return False
         if is_complete(text, self.wake_word):
             # Issue #147 (vrel24): the acoustic verdict owns this pause. When the
@@ -1241,7 +1252,7 @@ class ConversationController:
                 self._endpoint_verdict is False
                 and detect_exit_phrase(text, self.wake_word) is None
             ):
-                logging.debug("early completion vetoed by the endpoint verdict: %s", text)
+                logging.debug("early completion vetoed by the endpoint verdict: %s", _text_digest(text))
                 return False
             self._early_text = text
             return True
