@@ -1,0 +1,7 @@
+{"time":"2026-12-10T09:00:01","heard":"Voxa, open the calculator.","route":"tool","tool":"open_app","args":{"name":"Calculator"},"ok":true,"speech":"Opening Calculator.","detail":"","ms":120,"timings":{"hear_ms":300,"route_ms":20,"act_ms":120}}
+{"time":"2026-12-10T09:00:30","heard":"what is the capital of France","route":"search","tool":"","args":{"query":"what is the capital of France"},"ok":null,"speech":"","detail":"5 results: Paris","ms":0,"timings":{"hear_ms":250,"route_ms":25}}
+{"time":"2026-12-10T09:01:00","heard":"what is the capital of France","route":"search","tool":"","args":{"query":"what is the capital of France"},"ok":null,"speech":"","detail":"5 results: Paris","ms":0,"timings":{"hear_ms":250,"route_ms":25}}
+{"time":"2026-12-10T09:02:00","heard":"open app","route":"tool","tool":"open_app","args":{"name":""},"ok":false,"speech":"","detail":"no app named","ms":15,"timings":{"hear_ms":280,"route_ms":18,"act_ms":15}}
+{"time":"2026-12-10T09:03:00","heard":"of paws","route":"model","tool":"","args":{},"ok":true,"speech":"I can't do that. I'm Voxa, and I can help with writing and planning.","detail":"","ms":450,"timings":{"hear_ms":420,"route_ms":30,"act_ms":450}}
+{"time":"2026-12-10T09:04:00","heard":"Write a poem about the sea.","route":"dictation","tool":"","args":{},"ok":true,"speech":"","detail":"","ms":0}
+{"time":"2026-12-10T09:05:00","heard":"spin the cube","route":"tool","tool":"compiz","args":{"action":"spin"},"ok":true,"speech":"Spinning.","detail":"","ms":90,"timings":{"hear_ms":300,"route_ms":15,"act_ms":90}}

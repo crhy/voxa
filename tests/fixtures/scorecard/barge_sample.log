@@ -1,0 +1,23 @@
+09:00:01.100 request heard turn_ms=320 heard='Voxa, open the calculator.' text='open the calculator.'
+09:00:01.400 speak-start path='whole-reply' conversation=True turn_ms=780 muted=True level_timer=True text='Opening Calculator.'
+09:00:05.000 reply-end calls=10 ticks=8 max_level=0.100 baseline=0.020 ref=1.450 echo=0.040 gate_opened=1 not_muted_ticks=20
+09:00:10.200 request heard turn_ms=275 heard='what is the capital of France' text='what is the capital of France'
+09:00:11.000 speak-start path='whole-reply' conversation=True turn_ms=900 muted=True level_timer=True text='The capital of France is Paris.'
+09:00:15.000 reply-end calls=12 ticks=9 max_level=0.110 baseline=0.020 ref=1.450 echo=0.041 gate_opened=1 not_muted_ticks=22
+09:00:18.300 request heard turn_ms=260 heard='And then the waves crashed upon the shore while I remembered the old days by the harbour.' text='And then the waves crashed upon the shore while I remembered the old days by the harbour.'
+09:00:22.000 request heard turn_ms=300 heard='She said the harbour was full of fish and she laughed.' text='She said the harbour was full of fish and she laughed.'
+09:00:30.400 request heard turn_ms=298 heard='Voxa, open app.' text='open app.'
+09:00:34.000 reply-end calls=5 ticks=4 max_level=0.090 baseline=0.020 ref=1.450 echo=0.039 gate_opened=1 not_muted_ticks=10
+09:01:00.500 request heard turn_ms=430 heard='Box of paws.' text='Box of paws.'
+09:01:30.600 request heard turn_ms=410 heard='Vloksa, what is the weather?' text='what is the weather?'
+09:02:00.700 request heard turn_ms=350 heard='Start dictation.' text='Start dictation.'
+09:02:00.900 speak-start path='whole-reply' conversation=True turn_ms=600 muted=True level_timer=True text='Dictating.'
+09:02:05.000 reply-end calls=6 ticks=5 max_level=0.080 baseline=0.020 ref=1.450 echo=0.038 gate_opened=1 not_muted_ticks=12
+09:02:10.800 request heard turn_ms=380 heard='Write a poem about the sea.' text='Write a poem about the sea.'
+09:02:20.900 request heard turn_ms=390 heard='And then the waves crashed upon the shore while I remembered the old days by the harbour.' text='And then the waves crashed upon the shore while I remembered the old days by the harbour.'
+09:02:30.000 request heard turn_ms=360 heard='Voxa, stop dictation.' text='stop dictation.'
+09:02:30.200 speak-start path='whole-reply' conversation=True turn_ms=500 muted=True level_timer=True text='Stopping dictation.'
+09:02:34.000 reply-end calls=6 ticks=5 max_level=0.080 baseline=0.020 ref=1.450 echo=0.038 gate_opened=1 not_muted_ticks=12
+09:05:00.100 request heard turn_ms=315 heard='Voxa, spin the cube.' text='spin the cube.'
+09:05:00.400 speak-start path='whole-reply' conversation=True turn_ms=650 muted=True level_timer=True text='Spinning.'
+09:10:00.200 request heard turn_ms=400 heard='What do you think about the election results and what they mean for the country next year?' text='What do you think about the election results and what they mean for the country next year?'
