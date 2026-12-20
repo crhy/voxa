@@ -9,6 +9,7 @@ from typing import Any
 
 from voxa.ui.avatars import get_avatar
 
+from .agent.secrets import SecretStore, default_store
 from .hardware import parse_device_id
 
 FACE_MODES = ("live", "prerendered", "still")
@@ -242,6 +243,9 @@ class Settings:
     # "show my turn log" views it and "clear my turn log" deletes it.
     turn_log: bool = False
     home_assistant_url: str = ""
+    # The long-lived access token: kept in the system keyring under
+    # "home_assistant_token" (voxa/agent/secrets.py), never written to this
+    # file (issue #176).
     home_assistant_token: str = ""
     # crhy/voxa#55: a plain .ics calendar URL the calendar_sync tool pulls events from
     # (HTTP(S) GET, stdlib urllib). Empty means sync is not set up: Voxa says how to set it
@@ -249,17 +253,20 @@ class Settings:
     # or logged in full.
     calendar_sync_url: str = ""
     # The user's own IMAP account, read hands-free by voxa/agent/mailread.py (#56).
-    # ``mail_password`` is that account's own password: ``SECRET_KEY_BASES`` in voxa/backup.py
-    # lists "password", so its value is replaced by the redaction marker in every backup.
-    # An empty triple means "mail is not set up": Voxa says so instead of connecting anywhere.
+    # ``mail_password`` is that account's own password: kept in the system keyring
+    # under "mail_password", never written to this file (issue #176). Backups that
+    # still carry it are redacted by ``SECRET_KEY_BASES`` in voxa/backup.py
+    # ("password"). An empty triple means "mail is not set up": Voxa says so
+    # and does not connect anywhere.
     mail_host: str = ""
     mail_user: str = ""
     mail_password: str = ""
     # Bitcoin exchange for issue #46 (issue #46's read-only slice: price, balance,
     # recent orders). The key must be restricted to trading with withdrawals
-    # disabled - see voxa/agent/exchange.py. ``exchange_secret`` is redacted in
-    # backups by backup.py SECRET_KEY_BASES ("secret"), and ``exchange_key``
-    # was added to that rule so the key itself is redacted too.
+    # disabled - see voxa/agent/exchange.py. ``exchange_key`` and ``exchange_secret``
+    # are kept in the system keyring ("exchange key", "exchange secret"), never
+    # written to this file (issue #176); older backups are redacted by
+    # backup.py SECRET_KEY_BASES ("secret" / "exchange_key").
     exchange_name: str = ""
     exchange_key: str = ""
     exchange_secret: str = ""
@@ -341,15 +348,29 @@ class Settings:
         return self
 
 
-class ConfigStore:
-    """Small JSON settings store using the XDG configuration directory."""
+# The Settings fields that hold credentials (issue #176). They never appear in
+# config.json: ConfigStore keeps them in the system keyring (voxa/agent/secrets.py)
+# under exactly these names and refills them into memory on load, so every
+# consumer keeps reading ``settings.<field>`` as before.
+SECRET_FIELDS = ("home_assistant_token", "mail_password", "exchange_key", "exchange_secret")
 
-    def __init__(self, path: Path | None = None) -> None:
+
+class ConfigStore:
+    """Small JSON settings store using the XDG configuration directory.
+
+    The credential fields (SECRET_FIELDS) are the one exception to "settings live
+    in this file": they are kept in the system keyring and only ever exist in
+    memory here. A config.json still carrying them in plaintext (written before
+    issue #176) is migrated to the keyring on the first load.
+    """
+
+    def __init__(self, path: Path | None = None, secrets: SecretStore | None = None) -> None:
         if path is None:
             base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
             path = base / "voxa" / "config.json"
         self.path = path
         self.legacy_path = Path.home() / ".voice_config.json"
+        self.secrets = secrets if secrets is not None else default_store()
 
     def load(self, *, migrate: bool = True) -> Settings:
         if migrate:
@@ -361,6 +382,8 @@ class ConfigStore:
             return Settings()
         if not isinstance(payload, dict):
             return Settings()
+        if migrate:
+            payload = self._migrate_secret_fields(payload)
 
         accepted = {field.name for field in fields(Settings)}
         clean: dict[str, Any] = {key: value for key, value in payload.items() if key in accepted}
@@ -405,17 +428,69 @@ class ConfigStore:
                 settings = candidate.normalized()
             except (TypeError, ValueError, AttributeError):
                 continue
+        # The credential fields live in the keyring now (issue #176): refill
+        # them into memory so every consumer keeps reading settings as before.
+        for field_name in SECRET_FIELDS:
+            value = self.secrets.lookup(field_name)
+            if value:
+                setattr(settings, field_name, value)
         return settings
 
     def save(self, settings: Settings) -> None:
         settings.normalized()
+        payload = asdict(settings)
+        # The credential fields go to the keyring, never into the file
+        # (issue #176). A machine with no keyring refuses and keeps nothing
+        # anywhere - the same refusal voxa/agent/secrets.py makes, with no
+        # plaintext fallback on disk. Forgetting one is the save_secret/
+        # forget_secret voice tools' job, not a side effect of every save.
+        for field_name in SECRET_FIELDS:
+            value = str(payload.pop(field_name, "") or "").strip()
+            if value:
+                self.secrets.store(field_name, value)
+        self._write_config_file(payload)
+
+    def _write_config_file(self, payload: dict[str, Any]) -> None:
+        """Write the settings JSON atomically, owner-only (issue #176).
+
+        The mode is set on the temporary file before the rename, so the config
+        file is never world-readable - not even between the write and the
+        rename.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = self.path.with_suffix(".tmp")
         temp_path.write_text(
-            json.dumps(asdict(settings), indent=2, sort_keys=True) + "\n",
+            json.dumps(payload, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
+        os.chmod(temp_path, 0o600)
         temp_path.replace(self.path)
+
+    def _migrate_secret_fields(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """One-time migration of the plaintext credential fields (issue #176).
+
+        A config.json written before this change carries the four credentials in
+        the clear. They move to the keyring and are stripped from the file: no
+        plaintext copy is left behind. A value that is only the backup's
+        redaction marker (restored from an archive) is not a secret and is not
+        kept. With no keyring helper on the machine nothing is persisted - the
+        values are refused, exactly like voxa/agent/secrets.py.
+        """
+        found = {name: payload.pop(name) for name in SECRET_FIELDS if name in payload}
+        if not found:
+            return payload
+        from .backup import REDACTED_MARKER  # noqa: PLC0415 - backup imports this module's graph
+
+        for field_name, value in found.items():
+            if isinstance(value, str) and value.strip() and value.strip() != REDACTED_MARKER:
+                self.secrets.store(field_name, value.strip())
+        try:
+            self._write_config_file(payload)
+        except OSError:
+            # The rewrite is best-effort: the secrets are already out of the
+            # payload and the next load tries the migration again.
+            pass
+        return payload
 
     def _migrate_legacy_file(self) -> None:
         if self.path.exists() or not self.legacy_path.exists():
@@ -423,6 +498,7 @@ class ConfigStore:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(self.legacy_path, self.path)
+            os.chmod(self.path, 0o600)
         except OSError:
             # Migration is best-effort; load() will fall back to defaults.
             return
@@ -437,6 +513,7 @@ class ConfigStore:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(old_path, self.path)
+            os.chmod(self.path, 0o600)
         except OSError:
             # Migration is best-effort; load() will fall back to defaults.
             return

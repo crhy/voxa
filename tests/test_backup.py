@@ -256,6 +256,28 @@ def test_create_verify_restore_roundtrip_unencrypted(fake_home: tuple[Path, dict
             assert name == MANIFEST_TAR_KEY or name.startswith("items/"), name
 
 
+def test_restore_writes_credential_files_owner_only(fake_home: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
+    """Issue #176: a restored file whose backup redacted secret keys is 0600.
+
+    The fake home's Voxa config carries an api_key and a ghp_ credential (both
+    redacted into the archive) and OpenCode's auth.json carries a token; those
+    come back owner-only. Configs without secrets keep 0644.
+    """
+    home, _blobs = fake_home
+    out = tmp_path / "archive.tar.gz"
+    create_backup(out, no_encrypt=True, paths=BackupPaths(home=home))
+
+    root = tmp_path / "restore"
+    root.mkdir()
+    report = restore_backup(out, destination_root=root)
+    assert report["verify_failed"] == []
+
+    assert (root / ".config" / "voxa" / "config.json").stat().st_mode & 0o777 == 0o600
+    assert (root / ".config" / "opencode" / "auth.json").stat().st_mode & 0o777 == 0o600
+    assert (root / ".ollama" / "config.json").stat().st_mode & 0o777 == 0o644
+    assert (root / ".config" / "opencode" / "opencode.json").stat().st_mode & 0o777 == 0o644
+
+
 @pytest.mark.skipif(not GPG_AVAILABLE, reason="gpg is not installed")
 def test_encrypted_roundtrip(fake_home: tuple[Path, dict[str, str]], tmp_path: Path) -> None:
     home, blobs = fake_home
