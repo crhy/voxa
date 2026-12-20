@@ -8,6 +8,7 @@ instead of keeping a copy of the secret somewhere.
 
 from __future__ import annotations
 
+import os
 import subprocess
 
 import pytest
@@ -123,21 +124,55 @@ def test_no_keyring_helper_means_no_storage(monkeypatch, tmp_path):
 
 
 def test_secret_tool_command_shape(monkeypatch):
-    calls: list[list[str]] = []
+    calls: list[tuple[list[str], str]] = []
 
-    def fake_run(command, **kwargs):
-        calls.append(list(command))
+    def fake_run(command, *, input="", **kwargs):
+        calls.append((list(command), input))
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(secrets.subprocess, "run", fake_run)
     backend = secrets.SecretToolBackend()
     assert backend.label == "secret-tool"
     assert backend.set("voxa/wifi_password", SECRET)
-    assert calls[0] == ["secret-tool", "store", "--label", "Voxa voxa/wifi_password", "voxa/wifi_password", SECRET]
+    command, stdin = calls[0]
+    assert command == [
+        "secret-tool",
+        "store",
+        "--label",
+        "Voxa voxa/wifi_password",
+        "voxa/wifi_password",
+        "voxa/wifi_password",
+    ]
+    assert SECRET not in command
+    assert stdin == SECRET
     assert backend.get("voxa/wifi_password") == ""
-    assert calls[1] == ["secret-tool", "lookup", "voxa/wifi_password"]
+    assert calls[1] == (["secret-tool", "lookup", "voxa/wifi_password", "voxa/wifi_password"], "")
     assert backend.delete("voxa/wifi_password")
-    assert calls[2] == ["secret-tool", "delete", "voxa/wifi_password"]
+    assert calls[2] == (["secret-tool", "clear", "voxa/wifi_password", "voxa/wifi_password"], "")
+
+
+def test_secret_tool_never_puts_the_value_on_the_command_line(tmp_path, monkeypatch):
+    """#172 regression, through the real subprocess plumbing: a fake secret-tool
+    records what ps would show (argv) and what arrives on stdin. The canary may
+    only ever ride stdin."""
+    canary = "canary-do-not-leak-9f3a"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    argv_file = tmp_path / "argv.txt"
+    stdin_file = tmp_path / "stdin.txt"
+    shim = bin_dir / "secret-tool"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$@" > "{argv_file}"\n'
+        f'cat > "{stdin_file}"\n'
+    )
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("VOXA_SIMULATE_ACTIONS", raising=False)
+    backend = secrets.SecretToolBackend()
+    assert backend.set("voxa/canary", canary)
+    assert canary not in argv_file.read_text(encoding="utf-8")
+    assert stdin_file.read_text(encoding="utf-8") == canary
 
 
 def test_keyring_cli_takes_the_value_on_stdin(monkeypatch):
