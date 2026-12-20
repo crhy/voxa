@@ -746,3 +746,102 @@ def test_the_blank_reference_window_log_is_rate_limited(monkeypatch) -> None:
     assert len(blank_lines) == 1  # one line, not one per chunk (the old figure: ~60/s)
     assert cap._blank_log_suppressed == 99  # 2 blank windows per chunk x 50 chunks - 1 logged
     assert canceller.calls == 0  # a blank reference is silence: the canceller is never fed a lie
+
+
+def test_a_failed_residual_mask_is_rebuilt_for_the_next_turn() -> None:
+    """Issue #170: a mask failure used to disable the residual stage for the WHOLE session,
+    until an epoch/mode change. It now degrades that turn only: the stage stays down for the
+    rest of the failed turn - not one retry inside it, which a deterministic failure would
+    turn into a rebuild/raise/warn every frame - and the next turn of hers gets a fresh mask."""
+    from voxa.refmask import LockedResidualMask
+    from voxa.timeline import RenderTimeline
+
+    clock = _FakeClock()
+    cap = AudioCapture()
+    cap.set_echo_mode("voxa")
+    cap.use_own_reference(RenderTimeline(sample_rate=audio_mod.REFERENCE_RATE, clock=clock))
+    assert isinstance(cap._residual_mask, LockedResidualMask)
+
+    class BrokenMask:
+        def set_running_erle(self, _erle_db: float) -> None:
+            return None
+
+        def process(self, _out, _ref):
+            raise RuntimeError("model exploded")
+
+    cap._residual_mask = BrokenMask()
+    cleaned = _mic_chunk(3)
+    ref = np.zeros(int(0.02 * audio_mod.REFERENCE_RATE), dtype=np.float64)
+    timeline = cap.timeline
+    assert timeline is not None
+
+    # Her reply is live: the broken mask fails, the stage hands the canceller's bytes back and
+    # goes down for the rest of THIS turn.
+    timeline.open_turn(now=clock.now)
+    assert cap._residual_stage(cleaned, cleaned, ref) == cleaned
+    assert cap._residual_mask is None
+    assert cap._residual_retry is True
+    # The same turn never retries: the mask stays down until a DIFFERENT turn opens.
+    assert cap._residual_stage(cleaned, cleaned, ref) == cleaned
+    assert cap._residual_mask is None
+
+    # The next turn of hers: the stage rebuilds a fresh mask and works again.
+    clock.now += 0.1
+    timeline.open_turn()
+    out = cap._residual_stage(cleaned, cleaned, ref)
+    assert isinstance(cap._residual_mask, LockedResidualMask)
+    assert len(out) == len(cleaned)  # the rebuilt stage still returns exactly len(chunk) bytes
+
+
+def test_a_reference_pipeline_that_will_not_start_reports_through_on_error() -> None:
+    """Issue #165: _start_reference ignored the set_state(PLAYING) result and held the pipeline
+    as if it were live, so the canceller could run with zero/stale reference while the app
+    believed cancellation was active. A failed start now surfaces through on_error and keeps no
+    half-dead reference pipeline; a start that succeeds still keeps it."""
+    errors: list[str] = []
+    state = {"fail": True}
+
+    class Element:
+        def set_property(self, *_args) -> None:
+            return None
+
+        def find_property(self, _key):
+            return object()
+
+        def connect(self, *_args, **_kwargs) -> bool:
+            return True
+
+        def link(self, _other) -> bool:
+            return True
+
+    class Pipeline:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def add(self, _element) -> None:
+            return None
+
+        def set_state(self, _state) -> int:
+            return 0 if state["fail"] else 1  # FAILURE, else SUCCESS
+
+    def fake_gst():
+        return types.SimpleNamespace(
+            ElementFactory=types.SimpleNamespace(make=lambda _name: Element()),
+            Caps=types.SimpleNamespace(from_string=lambda _caps: None),
+            Pipeline=types.SimpleNamespace(new=Pipeline),
+            State=types.SimpleNamespace(PLAYING="playing", NULL="null"),
+            StateChangeReturn=types.SimpleNamespace(SUCCESS=1, ASYNC=2, NO_PREROLL=3, FAILURE=0),
+            SECOND=1000,
+        )
+
+    cap = AudioCapture()
+    cap._on_error = errors.append
+    cap.reference_source = "alsa_output.monitor"
+    cap._start_reference(fake_gst())
+    assert cap._ref_pipeline is None
+    assert len(errors) == 1 and "echo reference unavailable" in errors[0]
+
+    state["fail"] = False
+    cap._start_reference(fake_gst())
+    assert cap._ref_pipeline is not None  # the guard does not over-correct: a live start is kept
+    assert len(errors) == 1

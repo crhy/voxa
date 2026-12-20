@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 
 import pytest
@@ -79,16 +80,33 @@ def test_call_returns_handler_result():
     assert result.speech == "Opening open_url."
 
 
-def test_call_handler_exception():
+def test_call_handler_exception(caplog):
+    """Issue #175: a failed tool names its reason - the exception in the log, a short
+    sanitized reason in the spoken failure - and the ARGS stay out of both."""
     def boom(args):
         raise RuntimeError("kaboom")
+
+    registry = ToolRegistry()
+    registry.register(_tool("open_url", handler=boom))
+    with caplog.at_level(logging.WARNING):
+        result = registry.call("open_url", {"url": "x"})
+    assert result.ok is False
+    assert result.speech == "That didn't work: kaboom."
+    assert result.detail == "kaboom"
+    assert any("open_url" in record.message and "kaboom" in record.message
+               for record in caplog.records)
+
+
+def test_call_handler_exception_without_a_message():
+    def boom(args):
+        raise RuntimeError()
 
     registry = ToolRegistry()
     registry.register(_tool("open_url", handler=boom))
     result = registry.call("open_url", {"url": "x"})
     assert result.ok is False
     assert result.speech == "That didn't work."
-    assert result.detail == "kaboom"
+    assert result.detail == ""
 
 
 def test_call_unknown_tool_raises():

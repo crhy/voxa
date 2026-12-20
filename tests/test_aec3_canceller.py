@@ -5,6 +5,7 @@ Voxa's own playback branch) is checked against fake element factories, the way
 tests/test_audio_webrtc.py checks the capture pipeline.
 """
 
+import logging
 import types
 
 import numpy as np
@@ -100,6 +101,41 @@ def test_a_frame_aec3_makes_loud_is_passed_through_raw():
         out = canceller.process(mic, ref)
         assert canceller.guard_frames > 0
         assert np.allclose(out[:160], mic[:160])
+    finally:
+        canceller.close()
+
+
+@needs_aec3
+def test_a_guard_frame_is_named_in_the_log_once_and_counted(caplog):
+    """Issue #170: a frame AEC3 can not take used to pass raw with nothing in the log - a
+    broken backend handed the microphone through forever, silently. The guard now names the
+    failure at WARNING, rate-limited so a per-frame failure can not flood, with the running
+    count riding along; the raw frame still goes on (a guard frame is never a dropout)."""
+    mic, ref = _echo_pair(seconds=0.5)
+    canceller = Aec3Canceller()
+    try:
+        def boom(_near, _far):
+            raise RuntimeError("backend died")
+
+        canceller._impl = types.SimpleNamespace(process=boom)
+        with caplog.at_level(logging.WARNING):
+            out = canceller.process(mic, ref)
+        assert np.allclose(out[:160], mic[:160])  # the microphone is handed through raw
+        assert canceller.guard_frames == len(mic) // 160  # every frame was a guard frame
+        warns = [r for r in caplog.records if "AEC3 guard frame" in r.message]
+        assert len(warns) == 1  # one warn for the whole stream, not one per frame
+        assert "backend died" in warns[0].message
+
+        # A wrong-size output is the same degradation: counted, and still not re-warned
+        # inside the rate-limit window.
+        canceller._impl = types.SimpleNamespace(
+            process=lambda _near, _far: np.full(80, 0.5, dtype=np.float32))
+        before = canceller.guard_frames
+        with caplog.at_level(logging.WARNING):
+            out = canceller.process(mic, ref)
+        assert canceller.guard_frames > before
+        assert np.allclose(out[:160], mic[:160])
+        assert len([r for r in caplog.records if "AEC3 guard frame" in r.message]) == 1
     finally:
         canceller.close()
 

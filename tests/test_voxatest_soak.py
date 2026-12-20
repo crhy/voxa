@@ -602,13 +602,14 @@ def test_the_capture_logs_the_warning_when_the_test_voice_cannot_be_excluded(cap
             return None
 
         def set_state(self, _state):
-            return "ok"
+            return 1  # SUCCESS - the reference pipeline really did start
 
     gst = types.SimpleNamespace(
         ElementFactory=types.SimpleNamespace(make=lambda name: Element(name)),
         Caps=types.SimpleNamespace(from_string=lambda _caps: None),
         Pipeline=types.SimpleNamespace(new=lambda name: Pipeline(name)),
         State=types.SimpleNamespace(PLAYING="playing"),
+        StateChangeReturn=types.SimpleNamespace(SUCCESS=1, ASYNC=2, NO_PREROLL=3, FAILURE=0),
         SECOND=1000,
     )
     capture = AudioCapture()
@@ -653,7 +654,7 @@ def test_the_capture_moves_to_the_narrow_source_the_policy_chose():
             return None
 
         def set_state(self, _state):
-            return "ok"
+            return 1  # SUCCESS - the reference pipeline really did start
 
     made: list[Element] = []
     gst = types.SimpleNamespace(
@@ -661,6 +662,7 @@ def test_the_capture_moves_to_the_narrow_source_the_policy_chose():
         Caps=types.SimpleNamespace(from_string=lambda _caps: None),
         Pipeline=types.SimpleNamespace(new=lambda name: Pipeline(name)),
         State=types.SimpleNamespace(PLAYING="playing"),
+        StateChangeReturn=types.SimpleNamespace(SUCCESS=1, ASYNC=2, NO_PREROLL=3, FAILURE=0),
         SECOND=1000,
     )
     capture = AudioCapture()
