@@ -33,6 +33,7 @@ from voxa.audio import AudioDevice  # noqa: E402
 from voxa.conversation import ConversationController  # noqa: E402
 from voxa.dictation import SpeechSegmenter  # noqa: E402
 from voxa.endpoint import EndpointPolicy  # noqa: E402
+from voxa.livedictation import LiveDictation  # noqa: E402
 from voxa.ui.state import AssistantState  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -729,3 +730,87 @@ def test_the_early_check_waits_for_a_patient_endpoint_trigger() -> None:
     )
     assert order == ["probe", "early"], order
     assert cut is not None and cut >= 0.35, f"the early check ran before the probe at {cut} s"
+
+
+class _TypingScreen:
+    """What a focused text field would show, for the live-dictation typing tests."""
+
+    def __init__(self) -> None:
+        self.text = ""
+
+    def type(self, s: str) -> None:
+        self.text += s
+
+    def erase(self, n: int) -> None:
+        self.text = self.text[:-n] if n else self.text
+
+
+class _TimesOutOnceTyper:
+    """Stands in for xdotool (issue #174): the first run longer than ``ok_up_to``
+    characters times out after landing ``lands`` of them - a timed-out ``xdotool type``
+    leaves part of its text on screen - and every later run lands in full."""
+
+    def __init__(self, screen: _TypingScreen, ok_up_to: int = 24, lands: int = 10) -> None:
+        self.screen = screen
+        self.ok_up_to = ok_up_to
+        self.lands = lands
+        self.timed_out = False
+
+    def __call__(self, text: str) -> None:
+        if not self.timed_out and len(text) > self.ok_up_to:
+            self.timed_out = True
+            self.screen.type(text[: self.lands])
+            raise TimeoutError("xdotool type timed out mid-chunk")
+        self.screen.type(text)
+
+
+def test_a_timeout_mid_chunk_does_not_duplicate_on_the_next_pass() -> None:
+    """Issue #174: a timed-out xdotool type left ``typed`` stale, so the next pass
+    re-typed what was already on screen ("the quick the quick "). With chunked typing
+    the failed chunk still counts as landed, so the next pass types only the new tail."""
+    screen = _TypingScreen()
+    live = LiveDictation(_TimesOutOnceTyper(screen), screen.erase)
+    live.partial("the quick brown fox jumps")            # first pass: nothing agreed yet
+    with pytest.raises(TimeoutError):
+        live.partial("the quick brown fox jumps over")   # second pass times out mid-chunk
+    live.partial("the quick brown fox jumps over the lazy dog")
+    assert screen.text.count("the quick") == 1, screen.text
+    assert screen.text.endswith("over "), screen.text
+
+
+def test_a_final_that_fails_still_resets_the_state() -> None:
+    """Issue #174: a failed correction used to skip the reset, so the next utterance
+    dictated from a stale ``typed``. The reset now runs in a finally even when the
+    correction raises; the failure still surfaces once."""
+    screen = _TypingScreen()
+    calls = {"n": 0}
+
+    def typer(text: str) -> None:
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise RuntimeError("xdotool died")
+        screen.type(text)
+
+    live = LiveDictation(typer, screen.erase)
+    live.partial("hello world")
+    live.partial("hello world again")
+    assert live.typed == "hello world "
+    with pytest.raises(RuntimeError):
+        live.final("hello world again.")
+    assert live.typed == ""
+    assert live._previous == []
+
+
+def test_a_final_after_a_timeout_rebuilds_the_sentence_once() -> None:
+    """Issue #174: the timed-out chunk may be missing its tail on screen, so the final
+    pass erases the whole session footprint and retypes the corrected sentence once -
+    the screen ends exactly at the final text, with no duplicate and no permanent gap."""
+    screen = _TypingScreen()
+    live = LiveDictation(_TimesOutOnceTyper(screen), screen.erase)
+    live.partial("the quick brown fox jumps")
+    with pytest.raises(TimeoutError):
+        live.partial("the quick brown fox jumps over")
+    live.partial("the quick brown fox jumps over the lazy dog")
+    result = live.final("the quick brown fox jumps over the lazy dog and kept going")
+    assert screen.text == result
+    assert screen.text == "the quick brown fox jumps over the lazy dog and kept going "
