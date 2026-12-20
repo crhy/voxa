@@ -489,14 +489,18 @@ class AiServerManager:
                     # card with the most free VRAM when a small brain fits there;
                     # when the cards are read but cannot hold it, keep task vx04's
                     # CPU path (no GPU layers). No readable card at all changes
-                    # nothing, exactly as before.
+                    # nothing, exactly as before. Task vdict6 (crhy/voxa#188):
+                    # the card handed over is an NVIDIA one and the number is
+                    # its CUDA ordinal - the mixed listing's position is not a
+                    # number CUDA has, and on the field laptop the old code
+                    # pointed Ollama at the AMD iGPU's place in the list.
                     cards = hardware.detect_gpu_devices()
                     if cards:
-                        index = hardware.card_with_most_free_vram(cards)
-                        if index is not None and hardware.small_brain_on_gpu(
+                        picked = hardware.cuda_card_with_most_free_vram(cards)
+                        if picked is not None and hardware.small_brain_on_gpu(
                             hardware.SMALL_BRAIN_DEFAULT_BYTES, hardware.free_gpu_vram_bytes(cards)
                         ):
-                            env_overrides["CUDA_VISIBLE_DEVICES"] = str(index)
+                            env_overrides["CUDA_VISIBLE_DEVICES"] = str(picked[0])
                             # nvidia-smi numbers cards by PCI bus; CUDA, unless told, fastest first.
                             env_overrides["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
                         else:
@@ -526,9 +530,11 @@ class AiServerManager:
             # (the card is not named with --device in "auto", so renumbering the
             # view is safe). When no card has room, offload is False and the
             # layers come off below (-ngl 0): vx04's CPU path, no card variable.
-            index = hardware.card_with_most_free_vram()
-            if index is not None:
-                env_overrides = {"CUDA_VISIBLE_DEVICES": str(index), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
+            # Task vdict6 (crhy/voxa#188): the card is an NVIDIA one and the
+            # number its CUDA ordinal - the mixed listing's position is not.
+            picked = hardware.cuda_card_with_most_free_vram()
+            if picked is not None:
+                env_overrides = {"CUDA_VISIBLE_DEVICES": str(picked[0]), "CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
 
         bundled = engine.bundled_server()
         if bundled is not None:
@@ -696,7 +702,9 @@ class AiServerManager:
         kind, index = card
         if kind == "cpu":
             return hardware.card_label(None)
-        device = next((item for item in hardware.detect_gpu_devices() if str(item.index) == index), None)
+        # The index is a backend ordinal (task vdict6), which on a mixed
+        # listing is not the card's position; find_card translates it back.
+        device = hardware.find_card(hardware.detect_gpu_devices(), index)
         return hardware.card_label(device) if device is not None else f"GPU {index}"
 
     def _memory_message(self, old: tuple[str, str] | None, wanted: tuple[str, str] | None) -> str:
