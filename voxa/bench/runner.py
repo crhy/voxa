@@ -247,6 +247,10 @@ class ClipRunner:
         model_path = smart_turn_model_path(self.settings.smart_turn_model, data_root)
         self._smart_turn = SmartTurn.shared(model_path) if model_path else None
         self._endpoint_policy = EndpointPolicy(self.settings.endpoint_patience)
+        # Issue #147 (vrel24): the acoustic endpoint verdict for the pause in
+        # progress, cached by _endpoint_probe; _early_check mirrors the live
+        # controller's veto of a transcript-only "complete" answer.
+        self._endpoint_verdict: bool | None = None
         self.events: list[dict] = []
         self._now = 0.0
         self._frame = -1
@@ -1742,7 +1746,14 @@ class ClipRunner:
         text = self.conversation._filter_own_speech(heard["text"])
         if text is None:
             return False
-        return bool(is_complete(text, self.wake_word))
+        if is_complete(text, self.wake_word):
+            # Issue #147 (vrel24): the live controller's veto, mirrored - a
+            # transcript that reads complete must not cut a turn Smart Turn
+            # says is unfinished; stop/cancel/goodbye stay exempt.
+            if self._endpoint_verdict is False and detect_exit_phrase(text, self.wake_word) is None:
+                return False
+            return True
+        return False
 
     def _endpoint_probe(self, segment: bytes) -> bool | None:
         """Roadmap task 9: Smart Turn v3.1 over the WHOLE turn heard so far, then
@@ -1758,13 +1769,18 @@ class ClipRunner:
         capped). The model probability is never retuned (f136 measured that wall).
         No weights, no verdict: the pause rule the app already had.
         """
+        # Issue #147 (vrel24): every verdict is cached for the pause it was
+        # read on, exactly like the live controller.
+        self._endpoint_verdict = None
         if self._smart_turn is None:
             return None
         prob = self._smart_turn.probability(segment)
         complete = prob is not None and prob > 0.5
         if not complete:
             self.emit("endpoint-probe", complete=False, prob=None if prob is None else round(prob, 3))
-            return False if prob is not None else None
+            verdict = False if prob is not None else None
+            self._endpoint_verdict = verdict
+            return verdict
         heard = self.asr.transcribe_words(segment, f"{self.wake_word.strip().capitalize()}.")
         dangling = ends_dangling(heard["text"])
         model_verdict = not dangling
@@ -1778,6 +1794,7 @@ class ClipRunner:
                   text=heard["text"], dangling=dangling,
                   model_complete=model_verdict, joint_suspect=joint_suspect,
                   more_speech_arriving=more_speech_arriving)
+        self._endpoint_verdict = verdict
         return verdict
 
     def _more_speech_arriving(self) -> bool:

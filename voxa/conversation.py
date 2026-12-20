@@ -561,6 +561,11 @@ class ConversationController:
         # Set when _early_check already fired on_woken for a bare wake word at the
         # early pause, so _run does not acknowledge the same wake word twice.
         self._woken_early = False
+        # Issue #147 (vrel24): the acoustic endpoint verdict for the pause in
+        # progress, cached by _endpoint_probe and read by _early_check: a
+        # transcript that looks complete must not cut a turn Smart Turn says
+        # is unfinished. None = no verdict this pause.
+        self._endpoint_verdict: bool | None = None
         # Vocabulary hint for prompt transcription, built off the listening
         # thread at start so it never blocks the mic (see _build_prompt_hint).
         self._prompt_hint = ""
@@ -900,6 +905,9 @@ class ConversationController:
     def _next_segment(self, idle_timeout_seconds: float | None) -> bytes | None:
         self._early_text = None
         self._woken_early = False
+        # Issue #147 (vrel24): the verdict belongs to the utterance about to
+        # start; one from the previous utterance must not veto its early check.
+        self._endpoint_verdict = None
         # issue #148 (vrel22): the slow-machine skip and the wake-transcript cache belong
         # to the turn about to start; a verdict or a transcript from the previous utterance
         # must not carry over.
@@ -1099,6 +1107,10 @@ class ConversationController:
         on the shipped joint suspect / turn state / still-arriving speech, without
         ever retuning the model probability.
         """
+        # Issue #147 (vrel24): every verdict this probe gives is cached for the
+        # pause it was read on; _early_check vetoes a transcript-only "complete"
+        # answer when the cached verdict is False.
+        self._endpoint_verdict = None
         if self._smart_turn is None:
             return None
         # Issue #148 (vrel22): on a machine already behind, the probe is an optional pass;
@@ -1107,6 +1119,7 @@ class ConversationController:
             return None
         complete = self._smart_turn.is_complete(segment)
         if complete is not True:
+            self._endpoint_verdict = complete
             return complete
         try:
             text = self.wake_whisper.transcribe(segment, self.language,
@@ -1114,16 +1127,19 @@ class ConversationController:
                                                 self.wake_word.strip().capitalize())
         except Exception as exc:  # noqa: BLE001 - a probe must not lose the turn
             logging.debug("endpoint probe transcript failed: %s", exc)
+            self._endpoint_verdict = True
             return True
         # Issue #148 (vrel22): the early check reads this same turn with this same wake
         # route; hand the transcript over so the early check does not pay for it twice.
         with self._wake_transcript_lock:
             self._wake_transcript_cache = (segment, text)
         model_verdict = not ends_dangling(text)
-        return arbitrate_endpoint(model_verdict,
-                                  joint_suspect=self._joint_suspect,
-                                  turn_suspect=self._turn_suspect,
-                                  more_speech_arriving=self._more_speech_arriving)
+        verdict = arbitrate_endpoint(model_verdict,
+                                     joint_suspect=self._joint_suspect,
+                                     turn_suspect=self._turn_suspect,
+                                     more_speech_arriving=self._more_speech_arriving)
+        self._endpoint_verdict = verdict
+        return verdict
 
     def _voice_check(self, pcm: bytes, level: float) -> bool:
         """Detector verdict for one chunk; falls back to the loudness rule on error.
@@ -1216,6 +1232,17 @@ class ConversationController:
             logging.debug("early check landed on a stale utterance: %s", text)
             return False
         if is_complete(text, self.wake_word):
+            # Issue #147 (vrel24): the acoustic verdict owns this pause. When the
+            # endpoint probe said the turn is NOT finished, a transcript that
+            # reads as complete is a mid-sentence pause: keep the turn open for
+            # the speaker to resume. The user's own way out - stop, cancel,
+            # goodbye - stays exempt and must never wait for the pause floor.
+            if (
+                self._endpoint_verdict is False
+                and detect_exit_phrase(text, self.wake_word) is None
+            ):
+                logging.debug("early completion vetoed by the endpoint verdict: %s", text)
+                return False
             self._early_text = text
             return True
         # A bare wake word (exact, not fuzzy) heard at the early pause: acknowledge now so the

@@ -175,11 +175,45 @@ class SpeechSegmenter:
         pause_floor = max(self.silence_seconds, TRAILING_PAD_SECONDS)
         silence = now - self.last_voice
         if (
+            self.endpoint_probe is not None
+            and self.heard_voice
+            and duration >= min_content
+            and not self._probe_checked
+            and silence >= getattr(self.endpoint_policy, "trigger_seconds", 0.25)
+        ):
+            # Roadmap task 9: one probe per pause, on the WHOLE turn heard so
+            # far. True ends it at the minimum silence floor; False keeps the
+            # turn open for the speaker to resume, bounded by the cap; None
+            # (no model, model failure) keeps the pause rule the app had.
+            # issue #147 (vrel24): the probe runs BEFORE the early check below,
+            # so the acoustic verdict for this pause always exists by the time
+            # the text-based early completion decides - a mid-sentence pause is
+            # never cut on transcript completeness alone.
+            self._probe_checked = True
+            try:
+                verdict = self.endpoint_probe(bytes(self.segment))
+            except Exception as exc:  # noqa: BLE001 - an endpoint probe must not lose the turn
+                logging.debug("endpoint probe failed: %s", exc)
+                verdict = None
+            if verdict is True:
+                self._probe_floor = max(getattr(self.endpoint_policy, "complete_seconds", 0.5),
+                                        TRAILING_PAD_SECONDS)
+            elif verdict is False:
+                self._probe_floor = min(getattr(self.endpoint_policy, "incomplete_wait_seconds", 2.0),
+                                        getattr(self.endpoint_policy, "cap_seconds", 3.0))
+            else:
+                self._probe_floor = None
+        if (
             self.early_check is not None
             and self.early_silence_seconds is not None
             and self.heard_voice
             and duration >= min_content
             and not self.early_checked
+            # issue #147 (vrel24): with an endpoint probe wired, the early check
+            # waits until this pause's acoustic verdict has been read. A patient
+            # endpoint trigger can sit past the early floor; cutting on the text
+            # before the probe ran would hide exactly the mid-sentence case.
+            and (self.endpoint_probe is None or self._probe_checked)
             and silence >= early_floor
         ):
             self.early_checked = True
@@ -229,31 +263,6 @@ class SpeechSegmenter:
                 self.pause_transcribe(bytes(self.segment))
             except Exception:  # noqa: BLE001 - the pause rules must not break on a hook
                 logging.debug("pause transcribe hook failed", exc_info=True)
-        if (
-            self.endpoint_probe is not None
-            and self.heard_voice
-            and duration >= min_content
-            and not self._probe_checked
-            and silence >= getattr(self.endpoint_policy, "trigger_seconds", 0.25)
-        ):
-            # Roadmap task 9: one probe per pause, on the WHOLE turn heard so
-            # far. True ends it at the minimum silence floor; False keeps the
-            # turn open for the speaker to resume, bounded by the cap; None
-            # (no model, model failure) keeps the pause rule the app had.
-            self._probe_checked = True
-            try:
-                verdict = self.endpoint_probe(bytes(self.segment))
-            except Exception as exc:  # noqa: BLE001 - an endpoint probe must not lose the turn
-                logging.debug("endpoint probe failed: %s", exc)
-                verdict = None
-            if verdict is True:
-                self._probe_floor = max(getattr(self.endpoint_policy, "complete_seconds", 0.5),
-                                        TRAILING_PAD_SECONDS)
-            elif verdict is False:
-                self._probe_floor = min(getattr(self.endpoint_policy, "incomplete_wait_seconds", 2.0),
-                                        getattr(self.endpoint_policy, "cap_seconds", 3.0))
-            else:
-                self._probe_floor = None
         if self._probe_floor is not None:
             pause_floor = self._probe_floor
         pause_ready = (
