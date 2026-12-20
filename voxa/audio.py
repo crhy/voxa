@@ -31,6 +31,16 @@ Gst: Any = None  # Initialized lazily so importing this module needs no GStreame
 
 log = logging.getLogger("voxa.audio")
 
+# Task vdict8 (issue #188): how much raw microphone audio is kept while the echo chain sleeps
+# (idle listening: no reply of hers is being rendered and no pilot chirp is resolving), so the
+# waking chain gets the reply's first syllable - and the user's audio right before it - with the
+# wake. Half a second of 16 kHz mono is ~16 kB, and it is flushed once per wake.
+PREROLL_SECONDS = 0.5
+
+# Issue #165: a blank reference window is a diagnostic, not news - log it at most this often,
+# never per chunk at INFO.
+BLANK_WINDOW_LOG_SECONDS = 5.0
+
 
 def _ensure_gstreamer() -> Any:
     """The GStreamer module, or None when PyGObject is not installed here (never raises, so a
@@ -341,6 +351,18 @@ class AudioCapture:
         self.hearing_profile_stale = False
         self.hearing_needs_calibration = False
         self.hearing_level = 0.0
+        # Task vdict8 (issue #188 step 2): the echo chain (canceller + alignment + reference
+        # window) runs only while there is something to cancel - her reply being rendered (the
+        # timeline's turn, live through the echo tail) or a pilot chirp still resolving. Idle,
+        # the capture path keeps the mic counter moving and buffers raw chunks in _preroll for
+        # the waking chain; _echo_chain_live marks whether the chain is awake now, so a wake
+        # flushes the pre-roll exactly once.
+        self._preroll: deque[tuple[bytes, float]] = deque()
+        self._preroll_samples = 0
+        self._echo_chain_live = False
+        # Issue #165: the blank reference window log is rate-limited, never per chunk.
+        self._last_blank_log = 0.0
+        self._blank_log_suppressed = 0
 
     def list_devices(self) -> list[AudioDevice]:
         gst = _ensure_gstreamer()
@@ -456,6 +478,11 @@ class AudioCapture:
         # Both counters start together now that the microphone is actually playing.
         self._mic_counter = 0
         self._ref_anchor = None
+        # Task vdict8 (issue #188): a fresh session starts with an empty pre-roll and a sleeping
+        # chain - the old session's buffered audio belongs to its own epoch, not this one.
+        self._preroll.clear()
+        self._preroll_samples = 0
+        self._echo_chain_live = False
         self._canceller_enabled = True
         self._canceller_logged = False
         self._canceller_failures = 0
@@ -684,6 +711,12 @@ class AudioCapture:
             self._pilot = None
             self._pilot_prominence = None
             self._anchor_ms = None
+            # Task vdict8 (issue #188): the epoch is a new acoustic path - the pre-roll buffered
+            # under the old one says nothing about this one, and the chain sleeps until the new
+            # path's pilot chirp or reply wakes it.
+            self._preroll.clear()
+            self._preroll_samples = 0
+            self._echo_chain_live = False
             # 4. The recovery window (handoff 6.2): no automatic commands from unqualified audio.
             self._recovery_until = time.monotonic() + self.tuning.recovery_s
         # Task v11d (rhY's 21:48 note): on EVERY epoch/device change the app should re-play
@@ -1080,6 +1113,67 @@ class AudioCapture:
         """
         return self._ref_level
 
+    def _echo_chain_needed(self) -> bool:
+        """Task vdict8 (issue #188 step 2): does THIS chunk need the full echo chain?
+
+        The chain - the canceller, the GCC-PHAT alignment and the reference window - only does
+        work while there is something to cancel: her reply being rendered (the timeline's turn,
+        which stays live through the echo tail) or the pilot chirp still resolving. Idle
+        listening has no reference to subtract, so the chain sleeps and the capture path runs
+        the cheap level/VAD pass. The monitor reference (``reference_source``) is a live stream -
+        the computer's own playback, not necessarily her reply - so with one the chain never
+        sleeps.
+        """
+        if self.canceller is None or not self._canceller_enabled:
+            return False
+        if self.timeline is None:
+            return True  # the monitor ring is a live reference stream: it owns every chunk
+        if self._pilot is not None and not self._pilot["done"]:
+            return True  # the chirp is still being resolved: its pair must be collected
+        return bool(self.timeline.turn_is_live())
+
+    def _idle_chunk(self, pcm: bytes) -> bytes:
+        """Task vdict8 step 2: the cheap path while the echo chain sleeps.
+
+        The mic counter keeps moving (so the reference alignment stays continuous when the chain
+        wakes), the raw chunk is buffered for the pre-roll, and the raw bytes pass straight
+        through to the app: the wake-word/VAD path runs on the raw microphone anyway, and idle
+        has no reply of hers to cancel. This is the whole idle cost of the capture path - a
+        counter, a bounded buffer, and the numpy reductions the app does regardless.
+        """
+        self._mic_counter += len(pcm) // 2
+        if self._last_arrival is not None:
+            self._preroll.append((pcm, self._last_arrival))
+            self._preroll_samples += len(pcm) // 2
+            cap = int(PREROLL_SECONDS * REFERENCE_RATE)
+            while self._preroll_samples > cap and self._preroll:
+                old, _arrival = self._preroll.popleft()
+                self._preroll_samples -= len(old) // 2
+        return pcm
+
+    def _flush_preroll(self) -> list[tuple[bytes, float]]:
+        """Task vdict8 step 2: hand the pre-roll to the waking echo chain.
+
+        Every buffered chunk goes through the same per-chunk path the live chain runs, at its
+        own arrival time, so the canceller's state, the alignment pair and the joint frames the
+        hearing worker reads are continuous from before the first syllable: the wake does not
+        eat the start of the turn. The cleaned chunks and their levels are RETURNED, not
+        delivered here - the app callbacks run outside the epoch lock, as always.
+        """
+        buffered = list(self._preroll)
+        self._preroll.clear()
+        self._preroll_samples = 0
+        live_arrival = self._last_arrival
+        delivered: list[tuple[bytes, float]] = []
+        for pcm, arrival in buffered:
+            self._last_arrival = arrival
+            if self.canceller is not None and self._canceller_enabled:
+                self._maybe_estimate_delay(pcm)
+            cleaned = self._mix_or_passthrough(pcm)
+            delivered.append((cleaned, self._rms(cleaned)))
+        self._last_arrival = live_arrival
+        return delivered
+
     def _on_sample(self, sink, on_level):
         gst = _ensure_gstreamer()
         sample = sink.emit("pull-sample")
@@ -1102,13 +1196,26 @@ class AudioCapture:
         # the swap (begin_epoch -> _publish_canceller) takes the same lock. A chunk never sees a
         # None or closed canceller, and never mixes the old canceller with the new epoch's
         # flushed reference. The app callbacks below run OUTSIDE the lock: they are the app's.
+        # Task vdict8 (issue #188): the echo chain runs only while there is something to cancel;
+        # idle, the chunk takes the cheap path and the pre-roll wakes with the chain.
         with self._epoch_lock:
-            if self.canceller is not None and self._canceller_enabled:
-                self._maybe_estimate_delay(pcm)
-            pcm = self._mix_or_passthrough(pcm)
+            flushed: list[tuple[bytes, float]] = []
+            if self._echo_chain_needed():
+                if not self._echo_chain_live:
+                    self._echo_chain_live = True
+                    flushed = self._flush_preroll()
+                if self.canceller is not None and self._canceller_enabled:
+                    self._maybe_estimate_delay(pcm)
+                pcm = self._mix_or_passthrough(pcm)
+            else:
+                self._echo_chain_live = False
+                pcm = self._idle_chunk(pcm)
 
         level = self._rms(pcm)
         try:
+            for pre_pcm, pre_level in flushed:
+                if self._on_audio is not None:
+                    self._on_audio(pre_pcm, pre_level)
             if self._on_audio is not None:
                 self._on_audio(pcm, level)
             now = time.monotonic()
@@ -1138,12 +1245,21 @@ class AudioCapture:
             window = self.timeline.reference_window(mic_start=mic_start, length=samples,
                                                   echo_travel=self._echo_travel)
             # Task v11c step 3: a blank window while her reply is on the timeline is a
-            # stamp/ring disagreement, not silence - name it with the numbers instead of
-            # guessing. (A reply that has not started or has drained legitimately blanks.)
+            # stamp/ring disagreement, not silence - name it with the numbers. (A reply that has
+            # not started or has drained legitimately blanks.) Issue #165: the field measured
+            # ~60 of these lines per second with idle capture - the diagnostic is still worth
+            # having, but rate-limited, never per chunk.
             if window is not None and not np.any(window):
-                log.info("reference window blank: mic_start=%.3f total=%.1f arrival=%.3f "
-                         "latency=%s", mic_start, self.timeline.total,
-                         self._last_arrival, self.capture_clock.latency)
+                self._blank_log_suppressed += 1
+                now = time.monotonic()
+                if now - self._last_blank_log >= BLANK_WINDOW_LOG_SECONDS:
+                    log.info("reference window blank: mic_start=%.3f total=%.1f arrival=%.3f "
+                             "latency=%s (%d blank windows in the last %.0f s)",
+                             mic_start, self.timeline.total,
+                             self._last_arrival, self.capture_clock.latency,
+                             self._blank_log_suppressed, now - self._last_blank_log)
+                    self._last_blank_log = now
+                    self._blank_log_suppressed = 0
             return window
         if self._ref_ring is None:
             return None

@@ -486,6 +486,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._models_unreachable = False  # the picker shows "<backend> not running", not a real model
         self._progress_source = 0
         self._level_source = 0
+        self._level_rate_ms = 0  # task vdict8: the live rate of the level timer (see _flush_level)
         self._latest_level = 0.0
         self._query_generation = 0
         # g138d (#138 part 1): the AI query pipeline itself lives in QueryController;
@@ -3011,18 +3012,35 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def _start_level_updates(self) -> None:
         if not self._level_source:
-            self._level_source = GLib.timeout_add(50, self._flush_level)
+            # Task vdict8 step 3 (#188): the meter/face update rate follows the window's
+            # visibility - 20 Hz while it is on screen, 4 Hz while it is hidden.
+            self._level_rate_ms = 50 if self.get_visible() else 250
+            self._level_source = GLib.timeout_add(self._level_rate_ms, self._flush_level)
 
     def _flush_level(self) -> bool:
         # Both dictation and conversation mode run the live level meter; in
         # conversation mode this also samples for barge-in.
         if not self.listening and not self.conversation_active:
             self._level_source = 0
+            self._level_rate_ms = 0
             return False
-        self.level.set_value(self._latest_level)
-        self.shell.set_audio_level(self._latest_level / 4000.0)
-        self.status_box.queue_draw()
+        # Task vdict8 step 3 (#188): a hidden window has no one to draw the meter or the face
+        # for, so while it stays hidden the drawing stops and the update rate drops to 4 Hz;
+        # the moment it is back the full rate returns. The barge-in frame clock keeps ticking
+        # at whatever rate this runs - the hearing controller reads dt_ms off it.
+        visible = self.get_visible()
+        if visible:
+            self.level.set_value(self._latest_level)
+            self.shell.set_audio_level(self._latest_level / 4000.0)
+            self.status_box.queue_draw()
         self._maybe_barge_in()
+        want = 50 if visible else 250
+        if want != self._level_rate_ms:
+            self._level_rate_ms = want
+            # Re-register at the new rate and retire this source: adding first, then returning
+            # False (SOURCE_REMOVE), leaves exactly one timer alive - the new one.
+            self._level_source = GLib.timeout_add(want, self._flush_level)
+            return False
         return True
 
     def _joint_verdicts(self) -> tuple[bool | None, bool | None, float | None]:
