@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
-from voxa.ollama import OllamaClient, OllamaError, open_url, strip_reasoning
+from voxa.ollama import OllamaClient, OllamaError, open_url, strip_reasoning, version_at_least
 
 
 class FakeResponse(io.BytesIO):
@@ -460,3 +460,41 @@ def test_generate_stream_keeps_spoken_answers_cool() -> None:
         )
     body = json.loads(mocked.call_args[0][0].data)
     assert body["options"]["temperature"] == 0.2
+
+
+def test_version_at_least_uses_the_field_verified_bounds() -> None:
+    """Task vdict11 (#185): 0.24.0 is the too-old host build, 0.32.13 is known
+    good, 0.40.24 is the update — the update flow compares against these."""
+    assert version_at_least("0.40.24") is True
+    assert version_at_least("0.32.13") is True
+    assert version_at_least("0.32.0") is True
+    assert version_at_least("0.33") is True
+    assert version_at_least("0.24.0") is False
+    assert version_at_least("0.31.9") is False
+
+
+def test_version_at_least_reads_a_silent_server_as_too_old() -> None:
+    """A server that does not answer reads as "" — that is too old, not fine:
+    the flow offers the update rather than guessing the version is current."""
+    assert version_at_least("") is False
+    assert version_at_least("garbage") is False
+    assert version_at_least("0.x") is False
+
+
+def test_version_probes_the_serving_ollama_and_reads_its_answer() -> None:
+    """The probe asks the server that is actually serving, on its own URL —
+    the whole point of task vdict11 is that the file on disk and the server
+    answering are not always the same Ollama."""
+    response = FakeResponse(b'{"version":"0.32.13"}')
+    with patch("voxa.ollama.open_url", return_value=response) as mocked:
+        assert OllamaClient("http://127.0.0.1:11435").version() == "0.32.13"
+    request = mocked.call_args[0][0]
+    assert request.full_url == "http://127.0.0.1:11435/api/version"
+    assert request.get_method() == "GET"
+
+
+def test_version_reads_as_empty_when_the_server_does_not_answer() -> None:
+    with patch("voxa.ollama.open_url", side_effect=OSError("connection refused")):
+        assert OllamaClient().version() == ""
+    with patch("voxa.ollama.open_url", return_value=FakeResponse(b'"not a version object"')):
+        assert OllamaClient().version() == ""

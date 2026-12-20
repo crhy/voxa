@@ -192,6 +192,37 @@ SMALL_BRAIN_KEEP_ALIVE = "30m"
 SMALL_BRAIN_COLD_LOAD_SECONDS = 60.0
 SMALL_BRAIN_STREAM_SECONDS = 180.0
 
+# Task vdict11 (#185, #188): "Update Ollama" must make the change take effect,
+# and deciding that needs to know which version is actually serving. Field run
+# 2026-12-19: 0.24.0 is too old for the Qwen3.5-based default brain
+# ("qwen3next: layer 24 missing attn_qkv/attn_gate projections"); 0.32.13 is
+# known good. The update flow gates on this and reports the served version,
+# never the version of the file on disk.
+MIN_OLLAMA_VERSION = "0.32.0"
+
+
+def _version_parts(version: str) -> tuple[int, ...] | None:
+    """A dotted version string as a tuple of integers, None when it is not one."""
+    parts: list[int] = []
+    for chunk in version.strip().split("."):
+        if not chunk.isdigit():
+            return None
+        parts.append(int(chunk))
+    return tuple(parts) or None
+
+
+def version_at_least(version: str, minimum: str = MIN_OLLAMA_VERSION) -> bool:
+    """True when ``version`` is at least ``minimum``. A version that is not a
+    dotted number — including "" from a server that does not answer — reads as
+    too old: the caller offers the Ollama update rather than guessing."""
+    got = _version_parts(version)
+    if got is None:
+        return False
+    need = _version_parts(minimum) or ()
+    if len(got) < len(need):
+        got = got + (0,) * (len(need) - len(got))
+    return got >= need
+
 # Model name -> installed size as Ollama itself reports it, and the models that
 # have already streamed in this process. Module-level because Voxa builds a
 # fresh client per request (backend.client_for): the choice is per model, not
@@ -426,6 +457,21 @@ class OllamaClient:
             return BackendStatus(up=True)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             return BackendStatus(up=False, detail=str(exc))
+
+    def version(self) -> str:
+        """The running Ollama server's version (``GET /api/version``), or "" when
+        it does not answer. Task vdict11: the update flow reports this served
+        version, never the version of the binary on disk — a host service or a
+        second copy makes those two different."""
+        request = urllib.request.Request(f"{self.base_url}/api/version", method="GET")
+        try:
+            with open_url(request, timeout=self.timeout) as response:
+                payload = json.load(response)
+        except (OSError, http.client.HTTPException, ValueError):
+            return ""
+        if not isinstance(payload, dict):
+            return ""
+        return str(payload.get("version") or "")
 
     def capabilities(self) -> BackendCapabilities:
         """Voxa starts Ollama itself, serves many requests at once, pulls models by API."""
