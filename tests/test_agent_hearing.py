@@ -26,6 +26,7 @@ Adw.init()
 
 from test_window_regression import FakeAudio, FakeSpeech  # noqa: E402
 
+import voxa.window as window_module  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -157,7 +158,11 @@ def close_window(close_application, tmp_path, monkeypatch):
         "_restart_ai_server_async",
         "_stop_ai_server_async",
     ):
-        monkeypatch.setattr(MainWindow, name, lambda *args, **kwargs: None)
+        monkeypatch.setattr(MainWindow, name, lambda *args: None)
+    # The window installs the Voxa stylesheet on the real display; that CSS then
+    # sized every later GTK test (vf04 and vdict7 both left it installed and the
+    # suite noticed: test_artwork measures 368 bare, 409-418 with VOXA_CSS).
+    monkeypatch.setattr(window_module, "install_styles", lambda *args: None)
     win = MainWindow(close_application)
     win.audio = FakeAudio()
     win.speech = FakeSpeech()

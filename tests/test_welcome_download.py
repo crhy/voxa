@@ -74,7 +74,7 @@ def test_download_welcome_model_pulls_smallest_without_network(monkeypatch) -> N
     no model screen opens, and no real network is touched (the client is faked)."""
     import time
 
-    import voxa.window as w
+    import voxa.hearing_mixin as w
 
     pulled: dict[str, str] = {}
 
@@ -89,6 +89,8 @@ def test_download_welcome_model_pulls_smallest_without_network(monkeypatch) -> N
             pulled["name"] = name
             on_progress("success", 100, 100)
 
+    # The download lives in HearingMixin, so the fakes replace the names the
+    # mixin's methods resolve: its own OllamaClient and idle bindings.
     monkeypatch.setattr(w, "OllamaClient", FakeClient)
     monkeypatch.setattr(w, "idle", lambda fn, *args, **kw: fn(*args, **kw))
 
