@@ -470,11 +470,28 @@ class DictationController:
         self.queue: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=80)
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
+        # Issue #173: serialises the worker handle, so a restart can neither orphan a live
+        # worker nor spawn a second one on top of a first that is still exiting.
+        self._thread_lock = threading.Lock()
 
     def start(self) -> None:
-        self.stop_event.clear()
-        self.thread = threading.Thread(target=self._run, name="dictation-worker", daemon=True)
-        self.thread.start()
+        # Issue #173: the old start() overwrote self.thread unconditionally, so a restart (or a
+        # double start) spawned a second dictation-worker on top of the first; both then shared
+        # self.queue and self.stop_event and fought over the same segments. A worker that is
+        # already running and has not been asked to stop is left alone. One that was asked to
+        # stop but has not exited yet - it can sit inside a long transcription - is joined here,
+        # so the restart blocks until it is gone and then spawns exactly one replacement. The
+        # fresh per-session stop_event means a superseded loop still draining the queue can
+        # never be resurrected by clearing a shared event.
+        with self._thread_lock:
+            thread = self.thread
+            if thread is not None and thread.is_alive():
+                if not self.stop_event.is_set():
+                    return
+                thread.join()
+            self.stop_event = threading.Event()
+            self.thread = threading.Thread(target=self._run, name="dictation-worker", daemon=True)
+            self.thread.start()
 
     def feed(self, pcm: bytes, level: float) -> None:
         if self.stop_event.is_set():
@@ -497,6 +514,15 @@ class DictationController:
             self.queue.put_nowait(None)
         except queue.Full:
             pass
+        # Issue #173: the old stop() returned without joining, so the caller could not tell when
+        # the worker was actually gone and an immediate restart could overlap it. Wait for the
+        # worker here - unless stop() was called FROM the worker itself (the transcription
+        # callback does exactly that), where joining the current thread would raise. The handle
+        # is left in place either way: if this join timed out the worker is still alive, and a
+        # following start() joins it before spawning, so the two never overlap.
+        thread = self.thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
 
     def _on_idle_timeout(self) -> None:
         if self.stop_event.is_set():

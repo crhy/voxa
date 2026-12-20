@@ -512,6 +512,11 @@ class ConversationController:
         self.queue: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=80)
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
+        # Issue #173: serialises the worker handle and tracks the prompt-hint thread, so a
+        # restart can neither orphan a live worker nor pile a second hint builder on top of one
+        # that is still running.
+        self._thread_lock = threading.Lock()
+        self._hint_thread: threading.Thread | None = None
         self._muted = threading.Event()
         # An utterance currently heard becomes a prompt without requiring the
         # wake word first (set by the caller after a barge-in, so the user can
@@ -639,12 +644,34 @@ class ConversationController:
         return self._muted.is_set()
 
     def start(self) -> None:
-        self.stop_event.clear()
-        self._muted.clear()
-        self.waiting_for_prompt = False
-        self.thread = threading.Thread(target=self._run, name="conversation-worker", daemon=True)
-        self.thread.start()
-        threading.Thread(target=self._build_prompt_hint, name="prompt-hint-builder", daemon=True).start()
+        # Issue #173: the old start() overwrote self.thread unconditionally and spawned a fresh
+        # prompt-hint builder every time, so a restart (or a double start) left a superseded
+        # conversation-worker and hint builder running next to the new pair - the old worker's
+        # segment_stream loop still polled the SHARED stop_event, which clearing it here would
+        # have resurrected. A worker that is already running and has not been asked to stop is
+        # left alone; one that was asked to stop but has not exited yet is joined here, so the
+        # restart blocks until it is gone and then spawns exactly one replacement. The fresh
+        # per-session stop_event means a superseded loop can never be brought back to life by
+        # clearing a shared event, and the hint handle is tracked the same way.
+        with self._thread_lock:
+            thread = self.thread
+            if thread is not None and thread.is_alive():
+                if not self.stop_event.is_set():
+                    return
+                thread.join()
+            self.stop_event = threading.Event()
+            self._muted.clear()
+            self.waiting_for_prompt = False
+            self.thread = threading.Thread(target=self._run, name="conversation-worker", daemon=True)
+            self.thread.start()
+            hint = self._hint_thread
+            if hint is not None and hint.is_alive():
+                # A hint build from the superseded session is still running: let it finish
+                # before starting this session's, so the two never race on _prompt_hint.
+                hint.join(timeout=2.0)
+            self._hint_thread = threading.Thread(
+                target=self._build_prompt_hint, name="prompt-hint-builder", daemon=True)
+            self._hint_thread.start()
 
     def _build_prompt_hint(self) -> None:
         try:
@@ -833,6 +860,15 @@ class ConversationController:
             self.queue.put_nowait(None)
         except queue.Full:
             pass
+        # Issue #173: the old stop() returned without joining, so the caller could not tell when
+        # the worker was actually gone and an immediate restart could overlap it. Wait for the
+        # worker here - unless stop() was called FROM the worker itself (the transcription
+        # callback does exactly that), where joining the current thread would raise. The handle
+        # is left in place either way: if this join timed out the worker is still alive, and a
+        # following start() joins it before spawning, so the two never overlap.
+        thread = self.thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=2.0)
 
     def _next_segment(self, idle_timeout_seconds: float | None) -> bytes | None:
         self._early_text = None
