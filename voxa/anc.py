@@ -788,7 +788,12 @@ class Aec3Canceller:
         self._last_reference_power = 0.0
 
     def process(self, mic, ref) -> np.ndarray:
-        """Clean one chunk against the reference covering the same span; both float -1..1."""
+        """Clean one chunk against the reference covering the same span; both float -1..1.
+
+        The output is EXACTLY len(mic) samples - a fixed delay of 0 samples (issue #163): a
+        partial frame is completed to a whole 10 ms frame with zero padding, AEC3 sees every
+        sample exactly once, and only the valid leading samples go back to the caller.
+        """
         mic = np.asarray(mic, dtype=np.float32)
         ref = np.asarray(ref, dtype=np.float32)
         if mic.ndim != 1 or ref.ndim != 1:
@@ -808,10 +813,20 @@ class Aec3Canceller:
         self._mic_rem = self._mic_rem[i:]
         self._ref_rem = self._ref_rem[i:]
         if self._mic_rem.size:
-            # A chunk that is not a multiple of 160 still owes its caller its own length: the
-            # partial frame is handed on as the microphone delivered it (AEC3 only ever sees whole
-            # 10 ms frames, and feeding it a padded frame would teach its filter silence).
-            out.append(self._mic_rem)
+            # Issue #163: the remainder must not bypass AEC3. Handing it on raw meant those
+            # samples never reached the filter and the reference remainder was discarded, so
+            # the frame alignment shifted - with repeatedly non-multiple-of-160 chunks AEC3
+            # could see nothing at all. The remainder is therefore completed into a whole
+            # 10 ms frame with zero padding - silence on BOTH streams, so there is no echo in
+            # the padding for the filter to learn, unlike a raw microphone tail against a
+            # discarded reference - the whole frame goes through AEC3, and the caller gets
+            # its own length back: the fixed delay stays 0 samples.
+            rem = self._mic_rem.size
+            mic_b = np.zeros(self.BLOCK, dtype=np.float32)
+            mic_b[:rem] = self._mic_rem
+            ref_b = np.zeros(self.BLOCK, dtype=np.float32)
+            ref_b[:rem] = self._ref_rem
+            out.append(self._frame(mic_b, ref_b)[:rem])
             self._mic_rem = self._mic_rem[0:0]
             self._ref_rem = self._ref_rem[0:0]
         if not out:
