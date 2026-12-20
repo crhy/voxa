@@ -1114,7 +1114,10 @@ class AudioCapture:
             now = time.monotonic()
             if on_level is not None and now - self._last_level_emit >= 0.05:
                 self._last_level_emit = now
-                on_level(level)
+                # Task vdict5 (crhy/voxa#188): the level tap carries this chunk's
+                # loudest sample too, so the Preferences meter's peak hold and
+                # "clipped" latch see the real peak, not just the RMS.
+                on_level(level, self._peak(pcm))
         except Exception as exc:  # noqa: BLE001 - callback boundary
             if self._on_error is not None:
                 self._on_error(str(exc))
@@ -1704,6 +1707,17 @@ class AudioCapture:
         stride = max(1, samples.size // 2048)
         chosen = samples[::stride].astype(np.float64)
         return float(np.sqrt(np.mean(chosen * chosen)))
+
+    @staticmethod
+    def _peak(pcm: bytes) -> float:
+        """The loudest int16 sample of this chunk (0..32768) for the level tap's peak hold.
+
+        Widened to int32 first: ``abs(-32768)`` overflows int16 back to itself.
+        """
+        samples = np.frombuffer(pcm, dtype="<i2")
+        if not samples.size:
+            return 0.0
+        return float(np.max(np.abs(samples.astype(np.int32))))
 
     @staticmethod
     def _reference_rms(window: Any) -> float:
