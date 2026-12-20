@@ -27,6 +27,7 @@ Adw.init()
 from test_window_regression import FakeAudio, FakeSpeech  # noqa: E402
 
 import voxa.window as window_module  # noqa: E402
+from voxa import query_controller  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -257,6 +258,143 @@ def test_the_crash_log_lives_beside_the_listening_state(tmp_path, monkeypatch) -
     assert path == listening.default_path().parent / "crash.log"
     assert path.exists()
     assert faulthandler.is_enabled()
+
+# ------------------------------------------- issue #188 step 3: never deaf, never stuck
+
+class HangingBrain:
+    """A fake Ollama client that produces no first word until it is cancelled: the
+    field shape of "stuck on Thinking" (crhy/voxa#188, 2026-12-19). A real stream
+    checks ``cancel_event`` per line and returns the moment it is set; this one has
+    no lines, so the cancel is the only way out - which is exactly the wait the
+    field run sat in for three minutes."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.started = threading.Event()
+        self.cancelled = threading.Event()
+        self.done = threading.Event()
+
+    def is_busy(self) -> bool:
+        return False
+
+    def is_model_loaded(self, model: str) -> bool:
+        return True
+
+    def generate_stream(self, *, model, prompt, cancel_event, on_chunk, messages=None, **_kwargs) -> str:
+        self.started.set()
+        deadline = time.monotonic() + 30.0
+        while not self.release.is_set() and not cancel_event.is_set() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.done.set()
+        if cancel_event.is_set():
+            self.cancelled.set()
+        return ""
+
+
+def _pump_until(condition, timeout: float = 15.0) -> bool:
+    """Run the GLib main loop until ``condition`` holds: the conversation's own
+    callbacks (``on_prompt``, ``on_exit``) are queued with ``idle``."""
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ctx.iteration(False)
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()
+
+
+def test_hearing_keeps_running_while_the_brain_thinks(close_window, monkeypatch) -> None:
+    """Task vdict10 (issue #188): the brain thinks on its own thread, so the ear must
+    keep working. The field run heard two later utterances and transcribed neither."""
+    win = close_window
+    brain = HangingBrain()
+    monkeypatch.setattr(win, "_ai_client", lambda: brain)
+    monkeypatch.setattr(win.audio, "reference_level", lambda: 0.0, raising=False)
+    win.settings.ollama_model = "test-model"
+    assert win.assistant.activate() is True
+    win._on_conversation_prompt("what is the capital of france")
+    assert brain.started.wait(10.0), "the request never reached the brain"
+
+    heard_before = len(win._transcribe_calls)
+    win.conversation.feed(b"\x00\x00" * 16000, 1000.0)  # one loud second
+    deadline = time.monotonic() + 15.0
+    while len(win._transcribe_calls) <= heard_before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert len(win._transcribe_calls) > heard_before, "hearing stopped while the brain was thinking"
+    brain.release.set()
+    assert brain.done.wait(5.0)
+
+
+def test_a_spoken_stop_aborts_a_brain_that_is_thinking(close_window, monkeypatch) -> None:
+    """Task vdict10 (issue #188): "Voxa, stop" while the brain thinks ends the
+    request in flight; it must not queue behind it."""
+    win = close_window
+    brain = HangingBrain()
+    monkeypatch.setattr(win, "_ai_client", lambda: brain)
+    monkeypatch.setattr(win.audio, "reference_level", lambda: 0.0, raising=False)
+    win.settings.ollama_model = "test-model"
+    assert win.assistant.activate() is True
+    win._on_conversation_prompt("what is the capital of france")
+    assert brain.started.wait(10.0), "the request never reached the brain"
+
+    def fake_transcribe(pcm_s16le, language="en", hint="", hotwords=""):
+        win._transcribe_calls.append(time.monotonic())
+        # Every pass over this utterance hears the same thing: the early check,
+        # the pause cache and the final pass all read "Voxa, stop".
+        return "Voxa, stop"
+
+    monkeypatch.setattr(win.whisper, "transcribe", fake_transcribe)
+    win.conversation.feed(b"\x00\x00" * 16000, 1000.0)
+
+    assert _pump_until(lambda: brain.cancelled.is_set()), (
+        f'a spoken "stop" never reached the request: transcribed={len(win._transcribe_calls)} '
+        f'last_heard={win.conversation.last_heard!r} keep_prompt={win.conversation.keep_prompt} '
+        f'waiting={win.conversation.waiting_for_prompt} cancel={win.query_cancel.is_set()}'
+    )
+    brain.release.set()
+    assert brain.done.wait(5.0)
+
+
+def test_thinking_has_a_hard_ceiling(close_window, monkeypatch) -> None:
+    """Task vdict10 (issue #188): a brain that has said nothing for the ceiling is
+    stuck, not slow. The wait is reported out loud and she is back to listening -
+    the field run sat through the whole three-minute read timeout first."""
+    win = close_window
+
+    class RecordingSpeech:
+        def __init__(self) -> None:
+            self.spoken: list[str] = []
+
+        def speak(self, text, rate, voice, on_started=None, on_done=None, on_error=None, on_words=None):
+            self.spoken.append(text)
+
+        def position(self) -> float:
+            return 0.0
+
+        def stop(self) -> None:
+            pass
+
+    monkeypatch.setattr(query_controller, "THINKING_CAP_SECONDS", 0.3, raising=False)
+    monkeypatch.setattr(win, "speech", RecordingSpeech())
+    brain = HangingBrain()
+    monkeypatch.setattr(win, "_ai_client", lambda: brain)
+    monkeypatch.setattr(win.audio, "reference_level", lambda: 0.0, raising=False)
+    win.settings.ollama_model = "test-model"
+    assert win.assistant.activate() is True
+    win._on_conversation_prompt("what is the capital of france")
+    assert brain.started.wait(10.0), "the request never reached the brain"
+
+    assert _pump_until(lambda: brain.cancelled.is_set(), timeout=10.0), (
+        "the ceiling never cancelled a request that had said nothing"
+    )
+    assert _pump_until(
+        lambda: any(query_controller.THINKING_TIMEOUT_REPLY == text for text in win.speech.spoken),
+        timeout=10.0,
+    ), "the timed-out turn was never said out loud"
+    brain.release.set()
+    assert brain.done.wait(5.0)
+
 
 def test_the_dictation_session_feeds_the_read_back(close_window) -> None:
     """Task vdict10 (crhy/voxa#188): "read that back" speaks the whole dictation

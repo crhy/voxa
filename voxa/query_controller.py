@@ -38,6 +38,14 @@ from .ui.state import AssistantState
 # (ollama serve / llama-server) to come back before the request fails.
 AI_SERVER_WAIT_SECONDS = 30.0
 AI_SERVER_WAIT_DELAY = 0.5
+# Task vdict10 (crhy/voxa#188): the ceiling on a request that has said NOTHING. The
+# field run's brain sat on "Thinking" for the whole three-minute read timeout before
+# anything was heard, and nothing told the user a stuck model from a slow one. A turn
+# with no first word this long is not coming: the request is cancelled and the wait
+# reported - from a thread that is not the one that is stuck.
+THINKING_CAP_SECONDS = 45.0
+THINKING_WATCH_DELAY = 0.25
+THINKING_TIMEOUT_REPLY = "I couldn't get an answer in time. I'm listening again."
 # Hands-free users cannot see the toast, so a failed request must also say why out loud.
 AI_APOLOGY = "Sorry, I could not get an answer from the model."
 FALSE_CLAIM_REPLY = (
@@ -230,6 +238,9 @@ class QueryController:
         # bridge line was spoken: the turn log's time-to-first-spoken-word (#116 §6).
         first_batch_at: list[float] = []
         turn_started = self._clock()
+        # Task vdict10 (issue #188): the worker below is the thread that can be stuck,
+        # so the ceiling on its silence is watched from a second thread that is not.
+        worker_done = threading.Event()
 
         # vx21: when his own notes answer the question, she first reads them out as his, before
         # the model gets started on it. If the setting is off, this is exactly the query it was.
@@ -393,8 +404,40 @@ class QueryController:
                 flush_chunks()
                 logging.exception("the AI query thread crashed")
                 self._ui.schedule(self._on_query_error, f"{type(exc).__name__}: {exc}", generation, cancel_event)
+            finally:
+                worker_done.set()
 
         threading.Thread(target=worker, name=f"ollama-query-{generation}", daemon=True).start()
+        threading.Thread(
+            target=self._watch_thinking,
+            name=f"thinking-cap-{generation}",
+            args=(generation, cancel_event, first_batch_at, worker_done, turn_started),
+            daemon=True,
+        ).start()
+
+    def _watch_thinking(self, generation: int, cancel_event: threading.Event, first_batch_at: list[float],
+                        worker_done: threading.Event, started: float) -> None:
+        """Give up on a request that has produced no first word within the ceiling.
+
+        Task vdict10 (issue #188). The worker is the thread that is stuck - a model
+        that has not started answering holds it inside one blocking read, where the
+        per-line cancel check never runs - so the ceiling has to be watched from
+        outside it. When it fires, the request is cancelled and the wait reported
+        from here; the generation is retired by that report, so the worker's late
+        completion - whenever that socket finally answers - is dropped rather than
+        reported over it.
+        """
+        deadline = started + THINKING_CAP_SECONDS
+        while not first_batch_at and not worker_done.is_set() and not cancel_event.is_set():
+            if not self._ui.current(generation, cancel_event):
+                return  # a newer request, or a spoken "stop": that turn is owned elsewhere now
+            if self._clock() >= deadline:
+                break
+            cancel_event.wait(THINKING_WATCH_DELAY)
+        if first_batch_at or worker_done.is_set() or cancel_event.is_set():
+            return  # it answered, or the user ended it: neither of those is the ceiling
+        cancel_event.set()
+        self._ui.schedule(self._on_query_timeout, generation, cancel_event)
 
     def _with_search_context(
         self, messages: list[dict[str, str]] | None, prompt: str, context: str
@@ -1013,6 +1056,33 @@ class QueryController:
         # vb04 §2: a review that disagreed while this reply was running gets its
         # chance now, when she has just finished speaking.
         self._say_pending_correction()
+        return False
+
+    def _on_query_timeout(self, generation: int, cancel_event: threading.Event) -> bool:
+        """Task vdict10 (issue #188): the thinking ceiling fired - say so, listen again.
+
+        Unlike the other reports this one does not check ``cancel_event``: cancelling
+        the request IS what fired it. A user-initiated cancel is told apart by the
+        generation the cancelling path bumps, which makes ``current`` False here.
+        """
+        if not self._ui.current(generation, cancel_event):
+            return False
+        self.stop_model_loading()
+        self._ui.set_busy(True)
+        if self._history and self.pending_user_generation == generation:
+            # The turn produced no answer, so it must not sit in the conversation
+            # history as a question with nothing following it.
+            self._history.drop_last()
+        self.pending_user_generation = None
+        self._ui.task_end("cancelled")
+        self.finish_action_record(generation, ok=False, detail="thinking timed out")
+        logging.warning("AI request timed out after %ss of thinking", THINKING_CAP_SECONDS)
+        self._ui.status(f"The model did not answer within {int(THINKING_CAP_SECONDS)} seconds.")
+        if self._ui.conversation_active():
+            self._ui.speak(THINKING_TIMEOUT_REPLY)
+        # Retire the request: the worker is still blocked on a silent socket and its
+        # late completion must not report over this one.
+        self._ui.new_query(False)
         return False
 
     def _on_query_error(self, error: str, generation: int, cancel_event: threading.Event,
