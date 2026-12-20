@@ -8,10 +8,25 @@ unpack refuses members that escape the install folder, and a good bundle install
 import hashlib
 import os
 import subprocess
+import threading
 
 import pytest
 
-from voxa.voiceinstall import INSTALL_SCRIPT, verify_manifest
+from voxa.voiceinstall import (
+    INSTALL_SCRIPT,
+    Manifest,
+    Part,
+    gb,
+    install,
+    install_command,
+    offer_text,
+    parse_manifest,
+    remove_command,
+    verify_manifest,
+)
+
+SHA_A = "a" * 64
+SHA_B = "b" * 64
 
 
 def _good_manifest_text() -> str:
@@ -148,3 +163,197 @@ def test_the_script_installs_a_good_bundle_with_its_relative_links(tmp_path):
 
 def test_script_syntax():
     subprocess.run(["bash", "-n", "-c", INSTALL_SCRIPT], check=True)
+
+
+# --- manifest parsing (crhy/voxa#182: mirror test_faceinstall's coverage) -----
+# The #162 tests above pin the manifest's own bytes; these cover what the pin lets
+# through: a well-formed manifest parses into its parts, and a malformed one is refused.
+
+
+def test_parse_manifest_good():
+    m = parse_manifest(_good_manifest_text())
+    assert m.version == "1"
+    assert m.download_bytes == 2000000000
+    assert m.install_bytes == 4000000000
+    assert len(m.parts) == 1
+    assert m.parts[0].name == "voice-server-1.tar.xz.part00"
+    assert m.parts[0].sha256 == SHA_A
+
+
+def test_parse_bad_json():
+    with pytest.raises(ValueError):
+        parse_manifest("not json")
+
+
+def test_parse_manifest_must_be_an_object():
+    with pytest.raises(ValueError):
+        parse_manifest("[]")
+
+
+def test_parse_no_parts():
+    with pytest.raises(ValueError):
+        parse_manifest('{"version": "1"}')
+    with pytest.raises(ValueError):
+        parse_manifest('{"version": "1", "parts": []}')
+
+
+def test_parse_part_name_slash():
+    with pytest.raises(ValueError):
+        parse_manifest('{"parts": [{"name": "a/b", "url": "https://x", "bytes": 1, "sha256": "' + SHA_A + '"}]}')
+
+
+def test_parse_part_name_dot():
+    with pytest.raises(ValueError):
+        parse_manifest('{"parts": [{"name": ".hidden", "url": "https://x", "bytes": 1, "sha256": "' + SHA_A + '"}]}')
+
+
+def test_parse_non_https_url():
+    with pytest.raises(ValueError):
+        parse_manifest('{"parts": [{"name": "p0", "url": "http://x", "bytes": 1, "sha256": "' + SHA_A + '"}]}')
+
+
+def test_parse_bad_sha():
+    with pytest.raises(ValueError):
+        parse_manifest('{"parts": [{"name": "p0", "url": "https://x", "bytes": 1, "sha256": "abc"}]}')
+
+
+def test_parse_bad_bytes():
+    with pytest.raises(ValueError):
+        parse_manifest('{"parts": [{"name": "p0", "url": "https://x", "bytes": "1", "sha256": "' + SHA_A + '"}]}')
+
+
+# --- install command construction (crhy/voxa#182) ----------------------------
+
+
+def test_install_command_order():
+    m = Manifest(
+        version="7",
+        download_bytes=0,
+        install_bytes=0,
+        parts=(
+            Part(name="p0", url="https://x/0", bytes=100, sha256=SHA_A),
+            Part(name="p1", url="https://x/1", bytes=200, sha256=SHA_B),
+        ),
+    )
+    cmd = install_command(m)
+    assert cmd[:3] == ["bash", "-c", INSTALL_SCRIPT]
+    assert cmd[3] == "bash"
+    assert cmd[4] == "7"
+    assert cmd[5] == "2"
+    assert cmd[6:] == [
+        "p0", "https://x/0", "100", SHA_A,
+        "p1", "https://x/1", "200", SHA_B,
+    ]
+
+
+def test_remove_command_targets_the_voice_bundle_dirs():
+    cmd = remove_command()
+    assert cmd[:2] == ["bash", "-c"]
+    script = cmd[2]
+    assert "$HOME/.local/share/voxa/voice-server" in script
+    assert "voice-server.download" in script
+    assert "voice-server.new" in script
+
+
+# --- the install driver (crhy/voxa#182, mirrors test_faceinstall) -------------
+
+
+class FakeProc:
+    def __init__(self, lines):
+        self.stdout = lines
+        self.terminated = False
+        self.waited = False
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self):
+        self.waited = True
+
+
+def _popen(lines):
+    def make(cmd, **kwargs):
+        proc = FakeProc(lines)
+        proc.cmd = cmd
+        proc.kwargs = kwargs
+        return proc
+
+    return make
+
+
+def test_install_done():
+    m = Manifest(version="1", download_bytes=0, install_bytes=0, parts=(Part("p0", "https://x", 1, SHA_A),))
+    calls = []
+
+    def popen(cmd, **kwargs):
+        return FakeProc(["PROGRESS 50 100\n", "UNPACKING\n", "DONE\n"])
+
+    ok, msg = install(m, lambda frac, text: calls.append((frac, text)), threading.Event(), popen=popen, free_bytes=lambda: 1)
+    assert ok is True
+    assert msg == ""
+    assert calls[0] == (0.95 * 50 / 100, "Downloading Maggie's voice… 50%")
+    assert calls[1] == (0.96, "Unpacking Maggie's voice…")
+    assert calls[2] == (1.0, "Maggie installed.")
+
+
+def test_install_error_checksum():
+    m = Manifest(version="1", download_bytes=0, install_bytes=0, parts=(Part("p0", "https://x", 1, SHA_A),))
+    ok, msg = install(m, lambda *a: None, threading.Event(), popen=_popen(["ERROR checksum part00\n"]), free_bytes=lambda: 1)
+    assert ok is False
+    assert msg == "Maggie's voice file part00 failed its checksum."
+
+
+def test_install_error_download():
+    m = Manifest(version="1", download_bytes=0, install_bytes=0, parts=(Part("p0", "https://x", 1, SHA_A),))
+    ok, msg = install(m, lambda *a: None, threading.Event(), popen=_popen(["ERROR download part00\n"]), free_bytes=lambda: 1)
+    assert ok is False
+    assert msg == "Maggie's voice download of part00 failed."
+
+
+def test_install_no_done():
+    m = Manifest(version="1", download_bytes=0, install_bytes=0, parts=(Part("p0", "https://x", 1, SHA_A),))
+    ok, msg = install(m, lambda *a: None, threading.Event(), popen=_popen(["PROGRESS 10 100\n"]), free_bytes=lambda: 1)
+    assert ok is False
+    assert msg == "Maggie's voice download stopped."
+
+
+def test_install_cancel_stops_the_download():
+    m = Manifest(version="1", download_bytes=0, install_bytes=0, parts=(Part("p0", "https://x", 1, SHA_A),))
+    cancel = threading.Event()
+    cancel.set()
+    holder = {}
+
+    def popen(cmd, **kwargs):
+        proc = FakeProc(["PROGRESS 10 100\n"])
+        holder["p"] = proc
+        return proc
+
+    ok, msg = install(m, lambda *a: None, cancel, popen=popen, free_bytes=lambda: 1)
+    assert ok is False
+    assert msg == "Cancelled."
+    assert holder["p"].terminated is True
+
+
+def test_install_refuses_when_the_disk_is_too_full():
+    m = Manifest(version="1", download_bytes=2 * 10**9, install_bytes=3 * 10**9, parts=(Part("p0", "https://x", 1, SHA_A),))
+
+    def no_popen(*_args, **_kwargs):
+        raise AssertionError("must not start the download")
+
+    ok, message = install(m, lambda *_a: None, threading.Event(), popen=no_popen, free_bytes=lambda: 10**9)
+    assert not ok
+    assert message == "Maggie's voice needs about 5 GB of free disk space, and there is 1 GB."
+
+
+def test_gb_formats_gibibytes():
+    assert gb(1024**3) == "1.0"
+    assert gb(0) == "0.0"
+
+
+def test_offer_text_names_maggie_and_the_disk_use():
+    m = Manifest(version="1", download_bytes=1024**3, install_bytes=2 * 1024**3, parts=(Part("p0", "https://x", 1, SHA_A),))
+    heading, body = offer_text(m)
+    assert heading == "Install Maggie (local voice)?"
+    assert "Maggie" in body
+    # gb() reports GiB, so 1 GiB / 2 GiB bundles read as "1.0" / "2.0".
+    assert "1.0" in body and "2.0" in body
