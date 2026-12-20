@@ -37,7 +37,8 @@ def test_appearance_and_voice_are_normalized(tmp_path: Path) -> None:
 
     loaded = store.load()
     assert loaded.appearance == "system"
-    assert loaded.tts_voice == "en-US-AriaNeural"
+    # vdict9 (#188): the release default is a local Kokoro voice, never a Microsoft one.
+    assert loaded.tts_voice == "local:maggie"
 
 
 def test_character_id_is_normalized_and_unknown_ids_become_classic(tmp_path: Path) -> None:

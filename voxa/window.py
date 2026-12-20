@@ -111,7 +111,7 @@ from .backend import chat_model as backend_chat_model  # noqa: E402
 from .bargectl import HOLD, YIELD, BargeInController, BargeOutcome  # noqa: E402
 from .bargein import TurnStateMachine  # noqa: E402
 from .catalog import CatalogUnavailable, load_catalog, refresh_and_cache, refresh_due  # noqa: E402
-from .config import ConfigStore  # noqa: E402
+from .config import ConfigStore, designed_local_voice  # noqa: E402
 from .controller import AssistantController, ControllerPorts  # noqa: E402
 from .conversation import (  # noqa: E402
     ConversationController,
@@ -166,7 +166,14 @@ from .refhealth import ReferenceHealth  # noqa: E402
 from .replylang import LANGUAGES, is_only_a_language_request, language_voice, note_reply_language, requested_language  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
-from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable, set_gpu_env_provider  # noqa: E402
+from .speech import (  # noqa: E402
+    SpeechService,
+    ensure_local_voice_server,
+    local_voice_installed,
+    log_voice_switch,
+    pop_next_speakable,
+    set_gpu_env_provider,
+)
 from .teardown_mixin import TeardownMixin  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
@@ -403,6 +410,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # attach; it is not the default, because it contains every application's audio.
         self.render_timeline = RenderTimeline()
         self.speech = SpeechService()
+        # vdict9 (#171): a streaming voice that stalls mid-piece hands the rest of the
+        # reply to the local voice; the handler below reads the reply's live state.
+        self.speech.on_stream_stall = self._on_stream_stall
         self.speech.attach_render_timeline(self.render_timeline)
         attach_media_render_timeline(self.render_timeline)
         ensure_local_voice_server(self.settings.tts_voice)  # vx19: Maggie is supervised from startup
@@ -1152,7 +1162,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.settings.character_id = character_id
         avatar = get_avatar(character_id)
         if avatar is not None:
-            self.settings.tts_voice = avatar.voice
+            # vdict9 (#188): picking a character is picking its DESIGNED local voice;
+            # the character's Edge voice is only the fallback for a voice the roster
+            # has no designed local voice for. The pick is explicit, so the voice
+            # migration never touches this profile again.
+            self.settings.tts_voice = designed_local_voice(character_id)
+            self.settings.tts_voice_user_picked = True
         self._reply_language = None
         self.config_store.save(self.settings)
         assistant_view = getattr(self.shell, "assistant_view", None)
@@ -2924,6 +2939,22 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         """The voice to speak with: the reply language's, matching the
         character's gender, while a foreign reply language is active."""
         return language_voice(self._reply_language, self._own_language(), self.settings.character_id) or ensure_local_voice_server(self.settings.tts_voice)
+
+    def _on_stream_stall(self) -> None:
+        """vdict9 (#171): the streaming voice went quiet mid-piece. The piece being
+        played finishes what arrived; every LATER piece of this reply is fetched and
+        played with the local voice, which never stalls on a network socket."""
+        state = getattr(self, "_early", None)
+        if state is None or state.get("finished"):
+            return
+        current = state.get("voice") or ""
+        if current.startswith("local:") or not local_voice_installed():
+            return
+        local = designed_local_voice(self.settings.character_id)
+        if local == current:
+            return
+        state["voice"] = local
+        log_voice_switch("stream stall mid-piece", current, local)
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""

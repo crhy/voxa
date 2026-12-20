@@ -160,6 +160,31 @@ modules:
       - cp -r . /app/share/voxa/faces/
       - find /app/share/voxa/faces -maxdepth 1 -type f -delete
 
+  # Task vdict9 (crhy/voxa#188, release blocker): Kokoro-82M v1.0 (hexgrad/Kokoro-82M,
+  # Apache-2.0) speaks the 21 designed character blends in-process (voxa/speech.py), so
+  # a fresh install has a local default voice with no host install and no network.
+  # The fp32 graph is bundled, not the 92 MB int8 one: measured on a Ryzen 7 7800X3D
+  # (2026-12-19, kokoro-onnx 0.6.1 + onnxruntime 1.30, both models, maggie's blend,
+  # two rounds each way) fp32 runs at RTF 0.24-0.26 while int8 runs at RTF 1.18-1.20 -
+  # int8 is NOT faster on CPU here, and both transcribe the test sentences word-perfect
+  # (faster-whisper tiny.en), so the task's "prefer int8 if quality matches" rule does
+  # not apply: quality matches, speed does not. The 325 MB graph buys a real-time voice
+  # on every x86-64 CPU; the int8 graph would speak slower than the sentence arrives.
+  # voices.bin is the shared 28 MB embedding archive all 21 blends are weighted means
+  # of (Apache-2.0, same release). sha256 pins below were computed from the downloads.
+  - name: voxa-kokoro
+    buildsystem: simple
+    sources:
+      - type: file
+        url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+        sha256: 7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5
+      - type: file
+        url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+        sha256: bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+    build-commands:
+      - install -Dm644 kokoro-v1.0.onnx /app/share/voxa/models/kokoro/model.onnx
+      - install -Dm644 voices-v1.0.bin /app/share/voxa/models/kokoro/voices.bin
+
   # Voxa's own AI engine: llama.cpp's llama-server, run inside the sandbox (no host install, no password).
   # Vulkan runs it on any NVIDIA, AMD or Intel card; the CPU builds for every x86-64 level are loaded at run
   # time, so it also runs well with no graphics card. Measured with the small brain (Qwen3.5-0.8B Q4_K_M)
@@ -235,6 +260,14 @@ modules:
         url: https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.1-cpu.onnx
         sha256: fb68d55c2d542ce79e44b12013bfd571e90df8594ab096d757198e851b0c6594
         dest: models
+      # Task vdict9: the designed voice provenance JSONs (+ their pre-rendered samples)
+      # ride from the repo itself - the Flatpak's bundled copy of voice-server/voices.
+      # voxa/speech.py reads /app/share/voxa/voices/<voice>.json for each character's
+      # blend weights, and the Preferences voice list plays the bundled samples, so a
+      # fresh install can preview and speak every designed voice offline.
+      - type: dir
+        path: voice-server/voices
+        dest: voices
     build-commands:
       - install -d /app/lib/voxa
       - install -Dm755 voxa.py /app/lib/voxa/voxa.py
@@ -270,6 +303,14 @@ modules:
       # contrast on both light and dark panels.
       - install -Dm644 icons/io.github.crhy.voxa-symbolic.svg /app/share/icons/hicolor/scalable/symbolic/apps/io.github.crhy.voxa-symbolic.svg
       - install -Dm644 models/smart-turn-v3.1-cpu.onnx /app/share/voxa/models/smart-turn-v3.1-cpu.onnx
+      # Task vdict9: the designed voices' provenance JSONs + samples. Fail the build if
+      # the default voice's design file ever goes missing (the app would silently lose
+      # its local default voice, which is exactly what this task must not do).
+      - install -d /app/share/voxa/voices
+      - cp voices/*.json voices/*.wav /app/share/voxa/voices/
+      - test -f /app/share/voxa/voices/maggie.json
+      - test -f /app/share/voxa/models/kokoro/model.onnx
+      - test -f /app/share/voxa/models/kokoro/voices.bin
 
     # Last module: sweeps whatever debug directory the modules above left behind.
     post-install:

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from voxa.config import ConfigStore
+from voxa.config import UNTOUCHED_EDGE_TTS_VOICES, ConfigStore, designed_local_voice
 
 # What each released version actually wrote (fields as of that release).
 RELEASED_SCHEMAS: dict[str, dict] = {
@@ -69,6 +69,10 @@ def test_released_configs_keep_every_saved_value(tmp_path: Path, name: str) -> N
     expected = dict(payload)
     if "selected_model" in expected:  # renamed in 0.4
         expected["ollama_model"] = expected.pop("selected_model")
+    if expected.get("tts_voice") in UNTOUCHED_EDGE_TTS_VOICES and "tts_voice_user_picked" not in payload:
+        # vdict9 (#188): an untouched shipped Edge default migrates to the character's
+        # designed local voice; every other saved value is kept as it was.
+        expected["tts_voice"] = designed_local_voice(expected.get("character_id"))
     for key, value in expected.items():
         assert getattr(loaded, key) == value, f"{name}: {key} was not kept"
 
@@ -91,7 +95,35 @@ def test_released_configs_survive_a_save_and_reload(tmp_path: Path, name: str) -
 def test_missing_fields_fall_back_to_defaults_not_to_a_reset(tmp_path: Path) -> None:
     loaded = _store(tmp_path, {"ollama_model": "llama3", "wake_word": "jarvis"}).load()
     assert loaded.ollama_model == "llama3" and loaded.wake_word == "jarvis"
-    assert loaded.whisper_model == "base" and loaded.tts_voice == "en-US-AriaNeural"
+    # vdict9 (#188): a fresh config's default voice is the local Kokoro voice.
+    assert loaded.whisper_model == "base" and loaded.tts_voice == "local:maggie"
+
+
+def test_an_explicit_edge_choice_is_never_migrated(tmp_path: Path) -> None:
+    """vdict9 (#188): a user who deliberately picked a Microsoft voice carries the marker and
+    keeps it across the upgrade - the local-voice migration only ever moves an untouched default."""
+    payload = {"tts_voice": "en-US-AriaNeural", "tts_voice_user_picked": True}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.tts_voice == "en-US-AriaNeural"
+    assert loaded.tts_voice_user_picked is True
+
+
+def test_an_untouched_edge_default_migrates_to_the_characters_local_voice(tmp_path: Path) -> None:
+    """vdict9 (#188): both shipped Edge defaults move to the character's designed local voice
+    when the profile carries no voice-picked marker. The result is asserted by its literal
+    value - the released-schema test above computes its expectation with the production
+    mapping and so could not catch a broken one."""
+    loaded = _store(tmp_path / "aria", {"tts_voice": "en-US-AriaNeural"}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+    loaded = _store(tmp_path / "emily", {"tts_voice": "en-IE-EmilyNeural"}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+    loaded = _store(tmp_path / "grace", {"tts_voice": "en-US-AriaNeural", "character_id": "grace"}).load()
+    assert loaded.tts_voice == "local:grace"
+
+    loaded = _store(tmp_path / "legacy", {"avatar": "grace", "tts_voice": "en-IE-EmilyNeural"}).load()
+    assert loaded.tts_voice == "local:grace"
 
 
 def test_a_config_from_a_newer_version_loads_and_ignores_unknown_keys(tmp_path: Path) -> None:
