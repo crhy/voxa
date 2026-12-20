@@ -331,7 +331,7 @@ jobs:
             echo "$files"
             echo 'ASSETS'
           } >> "$GITHUB_OUTPUT"
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           name: Voxa ${{ github.ref_name }}
           # Draft so the release is published by hand once its attachments are
