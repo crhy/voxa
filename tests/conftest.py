@@ -4,7 +4,10 @@ A test run that started the real window once loaded an echo-cancel device into t
 switched the default audio output. Pointing PULSE_SERVER at nothing makes every pactl/parec call fail harmlessly.
 """
 
+import atexit
 import os
+import shutil
+import tempfile
 
 import pytest
 
@@ -15,6 +18,45 @@ os.environ["VOXA_NO_WELCOME"] = "1"
 # window creation after a reboot. With cairo the whole suite uses about 1 GB and runs in 75 s instead of 2-4 min.
 os.environ["GSK_RENDERER"] = "cairo"
 
+# vrel20 (crhy/voxa#182): a session-wide hermetic home. HOME and the XDG base directories are
+# redirected to a throwaway dir so that no test - and no thread a window build starts - can read
+# or write the developer's real ~/.config, ~/.local/share or ~/factbase (the vd03b/vd03c incidents).
+# This is set at import time, before pytest imports the test modules, on purpose: a module that
+# captures a path at import time (voxa.ui.avatars.AVATAR_DIRECTORY) then sees the redirected dir and
+# stays consistent with the same resolver at call time - the divergence that broke vd03c. Tests that
+# must resolve the developer's real paths ask for the ``real_home_dirs`` opt-out fixture below.
+_REAL_HOME = os.environ.get("HOME")
+_REAL_XDG_BASE_DIRS = tuple(
+    (name, os.environ.get(name))
+    for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
+)
+_TEST_HOME = tempfile.mkdtemp(prefix="voxa-tests-home-")
+atexit.register(shutil.rmtree, _TEST_HOME, ignore_errors=True)
+os.environ["HOME"] = _TEST_HOME
+os.environ["XDG_DATA_HOME"] = os.path.join(_TEST_HOME, "data")
+os.environ["XDG_CONFIG_HOME"] = os.path.join(_TEST_HOME, "config")
+os.environ["XDG_CACHE_HOME"] = os.path.join(_TEST_HOME, "cache")
+os.environ["XDG_STATE_HOME"] = os.path.join(_TEST_HOME, "state")
+
+
+@pytest.fixture
+def real_home_dirs(monkeypatch):
+    """Opt out of the session-wide hermetic home for one test (crhy/voxa#182).
+
+    Restores the HOME and XDG base directories that were in place before the conftest redirected
+    them, so a test that must resolve the developer's real paths (the vd03c incident showed how a
+    global redirect surprises a test that resolves XDG paths itself) gets the real ones back. The
+    redirect returns afterwards: monkeypatch unwinds at the end of the test.
+    """
+    if _REAL_HOME is not None:
+        monkeypatch.setenv("HOME", _REAL_HOME)
+    for name, value in _REAL_XDG_BASE_DIRS:
+        if value is not None:
+            monkeypatch.setenv(name, value)
+        else:
+            monkeypatch.delenv(name, raising=False)
+    yield
+
 
 @pytest.fixture(autouse=True, scope="session")
 def _factbase_is_never_the_real_one(tmp_path_factory):
@@ -24,9 +66,12 @@ def _factbase_is_never_the_real_one(tmp_path_factory):
     start-up thread (voxa/window.py calls factsdb.start_factbase) still runs after the window test's
     own HOME redirect unwinds: the vd03b run wrote .voxa-facts-done-ingested next to the real
     ~/factbase/facts.db at 15:13. A session-wide FACTBASE_DIR holds the start-up thread even when a
-    test's HOME redirect is already undone. XDG_DATA_HOME/XDG_CONFIG_HOME must NOT be redirected
-    globally: vd03c did that and broke two tests that resolve XDG paths at call time
-    (test_ui_assistant_view artwork, test_ui_avatars registry paths).
+    test's HOME redirect is already undone. The XDG base dirs are redirected too, but at conftest
+    import time (vrel20), before pytest imports the test modules: vd03c set them from a session
+    fixture, which runs after collection, so a module that captured a path at import time
+    (voxa.ui.avatars.AVATAR_DIRECTORY) diverged from the same resolver at call time and broke two
+    tests (test_ui_assistant_view artwork, test_ui_avatars registry paths). Import-time redirection
+    keeps the two consistent.
     """
     factbase = tmp_path_factory.mktemp("factbase")
     with pytest.MonkeyPatch.context() as patched:
