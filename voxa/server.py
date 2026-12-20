@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import engine, hardware
 from .config import Settings, gpu_choice_index, normalize_gpu_choice
-from .installer import is_flatpak, ollama_program
+from .installer import is_flatpak, ollama_program_for
 from .ollama import open_url
 
 log = logging.getLogger(__name__)
@@ -221,8 +221,10 @@ class AiServerManager:
         self._stop_foreign = stop_foreign
         self._flatpak = flatpak() if flatpak is not None else is_flatpak()
         # vx23b: host `ollama` on PATH first, else the one Voxa installed by
-        # absolute path (voxa/installer.py ollama_program).
-        self._ollama_lookup = ollama_lookup or ollama_program
+        # absolute path (voxa/installer.py ollama_program). Task vdict11 (#185):
+        # a pin from the update flow's choice (b) wins over both, so the binary
+        # the update installed and verified is the one that runs after a restart.
+        self._ollama_lookup = ollama_lookup or (lambda: ollama_program_for(self.settings))
         self._process: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._log_dir = Path(log_dir) if log_dir is not None else None

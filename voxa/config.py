@@ -98,6 +98,13 @@ class Settings:
     whisper_benchmarked: bool = False
     ollama_model: str = "qwen2.5:0.5b"
     ollama_url: str = "http://127.0.0.1:11434"
+    # Task vdict11 (#185): the Ollama binary the update flow pinned for the
+    # user — choice (b) runs Voxa's own Ollama on its own port, and the pin
+    # is what makes the manager start THAT binary after a restart, never the
+    # host's PATH program. Empty means no pin: voxa/server.py falls back to
+    # installer.ollama_program() (host PATH first). Nothing but the update
+    # flow writes this.
+    managed_ollama_binary: str = ""
     ai_backend: str = "llamacpp"
     llamacpp_url: str = "http://127.0.0.1:8781"
     llamacpp_model: str = ""

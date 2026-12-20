@@ -88,6 +88,22 @@ def ollama_program(runner=subprocess.run) -> str:
     return str(binary) if binary.exists() else "ollama"
 
 
+def ollama_program_for(settings, runner=subprocess.run) -> str:
+    """The program ``ollama serve`` runs for these settings (voxa/server.py).
+
+    Task vdict11 (#185): when the update flow moved the user onto Voxa's own
+    Ollama (choice (b)), the pin in ``settings.managed_ollama_binary`` is the
+    program to run — the host's PATH ``ollama`` must never shadow the binary
+    the update flow installed and verified. With no pin (the default) the
+    answer is exactly ``ollama_program()``: host PATH first, else the private
+    binary. A pin whose file is gone falls back the same way, so a deleted
+    private copy starts the old way rather than failing to start at all."""
+    pinned = str(getattr(settings, "managed_ollama_binary", "") or "").strip()
+    if pinned and Path(pinned).is_file():
+        return pinned
+    return ollama_program(runner)
+
+
 def ollama_installed(runner=subprocess.run) -> bool:
     """True when an `ollama` program exists: on the host's PATH, or installed by Voxa."""
     return host_has_ollama(runner) or installed_ollama_binary().exists()
