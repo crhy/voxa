@@ -393,3 +393,69 @@ def test_the_yield_cancels_the_evidence_of_a_reply_that_has_already_stopped() ->
     assert yields, "no yield: " + repr([outcome.action for outcome in outcomes])
     assert len(yields) == 1, f"the floor was yielded {len(yields)} times in one reply"
     assert yields[0].onset and yields[0].onset_audio_ms >= ONSET_EVIDENCE_MS
+
+
+# --- issue #168: the worker-thread restart races ----------------------------------------------
+
+def _live_hearing_workers() -> list[threading.Thread]:
+    return [t for t in threading.enumerate()
+            if t.name == "voxa-hearing" and t.is_alive()]
+
+
+def test_double_start_stop_never_doubles_the_worker() -> None:
+    """Issue #168: stop() used to clear the thread handle even when the worker was still
+    inside a long ASR/candidate call, so the next start() spawned a SECOND worker sharing the
+    same controller, queues and generation. The handle must survive until the worker is really
+    gone, and a restart must wait for the old worker to exit - never double up."""
+    stuck = BlockingController()
+    director = HearingDirector(controller=stuck, sample_queue=8)
+    director.start()
+    director.submit(sample(level=0.9))
+    deadline = time.monotonic() + 3.0
+    while stuck.judged == 0 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert stuck.judged == 1, "the worker never reached the blocking observe call"
+
+    # stop() while the worker is blocked: the 2 s join times out and the worker is still alive.
+    director.stop()
+    assert director._thread is not None and director._thread.is_alive(), \
+        "stop() must keep the thread handle while the worker is still inside a long call"
+    assert len(_live_hearing_workers()) == 1
+
+    # Restart: let the blocked worker finish, then start again. Exactly one worker may exist.
+    stuck.block.set()
+    director.start()
+    assert len(_live_hearing_workers()) == 1, \
+        f"a restart stacked a second worker: {len(_live_hearing_workers())} alive"
+    director.stop()
+    assert len(_live_hearing_workers()) == 0
+
+
+def test_generation_counter_is_consistent_under_concurrent_push_and_judge() -> None:
+    """Issue #168: the generation bump is a read-modify-write shared by the frame clock
+    (invalidate) and read by the worker (_judge), so it happens under a lock. Concurrent
+    invalidations while the worker judges and frames are pushed must not lose an increment."""
+    director = HearingDirector(sample_queue=8, decision_queue=8)
+    director.start()
+    rounds = 200
+
+    def invalidate_loop() -> None:
+        for _ in range(rounds):
+            director.invalidate()
+
+    def push_loop() -> None:
+        for _ in range(rounds):
+            director.submit(sample(level=0.9, dt_ms=20.0))
+
+    threads = [threading.Thread(target=invalidate_loop) for _ in range(3)]
+    threads += [threading.Thread(target=push_loop) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert director.generation() == 3 * rounds, (
+        f"lost generation increments under concurrent push/judge/invalidate: "
+        f"{director.generation()} != {3 * rounds}"
+    )
+    director.stop()
