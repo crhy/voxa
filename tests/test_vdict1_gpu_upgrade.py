@@ -34,6 +34,7 @@ if not Gtk.init_check():
 Adw.init()
 
 import voxa.hardware as hardware  # noqa: E402
+import voxa.hearing_mixin as hearing_module  # noqa: E402
 import voxa.ollama as ollama  # noqa: E402
 import voxa.speechfit as speechfit  # noqa: E402
 import voxa.window as window_module  # noqa: E402
@@ -269,7 +270,7 @@ def window(application, tmp_path, monkeypatch):
     monkeypatch.setattr(window_module, "install_styles", lambda *args: None)
     # A machine with no card by default: the probe tests re-canned what they need.
     monkeypatch.setattr(speechfit, "detect", lambda: (False, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: None)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: None)
     win = MainWindow(application)
     win.audio = FakeAudio()
     win.speech = FakeSpeech()
@@ -286,13 +287,13 @@ def _record_loads(monkeypatch) -> list[str]:
     # the last argument is the model name.
     loaded: list[str] = []
     monkeypatch.setattr(MainWindow, "_load_whisper", lambda *args: loaded.append(args[-1]))
-    monkeypatch.setattr(window_module, "idle", lambda fn, *args: fn(*args))
+    monkeypatch.setattr(hearing_module, "idle", lambda fn, *args: fn(*args))
     return loaded
 
 
 def test_startup_gives_an_untouched_gpu_machine_turbo(window, monkeypatch):
     monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 3.0)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: 3.0)
     loaded = _record_loads(monkeypatch)
     _START_WHISPER_FIT(window)
     assert _await(lambda: loaded), "the hearing load never started"
@@ -303,7 +304,7 @@ def test_startup_gives_an_untouched_gpu_machine_turbo(window, monkeypatch):
 def test_startup_gives_a_tight_gpu_card_the_small_model(window, monkeypatch):
     # The field OOM case: 0.85 GB free - turbo does not fit, small does.
     monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 0.85)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: 0.85)
     loaded = _record_loads(monkeypatch)
     _START_WHISPER_FIT(window)
     assert _await(lambda: loaded), "the hearing load never started"
@@ -313,7 +314,7 @@ def test_startup_gives_a_tight_gpu_card_the_small_model(window, monkeypatch):
 
 def test_startup_never_touches_a_model_the_user_picked(window, monkeypatch):
     monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 3.0)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: 3.0)
     window.settings.whisper_user_picked = True
     loaded = _record_loads(monkeypatch)
     _START_WHISPER_FIT(window)
@@ -325,7 +326,7 @@ def test_startup_never_touches_a_model_the_user_picked(window, monkeypatch):
 def test_startup_never_touches_a_model_that_is_not_the_default(window, monkeypatch):
     # A previous upgrade that stuck (or any hand-set model) is left alone.
     monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 3.0)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: 3.0)
     window.settings.whisper_model = "small"
     loaded = _record_loads(monkeypatch)
     _START_WHISPER_FIT(window)
@@ -379,7 +380,7 @@ def test_the_field_1gb_free_case_ends_on_base_on_the_processor(window, monkeypat
     # own case), and small on the processor is too heavy for comfortable turns
     # - the end state is base, never turbo.
     monkeypatch.setattr(speechfit, "detect", lambda: (True, 8, 16.0))
-    monkeypatch.setattr(window_module, "_hearing_card_free_vram_gb", lambda: 1.0)
+    monkeypatch.setattr(hearing_module, "_hearing_card_free_vram_gb", lambda: 1.0)
     loaded = _record_loads(monkeypatch)
     toasts: list[str] = []
     window._toast = toasts.append
@@ -425,7 +426,7 @@ def test_the_brain_warms_up_only_after_the_hearing_model_settles(window, monkeyp
     # the two never compete for the same card.
     warmed: list[str] = []
     window._query.warm_up_once = lambda model: warmed.append(model)
-    monkeypatch.setattr(window_module, "idle", lambda fn, *args: fn(*args))
+    monkeypatch.setattr(hearing_module, "idle", lambda fn, *args: fn(*args))
     window._hearing_load_done.clear()
     window._warm_up_brain_after_hearing()
     assert not _await(lambda: warmed, timeout=0.3), "the brain warmed up before the hearing model settled"
@@ -519,7 +520,7 @@ def test_a_brain_asked_for_first_still_ends_with_whisper_on_cuda(window, monkeyp
     # Step 8's test, brain-first order: the model list answers while the hearing
     # model is still loading. The brain's warm-up waits, and by the time it
     # fires the hearing model is on CUDA - the end state the field run asked for.
-    monkeypatch.setattr(window_module, "idle", lambda fn, *args: fn(*args))
+    monkeypatch.setattr(hearing_module, "idle", lambda fn, *args: fn(*args))
     fired: list[str] = []
     window._query.warm_up_once = lambda model: fired.append(model)
     window._hearing_load_done.clear()
@@ -537,7 +538,7 @@ def test_whisper_first_load_order_ends_with_the_brain_loaded_after(window, monke
     # The same end state from the other order: the hearing model settles on CUDA
     # first, and the brain's warm-up - asked for afterwards - rides on the card
     # Whisper left.
-    monkeypatch.setattr(window_module, "idle", lambda fn, *args: fn(*args))
+    monkeypatch.setattr(hearing_module, "idle", lambda fn, *args: fn(*args))
     fired: list[str] = []
     window._query.warm_up_once = lambda model: fired.append(model)
     window.whisper._backend = "cuda/int8_float16"

@@ -92,7 +92,6 @@ from .agent.tools import (  # noqa: E402
     rebook,
     slides,
     textedit,
-    transcribe_file,
     translate,
     trips,
     typing,
@@ -139,8 +138,8 @@ from .hardware import (  # noqa: E402
     sample_gpu_usage,
 )
 from .hearing import HearingDirector, HearingSample  # noqa: E402
+from .hearing_mixin import HearingMixin  # noqa: E402
 from .idle_mixin import IdleMotionMixin  # noqa: E402
-from .installer import ollama_installed  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
 from .listening_mixin import ScriptedListeningMixin  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
@@ -151,7 +150,6 @@ from .ollama import (  # noqa: E402
     OllamaError,
     disk_models,
     installed_choice,
-    set_hearing_on_gpu,
     strip_reasoning,
 )
 from .onset import level_dbfs, power_dbfs  # noqa: E402
@@ -172,7 +170,7 @@ from .speech import SpeechService, ensure_local_voice_server, pop_next_speakable
 from .teardown_mixin import TeardownMixin  # noqa: E402
 from .theme import host_theme_is_dark, initial_size  # noqa: E402
 from .timeline import RenderTimeline  # noqa: E402
-from .transcription import WhisperService, _hearing_card_free_vram_gb  # noqa: E402
+from .transcription import WhisperService  # noqa: E402
 from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
 from .ui.avatars import get_avatar  # noqa: E402
@@ -190,7 +188,6 @@ from .ui.shell import AssistantShell, build_header  # noqa: E402
 from .ui.spaced_palette import install_spaced_palette  # noqa: E402
 from .ui.state import AssistantModel, AssistantState, commit_face_state  # noqa: E402
 from .ui.styles import install_styles  # noqa: E402
-from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
 from .ui_tools_mixin import UiToolsMixin  # noqa: E402
 from .voicedetect import SPEECH_PLAYBACK_THRESHOLD, DoubleTalkGate, VoiceDetector  # noqa: E402
 
@@ -201,10 +198,6 @@ log = logging.getLogger("voxa.window")
 # larger) model the user picked for real dictation — that one only has to
 # run once per turn, after the wake word is actually heard.
 WAKE_WHISPER_MODEL = "tiny"
-# vdict1: the hearing model loads first and the big brain waits for it, so the
-# two never compete for the same card (issue #188's OOM). This is how long the
-# brain's warm-up waits for the hearing load before giving up and going anyway.
-BRAIN_WARMUP_AFTER_HEARING_SECONDS = 60.0
 # How long a number or a station name is taken as the answer to the open station list.
 RADIO_CHOICE_SECONDS = 45.0
 MEDIA_START_TOOLS = frozenset({"play_radio", "play_tv", "play_music", "play_video", "play_youtube"})
@@ -353,7 +346,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, VoicePipelineMixin,
-                 Adw.ApplicationWindow):
+                 HearingMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -2216,394 +2209,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         mark = buffer.create_mark(None, end_iter, False)
         view.scroll_to_mark(mark, 0.0, False, 0.0, 0.0)
         buffer.delete_mark(mark)
-
-
-
-
-
-
-
-    def _start_whisper_fit(self) -> None:
-        """The hearing model at startup (issue #188 cause 1).
-
-        A GPU machine that never chose a Whisper model gets the largest one its
-        card can hold - turbo when it fits the free VRAM with headroom for the
-        Ollama model in use, else small, else base - loaded through the same
-        path as any other choice. Every other machine loads exactly what the
-        settings say, as before. The card probe runs off the GTK thread, so the
-        load starts a moment later than the direct call used to."""
-
-        def worker() -> None:
-            model = self.settings.whisper_model
-            try:
-                gpu, _threads, _ram = speechfit.detect()
-                if gpu and speechfit.whisper_untouched(model, self.settings.whisper_user_picked):
-                    free = _hearing_card_free_vram_gb()
-                    target = speechfit.gpu_upgrade_whisper(
-                        free, failed=self.settings.whisper_upgrade_failed)
-                    if target != model:
-                        self._gpu_upgrade = (model, target)
-                        model = target
-            except Exception as exc:  # noqa: BLE001 - a failed probe must not block the default load
-                logging.warning("gpu whisper upgrade probe failed: %s", exc)
-            idle(self._load_whisper, model)
-
-        threading.Thread(target=worker, name="whisper-fit", daemon=True).start()
-
-    def _load_whisper(self, model_name: str) -> None:
-        self._set_status(f"Loading Whisper {model_name}…", busy=True)
-        self._start_progress()
-        # g138c: a load of an older model choice must never finish over a newer one.
-        generation = self._whisper_generation.bump()
-        self.whisper.load_async(
-            model_name,
-            lambda name, backend, note="": idle(self._on_whisper_ready, name, backend, generation, note),
-            lambda error: idle(self._on_whisper_error, error, generation),
-            gpu_device=self.settings.gpu_device,
-        )
-
-    def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None, note: str = "") -> bool:
-        if generation is not None and not self._whisper_generation.is_current(generation):
-            return False
-        self._hearing_load_done.set()
-        # vdict1 step 8: from here the brain's requests know whether the hearing
-        # model holds a card, and size themselves to what Whisper left behind.
-        set_hearing_on_gpu(backend.startswith("cuda"))
-        upgrade, self._gpu_upgrade = self._gpu_upgrade, None
-        fallback = None
-        if upgrade is not None and upgrade[1] == name:
-            # vdict1: the startup probe picked this model for the card. It either
-            # landed on CUDA (say so once) or landed on the processor too heavy
-            # to be comfortable (record the failure, go back to the default).
-            fallback = speechfit.gpu_upgrade_fallback(name, backend, upgrade[0])
-            if fallback is not None:
-                self._record_gpu_upgrade_failed(name)
-        self.settings.whisper_model = fallback or name
-        transcribe_file.transcriber = lambda pcm: self.whisper.transcribe(pcm, self.settings.language)
-        self.config_store.save(self.settings)
-        self._stop_progress()
-        self._set_status(f"Ready — Whisper {name} on {backend}" + (f" ({note})" if note else ""))
-        self._barge_trace("whisper-device", model=name, device=self._hearing_device())
-        if self.whisper.fell_back_to_cpu:
-            # vdict1 step 6 (issue #188): the load tried a card and landed on
-            # the processor anyway. Say so once, in the field report's words.
-            self._toast("Speech recognition fell back to the processor; it will be slow.")
-        if fallback is not None:
-            self._toast(f"Whisper {name} does not suit this computer — going back to Whisper {fallback}.")
-            idle(self._load_whisper, fallback)
-            return False
-        if upgrade is not None and backend.startswith("cuda"):
-            # vdict1 step 2: the one-time toast AND spoken note for the upgrade.
-            upgrade_note = speechfit.spoken_note(upgrade[0], name)
-            self._toast(upgrade_note)
-            self.speech.speak(
-                upgrade_note,
-                self.settings.tts_rate,
-                self._reply_voice(),
-                on_started=lambda: None,
-                on_done=lambda: None,
-                on_error=lambda error: None,
-            )
-        if self._activate_when_ready:
-            # ACTIVE was pressed while the model loaded: start listening by itself now.
-            self._activate_when_ready = False
-            self._on_shell_active()
-        elif not self._announced_ready and not self.assistant.is_active:
-            # ACTIVE cannot start listening until the speech model has loaded; say when it can.
-            self._announced_ready = True
-            self._toast("Voxa is ready. Press Active to start listening.")
-        GLib.timeout_add(1500, lambda: (self._maybe_welcome(), False)[1])
-        return False
-
-    def _maybe_welcome(self) -> None:
-        """First start only: greet the user and offer the one missing piece (Ollama, or a model)."""
-        if os.environ.get("VOXA_NO_WELCOME") or self.settings.welcomed or getattr(self, "_closing", False):
-            return
-        self.settings.welcomed = True
-        self.config_store.save(self.settings)
-        generation = self._welcome_generation.bump()
-
-        def worker() -> None:
-            # Behavior truly differs: a llama.cpp brain is a file on disk, while
-            # Ollama/Strata must be probed over HTTP to know what the user has.
-            if self.settings.ai_backend == "llamacpp":
-                path = self.settings.llamacpp_model
-                ready = bool(path) and Path(path).is_file()
-                if not ready and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
-                    self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
-                    self.config_store.save(self.settings)
-                    ready = True
-                    idle(self._restart_ai_server_async)
-                elif not ready and smallbrain.is_installed(smallbrain.SMALL_BRAIN):
-                    self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SMALL_BRAIN))
-                    self.config_store.save(self.settings)
-                    ready = True
-                    idle(self._restart_ai_server_async)
-                step = welcome.brain_step(ready)
-            else:
-                step = welcome.probe(
-                    self.settings.ai_backend,
-                    ollama_installed,
-                    OllamaClient(self.settings.ollama_url).list_models,
-                )
-            idle(self._show_welcome, step, generation)
-
-        threading.Thread(target=worker, name="welcome-probe", daemon=True).start()
-
-    def _show_welcome(self, step: str, generation: int | None = None) -> bool:
-        if self._closing:
-            return False
-        if generation is not None and not self._welcome_generation.is_current(generation):
-            return False
-        self._welcome_followup = step != "ready"
-        name = self._character_name()
-        note = ""
-        try:
-            gpu, threads, ram = speechfit.detect()
-            old_model = self.settings.whisper_model
-            if not gpu and not self.settings.whisper_benchmarked and self.wake_whisper.ready:
-                self._start_whisper_benchmark(old_model, gpu, threads, ram)
-            elif speechfit.is_too_heavy(old_model, gpu):
-                new_model = speechfit.recommend_whisper(gpu, threads, ram)
-                self._load_whisper(new_model)
-                note = speechfit.spoken_note(old_model, new_model)
-        except Exception as exc:
-            logging.warning("speechfit welcome fit failed: %s", exc)
-        WelcomeDialog(name, step, self._on_welcome_primary, self._on_welcome_tutorial).present(self)
-        if note:
-            self._toast(note)
-        self.speech.speak(
-            welcome.spoken(step, name) + (" " + note if note else ""),
-            self.settings.tts_rate,
-            self._reply_voice(),
-            on_started=lambda: None,
-            on_done=lambda: None,
-            on_error=lambda error: None,
-        )
-        return False
-
-    def _start_whisper_benchmark(self, old_model: str, gpu: bool, threads: int, ram: float | None) -> None:
-        """Time the wake model on the bundled clip off the GTK thread, then pick from the measured speed."""
-        generation = self._welcome_generation.value
-
-        def worker() -> None:
-            try:
-                pcm, seconds = speechfit.clip_pcm()
-                tiny_rtf = speechfit.measure_rtf(self.wake_whisper.transcribe, pcm, seconds)
-                self.settings.whisper_rtf["tiny"] = tiny_rtf
-                chosen = speechfit.choose(tiny_rtf, self.settings.whisper_rtf, gpu)
-                self.settings.whisper_benchmarked = True
-                self.config_store.save(self.settings)
-            except Exception as exc:
-                logging.warning("whisper benchmark failed: %s", exc)
-                idle(self._welcome_threshold_fit, old_model, gpu, threads, ram)
-                return
-            if chosen != old_model:
-                rtf = speechfit.predicted_rtf(tiny_rtf, self.settings.whisper_rtf)[chosen]
-                idle(self._on_benchmark_choice, chosen, rtf, generation)
-
-        threading.Thread(target=worker, name="whisper-benchmark", daemon=True).start()
-
-    def _welcome_threshold_fit(self, old_model: str, gpu: bool, threads: int, ram: float | None) -> None:
-        try:
-            if speechfit.is_too_heavy(old_model, gpu):
-                new_model = speechfit.recommend_whisper(gpu, threads, ram)
-                self._load_whisper(new_model)
-                self._toast(speechfit.spoken_note(old_model, new_model))
-        except Exception as exc:
-            logging.warning("speechfit welcome fit failed: %s", exc)
-
-    def _on_benchmark_choice(self, chosen: str, rtf: float, generation: int | None = None) -> bool:
-        if self._closing:
-            return False
-        if generation is not None and not self._welcome_generation.is_current(generation):
-            return False
-        self._load_whisper(chosen)
-        self._toast(speechfit.summary(chosen, rtf))
-        return False
-
-    def _say_welcome_how_to(self) -> None:
-        self._toast("You're all set. " + welcome.how_to())
-        self.speech.speak(
-            "You're all set. " + welcome.how_to(),
-            self.settings.tts_rate,
-            self._reply_voice(),
-            on_started=lambda: None,
-            on_done=lambda: None,
-            on_error=lambda error: None,
-        )
-
-    def _say_notice(self, text: str) -> bool:
-        """Speak a short notice in the middle of a running command (for example: please enter your password)."""
-        self._toast(text)
-        self.speech.speak(
-            text,
-            self.settings.tts_rate,
-            self._reply_voice(),
-            on_started=lambda: None,
-            on_done=lambda: None,
-            on_error=lambda error: None,
-        )
-        return False
-
-    def _download_welcome_model(self) -> None:
-        """Fetch the smallest model with no further click; the model list refresh then finishes the welcome."""
-        if getattr(self, "_welcome_downloading", False):
-            return
-        self._welcome_downloading = True
-        name = welcome.SMALLEST_MODEL
-        cancel_event = threading.Event()
-        self._welcome_cancel = cancel_event
-        generation = self._welcome_generation.value
-        self._set_status(welcome.download_status("", 0, 0), busy=True)
-
-        def worker() -> None:
-            client = OllamaClient(self.settings.ollama_url)
-            try:
-                models = wait_for_models(
-                    client.list_models,
-                    attempts=MODEL_WAIT_ATTEMPTS,
-                    delay=MODEL_WAIT_DELAY,
-                    should_stop=cancel_event.is_set,
-                )
-                if models is None:
-                    idle(self._on_welcome_download_done, False, "The AI server never came up.", generation)
-                    return
-                client.pull_model(
-                    name,
-                    cancel_event=cancel_event,
-                    on_progress=lambda status, completed, total: idle(
-                        self._set_status, welcome.download_status(status, completed, total), True
-                    ),
-                )
-                idle(self._on_welcome_download_done, True, f"{name} is ready.", generation)
-            except OllamaError as exc:
-                idle(self._on_welcome_download_done, False, str(exc), generation)
-
-        threading.Thread(target=worker, name="welcome-pull", daemon=True).start()
-
-    def _on_welcome_download_done(self, ok: bool, message: str, generation: int | None = None) -> bool:
-        self._welcome_downloading = False
-        if generation is not None and not self._welcome_generation.is_current(generation):
-            return False
-        self._toast(message)
-        if ok:
-            self._refresh_ollama_models()   # _apply_ollama_models then says "You're all set"
-        else:
-            self._set_status(message)
-            self._show_model_manager()      # let the user retry or pick another model by hand
-        return False
-
-    def _download_small_brain(self) -> None:
-        """Fetch Voxa's default brain (Spaced 0.8b) with no further click; a failed
-        download falls back to the SMALL_BRAIN rung with no question asked, then
-        the engine starts and she says she is ready."""
-        if getattr(self, "_welcome_downloading", False):
-            return
-        self._welcome_downloading = True
-        cancel_event = threading.Event()
-        self._welcome_cancel = cancel_event
-        self._set_status(welcome.brain_status(0, 0), busy=True)
-
-        def finish(path: Path) -> None:
-            self._welcome_downloading = False
-            if cancel_event.is_set():  # OFFLINE or window close cancelled the download: save nothing
-                return
-            self.settings.llamacpp_model = str(path)
-            self.config_store.save(self.settings)
-            self._restart_ai_server_async()
-            self._refresh_conversation_system_prompt()
-            self._set_status("")
-            self._toast("My brain is ready. Press Active and talk to me.")
-
-        def worker() -> None:
-            def progress(done: int, total: int) -> None:
-                idle(self._set_status, welcome.brain_status(done, total), True)
-
-            model = smallbrain.SPACED_BRAIN
-            while True:
-                try:
-                    path = smallbrain.download(model, on_progress=progress, cancel=cancel_event)
-                except smallbrain.DownloadCancelled:
-                    self._welcome_downloading = False
-                    idle(self._set_status, "")
-                    return
-                except smallbrain.DownloadError as exc:
-                    # Network/404/bad hash on the default: fall back to the smaller
-                    # rung quietly, then give up only if that fails too.
-                    if model is smallbrain.SPACED_BRAIN:
-                        model = smallbrain.SMALL_BRAIN
-                        continue
-                    self._welcome_downloading = False
-                    idle(self._toast, str(exc))
-                    idle(self._set_status, "")
-                    return
-                idle(finish, path)
-                return
-
-        threading.Thread(target=worker, name="welcome-brain", daemon=True).start()
-
-    def _on_welcome_primary(self, step: str) -> None:
-        self.speech.stop()
-        if step == "install":
-            self._start_ollama_install()
-        elif step == "model":
-            self._download_welcome_model()
-        elif step == "brain":
-            self._download_small_brain()
-
-    def _on_welcome_tutorial(self) -> None:
-        host.spawn(["xdg-open", welcome.TUTORIAL_URL])
-
-    def _character_name(self) -> str:
-        avatar = get_avatar(self.settings.character_id) if self.settings.character_id else None
-        return getattr(avatar, "name", "") or "Voxa"
-
-    def _on_whisper_error(self, error: str, generation: int | None = None) -> bool:
-        if generation is not None and not self._whisper_generation.is_current(generation):
-            return False
-        self._hearing_load_done.set()
-        # A load that failed leaves whatever was resident before it in place.
-        set_hearing_on_gpu(self.whisper.backend.startswith("cuda"))
-        self._stop_progress()
-        upgrade = self._gpu_upgrade
-        if upgrade is not None:
-            # vdict1: the startup probe's model could not load at all. Record the
-            # failure so a later launch skips it, and bring up the untouched
-            # default - a machine with no hearing model is worse than a slow one.
-            self._gpu_upgrade = None
-            self._record_gpu_upgrade_failed(upgrade[1])
-            self._toast(f"Whisper {upgrade[1]} could not load — going back to Whisper {upgrade[0]}.")
-            idle(self._load_whisper, upgrade[0])
-            return False
-        self._set_status("Whisper could not be loaded.")
-        self._activate_when_ready = False
-        self.assistant_model.set_state(AssistantState.OFFLINE, f"Speech model failed — {error}")
-        self._toast(error)
-        return False
-
-    def _record_gpu_upgrade_failed(self, model: str) -> None:
-        """Remember a GPU upgrade attempt that did not stick, so the next launch
-        does not try it again (issue #188: recorded, not retried every launch)."""
-        self.settings.whisper_upgrade_failed = model
-        self.config_store.save(self.settings)
-
-    def _warm_up_brain_after_hearing(self) -> None:
-        """Load the Ollama brain once the hearing model has settled (vdict1).
-
-        The field failure (issue #188) was two brains resident at once: Ollama's
-        model and the Whisper upgrade competing for one card, which ended in a
-        CUDA out-of-memory and a silent fall back to the CPU. The hearing load
-        starts first and signals here when it is done - success or failure - so
-        the brain goes up after it, on the card the hearing model left free."""
-
-        def worker() -> None:
-            self._hearing_load_done.wait(timeout=BRAIN_WARMUP_AFTER_HEARING_SECONDS)
-            if getattr(self, "_closing", False):
-                return
-            idle(self._query.warm_up_once, self.settings.ollama_model)
-
-        threading.Thread(target=worker, name="brain-warmup", daemon=True).start()
 
     def _on_record_toggled(self, button: Gtk.ToggleButton) -> None:
         if button.get_active() and not self.listening:
