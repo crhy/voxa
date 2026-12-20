@@ -138,3 +138,25 @@ def test_install_ollama_still_terminates_the_process_when_cancelled() -> None:
 
     assert lines == ["line one"]
     assert fake_process.terminated is True
+
+
+def test_refusal_messages_never_teach_curl_pipe_to_sh() -> None:
+    """vrel18 (#132): the honest routes are the in-app verified installer and a
+    distro package / the download page — nothing Voxa prints may pipe a downloaded
+    script into a root shell."""
+    with pytest.raises(installer.InstallerError) as excinfo:
+        installer.verify_install_script(SCRIPT, pinned={})
+    unpinned = str(excinfo.value)
+    assert "curl" not in unpinned
+    assert "install.sh" not in unpinned
+
+    with (
+        patch.object(installer, "_fetch_install_script", return_value="echo hi"),
+        patch.object(installer, "PINNED_SCRIPT_DIGESTS", {installer.script_digest("echo hi"): "fixture"}),
+        patch("subprocess.Popen", side_effect=FileNotFoundError),
+        pytest.raises(installer.InstallerError) as excinfo,
+    ):
+        installer.install_ollama(on_output=lambda _line: None, cancel_event=threading.Event())
+    no_pkexec = str(excinfo.value)
+    assert "curl" not in no_pkexec
+    assert "install.sh" not in no_pkexec

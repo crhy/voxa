@@ -97,10 +97,13 @@ Release/update details are in [docs/RELEASING.md](docs/RELEASING.md).
 
 Voxa supports local inference through **llama.cpp** and **Ollama**.
 
-For Ollama, Preferences includes installation and model-management controls. Manual setup:
+For Ollama, Preferences includes installation and model-management controls: the
+install button downloads the official release, verifies its published SHA-256 and
+installs it without an administrator password. To set Ollama up without Voxa,
+install it from your distribution's package manager or from
+https://ollama.com/download, then pull a model:
 
 ```bash
-curl -fsSL https://ollama.com/install.sh | sh
 ollama pull qwen2.5:0.5b
 ```
 

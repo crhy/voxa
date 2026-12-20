@@ -214,7 +214,68 @@ def test_prerelease_tags_ship_a_bundle_without_touching_the_update_channel() -> 
 def test_publication_waits_for_gtk_tests_and_update_repository():
     import yaml
 
-    workflow = yaml.safe_load((ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8"))
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows/build.yml").read_text(encoding="utf-8"))
     jobs = workflow["jobs"]
     assert {"test", "gtk-tests", "flatpak"} <= set(jobs["pages"]["needs"])
     assert {"test", "gtk-tests", "flatpak", "pages"} <= set(jobs["release"]["needs"])
+
+
+def _release_tree(tmp_path) -> None:
+    """A copy of the repository's release inputs with the version the app ships."""
+    (tmp_path / "voxa").mkdir()
+    (tmp_path / "voxa" / "__init__.py").write_text(f'APP_VERSION = "{APP_VERSION}"\n', encoding="utf-8")
+    for name in ("pyproject.toml", "io.github.crhy.voxa.metainfo.xml", "io.github.crhy.voxatest.yml", "io.github.crhy.voxatest.metainfo.xml"):
+        (tmp_path / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def test_release_checker_requires_a_changelog_entry_for_the_app_version(tmp_path) -> None:
+    """vrel18 (#180): tagging a version the changelog does not describe is refused."""
+    _release_tree(tmp_path)
+
+    # No changelog at all.
+    assert any("CHANGELOG" in problem for problem in release_check.check(tmp_path))
+
+    # A changelog whose entries are Unreleased or belong to other versions.
+    (tmp_path / "CHANGELOG.md").write_text("# Voxa changelog\n\n## Unreleased\n\n## 0.1.8 — 2026-10-26\n", encoding="utf-8")
+    assert any("CHANGELOG" in problem for problem in release_check.check(tmp_path))
+
+    # The entry this repository is at; a date after the version is what every
+    # released section carries and stays acceptable.
+    (tmp_path / "CHANGELOG.md").write_text(
+        f"# Voxa changelog\n\n## Unreleased\n\n## {APP_VERSION} — 2026-12-18 (pre-release)\n", encoding="utf-8"
+    )
+    assert release_check.check(tmp_path) == []
+
+
+def test_runtime_dependencies_are_single_sourced_and_the_flatpak_list_tracks_them() -> None:
+    """vrel18 (#179): pyproject.toml is the one place the runtime dependencies are
+    written; packaging/flatpak/requirements.txt is generated from it and may only
+    add its own exact pins (flatpak-pip-generator's transitive pins)."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dependencies = set(project["project"]["dependencies"])
+    assert dependencies, "pyproject.toml must carry the runtime dependencies"
+
+    flatpak_text = (ROOT / "packaging" / "flatpak" / "requirements.txt").read_text(encoding="utf-8")
+    flatpak_specs = {line.strip() for line in flatpak_text.splitlines() if line.strip() and not line.lstrip().startswith("#")}
+
+    missing = dependencies - flatpak_specs
+    assert not missing, (
+        "packaging/flatpak/requirements.txt drifted from pyproject.toml; missing: "
+        f"{sorted(missing)} — regenerate the Flatpak list from pyproject.toml"
+    )
+    # Anything the Flatpak list carries beyond pyproject must be an exact pin,
+    # never a range-only dependency that would ship only inside the Flatpak.
+    unpinned = {spec for spec in flatpak_specs - dependencies if "==" not in spec}
+    assert not unpinned, (
+        "packaging/flatpak/requirements.txt carries entries pyproject.toml does not "
+        f"declare and that are not exact pins: {sorted(unpinned)}"
+    )
+
+
+def test_requirements_txt_is_a_pointer_to_pyproject() -> None:
+    """vrel18 (#179): the pins live in pyproject.toml only; requirements.txt
+    installs the project itself so `pip install -r requirements.txt` and
+    `pip install .` get the same list."""
+    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    entries = {line.strip() for line in lines.splitlines() if line.strip() and not line.lstrip().startswith("#")}
+    assert entries == {"-e ."}, f"requirements.txt must stay a pointer to pyproject.toml, found: {sorted(entries)}"

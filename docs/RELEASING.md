@@ -10,6 +10,7 @@ Everything else follows it:
 | Python package (`pyproject.toml`) | declared `dynamic`, read from `voxa.__init__.APP_VERSION` |
 | About dialog | imports `APP_VERSION` |
 | AppStream (`io.github.crhy.voxa.metainfo.xml`) | the newest `<release>` must equal it (checked) |
+| Changelog (`CHANGELOG.md`) | carries a `## <version>` entry for APP_VERSION (checked) |
 | Release tag | must be `v<APP_VERSION>` (checked when a tag is pushed) |
 | Flatpak bundle | named `Voxa-<version>-x86_64.flatpak` (derived) |
 | VoxaTest Flatpak bundle | named `VoxaTest-<version>-x86_64.flatpak` (derived, vrep0r) |
@@ -27,10 +28,12 @@ python tools/release_check.py --print voxatest-artifact  # VoxaTest-0.1.8-x86_64
 ## Cutting a release
 
 1. Bump `APP_VERSION`.
-2. Add a new `<release version="..." date="...">` entry at the top of the AppStream
+2. Rename the `## Unreleased` section of `CHANGELOG.md` to `## <version>` and add the
+   date (the release check refuses a tag without it).
+3. Add a new `<release version="..." date="...">` entry at the top of the AppStream
    `<releases>` list (newest first).
-3. Run the tests and `python tools/release_check.py`.
-4. Merge, then tag the commit `v<version>` and push the tag. CI validates the tag against
+4. Run the tests and `python tools/release_check.py`.
+5. Merge, then tag the commit `v<version>` and push the tag. CI validates the tag against
    the version, builds both Flatpaks, and attaches `Voxa-<version>-x86_64.flatpak` and
    `VoxaTest-<version>-x86_64.flatpak` to the GitHub release. Publication waits for both
    test jobs and a successful update repository deployment. Monitor the tagged workflow

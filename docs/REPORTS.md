@@ -96,7 +96,7 @@ sh tools/voxa-reports-server/install.sh
 ```
 
 `install.sh` creates a private venv with the pinned delivery libraries
-(`nostr-sdk`, `pycryptodome` - the same versions `requirements.txt` and the
+(`nostr-sdk`, `pycryptodome` - the same versions `pyproject.toml` and the
 Flatpak manifest pin) and adds a cron job that runs `poll.sh` every 15
 minutes. Any scheduler that runs `poll.sh` on that cadence works the same
 (sysvinit wrapper included). `poll.sh`:

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -65,6 +66,13 @@ def _pip_spec(command: str) -> str:
 def _requirement_lines(path: Path) -> set[str]:
     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
     return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def _runtime_dependencies() -> set[str]:
+    """The single source of the runtime dependencies (vrel18, crhy/voxa#179):
+    pyproject.toml. requirements.txt is only a pointer to it now."""
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return set(project["project"]["dependencies"])
 
 
 def test_manifest_and_generated_wheel_file_still_parse() -> None:
@@ -122,7 +130,7 @@ def test_every_character_still_ships_until_the_owner_decides_otherwise() -> None
 
 
 def test_the_3d_avatar_library_stays_until_the_owner_decides_otherwise() -> None:
-    assert "PyOpenGL>=3.1,<4" in _requirement_lines("requirements.txt")
+    assert "PyOpenGL>=3.1,<4" in _runtime_dependencies()
     assert "PyOpenGL>=3.1,<4" in {
         _pip_spec(command)
         for module in _wheel_modules()
@@ -139,5 +147,6 @@ def test_no_wheel_pin_changed() -> None:
 
     # packaging/flatpak/requirements.txt is what the generator was run on.
     assert specs == _requirement_lines("packaging/flatpak/requirements.txt")
-    # The application's own requirements must still be covered by those wheels.
-    assert _requirement_lines("requirements.txt") <= specs
+    # The application's own requirements (single-sourced in pyproject.toml, #179)
+    # must still be covered by those wheels.
+    assert _runtime_dependencies() <= specs

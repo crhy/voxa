@@ -2,7 +2,7 @@
 # One-shot install of the Voxa problem-report collector on the always-on server.
 #
 # Creates a private venv with the pinned delivery libraries (the same versions
-# requirements.txt and the Flatpak manifest pin) and wires the 15-minute cron
+# pyproject.toml and the Flatpak manifest pin) and wires the 15-minute cron
 # job. The maintainer nsec is read from ~/.config/voxa-reports/key (a 0600
 # file, never in the repo) - put it there before the first poll or the poll
 # exits with a clear message. Run this on the separate collector host, never

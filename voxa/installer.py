@@ -137,8 +137,8 @@ def verify_install_script(script: str, pinned: dict[str, str] | None = None) -> 
         f"The Ollama installer downloaded from ollama.com has SHA-256 {digest}, which "
         "Voxa has not pinned, so Voxa will not run unverified content as root. Two "
         "honest routes: review that script and pin this digest in voxa/installer.py "
-        "(tools/pin_ollama_installer.py prints the line), or install Ollama yourself "
-        "from a terminal: curl -fsSL https://ollama.com/install.sh | sh"
+        "(tools/pin_ollama_installer.py prints the line), or install Ollama from your "
+        "distribution's package manager or from https://ollama.com/download"
     )
 
 
@@ -196,8 +196,9 @@ def install_ollama(
         )
     except FileNotFoundError as exc:
         raise InstallerError(
-            "Could not find pkexec. Install Ollama manually from a terminal: "
-            "curl -fsSL https://ollama.com/install.sh | sh"
+            "Could not find pkexec. Install Ollama from your distribution's package "
+            "manager or from https://ollama.com/download, or use Voxa's own verified "
+            "Ollama install (Preferences → Local AI), which needs no password."
         ) from exc
 
     assert process.stdout is not None
