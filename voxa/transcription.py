@@ -49,20 +49,27 @@ def _cuda_compute_usable() -> bool:
 MIN_FREE_VRAM_GB = round(measured_need_gb("whisper", MEASURED_HEADROOM), 2)
 
 
-def _trace_hearing_gate(free_gb: float, needed_gb: float, room: bool) -> None:
+def _trace_hearing_gate(free_gb: float | None, needed_gb: float, room: bool) -> None:
     """One ``whisper-gate`` line in barge.log (field run 3, issue #188): the loader's
     room decision with the free and needed figures, so a card that sent Whisper to
-    the processor says why in the log and not by inference. Never raises: tracing is
-    no reason for speech recognition to fail."""
+    the processor says why in the log and not by inference. A card whose memory
+    could not be read traces ``free=unknown`` (task vdict6): the figure is absent,
+    not zero. Never raises: tracing is no reason for speech recognition to fail."""
     try:
         from .agent.actionlog import default_path
 
         path = default_path().with_name("barge.log")
         path.parent.mkdir(parents=True, exist_ok=True)
+        free_text = "unknown" if free_gb is None else f"{free_gb:.2f}"
         with path.open("a", encoding="utf-8") as handle:
-            handle.write(f"{time.strftime('%H:%M:%S')} whisper-gate free={free_gb:.2f} needed={needed_gb:.2f} room={room}\n")
+            handle.write(f"{time.strftime('%H:%M:%S')} whisper-gate free={free_text} needed={needed_gb:.2f} room={room}\n")
     except Exception:  # noqa: BLE001 - tracing must never disturb speech recognition
-        log.info("whisper-gate: free=%.2f needed=%.2f room=%s", free_gb, needed_gb, room)
+        log.info(
+            "whisper-gate: free=%s needed=%.2f room=%s",
+            "unknown" if free_gb is None else f"{free_gb:.2f}",
+            needed_gb,
+            room,
+        )
 
 
 def _gpu_has_room(sample=None) -> bool:
@@ -76,7 +83,15 @@ def _gpu_has_room(sample=None) -> bool:
         if sample is None:
             return True
         needed = _cuda_need_gb(sample.memory_total_gb)
-        free = sample.memory_total_gb - sample.memory_used_gb
+        total = sample.memory_total_gb
+        if total is None or total <= 0.0:
+            # Task vdict6 (crhy/voxa#188): a card whose memory could not be read
+            # is unknown, not full - the CUDA load is tried and its own failure
+            # (now a logged WARNING) is the judge. The 0.0 total
+            # _auto_cuda_card returns for an unreadable NVIDIA card lands here.
+            _trace_hearing_gate(None, needed, True)
+            return True
+        free = total - sample.memory_used_gb
         room = free >= needed
         _trace_hearing_gate(free, needed, room)
         return room
@@ -88,11 +103,14 @@ def _hearing_card_free_vram_gb() -> float | None:
     """Free VRAM on the card Whisper would load onto, in GB; None when no card's
     memory can be read. The same nvidia-smi/rocm-smi probe the loader's own room
     check uses (task vx06's card pick), so the GPU upgrade's budget (issue #188)
-    is measured on the card the model would really run on."""
+    is measured on the card the model would really run on. A card whose memory
+    could not be read reads as None too: speechfit counts unknown as room."""
     card = _auto_cuda_card()
     if card is None:
         return None
     _index, usage = card
+    if usage.memory_total_gb <= 0.0:
+        return None
     return usage.memory_total_gb - usage.memory_used_gb
 
 
@@ -133,25 +151,31 @@ def _auto_cuda_card():
     Task vx06: the busiest card is the wrong thing to ask. With the big coding
     model filling one card and room on another, the old single sample saw the
     full card, said "no room", and pushed Whisper onto the processor where it
-    fell behind the microphone. This returns the card with the most free VRAM
-    (and its usage, so the room check reads the same _cuda_need_gb rule), or
-    None when no card can be read.
-    """
-    from .hardware import GpuUsage, card_with_most_free_vram, detect_gpu_devices
+    fell behind the microphone. This returns the NVIDIA card with the most free
+    VRAM (and its usage, so the room check reads the same _cuda_need_gb rule),
+    or None when the machine has no NVIDIA card to try.
 
-    devices = detect_gpu_devices()
-    index = card_with_most_free_vram(devices)
-    if index is None:
+    Task vdict6 (crhy/voxa#188): only the NVIDIA cards are candidates - the AMD
+    iGPU is not a CUDA device, whatever its memory figures say - and the number
+    returned is the card's CUDA ordinal, never its position in the mixed
+    listing: on the field laptop the sysfs fallback lists the NVIDIA card at
+    index 1 while CTranslate2 knows it only as cuda:0, and handing it the
+    mixed index failed the load and dropped Whisper onto the processor in
+    silence. A card whose memory could not be read comes back with a 0.0
+    total: unknown, but still the card to try.
+    """
+    from .hardware import GpuUsage, cuda_card_with_most_free_vram
+
+    picked = cuda_card_with_most_free_vram()
+    if picked is None:
         return None
-    card = next((device for device in devices if device.index == index), None)
-    if card is None or card.total_vram_gb is None:
-        return None
+    ordinal, card = picked
     usage = GpuUsage(
         utilization_percent=card.utilization_percent or 0.0,
         memory_used_gb=card.used_vram_gb or 0.0,
-        memory_total_gb=card.total_vram_gb,
+        memory_total_gb=card.total_vram_gb if card.total_vram_gb is not None else 0.0,
     )
-    return index, usage
+    return ordinal, usage
 
 
 def _chosen_cuda_card(saved: str) -> tuple[tuple[int, Any] | None, str]:
@@ -159,35 +183,49 @@ def _chosen_cuda_card(saved: str) -> tuple[tuple[int, Any] | None, str]:
 
     Task vx32: the Preferences row and the voice command share one setting, so
     the named card is tried only when it has room. Returns ``(card, note)``:
-    ``card`` is ``(index, usage)`` when the card exists and has room, ``None``
+    ``card`` is ``(ordinal, usage)`` when the card exists and has room, ``None``
     when it does not - with ``note`` the plain reason. ``None`` with an empty
     note means the saved card is not in this machine today, and the caller
     falls back to the automatic pick.
+
+    Task vdict6 (crhy/voxa#188): the number Whisper is handed is the card's
+    CUDA ordinal, not its position in the mixed listing, and the saved card has
+    to be an NVIDIA one - an AMD or Intel card is not a CUDA device, and saying
+    so beats a load that fails silently. A card whose memory could not be read
+    is still tried (usage total 0.0, "unknown").
     """
-    from .hardware import GpuUsage, detect_gpu_devices, parse_device_id
+    from .hardware import GpuUsage, backend_ordinals, detect_gpu_devices, parse_device_id
 
     parsed = parse_device_id(saved)
     found = None
+    devices = detect_gpu_devices()
     if parsed is not None:
         wanted = f"{parsed[0]}:{parsed[1]}"
-        found = next((device for device in detect_gpu_devices() if device.device_id == wanted), None)
+        found = next((device for device in devices if device.device_id == wanted), None)
     if found is None:
         return None, ""
-    free = None if found.total_vram_gb is None else found.total_vram_gb - (found.used_vram_gb or 0.0)
+    if found.vendor != "nvidia":
+        return None, (
+            f"GPU {found.index} is not an NVIDIA card, which is the only kind speech recognition "
+            "can load onto a graphics card, so it runs on the processor"
+        )
+    ordinal = backend_ordinals(devices, "nvidia")[found.index]
     usage = GpuUsage(
         utilization_percent=found.utilization_percent or 0.0,
         memory_used_gb=found.used_vram_gb or 0.0,
-        memory_total_gb=found.total_vram_gb,
+        memory_total_gb=found.total_vram_gb if found.total_vram_gb is not None else 0.0,
     )
-    if free is None:
-        return None, f"GPU {found.index}'s memory could not be read, so speech recognition runs on the processor"
+    if found.total_vram_gb is None:
+        # Unknown, but the user named this card: try it (task vdict6).
+        return (ordinal, usage), ""
+    free = found.total_vram_gb - (found.used_vram_gb or 0.0)
     needed = _cuda_need_gb(found.total_vram_gb)
     if free < needed:
         return None, (
             f"GPU {found.index} has only {free:.1f} GB free, "
             f"under the {needed:.2f} GB speech recognition needs"
         )
-    return (found.index, usage), ""
+    return (ordinal, usage), ""
 
 
 _CUDA_THREAD = threading.local()
@@ -339,7 +377,7 @@ class WhisperService:
                         log.info("whisper: cuda:%d (chosen card)", card[0])
                     else:
                         attempts = [("cpu", None, "int8")]
-                        log.info("whisper: cpu (chosen card has no room)")
+                        log.info("whisper: cpu (%s)", note or "chosen card has no room")
             else:
                 attempts = [(requested, None, "default"), ("cpu", None, "int8")]
             last_error: Exception | None = None
@@ -362,6 +400,13 @@ class WhisperService:
                     break
                 except Exception as exc:  # noqa: BLE001 - backend fallback is intentional
                     last_error = exc
+                    if device.startswith("cuda"):
+                        # Issue #188: a CUDA load that fails used to end in a
+                        # silent CPU run. The log now names the card tried and
+                        # the exception, so the field report has a cause and
+                        # the device in the meta is the one that really ran.
+                        card = f"cuda:{index}" if index is not None else "cuda"
+                        log.warning("whisper: %s failed to load (%s: %s)", card, type(exc).__name__, exc)
             if model is None:
                 raise TranscriptionError(str(last_error or "Unable to load Whisper model"))
 
