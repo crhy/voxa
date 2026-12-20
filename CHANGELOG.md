@@ -10,6 +10,16 @@ under Fixed below.
 
 ### New
 
+- **Every user gets a local Kokoro voice by default: Maggie ships inside the Flatpak and speaks offline** (#188, vdict9/vdict9b).
+  The default TTS voice is now `local:maggie`: the Kokoro-82M v1.0 fp32 model and its voice weights are bundled in
+  the Flatpak (the `voxa-kokoro` module, URL- and sha256-pinned, Apache-2.0) and run in-process on the CPU or the
+  machine's existing GPU plan, so a fresh install no longer waits on Edge's network round-trip (one first byte
+  measured 11.4 s with Edge Emily). Preferences → Voice lists all designed local voices with a Play-sample button
+  and a sha256-verified Download row for the ones not installed yet; the Edge voices stay under "Online voices
+  (Microsoft)" as the opt-in they became. A config that never touched the voice choice migrates to the
+  character's local voice; an explicit pick is kept (`tts_voice_user_picked`). A reply whose streaming voice goes
+  quiet mid-piece (over 1.5 s) finishes with what arrived and hands the rest of the reply to the local voice.
+  `tests/test_vdict9_voice_fallback.py`, `tests/test_voiceinstall.py`, `tests/test_config_migration.py`.
 - **"Fill in the name field with ..." and "fill and submit the name field with ..." reach the browser field tools** (f672; crhy/voxa#63).
   The #63 `fill_field` / `fill_and_submit` browser tools were handler-tested but no voice pattern reached
   them: "fill in the name field with rhY", "fill the name field with rhY" and "set the email field to ..."
@@ -224,6 +234,11 @@ The vrel1-vrel26 fixes, in order (vrel18's #179/#180 are the two entries above):
 
 ### Still open
 
+- **The voice-server download bundle is not published yet** (#188): the `voice-server-1` tag that makes
+  `voice-server-1.json` and the bundle downloadable has not been pushed, so the Preferences → Voice download
+  row 404s until the owner pushes the tag (or dispatches the workflow manually).
+- **`charlotte` has an empty Kokoro blend** (#188): the bundle ships the weights, but her voice needs a heavy
+  (Chatterbox/Qwen3-TTS) design or has to be dropped from the roster.
 - Which big-brain model to run, how the GPU is split between the two brains, and the review sampling rate: #116 §7 keeps these to be decided by measurement, and nothing here chooses them.
 - The escalation prompt that decides when the little brain asks the big brain.
 - The improvement loop that turns logged disagreements into VoxaTest cases and periodic reports.

@@ -31,7 +31,8 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   timeouts, draft releases), tests run against a throwaway HOME/XDG, `release_check.py`
   requires the changelog entry, timeline RLock + atomic profile writes, NVML sources
   verified, p2p seeds https-only.
-- **New rc-cycle features** per the CHANGELOG entry: browser field-fill routing (f672, #63),
+- **New rc-cycle features** per the CHANGELOG entry: the bundled local Kokoro default voice,
+  Maggie (#188), browser field-fill routing (f672, #63),
   email triage categories (f673, #56), subscription recognition and bill reminders (#60),
   the graphics-card picker (#9, #113), receipt logging (#62), IMAP inbox reading (#56),
   meeting notes (#65), exchange-backed Bitcoin answers (#46), and more.
@@ -78,6 +79,11 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
 
 From the CHANGELOG `### Still open`:
 
+- The voice-server download bundle is not published yet: the `voice-server-1` tag that makes
+  `voice-server-1.json` and the bundle downloadable has not been pushed, so the Preferences →
+  Voice download row 404s until the owner pushes the tag (#188).
+- `charlotte` has an empty Kokoro blend: the bundle ships the weights, but her voice needs a
+  heavy (Chatterbox/Qwen3-TTS) design or has to be dropped from the roster (#188).
 - Which big-brain model to run, how the GPU is split between the two brains, and the
   review sampling rate remain to be decided by measurement (#116 §7); the escalation prompt
   and the disagreement-to-VoxaTest-case improvement loop are not built yet.
