@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from pathlib import Path
 
 import gi
@@ -10,7 +11,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import ollama_update, smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
+from . import miclevel, ollama_update, smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
@@ -36,6 +37,7 @@ from .installer import (  # noqa: E402
 )
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError  # noqa: E402
+from .onset import level_dbfs  # noqa: E402
 from .openai_compat import OpenAICompatibleClient  # noqa: E402
 from .speech import ensure_local_voice_server, local_voice_installed  # noqa: E402
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
@@ -1042,6 +1044,13 @@ class PreferencesMixin:
         mic_row.connect("notify::selected", update_mic_tooltip)
         listening_group.add(mic_row)
 
+        # Task vdict5 (crhy/voxa#188, mirroring crhy/spaced#498): the microphone
+        # input-shaping UI right under the Microphone row - a segmented live meter
+        # with a peak hold and a "clipped" latch, a plain-words verdict, the
+        # source's gain slider, and "Set level for me" with undo. The meter is fed
+        # by the capture path's existing level tap, never a second capture stream.
+        self._add_mic_level_rows(listening_group, mic_row)
+
         echo_modes = self._echo_mode_choices()
         echo_labels = {
             "dtln": "DTLN neural echo cancellation (recommended)",
@@ -1528,6 +1537,8 @@ class PreferencesMixin:
             big_effort_row,
             big_openai_model_row,
         )
+        # The mic-level meter's poller and widgets belong to this dialog only.
+        dialog.connect("closed", self._stop_mic_level_ui)
         dialog.present(self)
     def _save_preferences(
         self,
@@ -1664,6 +1675,364 @@ class PreferencesMixin:
         self._brain_combo_on_close = None
         # Task vx32: a card picked here reaches the models at their next start;
         # nothing already running is restarted, and Voxa itself never is.
+
+    # ------------------------------------------------------------------
+    # Task vdict5 (crhy/voxa#188): microphone input shaping in Preferences,
+    # mirroring crhy/spaced#498 - the numbers live in voxa/miclevel.py so the
+    # Spaced Sound Manager and Voxa never disagree. The meter is fed by the
+    # capture path's existing level tap (MainWindow._queue_level), never a
+    # second capture stream, and every write touches only the selected
+    # source's volume - never while she is speaking, never over a level the
+    # user set by hand.
+    # ------------------------------------------------------------------
+
+    def _add_mic_level_rows(self, group: Adw.PreferencesGroup, mic_row: Adw.ComboRow) -> None:
+        """Build the mic-level rows under the Microphone row and start their poller."""
+        meter = Gtk.DrawingArea()
+        meter.set_content_height(26)
+        meter.set_hexpand(True)
+        meter.set_draw_func(self._draw_mic_meter)
+        meter.set_tooltip_text(
+            "Live input level in dBFS: green up to -18, yellow to -6, red to 0 (crhy/spaced#498)")
+
+        gain = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL,
+            miclevel.MIN_SOURCE_PERCENT, miclevel.MAX_SOURCE_PERCENT, 1,
+        )
+        gain.set_hexpand(True)
+        gain.set_tooltip_text("This microphone's input gain - the sound source's own volume")
+        gain.set_draw_value(True)
+        gain.set_value_pos(Gtk.PositionType.RIGHT)
+        gain.connect("value-changed", self._on_mic_gain_changed)
+
+        meter_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        meter_box.set_margin_top(6)
+        meter_box.set_margin_bottom(8)
+        meter_box.set_margin_start(12)
+        meter_box.set_margin_end(12)
+        meter_box.append(meter)
+        meter_box.append(gain)
+        meter_row = Adw.PreferencesRow()
+        meter_row.set_child(meter_box)
+        group.add(meter_row)
+
+        verdict = Gtk.Label(label="", xalign=0.0, wrap=True)
+        verdict.add_css_class("dim-label")
+        verdict.set_hexpand(True)
+        warnings = Gtk.Label(label="", xalign=0.0, wrap=True)
+        warnings.add_css_class("dim-label")
+        warnings.set_visible(False)
+        clip_reset = Gtk.Button(label="clipped — reset")
+        clip_reset.set_tooltip_text(
+            "The meter peaked at full scale. Click to clear the clipped light and the peak hold.")
+        clip_reset.add_css_class("error")
+        clip_reset.set_visible(False)
+        clip_reset.connect("clicked", self._on_reset_mic_peak)
+        verdict_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        verdict_line.append(verdict)
+        verdict_line.append(clip_reset)
+        verdict_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        verdict_box.set_margin_top(2)
+        verdict_box.set_margin_bottom(6)
+        verdict_box.set_margin_start(12)
+        verdict_box.set_margin_end(12)
+        verdict_box.append(verdict_line)
+        verdict_box.append(warnings)
+        verdict_row = Adw.PreferencesRow()
+        verdict_row.set_child(verdict_box)
+        group.add(verdict_row)
+
+        set_button = Gtk.Button(label="Set level for me")
+        set_button.set_tooltip_text(
+            "Talk normally for 5 seconds; Voxa sets this microphone's volume so your "
+            "voice peaks in the top of yellow, and you can undo it")
+        set_button.connect("clicked", self._on_set_level_for_me)
+        undo_button = Gtk.Button(label="Undo")
+        undo_button.set_tooltip_text("Put the microphone's volume back to what it was")
+        undo_button.set_visible(False)
+        undo_button.connect("clicked", self._on_undo_mic_level)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        buttons.append(set_button)
+        buttons.append(undo_button)
+        result = Gtk.Label(
+            label="Talk normally for 5 seconds; I will set this microphone's volume "
+                  "so your voice peaks in the top of yellow.",
+            xalign=0.0, wrap=True,
+        )
+        result.add_css_class("dim-label")
+        action_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        action_box.set_margin_top(4)
+        action_box.set_margin_bottom(8)
+        action_box.set_margin_start(12)
+        action_box.set_margin_end(12)
+        action_box.append(buttons)
+        action_box.append(result)
+        action_row = Adw.PreferencesRow()
+        action_row.set_child(action_box)
+        group.add(action_row)
+
+        self._mic_level_ui = {
+            "mic_row": mic_row,
+            "meter": meter,
+            "gain": gain,
+            "verdict": verdict,
+            "warnings": warnings,
+            "clip_reset": clip_reset,
+            "set_button": set_button,
+            "undo_button": undo_button,
+            "result": result,
+            "clip_latch": miclevel.ClipLatch(),
+            "level_dbfs": miclevel.METER_FLOOR_DBFS,
+            "peak_dbfs": miclevel.METER_FLOOR_DBFS,
+            "live": False,
+            "measuring": False,
+            "measure_samples": [],
+            "measure_ends": 0.0,
+            "undo_percent": None,
+            "source": None,
+            "gain_updating": False,
+            "last_verdict": None,
+            "last_warnings": None,
+            "tick_source": GLib.timeout_add(50, self._mic_level_tick),
+        }
+        mic_row.connect("notify::selected", lambda *_: self._refresh_mic_level_gain())
+        self._refresh_mic_level_gain()
+
+    def _mic_level_mic_id(self) -> str:
+        """The microphone selected in this dialog - the one the level UI reads and writes."""
+        ui = getattr(self, "_mic_level_ui", None)
+        row = ui.get("mic_row") if ui is not None else None
+        if row is not None and self.devices:
+            device = self.devices[min(row.get_selected(), len(self.devices) - 1)]
+            if device.identifier:
+                return device.identifier
+        return self.settings.microphone_id or ""
+
+    def _refresh_mic_level_gain(self) -> None:
+        """Read the selected source's current volume and mute state into the gain slider."""
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None:
+            return
+        mic_id = self._mic_level_mic_id()
+        ui["source"] = miclevel.source_for(mic_id) if mic_id else None
+        percent = miclevel.read_source_volume(ui["source"]) if ui["source"] else None
+        if percent is None:
+            percent = (miclevel.stored_level(mic_id, self.settings.mic_levels)
+                       .get("volume_percent") or 100)
+        muted = miclevel.read_source_mute(ui["source"]) if ui["source"] else None
+        ui["gain_updating"] = True
+        ui["gain"].set_value(percent)
+        ui["gain_updating"] = False
+        self._update_mic_level_warnings(percent, muted)
+
+    def _update_mic_level_warnings(self, percent: int | None, muted: bool | None) -> None:
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None:
+            return
+        text = "  ·  ".join(miclevel.level_warnings(percent, muted))
+        if text == ui.get("last_warnings"):
+            return
+        ui["last_warnings"] = text
+        ui["warnings"].set_text(text)
+        ui["warnings"].set_visible(bool(text))
+
+    def _on_mic_gain_changed(self, scale: Gtk.Scale) -> None:
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None or ui.get("gain_updating"):
+            return
+        percent = int(round(scale.get_value()))
+        mic_id = self._mic_level_mic_id()
+        source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
+        ui["source"] = source
+        if source and miclevel.write_source_volume(source, percent):
+            # The user moved the gain by hand: this microphone's level is theirs now,
+            # and no automatic change may touch it again (miclevel.user_owns_level).
+            miclevel.note_user_change(mic_id, self.settings.mic_levels, percent)
+            ui["undo_percent"] = None
+            ui["undo_button"].set_visible(False)
+        self._update_mic_level_warnings(
+            percent, miclevel.read_source_mute(source) if source else None)
+
+    def _mic_level_tick(self) -> bool:
+        """The mic-level poller: feeds the meter from the capture path's level tap.
+
+        No second capture stream exists: the numbers are the ones
+        MainWindow._queue_level already keeps from the listening pipeline - the
+        chunk's RMS level and its loudest sample.
+        """
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None:
+            return False
+        if self.listening or self.conversation_active:
+            level_db = level_dbfs(self._latest_level_raw)
+            peak_db = level_dbfs(self._latest_peak_raw)
+            ui["level_dbfs"] = level_db
+            ui["live"] = True
+            ui["peak_dbfs"] = max(ui["peak_dbfs"], peak_db)
+            ui["clip_latch"].note(peak_db)
+            verdict = miclevel.verdict_for_dbfs(level_db)
+            if verdict != ui.get("last_verdict"):
+                ui["last_verdict"] = verdict
+                ui["verdict"].set_text(verdict)
+            if ui.get("measuring"):
+                ui["measure_samples"].append((self._latest_peak_raw, self._latest_level_raw))
+                if time.monotonic() >= ui["measure_ends"]:
+                    self._finish_mic_level_measure()
+        else:
+            ui["live"] = False
+            ui["level_dbfs"] = miclevel.METER_FLOOR_DBFS
+            verdict = "Start Dictate or Conversation mode to see your level"
+            if verdict != ui.get("last_verdict"):
+                ui["last_verdict"] = verdict
+                ui["verdict"].set_text(verdict)
+        ui["clip_reset"].set_visible(ui["clip_latch"].clipped)
+        ui["meter"].queue_draw()
+        return True
+
+    def _draw_mic_meter(self, area: Gtk.DrawingArea, cr, width: int, height: int) -> None:
+        """The segmented meter (crhy/spaced#498): the zone colours come from the
+        desktop theme, so they keep an accessible contrast in light and dark."""
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None or width <= 0 or height <= 0:
+            return
+        floor = miclevel.METER_FLOOR_DBFS
+        span = miclevel.FULL_SCALE_DBFS - floor
+
+        def x_of(dbfs: float) -> float:
+            clamped = min(max(dbfs, floor), miclevel.FULL_SCALE_DBFS)
+            return (clamped - floor) / span * width
+
+        zone_paint = {
+            "green": ("success_color", (0.16, 0.78, 0.42, 1.0)),
+            "yellow": ("warning_color", (0.83, 0.66, 0.13, 1.0)),
+            "red": ("error_color", (0.78, 0.26, 0.26, 1.0)),
+        }
+        zone_spans = (
+            ("green", floor, miclevel.GREEN_ZONE_DBFS),
+            ("yellow", miclevel.GREEN_ZONE_DBFS, miclevel.RED_ZONE_DBFS),
+            ("red", miclevel.RED_ZONE_DBFS, miclevel.FULL_SCALE_DBFS),
+        )
+        for zone, low, high in zone_spans:
+            color_name, fallback = zone_paint[zone]
+            color = self._mic_meter_color(area, color_name, fallback)
+            cr.set_source_rgba(color[0], color[1], color[2], 0.30)
+            cr.rectangle(x_of(low), 0.0, x_of(high) - x_of(low), float(height))
+            cr.fill()
+        if ui["live"]:
+            color_name, fallback = zone_paint[miclevel.zone_for_dbfs(ui["level_dbfs"])]
+            color = self._mic_meter_color(area, color_name, fallback)
+            cr.set_source_rgba(color[0], color[1], color[2], 1.0)
+            cr.rectangle(0.0, 0.0, x_of(ui["level_dbfs"]), float(height))
+            cr.fill()
+        if ui["peak_dbfs"] > floor:
+            foreground = self._mic_meter_color(area, "window_fg_color", (0.5, 0.5, 0.5, 1.0))
+            cr.set_source_rgba(foreground[0], foreground[1], foreground[2], 0.9)
+            cr.rectangle(max(0.0, x_of(ui["peak_dbfs"]) - 1.0), 0.0, 2.0, float(height))
+            cr.fill()
+
+    def _mic_meter_color(self, area: Gtk.Widget, name: str, fallback: tuple) -> tuple:
+        """A theme colour by name for the meter; the fixed fallback keeps the
+        meter readable on a GTK build without the named colours."""
+        try:
+            found, rgba = area.get_style_context().lookup_color(name)
+            if found:
+                return (rgba.red, rgba.green, rgba.blue, rgba.alpha or 1.0)
+        except Exception:
+            pass
+        return fallback
+
+    def _on_reset_mic_peak(self, *_args) -> None:
+        """The "clipped" latch and the peak hold stay until this reset (crhy/spaced#498)."""
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None:
+            return
+        ui["clip_latch"].reset()
+        ui["peak_dbfs"] = miclevel.METER_FLOOR_DBFS
+        ui["clip_reset"].set_visible(False)
+        ui["meter"].queue_draw()
+
+    def _on_set_level_for_me(self, *_args) -> None:
+        """The "Set level for me" button: measure five seconds of real speech."""
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None or ui.get("measuring"):
+            return
+        if not (self.listening or self.conversation_active):
+            ui["result"].set_text(
+                "Start Dictate or Conversation mode first, then talk normally for 5 seconds - "
+                "the meter is fed by the microphone Voxa is listening with.")
+            return
+        ui["measuring"] = True
+        ui["measure_samples"] = []
+        ui["measure_ends"] = time.monotonic() + miclevel.SET_LEVEL_SECONDS
+        ui["set_button"].set_sensitive(False)
+        ui["result"].set_text("Listening - talk normally for 5 seconds...")
+
+    def _finish_mic_level_measure(self) -> None:
+        """Five seconds are measured: set the level on the ONE calibrator (miclevel)."""
+        ui = self._mic_level_ui
+        ui["measuring"] = False
+        ui["set_button"].set_sensitive(True)
+        samples = ui["measure_samples"]
+        ui["measure_samples"] = []
+        if not samples:
+            ui["result"].set_text(
+                "I did not hear you - start Dictate or Conversation mode, "
+                "then talk normally for 5 seconds.")
+            return
+        peak_raw = max(sample[0] for sample in samples)
+        rms_raw = sum(sample[1] for sample in samples) / len(samples)
+        peak_db = level_dbfs(peak_raw)
+        rms_db = level_dbfs(rms_raw)
+        if peak_db <= miclevel.METER_FLOOR_DBFS:
+            ui["result"].set_text(
+                "I did not hear you - talk normally for 5 seconds, a little closer to the microphone.")
+            return
+        mic_id = self._mic_level_mic_id()
+        source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
+        result = miclevel.set_level_for_me(
+            mic_id, self.settings.mic_levels, peak_db,
+            speaking=self._barge_ctl.speaking_now(), source=source)
+        if result.get("changed"):
+            ui["undo_percent"] = result.get("undo_percent")
+            ui["undo_button"].set_visible(True)
+            ui["result"].set_text(
+                f"Set to {result['target']} % - your voice should now peak near "
+                f"{miclevel.TARGET_PEAK_DBFS:.0f} dBFS, the top of yellow. "
+                f"Measured over 5 s: peak {peak_db:.1f} dBFS, RMS {rms_db:.1f} dBFS.")
+        else:
+            ui["result"].set_text(f"Level not changed: {result.get('reason', 'unknown reason')}.")
+        self._refresh_mic_level_gain()
+
+    def _on_undo_mic_level(self, *_args) -> None:
+        ui = getattr(self, "_mic_level_ui", None)
+        if ui is None:
+            return
+        percent = ui.get("undo_percent")
+        if percent is None:
+            return
+        mic_id = self._mic_level_mic_id()
+        source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
+        result = miclevel.undo_level(
+            mic_id, self.settings.mic_levels, percent,
+            speaking=self._barge_ctl.speaking_now(), source=source)
+        if result.get("changed"):
+            ui["undo_percent"] = None
+            ui["undo_button"].set_visible(False)
+            ui["result"].set_text(f"Undone - back to {percent} %.")
+        else:
+            ui["result"].set_text(f"Could not undo: {result.get('reason', 'unknown reason')}.")
+        self._refresh_mic_level_gain()
+
+    def _stop_mic_level_ui(self, *_args) -> None:
+        """The dialog went away: stop the meter's poller and forget its widgets."""
+        ui = getattr(self, "_mic_level_ui", None)
+        self._mic_level_ui = None
+        if ui is None:
+            return
+        tick_source = ui.get("tick_source")
+        if tick_source:
+            GLib.source_remove(tick_source)
+
     def show_shortcuts(self) -> None:
         builder = Gtk.Builder.new_from_string(
             """

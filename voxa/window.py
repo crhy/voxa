@@ -457,6 +457,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # stays missing or silent while she speaks (the held "Open Pluma" session).
         self._ref_health = ReferenceHealth()
         self._latest_level_raw = 0.0
+        # Task vdict5 (crhy/voxa#188): the same tap's loudest sample, for the
+        # Preferences mic meter's peak hold and "clipped" latch.
+        self._latest_peak_raw = 0.0
         # Attribution evidence (handoff 6.3): the echo path's own recent residual level, so a
         # residual only counts when it stands above what THIS path usually leaves behind.
         self._echo_baseline = _EchoPathBaseline()
@@ -2664,6 +2667,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
         self.listening = True
         self._latest_level = 0.0
+        self._latest_peak_raw = 0.0
         self._start_level_updates()
         self.record_button.set_label("Stop")
         self.record_button.add_css_class("destructive-action")
@@ -2798,6 +2802,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.conversation_active = True
         self._write_listening_state(True)
         self._latest_level = 0.0
+        self._latest_peak_raw = 0.0
         self._start_level_updates()
         self.conversation_button.set_label("Stop listening")
         self.conversation_button.add_css_class("destructive-action")
@@ -3385,13 +3390,14 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._set_status(text, busy=self.listening)
         return False
 
-    def _queue_level(self, value: float) -> None:
+    def _queue_level(self, value: float, peak: float = 0.0) -> None:
         # GStreamer's callback runs outside the GTK main loop. Store only the
-        # newest level instead of adding an unbounded series of idle callbacks.
+        # newest level insted of adding an unbounded series of idle callbacks.
         # The raw value is kept for the onset rule, which compares levels in dB: 4000 is the
         # level meter's scale, and clamping a dB input would hide every loud frame behind the
-        # same number.
+        # same number. The peak (task vdict5) rides the same tap for the mic-level meter.
         self._latest_level_raw = max(0.0, float(value))
+        self._latest_peak_raw = max(0.0, float(peak))
         self._latest_level = max(0.0, min(4000.0, value))
 
     def _start_level_updates(self) -> None:
