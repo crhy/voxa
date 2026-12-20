@@ -30,6 +30,9 @@ from test_window_regression import FakeAudio, FakeSpeech  # noqa: E402
 import voxa.window as window_module  # noqa: E402
 from voxa import query_controller  # noqa: E402
 from voxa.audio import AudioDevice  # noqa: E402
+from voxa.conversation import ConversationController  # noqa: E402
+from voxa.dictation import SpeechSegmenter  # noqa: E402
+from voxa.endpoint import EndpointPolicy  # noqa: E402
 from voxa.ui.state import AssistantState  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
@@ -523,3 +526,182 @@ def test_a_rejected_interrupted_is_logged_and_toasted(close_window, monkeypatch,
     assert win.assistant_model.state is AssistantState.OFFLINE
     assert toasts == ["Interrupted."]
     assert any("Interrupted" in record.getMessage() for record in caplog.records)
+
+
+# ------------------------------------------- issue #147: the early endpoint must not cut mid-sentence
+
+class _FixedSmartTurn:
+    """Smart Turn stub with one fixed acoustic verdict, for the segmenter's endpoint probe."""
+
+    def __init__(self, verdict: bool) -> None:
+        self.verdict = verdict
+
+    def is_complete(self, segment: bytes) -> bool:
+        return self.verdict
+
+
+class _GrowingTranscriber:
+    """The continuation transcript only once the segment holds more than one utterance."""
+
+    def __init__(self, first: str, full: str) -> None:
+        self.first = first
+        self.full = full
+        self.calls = 0
+
+    def transcribe(self, segment: bytes, language: str = "", hint: str = "",
+                   hotwords: str = "", **_kwargs) -> str:
+        self.calls += 1
+        return self.full if len(segment) >= 16000 else self.first
+
+
+def _make_vrel24_controller(transcriber, prompts: list[str]) -> ConversationController:
+    return ConversationController(
+        wake_whisper=transcriber,
+        prompt_whisper=transcriber,
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=700,
+        voice_detector=False,
+        early_silence_ms=300,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=prompts.append,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+
+
+def test_a_mid_sentence_pause_does_not_end_the_turn() -> None:
+    """Issue #147: the early endpoint must not cut a mid-sentence pause. Smart Turn says the
+    turn is not finished; the early check sees a complete-looking command in the audio so
+    far and its verdict must VETO the cut. The speaker resumes and the whole turn is
+    delivered once, with the continuation."""
+    prompts: list[str] = []
+    transcriber = _GrowingTranscriber("voxa open gmail", "voxa open gmail and then call a taxi")
+    controller = _make_vrel24_controller(transcriber, prompts)
+    controller._smart_turn = _FixedSmartTurn(False)
+    controller.start()
+    loud = (b"\x00\x10" * 1000, 1000.0)  # 62.5 ms of voice per chunk
+    for _ in range(6):
+        controller.feed(*loud)
+    time.sleep(0.7)  # a mid-sentence pause, past the 0.3 s early floor
+    for _ in range(6):
+        controller.feed(*loud)  # the speaker resumes
+    time.sleep(3.0)  # the incomplete wait (2.0 s) ends the turn
+    controller.stop()
+    if controller.thread is not None:
+        controller.thread.join(timeout=5.0)
+    assert prompts == ["open gmail and then call a taxi"], prompts
+
+
+def test_a_complete_command_is_still_delivered_promptly() -> None:
+    """Issue #147 must not slow a genuine command: when Smart Turn AGREES the turn is
+    complete, the early check ends it at the early floor and reuses the probe's transcript."""
+    prompts: list[str] = []
+    transcriber = _GrowingTranscriber("voxa open gmail", "voxa open gmail")
+    controller = _make_vrel24_controller(transcriber, prompts)
+    controller._smart_turn = _FixedSmartTurn(True)
+    controller.start()
+    loud = (b"\x00\x10" * 1000, 1000.0)
+    for _ in range(6):
+        controller.feed(*loud)
+    deadline = time.monotonic() + 3.0
+    while not prompts and time.monotonic() < deadline:
+        time.sleep(0.02)
+    controller.stop()
+    if controller.thread is not None:
+        controller.thread.join(timeout=3.0)
+    assert prompts == ["open gmail"], prompts
+    assert transcriber.calls == 1, "the probe's transcript must be reused, not paid for twice"
+
+
+def test_the_endpoint_verdict_vetoes_a_transcript_only_complete_answer() -> None:
+    """Issue #147's veto, at the unit level: a transcript that reads as a complete
+    command is not cut while the cached acoustic verdict says the turn is unfinished -
+    and IS cut when the verdict agrees or no verdict exists."""
+    controller = _make_vrel24_controller(_GrowingTranscriber("open gmail", "open gmail"), [])
+    epoch = controller._early_epoch
+    with controller._wake_transcript_lock:
+        controller._wake_transcript_cache = (b"audio", "open gmail")
+    controller._endpoint_verdict = False
+    assert controller._early_check(b"audio", epoch) is False
+    assert controller._early_text is None
+    controller._endpoint_verdict = True
+    assert controller._early_check(b"audio", epoch) is True
+    assert controller._early_text == "open gmail"
+    controller._endpoint_verdict = None
+    assert controller._early_check(b"audio", epoch) is True
+
+
+def test_an_exit_phrase_is_exempt_from_the_endpoint_veto() -> None:
+    """Issue #147: the user's own way out - "stop" - must never wait for the pause
+    floor, even when Smart Turn says the turn is not finished."""
+    controller = _make_vrel24_controller(_GrowingTranscriber("stop", "stop"), [])
+    with controller._wake_transcript_lock:
+        controller._wake_transcript_cache = (b"audio", "stop")
+    controller._endpoint_verdict = False
+    assert controller._early_check(b"audio", controller._early_epoch) is True
+
+
+def _drive_segmenter(policy: EndpointPolicy, probe, early) -> tuple[list[str], float | None]:
+    """One utterance then a silence tail on the fake clock: the hook call order and the
+    moment the turn ended (seconds of the segmenter's own clock past the last voice)."""
+    order: list[str] = []
+
+    def traced_probe(segment: bytes):
+        order.append("probe")
+        return probe(segment)
+
+    def traced_early(segment: bytes) -> bool:
+        order.append("early")
+        return early(segment)
+
+    seg = SpeechSegmenter(
+        threshold=500,
+        silence_seconds=0.7,
+        max_segment_seconds=10.0,
+        early_silence_seconds=0.3,
+        early_check=traced_early,
+        endpoint_probe=traced_probe,
+        endpoint_policy=policy,
+    )
+    voice = b"\x02\x00" * 1600  # 100 ms of int16
+    quiet = b"\x00\x00" * 1600
+    now = 0.0
+    for _ in range(10):  # 1 s of speech, the last chunk starting at 0.9
+        seg.step(voice, 600.0, now)
+        now += 0.1
+    for _ in range(50):  # up to 5 s of pause
+        out = seg.step(quiet, 100.0, now)
+        if out is not None:
+            return order, round(now - 1.0, 2)
+        now += 0.1
+    return order, None
+
+
+def test_the_segmenter_reads_the_acoustic_verdict_before_the_early_cut() -> None:
+    """Issue #147's ordering guarantee at the segmenter level: the probe for the pause
+    is read BEFORE the early check decides, and an "incomplete" verdict vetoes the
+    text-only cut - the turn waits out the incomplete floor for the speaker to resume."""
+    verdicts: list[bool] = []
+    order, cut = _drive_segmenter(
+        EndpointPolicy("default"),
+        probe=lambda _segment: (verdicts.append(False), False)[1],
+        early=lambda _segment: not (verdicts and verdicts[-1] is False),
+    )
+    assert order == ["probe", "early"], order
+    assert cut is not None and cut >= 1.9, f"mid-sentence pause cut the turn at {cut} s"
+
+
+def test_the_early_check_waits_for_a_patient_endpoint_trigger() -> None:
+    """Issue #147's gate at the segmenter level: with a patient endpoint the trigger (0.5 s)
+    sits PAST the early floor (0.3 s) - the text cut must wait for the probe, never
+    precede it."""
+    order, cut = _drive_segmenter(
+        EndpointPolicy("longest"),
+        probe=lambda _segment: None,
+        early=lambda _segment: True,
+    )
+    assert order == ["probe", "early"], order
+    assert cut is not None and cut >= 0.35, f"the early check ran before the probe at {cut} s"
