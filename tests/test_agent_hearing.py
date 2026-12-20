@@ -616,6 +616,30 @@ def test_a_complete_command_is_still_delivered_promptly() -> None:
     assert transcriber.calls == 1, "the probe's transcript must be reused, not paid for twice"
 
 
+def test_dangling_ending_speech_waits_longer() -> None:
+    """Issue #147 step 3: speech ending on a dangling word is unfinished even when
+    Smart Turn's acoustics say "complete" - the dangling text vetoes the verdict and
+    the early check with it, so the turn waits out the incomplete floor."""
+    prompts: list[str] = []
+    transcriber = _GrowingTranscriber("voxa open the light by", "voxa open the light by")
+    controller = _make_vrel24_controller(transcriber, prompts)
+    controller._smart_turn = _FixedSmartTurn(True)
+    controller.start()
+    loud = (b"\x00\x10" * 1000, 1000.0)
+    for _ in range(6):
+        controller.feed(*loud)
+    end_of_audio = time.monotonic()
+    deadline = time.monotonic() + 5.0
+    while not prompts and time.monotonic() < deadline:
+        time.sleep(0.02)
+    controller.stop()
+    if controller.thread is not None:
+        controller.thread.join(timeout=3.0)
+    assert prompts == ["open the light by"], prompts
+    assert time.monotonic() - end_of_audio >= 1.5, (
+        "the dangling turn did not wait out the incomplete floor")
+
+
 def test_the_endpoint_verdict_vetoes_a_transcript_only_complete_answer() -> None:
     """Issue #147's veto, at the unit level: a transcript that reads as a complete
     command is not cut while the cached acoustic verdict says the turn is unfinished -
