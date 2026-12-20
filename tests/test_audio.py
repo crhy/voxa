@@ -9,6 +9,7 @@ import numpy as np
 
 import voxa.audio as audio_mod
 from voxa.audio import AudioCapture, AudioDevice, ReferenceRing, _stable_field, is_monitor_source
+from voxa.echo import DeviceWatcher, device_snapshot
 
 
 class FakeGstProperties(dict):
@@ -845,3 +846,119 @@ def test_a_reference_pipeline_that_will_not_start_reports_through_on_error() -> 
     cap._start_reference(fake_gst())
     assert cap._ref_pipeline is not None  # the guard does not over-correct: a live start is kept
     assert len(errors) == 1
+
+
+# ------------------------------------------------- issue #167: the watcher's pulse, retry, cost ----
+
+def _vrel12_daemon(default_sink: str):
+    """A scripted read-only pactl whose only facts are the default sink and source."""
+
+    def runner(argv, **_kwargs):
+        out = ""
+        if "get-default-sink" in argv:
+            out = default_sink
+        elif "get-default-source" in argv:
+            out = "alsa_input.usb-mic.analog-stereo"
+        return types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    return runner
+
+
+def test_a_pulse_wake_polls_at_once_and_the_wake_is_consumed() -> None:
+    """Issue #167: the wake event must end the wait immediately and be cleared before the poll.
+
+    The old loop waited on the stop event with `True` - a 1.0 s wait - once a wake was set, never
+    cleared the wake in the loop body, and a wake arriving mid-wait did not shorten the current
+    wait at all: with poll_seconds=30 a pulse event left the watcher waiting out the whole wait.
+    """
+    polls: list[float] = []
+    watcher = DeviceWatcher(None, runner=_vrel12_daemon("alsa_output.a"), poll_seconds=30.0)
+    watcher.poll_once()  # the baseline read
+    real_poll = watcher.poll_once
+
+    def counted() -> dict | None:
+        polls.append(time.monotonic())
+        return real_poll()
+
+    watcher.poll_once = counted
+    watcher.start()
+    time.sleep(0.2)  # let the watch thread enter its long wait
+    wake_at = time.monotonic()
+    watcher._wake.set()
+    try:
+        deadline = wake_at + 1.0
+        while time.monotonic() < deadline and not polls:
+            time.sleep(0.01)
+        assert polls, "a wake event must poll the device at once, not after the long wait"
+        time.sleep(0.2)
+        assert not watcher._wake.is_set(), (
+            "the wake must be cleared before the poll, so the loop waits poll_seconds again "
+            "instead of degrading into a 1 s stop-event wait for good")
+    finally:
+        watcher.stop()
+
+
+def test_a_failed_device_change_is_retried_on_the_next_poll() -> None:
+    """Issue #167: a change whose on_change raised was logged and LOST - the snapshot had already
+    moved to the new state, so no later poll ever saw a change again. The undelivered change is
+    now retained and retried on the next poll."""
+    attempts: list[dict] = []
+
+    def flaky(change: dict) -> None:
+        attempts.append(change)
+        if len(attempts) == 1:
+            raise RuntimeError("transient epoch failure")
+
+    watcher = DeviceWatcher(flaky, runner=_vrel12_daemon("alsa_output.a"), poll_seconds=0.05)
+    assert watcher.poll_once() is None  # the baseline read only
+    watcher.runner = _vrel12_daemon("alsa_output.b")  # the user switches the output
+    assert watcher.poll_once() is not None  # change detected; the callback fails; nothing is lost
+    assert len(attempts) == 1
+    assert watcher.poll_once() is not None  # the next poll RETRIES the failed epoch
+    assert len(attempts) == 2
+    assert watcher.poll_once() is None  # delivered: repeats do not re-fire
+    assert watcher.changes == 1
+
+
+def test_an_undelivered_change_that_moves_on_is_superseded_not_dropped() -> None:
+    """Issue #167: while a failed epoch is pending the output can move again. The watcher keeps
+    ONE pending change - from the last state the app can be sure it knows to the CURRENT one - so
+    the callback still lands on the present device."""
+    attempts: list[dict] = []
+
+    def flaky(change: dict) -> None:
+        attempts.append(change)
+        if len(attempts) < 2:
+            raise RuntimeError("transient epoch failure")
+
+    watcher = DeviceWatcher(flaky, runner=_vrel12_daemon("alsa_output.a"), poll_seconds=0.05)
+    watcher.poll_once()  # baseline A
+    watcher.runner = _vrel12_daemon("alsa_output.b")
+    watcher.poll_once()  # A->B detected; callback #1 fails
+    watcher.runner = _vrel12_daemon("alsa_output.c")
+    change = watcher.poll_once()  # the output moved again: the pending change is superseded
+    assert change is not None
+    assert change["from"].sink == "alsa_output.a"  # the last state the app certainly knows
+    assert change["to"].sink == "alsa_output.c"
+    assert len(attempts) == 2  # the superseded change is delivered, and this time it succeeds
+    assert watcher.changes == 2  # two epochs were DETECTED
+
+
+def test_the_four_snapshot_reads_run_in_parallel() -> None:
+    """Issue #167: one poll used to run four pactl calls one after another, each with a 6 s
+    timeout ceiling, so a poll could cost four times the ceiling. The reads now run together: the
+    poll's total time is the SLOWEST single read, not the sum. A barrier only completes when all
+    four reads are in flight at the same time; sequential reads time it out and fail."""
+    barrier = threading.Barrier(4, timeout=5.0)
+
+    def runner(argv, **_kwargs):
+        barrier.wait()
+        out = ""
+        if "get-default-sink" in argv:
+            out = "alsa_output.a"
+        elif "get-default-source" in argv:
+            out = "alsa_input.a"
+        return types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    snap = device_snapshot(runner=runner)
+    assert snap is not None and snap.sink == "alsa_output.a"

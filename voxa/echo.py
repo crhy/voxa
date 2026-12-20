@@ -18,6 +18,7 @@ import logging
 import re
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from .agent.host import host_command
@@ -482,13 +483,25 @@ def device_snapshot(runner=subprocess.run) -> OutputSnapshot | None:
 
     ``None`` when pactl cannot be reached at all (no PulseAudio here): the watcher then says nothing
     and the pipeline keeps its current epoch, rather than declaring the audio gone.
+
+    Issue #167: the four read-only pactl calls run together, so one snapshot costs the SLOWEST
+    single read (its 6 s timeout stays a ceiling), never the sum of four.
     """
-    default_sink = _read("get-default-sink", runner=runner).strip()
-    default_source = _read("get-default-source", runner=runner).strip()
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="voxa-pactl") as pool:
+        default_sink, default_source, sinks_text, cards_text = (
+            future.result() for future in (
+                pool.submit(_read, "get-default-sink", runner=runner),
+                pool.submit(_read, "get-default-source", runner=runner),
+                pool.submit(_read, "list", "sinks", runner=runner),
+                pool.submit(_read, "list", "cards", runner=runner),
+            )
+        )
+    default_sink = default_sink.strip()
+    default_source = default_source.strip()
     if not default_sink and not default_source:
         return None
-    sinks = parse_stanzas(_read("list", "sinks", runner=runner))
-    cards = parse_stanzas(_read("list", "cards", runner=runner))
+    sinks = parse_stanzas(sinks_text)
+    cards = parse_stanzas(cards_text)
     sink = next((entry for entry in sinks if entry.get("name") == default_sink), None)
     bt_profile = ""
     for card in cards:
@@ -498,6 +511,15 @@ def device_snapshot(runner=subprocess.run) -> OutputSnapshot | None:
             break
     return OutputSnapshot(sink=default_sink, source=default_source, bt_profile=bt_profile,
                           output_class=classify_output(sink, name=default_sink))
+
+
+def _change_reason(old: OutputSnapshot, new: OutputSnapshot) -> str:
+    """Why an epoch changed: the output class first, then the Bluetooth profile, then the device."""
+    if old.output_class != new.output_class:
+        return "output-class"
+    if old.bt_profile != new.bt_profile:
+        return "bluetooth-profile"
+    return "default-device"
 
 
 class DeviceWatcher:
@@ -522,31 +544,46 @@ class DeviceWatcher:
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._lock = threading.Lock()
+        self._pending: dict | None = None
         self.changes = 0
 
     def poll_once(self) -> dict | None:
-        """One read: a change of the output identity returns (new, old) and calls ``on_change``."""
+        """One read: a change of the output identity returns (new, old) and calls ``on_change``.
+
+        Issue #167: the callback runs OUTSIDE the lock (it rebuilds the pipeline), and a change
+        whose callback raised is kept as ``_pending``: the next poll retries it, so a transient
+        failure never loses the epoch. A change detected while one is pending supersedes it,
+        keeping the last state the app can be sure it knows as its ``from``.
+        """
         with self._lock:
             new = device_snapshot(runner=self.runner)
             if new is None:
                 return None
             old = self.snapshot
             self.snapshot = new
-            if old is not None and old.key == new.key:
+            pending = self._pending
+            if pending is not None:
+                if pending["to"].key != new.key:
+                    self.changes += 1
+                    pending = self._pending = {"from": pending["from"], "to": new,
+                                               "reason": _change_reason(pending["from"], new)}
+            elif old is None or old.key == new.key:
                 return None
-            if old is None:
-                return None
-            self.changes += 1
-            change = {"from": old, "to": new,
-                      "reason": ("output-class" if old.output_class != new.output_class else
-                                 ("bluetooth-profile" if old.bt_profile != new.bt_profile else
-                                  "default-device"))}
-            if self.on_change is not None:
-                try:
-                    self.on_change(change)
-                except Exception:  # noqa: BLE001 - the watcher must never break the capture path
-                    self.log.exception("device-change epoch callback failed")
-            return change
+            else:
+                self.changes += 1
+                pending = self._pending = {"from": old, "to": new,
+                                           "reason": _change_reason(old, new)}
+            change = pending
+        if self.on_change is not None:
+            try:
+                self.on_change(change)
+            except Exception:  # noqa: BLE001 - the watcher must never break the capture path
+                self.log.exception("device-change epoch callback failed")
+                return change  # _pending stays: the next poll retries this epoch
+        with self._lock:
+            if self._pending is change:
+                self._pending = None
+        return change
 
     def start(self) -> None:
         """Watch in the background (daemon thread). Safe to call twice; never raises."""
@@ -566,7 +603,16 @@ class DeviceWatcher:
     def _loop(self) -> None:
         pulse = self._pulse_events()
         try:
-            while not self._stop.wait(self._wake.wait(0.2) or self.poll_seconds):
+            while True:
+                # Issue #167: the wait IS the wake event, with a timeout: a pulse event ends it
+                # at once and the wake is cleared before the poll, so the loop waits poll_seconds
+                # again afterwards. The old code waited on the stop event with `True` - a 1.0 s
+                # wait - once a wake was set, and never cleared the wake in the loop body, so one
+                # pulse event degraded the loop for the rest of the session.
+                self._wake.wait(timeout=self.poll_seconds)
+                if self._stop.is_set():
+                    break
+                self._wake.clear()
                 self.poll_once()
             if self._wake.is_set():
                 self._wake.clear()
