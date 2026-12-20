@@ -745,7 +745,7 @@ def test_the_blank_reference_window_log_is_rate_limited(monkeypatch) -> None:
 
     blank_lines = [m for m in fake_log.infos if "reference window blank" in m]
     assert len(blank_lines) == 1  # one line, not one per chunk (the old figure: ~60/s)
-    assert cap._blank_log_suppressed == 99  # 2 blank windows per chunk x 50 chunks - 1 logged
+    assert cap._blank_log_suppressed == 49  # 1 blank window per chunk x 50 chunks - 1 logged
     assert canceller.calls == 0  # a blank reference is silence: the canceller is never fed a lie
 
 

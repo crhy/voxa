@@ -33,9 +33,11 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from bisect import bisect_left, bisect_right
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -129,6 +131,12 @@ class SampleRing:
     def capacity(self) -> int:
         return self._capacity
 
+    @property
+    def oldest(self) -> int:
+        """The lowest stream index the ring still holds; below it :meth:`window` zero-pads."""
+        with self._lock:
+            return self._total - self._buf.shape[0]
+
     def append(self, samples) -> tuple[int, int]:
         """Append one chunk; returns the ``(first_index, end_index)`` it landed at."""
         arr = np.asarray(samples, dtype=np.float32)
@@ -188,6 +196,15 @@ class Chunk:
                 "samples": self.samples, "submitted_at": self.submitted_at,
                 "audible_at": self.audible_at, "epoch": self.epoch, "channels": self.channels,
                 "peak": self.peak}
+
+
+def _anchor_audible_at(chunk: Chunk) -> float:
+    """The bisect key for ``RenderTimeline._anchors`` (task vrel11, issue #166).
+
+    ``audible_at`` is strictly increasing along the deque - ``_next_playable`` only ever moves
+    forward - which is what makes the reference window a bisection and not a scan.
+    """
+    return chunk.audible_at
 
 
 @dataclass(slots=True)
@@ -334,6 +351,10 @@ class RenderTimeline:
         # new_epoch(), which takes the same lock (issue #183).
         self._lock = threading.RLock()
         self._anchors: deque[Chunk] = deque(maxlen=512)
+        # Task vrel11 (issue #166): the widest piece in ``_anchors``, so the reference-window scan
+        # can bisect to the only anchors that can overlap a microphone chunk. Maintained here so
+        # it never has to be re-derived from the deque.
+        self._anchor_max_span = 0
         self._generations: dict[str, Generation] = {}
         # No maxlen: open() evicts the oldest generation itself, and prunes _foreign with it.
         self._order: deque[str] = deque()
@@ -344,6 +365,13 @@ class RenderTimeline:
         # instead of one playbin at a time.
         self._turn: Turn | None = None
         self._turn_counter = 0
+        # Issue #169: the reference hole the render tap had to leave when the timeline lock was
+        # busy. Counted, never silent, and never a reason to block the sink - the tap sheds and
+        # moves on. A separate lock so counting a shed can never queue behind the capture path.
+        self._gap_lock = threading.Lock()
+        self._reference_gap_buffers = 0
+        self._reference_gap_samples = 0
+        self._reference_gap_logged = False
         # Roadmap task 2: when set, every render tap also registers a GStreamer webrtcechoprobe under
         # this name on Voxa's own playback branch, so a GStreamer webrtcdsp can use her own render as
         # its reference without ever listening to the speakers. None = no probe (the default).
@@ -368,17 +396,24 @@ class RenderTimeline:
         new epoch number instead of mixing two clocks into one reference.
         """
         with self._lock:
-            self.epoch += 1
-            self.ring = SampleRing(int(self.sample_rate * self.seconds),
-                                   self.channels if channels is None else max(1, int(channels)))
-            self._anchors.clear()
-            self._next_playable = None
-            if self._turn is not None and self._turn.state == "open":
-                # The reply is still speaking on the new route: its render restarts at index 0 of
-                # this epoch, but it is still the same turn (issue #72).
-                self._turn.first_index = None
-                self._turn.last_index = 0
-                self._turn.last_audible_at = None
+            self._new_epoch_locked(reason, channels)
+
+    def _new_epoch_locked(self, reason: str = "", channels: int | None = None) -> None:
+        self.epoch += 1
+        self.ring = SampleRing(int(self.sample_rate * self.seconds),
+                               self.channels if channels is None else max(1, int(channels)))
+        self._anchors.clear()
+        self._anchor_max_span = 0
+        self._next_playable = None
+        self._reference_gap_buffers = 0
+        self._reference_gap_samples = 0
+        self._reference_gap_logged = False
+        if self._turn is not None and self._turn.state == "open":
+            # The reply is still speaking on the new route: its render restarts at index 0 of
+            # this epoch, but it is still the same turn (issue #72).
+            self._turn.first_index = None
+            self._turn.last_index = 0
+            self._turn.last_audible_at = None
         log.info("render timeline epoch %d: %s", self.epoch, reason or "route change")
 
     def set_sample_rate(self, rate: int) -> None:
@@ -551,62 +586,133 @@ class RenderTimeline:
         :class:`GstSinkClock`, or the bench's simulated sink); ``None`` means "no query available"
         and the timeline then chains from the previous chunk instead of guessing 0.
         With an explicit ``now`` and no sink, ``now`` is the scheduled audible time.
+
+        Takes the timeline lock; the render tap's own callback uses :meth:`submit_tapped`, which
+        sheds the buffer when the lock is busy - a stalled consumer must never stall the sink.
         """
+        with self._lock:
+            return self._submit_locked(samples, generation=generation, path=path, sink=sink,
+                                       now=now)
+
+    def submit_tapped(self, samples, *, generation: str, path: str, sink: Any = None,
+                      now: float | None = None) -> Chunk | None:
+        """Issue #169: the render tap's submit - never blocks, and says so when it drops.
+
+        The tap runs on the playback streaming thread, in front of the sink. The capture path
+        holds the timeline lock for a whole microphone chunk (the epoch lock in
+        ``voxa/audio.py`` ``_on_sample`` reads the map under it), so a blocking submit here would
+        put the capture path's worst case directly in the audio path: a stalled reference would
+        stall her voice. Instead the tap tries the lock once; if it is busy the buffer is dropped
+        and counted, so the reference hole is visible in :meth:`snapshot` / the properties rather
+        than invisible - and playback never waits for the reference.
+        """
+        if not self._lock.acquire(blocking=False):
+            self._note_reference_gap(samples)
+            return None
+        try:
+            return self._submit_locked(samples, generation=generation, path=path, sink=sink,
+                                       now=now)
+        finally:
+            self._lock.release()
+
+    def _submit_locked(self, samples, *, generation: str, path: str, sink: Any = None,
+                       now: float | None = None) -> Chunk | None:
         arr = np.asarray(samples, dtype=np.float32)
         if arr.ndim == 1:
             arr = arr.reshape(-1, 1)
         if arr.shape[0] == 0:
             return None
+        if arr.shape[1] != self.ring.channels:
+            # A stereo reply on a mono timeline (or the other way round) is a route change, not a
+            # reason to lose the reference: start a new epoch with the layout the sink really got.
+            # Issue #183: inside the lock, so the layout change and the chunk that carries it
+            # are one atomic step - a concurrent submit can no longer slip between the two.
+            self._new_epoch_locked(f"output layout {self.ring.channels} -> {arr.shape[1]} channel",
+                                   channels=arr.shape[1])
         stamp = self._clock() if now is None else float(now)
         latency = self._query_latency(sink)
         peak = float(np.max(np.abs(arr))) if arr.size else 0.0
-        with self._lock:
-            if arr.shape[1] != self.ring.channels:
-                # A stereo reply on a mono timeline (or the other way round) is a route change, not a
-                # reason to lose the reference: start a new epoch with the layout the sink really got.
-                # Issue #183: inside the lock, so the layout change and the chunk that carries it
-                # are one atomic step - a concurrent submit can no longer slip between the two.
-                self.new_epoch(f"output layout {self.ring.channels} -> {arr.shape[1]} channel",
-                               channels=arr.shape[1])
-            if str(generation) in self._foreign:
-                # A foreign stream (VoxaTest's test voice) reached the tap: it is not Voxa's echo,
-                # so it never enters the ring, whatever the mixer did with it.
-                return None
-            first, _end = self.ring.append(arr)
-            playable = (stamp + latency if latency is not None else
-                        stamp if now is not None else self._next_playable)
-            if playable is None:
-                playable = stamp
-            if self._next_playable is not None:
-                # The sink plays one stream at a time: a sample can never be heard before the sample
-                # submitted before it.
-                playable = max(playable, self._next_playable)
-            chunk = Chunk(generation=str(generation), path=str(path), first_index=first,
-                          samples=arr.shape[0], submitted_at=stamp, audible_at=playable,
-                          epoch=self.epoch, channels=arr.shape[1], peak=peak)
-            self._anchors.append(chunk)
-            self._next_playable = playable + arr.shape[0] / self.sample_rate
-            item = self._generations.get(chunk.generation)
-            if item is not None:
-                item.submitted += arr.shape[0]
-                if item.first_index is None:
-                    item.first_index = first
-                item.last_index = chunk.end_index
-                if item.state in ("open", "generated"):
-                    item.state = "playing"
-            turn = self._turn
-            if turn is not None and turn.state == "open":
-                # Issue #72: the turn owns the whole render of one reply, pieces included, so the
-                # reference read for a moment inside it never falls into a piece boundary.
-                if turn.first_index is None:
-                    turn.first_index = first
-                turn.last_index = chunk.end_index
-                audible_end = playable + arr.shape[0] / self.sample_rate
-                turn.last_audible_at = (max(turn.last_audible_at, audible_end)
-                                        if turn.last_audible_at is not None else audible_end)
-                turn.samples += arr.shape[0]
-                turn.peak = max(turn.peak, peak)
-            return chunk
+        if str(generation) in self._foreign:
+            # A foreign stream (VoxaTest's test voice) reached the tap: it is not Voxa's echo,
+            # so it never enters the ring, whatever the mixer did with it.
+            return None
+        first, _end = self.ring.append(arr)
+        playable = (stamp + latency if latency is not None else
+                    stamp if now is not None else self._next_playable)
+        if playable is None:
+            playable = stamp
+        if self._next_playable is not None:
+            # The sink plays one stream at a time: a sample can never be heard before the sample
+            # submitted before it.
+            playable = max(playable, self._next_playable)
+        chunk = Chunk(generation=str(generation), path=str(path), first_index=first,
+                      samples=arr.shape[0], submitted_at=stamp, audible_at=playable,
+                      epoch=self.epoch, channels=arr.shape[1], peak=peak)
+        self._anchors.append(chunk)
+        self._anchor_max_span = max(self._anchor_max_span, chunk.samples)
+        self._prune_anchors_locked()
+        self._next_playable = playable + arr.shape[0] / self.sample_rate
+        item = self._generations.get(chunk.generation)
+        if item is not None:
+            item.submitted += arr.shape[0]
+            if item.first_index is None:
+                item.first_index = first
+            item.last_index = chunk.end_index
+            if item.state in ("open", "generated"):
+                item.state = "playing"
+        turn = self._turn
+        if turn is not None and turn.state == "open":
+            # Issue #72: the turn owns the whole render of one reply, pieces included, so the
+            # reference read for a moment inside it never falls into a piece boundary.
+            if turn.first_index is None:
+                turn.first_index = first
+            turn.last_index = chunk.end_index
+            audible_end = playable + arr.shape[0] / self.sample_rate
+            turn.last_audible_at = (max(turn.last_audible_at, audible_end)
+                                    if turn.last_audible_at is not None else audible_end)
+            turn.samples += arr.shape[0]
+            turn.peak = max(turn.peak, peak)
+        return chunk
+
+    def _note_reference_gap(self, samples: Any) -> None:
+        """Issue #169: the render tap had to shed a buffer. Counted, and named once per epoch."""
+        try:
+            dropped = int(np.asarray(samples).size)
+        except (TypeError, ValueError):
+            dropped = 0
+        with self._gap_lock:
+            self._reference_gap_buffers += 1
+            self._reference_gap_samples += dropped
+            first = not self._reference_gap_logged
+            self._reference_gap_logged = True
+        if first:
+            log.warning("render tap shed its first buffer of reference (the timeline was busy): "
+                        "the echo reference will have a hole here; playback is unaffected")
+
+    @property
+    def reference_gap_buffers(self) -> int:
+        """Issue #169: how many render buffers the tap dropped because the timeline was busy."""
+        with self._gap_lock:
+            return self._reference_gap_buffers
+
+    @property
+    def reference_gap_samples(self) -> int:
+        """Issue #169: how many samples those dropped buffers held - the size of the reference hole."""
+        with self._gap_lock:
+            return self._reference_gap_samples
+
+    def _prune_anchors_locked(self) -> None:
+        """Task vrel11 (issue #166): drop the anchors the ring has already overwritten.
+
+        The ring keeps :data:`TIMELINE_SECONDS` of render and zero-pads everything below it, so an
+        anchor whose samples are entirely below the ring's oldest index can only ever contribute
+        zeros - the same answer the scan gives without it. Dropping it bounds the deque to what is
+        still readable AND shrinks the range :meth:`reference_window` bisects over, which is the
+        point of indexing it at all.
+        """
+        oldest = self.ring.oldest
+        while self._anchors and self._anchors[0].end_index <= oldest:
+            self._anchors.popleft()
 
     def _query_latency(self, sink: Any) -> float | None:
         query = getattr(sink, "latency", None)
@@ -698,14 +804,29 @@ class RenderTimeline:
         capture latency (:class:`CaptureClock.stamp`); ``echo_travel`` is the acoustic time from the
         speakers to the microphone the canceller has fitted. The window is served from the render
         ring, so it contains exactly Voxa's own voice and nothing any other application played.
+
+        Task vrel11 (issue #166): the anchors are time-INDEXED, not scanned. ``audible_at`` is
+        strictly increasing along the deque (``_next_playable`` chains forward and never goes
+        backwards), so the only anchors that can overlap this microphone chunk are the ones whose
+        audible instant falls in ``(start - max_span, start + length)`` - found with two bisections
+        and walked, the same pieces in the same order the full scan produced.
         """
         start = float(mic_start) - float(echo_travel)
+        rate = float(self.sample_rate)
         # Ring indices are contiguous; playback time need not be. Reading one contiguous
         # ring slice across a synthesis gap would expose the NEXT sentence before it plays.
         with self._lock:
             window = np.zeros((max(0, int(length)), self.channels), dtype=np.float32)
-            for chunk in self._anchors:
-                offset = int(round((chunk.audible_at - start) * self.sample_rate))
+            # An anchor contributes only while its offset lands inside the window:
+            #   -max_span < round((audible_at - start) * rate) < length
+            # The +0.5 on both sides is the rounding slack, and the widest piece in the deque is
+            # the loosest lower bound - so this range can only ever be a superset of what the
+            # full scan would have touched.
+            span = (self._anchor_max_span + 0.5) / rate
+            lo = bisect_left(self._anchors, start - span, key=_anchor_audible_at)
+            hi = bisect_right(self._anchors, start + (length + 0.5) / rate, key=_anchor_audible_at)
+            for chunk in islice(self._anchors, lo, hi):
+                offset = int(round((chunk.audible_at - start) * rate))
                 dest = max(0, offset)
                 source = max(0, -offset)
                 count = min(chunk.samples - source, len(window) - dest)
@@ -736,9 +857,13 @@ class RenderTimeline:
         # Issue #183: one consistent read of the epoch, the ring, the anchors and the counters,
         # under the one lock - they used to be read piece by piece while the tap could move on.
         with self._lock:
-            return {"epoch": self.epoch, "sample_rate": self.sample_rate, "channels": self.channels,
+            snap = {"epoch": self.epoch, "sample_rate": self.sample_rate, "channels": self.channels,
                     "total_samples": self.ring.total, "anchors": len(self._anchors),
                     **self._counters_locked()}
+        with self._gap_lock:
+            snap["reference_gap_buffers"] = self._reference_gap_buffers
+            snap["reference_gap_samples"] = self._reference_gap_samples
+        return snap
 
     # -- internals (callers hold the lock) --------------------------------------
 
@@ -846,7 +971,9 @@ def attach_render_tap(pipeline: Any, timeline: RenderTimeline, generation: str, 
             queue.set_property("async", False)
         queue.set_property("max-size-buffers", 64)
         # Never leaky: a dropped buffer is a hole in the reference, and a hole in the reference is a
-        # canceller that fits the wrong echo. The callback below drains the branch as it arrives.
+        # canceller that fits the wrong echo. Issue #169 keeps that promise honestly - the branch
+        # never BLOCKS the sink, because the callback drains it with a try-lock and counts what it
+        # has to shed (``submit_tapped``) rather than waiting on the capture path's chunk.
         if queue.find_property("leaky") is not None:
             queue.set_property("leaky", 0)
         capsfilter.set_property("caps", gst.Caps.from_string(
@@ -1115,9 +1242,9 @@ def _tap_callback(timeline: RenderTimeline, generation: str, path: str, gst: Any
             if now is not None:
                 # ``sink=None`` on purpose: ``now`` IS the audible instant, so the timeline must
                 # not add another latency to it. Preserve gaps between timestamped chunks.
-                timeline.submit(data, generation=generation, path=path, now=now, sink=None)
+                timeline.submit_tapped(data, generation=generation, path=path, now=now, sink=None)
             else:
-                timeline.submit(data, generation=generation, path=path, sink=sink_clock)
+                timeline.submit_tapped(data, generation=generation, path=path, sink=sink_clock)
         except Exception as exc:  # noqa: BLE001 - the reference must never stop the sound
             log.info("render tap dropped a buffer: %s", exc)
         return gst.FlowReturn.OK
