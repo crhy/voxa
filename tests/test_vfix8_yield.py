@@ -32,7 +32,7 @@ from voxa.attribution import USER
 from voxa.bargectl import ECHO_TAIL_SECONDS, IGNORED, YIELD, BargeInController, BargeOutcome
 from voxa.ownspeech import OwnSpeech
 from voxa.refhealth import ReferenceHealth
-from voxa.ui.state import AssistantModel
+from voxa.ui.state import AssistantModel, AssistantState
 
 try:  # the window tests need the GTK import; the controller tests do not
     from voxa.window import MainWindow
@@ -198,7 +198,12 @@ def _window():
     controller = BargeInController(clock=clock)
     win = MainWindow.__new__(MainWindow)
     win._barge_ctl = controller
-    win.assistant_model = AssistantModel()  # issue #143: the decision path lands the INTERRUPTED state
+    # Issue #143: the decision path lands the INTERRUPTED state. A yield happens mid-reply, so
+    # the model sits in SPEAKING - the landing is then applied, not refused from the OFFLINE
+    # default (where the state table refuses it and the refusal is toasted, not silent).
+    win.assistant_model = AssistantModel()
+    win.assistant_model.set_state(AssistantState.READY)
+    win.assistant_model.set_state(AssistantState.SPEAKING)
     win._hearing = _Hearing(controller)
     win.own_speech = OwnSpeech(clock=clock)
     win.speech = _Speech()
@@ -265,6 +270,8 @@ def test_yield_ends_the_own_speech_span() -> None:
     assert not win._barge_ctl.speaking_now()
     # The reply end is a turn boundary: the held capture span does not survive into the next one.
     assert win.conversation.closed == 1
+    # Issue #143: a mid-reply yield lands the visible INTERRUPTED state.
+    assert win.assistant_model.state is AssistantState.INTERRUPTED
 
 
 def test_a_request_three_seconds_after_the_yield_is_not_held() -> None:
