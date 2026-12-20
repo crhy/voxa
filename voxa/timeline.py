@@ -365,22 +365,41 @@ class RenderTimeline:
         new epoch number instead of mixing two clocks into one reference.
         """
         with self._lock:
-            self.epoch += 1
-            self.ring = SampleRing(int(self.sample_rate * self.seconds),
-                                   self.channels if channels is None else max(1, int(channels)))
-            self._anchors.clear()
-            self._next_playable = None
-            if self._turn is not None and self._turn.state == "open":
-                # The reply is still speaking on the new route: its render restarts at index 0 of
-                # this epoch, but it is still the same turn (issue #72).
-                self._turn.first_index = None
-                self._turn.last_index = 0
-                self._turn.last_audible_at = None
+            self._new_epoch_locked(reason, channels)
+
+    def _new_epoch_locked(self, reason: str = "", channels: int | None = None) -> None:
+        """The epoch flush itself; the caller must already hold ``self._lock``."""
+        self.epoch += 1
+        self.ring = SampleRing(int(self.sample_rate * self.seconds),
+                               self.channels if channels is None else max(1, int(channels)))
+        self._anchors.clear()
+        self._next_playable = None
+        if self._turn is not None and self._turn.state == "open":
+            # The reply is still speaking on the new route: its render restarts at index 0 of
+            # this epoch, but it is still the same turn (issue #72).
+            self._turn.first_index = None
+            self._turn.last_index = 0
+            self._turn.last_audible_at = None
         log.info("render timeline epoch %d: %s", self.epoch, reason or "route change")
 
     def set_sample_rate(self, rate: int) -> None:
-        if int(rate) != self.sample_rate:
-            self.new_epoch(f"render rate {self.sample_rate} -> {rate}")
+        """Change the render rate: a new epoch at the NEW rate, flushed atomically (issue #150).
+
+        The rate is assigned BEFORE the ring rebuild, under the same lock acquisition, so the
+        ring capacity and every sample-to-time conversion use the new rate from the first sample
+        of the new epoch. (Previously this only called :meth:`new_epoch`, which rebuilt the ring
+        at the OLD rate and left ``sample_rate`` unchanged.) A non-positive rate is rejected
+        without touching the timeline; re-setting the current rate is a no-op (no epoch bump).
+        """
+        rate = int(rate)
+        if rate <= 0:
+            raise ValueError(f"render sample rate must be positive, got {rate}")
+        with self._lock:
+            if rate == self.sample_rate:
+                return
+            previous = self.sample_rate
+            self.sample_rate = rate
+            self._new_epoch_locked(f"render rate {previous} -> {rate}")
 
     # ------------------------------------------------------------------ turns (issue #72, task v08)
 
