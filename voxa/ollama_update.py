@@ -120,6 +120,8 @@ def run_release_update(
         return False, ""
     if exit_code != 0:
         raise InstallerError(f"Installer exited with status {exit_code}.")
+    if cancel_event.is_set():
+        return False, ""
     on_output("Restarting Ollama…")
     restart_server()
     return verify_update(probe, cancel_event=cancel_event, wait_seconds=wait_seconds, sleep=sleep)
@@ -166,7 +168,37 @@ def run_choice_b(
     on a port of its own. The private copy is installed only when it is not
     there yet — never silently — and the switch is written to the settings
     so it survives a restart; the re-check then proves the server Voxa now
-    talks to is the new one before anything is reported successful."""
+    talks to is the new one before anything is reported successful.
+
+    A cancellation is honoured before the settings change or the restart
+    (#197 finding 4): a cancelled run leaves the machine as it was found.
+    Once the switch is committed the flow is all-or-nothing — if the restart,
+    the re-check or the brain re-creation fails, the previous configuration
+    is restored and the previous server is brought back up, so a failed or
+    cancelled update never leaves a half-switched Voxa behind."""
+    if cancel_event.is_set():
+        return False, ""
+    previous_url = settings.ollama_url
+    previous_binary = settings.managed_ollama_binary
+
+    def restore() -> tuple[bool, str]:
+        """Undo a committed switch: the settings go back to what they were
+        and the server Voxa had before is started again, so the machine ends
+        exactly as the update found it. The restart and the closing probe are
+        best-effort — a restore that itself fails is still reported."""
+        settings.ollama_url = previous_url
+        settings.managed_ollama_binary = previous_binary
+        save_settings()
+        try:
+            restart_server()
+        except Exception as exc:  # noqa: BLE001 - the restore must report, never crash the worker
+            on_output(f"The previous Ollama could not be restarted: {exc}")
+        try:
+            served = probe()
+        except Exception:  # noqa: BLE001 - what is serving is best-effort on the restore path
+            served = ""
+        return False, served
+
     if not private_binary.is_file():
         on_output("Voxa's own Ollama is not installed yet — installing it…")
         exit_code = install_release(on_output=on_output, cancel_event=cancel_event)
@@ -174,15 +206,29 @@ def run_choice_b(
             return False, ""
         if exit_code != 0:
             raise InstallerError(f"Installer exited with status {exit_code}.")
+    # Checked again before anything is written: a cancellation that landed
+    # during the install stops the flow before the switch, never after it.
+    if cancel_event.is_set():
+        return False, ""
     settings.ollama_url = MANAGED_OLLAMA_URL
     settings.managed_ollama_binary = str(private_binary)
     save_settings()
     on_output("Restarting Ollama…")
-    restart_server()
+    try:
+        restart_server()
+    except Exception as exc:  # noqa: BLE001 - a restart that fails is a failed update, not a crash
+        on_output(f"The Ollama restart failed: {exc}")
+        return restore()
     ok, served = verify_update(probe, cancel_event=cancel_event, wait_seconds=wait_seconds, sleep=sleep)
     if not ok:
-        return False, served
+        return restore()
     if pull_default_brain is not None:
         on_output("Re-creating the default brain…")
-        pull_default_brain()
+        try:
+            pull_default_brain()
+        except Exception as exc:  # noqa: BLE001 - a failed brain pull rolls the whole upgrade back
+            on_output(f"The default brain could not be re-created: {exc}")
+            return restore()
+        if cancel_event.is_set():
+            return restore()
     return True, served
