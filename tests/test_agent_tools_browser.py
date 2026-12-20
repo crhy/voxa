@@ -398,6 +398,7 @@ def test_registry_lists_all_tools():
             "project_status",
             "project_steps",
             "radio_genre",
+            "read_back_last",
             "read_clipboard_aloud",
             "read_notes",
             "read_page",
