@@ -32,7 +32,8 @@ python tools/release_check.py --print voxatest-artifact  # VoxaTest-0.1.8-x86_64
 3. Run the tests and `python tools/release_check.py`.
 4. Merge, then tag the commit `v<version>` and push the tag. CI validates the tag against
    the version, builds both Flatpaks, and attaches `Voxa-<version>-x86_64.flatpak` and
-   `VoxaTest-<version>-x86_64.flatpak` to the GitHub release. Publication waits for both
+   `VoxaTest-<version>-x86_64.flatpak` to the GitHub release, which CI creates as a draft:
+   publish it by hand once the attachments check out. The release job waits for both
    test jobs and a successful update repository deployment. Monitor the tagged workflow
    through completion, then verify the release attachments and the live update repository.
 
@@ -43,7 +44,7 @@ Voxa's own GitHub Pages site, not another project's. That address is what a user
 installs the `.flatpak` file will follow for updates.
 
 Pages is configured to deploy through GitHub Actions. Each release tag publishes
-the update repository before the GitHub release becomes available.
+the update repository before the draft GitHub release is published by hand.
 
 1. In the repository settings, open **Pages** and set **Source** to **GitHub Actions**
    (one-time; there is no branch to configure).
