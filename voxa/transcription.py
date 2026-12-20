@@ -300,6 +300,19 @@ class WhisperService:
         with self._lock:
             return self._model is not None
 
+    def release(self) -> None:
+        """Issue #188: the window close drops the loaded model - and with it the
+        CTranslate2 state and the CUDA context - BEFORE the interpreter starts
+        finalizing, so no native code runs after Python begins tearing down.
+        The load generation is bumped first: a load still in flight lands
+        nowhere."""
+        with self._lock:
+            self._load_generation += 1
+            self._model = None
+            self._cuda_index = None
+            self._model_name = ""
+            self._backend = ""
+
     def load_async(
         self,
         model_name: str,

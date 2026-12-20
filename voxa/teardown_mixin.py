@@ -7,6 +7,7 @@ thread. MainWindow inherits these; they use only MainWindow state.
 from __future__ import annotations
 
 import threading
+import time
 
 import gi
 
@@ -15,6 +16,23 @@ from gi.repository import GLib  # noqa: E402
 
 from .agent.tools import compiz  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
+
+# Issue #188: the threads whose work runs in native libraries (CTranslate2,
+# GStreamer, onnxruntime). The window close must have all of them finished
+# before the interpreter starts finalizing, or the field SIGSEGV comes back -
+# a crash with no symbols, in the middle of teardown.
+NATIVE_WORKER_PREFIXES = (
+    "conversation-worker",
+    "dictation-partial",
+    "pause-transcription",
+    "early-check",
+    "dictation-worker",
+    "whisper-load",
+    "whisper-benchmark",
+)
+# The shared bound on how long the close waits for the workers above: a stop
+# path has already set their stop events, so this only waits for work in flight.
+CLOSE_WORKER_JOIN_SECONDS = 5.0
 
 
 class TeardownMixin:
@@ -138,3 +156,24 @@ class TeardownMixin:
         release = getattr(getattr(self.audio, "canceller", None), "close", None)
         if release is not None:
             release()
+
+    def _join_native_workers(self) -> None:
+        """Issue #188: the close must not race the native workers. The stop
+        paths have already asked them to end (the stop events are set); this
+        only waits for the ones still running native code, under one shared
+        deadline so a stuck worker can never hold the window's close."""
+        deadline = time.monotonic() + CLOSE_WORKER_JOIN_SECONDS
+        current = threading.current_thread()
+        for thread in threading.enumerate():
+            if thread is current or not thread.name.startswith(NATIVE_WORKER_PREFIXES):
+                continue
+            thread.join(max(0.0, deadline - time.monotonic()))
+
+    def _release_whisper_models(self) -> None:
+        """Issue #188: give up the loaded CTranslate2 models - and with them
+        the CUDA contexts - before the interpreter finalizes. Only after
+        ``_join_native_workers``: no thread may still be reading the models."""
+        for service in (getattr(self, "whisper", None), getattr(self, "wake_whisper", None)):
+            release = getattr(service, "release", None)
+            if release is not None:
+                release()

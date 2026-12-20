@@ -4888,14 +4888,19 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def do_close_request(self) -> bool:
         self._closing = True
         getattr(self, "_welcome_cancel", threading.Event()).set()
+        # Issue #188: the order IS the fix - mic and echo path down first, then
+        # the hearing thread, then every native worker JOINED and the models
+        # released before the interpreter finalizes. The old order never joined.
+        self.audio.stop()
+        self._release_echo_owner()
         self._hearing.stop()
         self.shell.close_focus_window()
         self._live_generation = getattr(self, "_live_generation", 0) + 1
         self._release_face_server()
         self.stop_current_work()
+        self._join_native_workers()
+        self._release_whisper_models()
         self._stop_gpu_monitor()
-        self.audio.stop()
-        self._release_echo_owner()
         self.config_store.save(self.settings)
         # Give a voice download in flight a moment to close its network session; a thread killed
         # mid-stream at exit printed "Unclosed client session" and "Task was destroyed".
