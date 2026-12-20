@@ -231,6 +231,10 @@ class VoicePipelineMixin:
                           lock_ms=round(_lock_frac / 16.0, 1) if _lock_frac else None,
                           lock_confident=self.audio.delay_confident,
                           lock_degraded=self.audio.delay_degraded,
+                          # Issue #170: how many frames this session's guard passed raw - a
+                          # non-zero figure here means the echo path handed the microphone
+                          # through broken rather than cancelling (getattr: test fakes).
+                          guard_frames=getattr(self.audio, "guard_frames", 0),
                           # Task v11d (rhY's 21:48 note): the pilot chirp's matched-filter
                           # prominence — the live number that decides whether the lock was
                           # SEEDED confident or only narrowed.

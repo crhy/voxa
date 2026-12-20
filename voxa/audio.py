@@ -301,6 +301,12 @@ class AudioCapture:
         self._residual_carry: np.ndarray = np.zeros(0, dtype=np.float64)
         self._residual_carry_mask: LockedResidualMask | None = None
         self._residual_gap_samples = 0
+        # Issue #170: True while a failed mask waits for the next turn of hers to be rebuilt -
+        # a mask failure degrades THAT turn's stage, never the whole session (see _residual_stage).
+        # _residual_retry_turn names the turn that failed: the rebuild waits for a DIFFERENT live
+        # turn, so a deterministic failure can not rebuild, raise and warn every frame.
+        self._residual_retry = False
+        self._residual_retry_turn: str | None = None
         self._delay_lock_logged = False   # the exact lock's first success: logged once
         self._delay_degraded_logged = False  # the fallback estimate taking over: logged once
         # Roadmap task 5 (f173): the joint double-talk gate's inputs, staged by the CAPTURE thread
@@ -312,6 +318,10 @@ class AudioCapture:
         self._joint_frames: deque[tuple] = deque(maxlen=JOINT_FRAMES)
         self._joint_lock = threading.Lock()
         self._joint_dropped = 0
+        # Issue #170: the joint-evidence tap's failure warn fires once per episode (the echo-path
+        # epoch that owns these frames), never per frame - a tap that can not run means the joint
+        # double-talk gate gets no evidence at all, and debug hid that at normal log levels.
+        self._joint_tap_logged = False
         self._start_args: tuple | None = None
         # Roadmap task 2: the device the microphone is on and the device the sound goes out on.
         # Different devices mean different clocks, which is what AEC3's drift handling wants to know.
@@ -501,6 +511,7 @@ class AudioCapture:
         self._residual_mask = (LockedResidualMask(rate=REFERENCE_RATE)
                                if isinstance(self.canceller, EchoCanceller)
                                else None)  # the residual stage re-learns the path with the capture
+        self._residual_retry = False  # issue #170: a fresh capture is a fresh start, no retry pending
         self._ref_ring = (ReferenceRing(REFERENCE_SECONDS * REFERENCE_RATE)
                            if (self.reference_source or self.own_reference) else None)
         if self.reference_source:
@@ -702,6 +713,7 @@ class AudioCapture:
             self._delay_tracker = None
             self._residual_mask = (LockedResidualMask(rate=REFERENCE_RATE)
                                    if self._echo_mode == "voxa" else None)
+            self._residual_retry = False  # issue #170: the epoch rebuilds the stage, no retry pending
             self._delay_mic, self._delay_ref = [], []
             self._delay_done = self.canceller is None
             # Task v11c step 3: the old route's fitted travel says nothing about this one.
@@ -975,7 +987,20 @@ class AudioCapture:
             pipeline.set_state(gst.State.NULL)
             log.info("reference capture unavailable: could not connect pipeline")
             return
-        pipeline.set_state(gst.State.PLAYING)
+        result = pipeline.set_state(gst.State.PLAYING)
+        if result == gst.StateChangeReturn.ASYNC:
+            # Live sources report NO_PREROLL; anything else still pending gets 3 s to settle.
+            result = pipeline.get_state(3 * gst.SECOND)[0]
+        if result == gst.StateChangeReturn.FAILURE or result == gst.StateChangeReturn.ASYNC:
+            # Issue #165: a reference that never started must not be held as live - the
+            # canceller would then run with zero/stale reference while the app believes echo
+            # cancellation is active. Name it, once, through the app's error callback.
+            pipeline.set_state(gst.State.NULL)
+            log.info("reference capture unavailable: monitor pipeline did not start")
+            if self._on_error is not None:
+                self._on_error("echo reference unavailable: her playback could not be captured, "
+                               "so echo cancellation has no reference to measure against")
+            return
         self._ref_pipeline = pipeline
 
     def _start_webrtc(self, gst, device_id: str, on_audio, on_level) -> bool:
@@ -1073,6 +1098,7 @@ class AudioCapture:
         self._delay_lock = None  # a fresh capture or mode change is an explicit epoch
         self._echo_seed = None  # task v11d: the seed belongs to THIS path; a new chirp brings a new one
         self._residual_mask = None  # the GStreamer DSP owns the whole echo path, stage included
+        self._residual_retry = False  # issue #170: the webrtc route has no NLMS stage to retry
         self._reset_joint_frames()  # the webrtc route feeds no joint frames: drop any NLMS residue
         self._ref_ring = None
         self.pipeline = pipeline
@@ -1363,7 +1389,11 @@ class AudioCapture:
                                            delay if delay > 0 else None, margin, erle,
                                            align_healthy, ref_active))
         except Exception as exc:  # noqa: BLE001 - the tap must never break the recording
-            log.debug("joint-evidence tap skipped: %s", exc)
+            # Issue #170: once per episode at WARNING - the joint gate losing its evidence is a
+            # degradation the log has to carry, not a debug detail.
+            if not self._joint_tap_logged:
+                self._joint_tap_logged = True
+                log.warning("joint-evidence tap skipped: %s", exc)
 
     def drain_joint_frames(self) -> list[tuple]:
         """Take every frame staged since the last drain (the hearing worker consumes them).
@@ -1381,6 +1411,7 @@ class AudioCapture:
         """A capture/mode epoch is a new echo path: drop frames staged under the old one."""
         with self._joint_lock:
             self._joint_frames.clear()
+        self._joint_tap_logged = False  # issue #170: the new episode may warn about its own tap
 
     def _residual_stage(self, cleaned: bytes, mic_bytes: bytes, ref: np.ndarray) -> bytes:
         """Roadmap task 4 on the EXACT-DELAY output (task f171, issue #72).
@@ -1397,14 +1428,29 @@ class AudioCapture:
         can not explain is kept, never deleted.
 
         A mask failure degrades the stage alone, visibly: the cleaned stream still carries the
-        canceller's verdict, exactly as it did before this task.
+        canceller's verdict, exactly as it did before this task. Issue #170: the degradation is
+        per-TURN - a failed mask is rebuilt for the next turn of hers, never kept dead for the
+        whole session on one bad frame.
         """
+        timeline = self.timeline
+        turn = timeline.turn if timeline is not None else None
+        turn_id = turn.id if turn is not None else None
         if self._residual_mask is None:
-            return cleaned
+            # Issue #170: the rebuild waits for a DIFFERENT live turn of hers - retrying inside
+            # the failed turn would rebuild, raise and warn every frame when the failure is no
+            # one-frame accident. The carry belongs to the old mask instance: the stage below
+            # zeroes it whenever the carry's mask is not the live one.
+            if (self._residual_retry and timeline is not None and timeline.turn_is_live()
+                    and turn_id != self._residual_retry_turn):
+                self._residual_mask = LockedResidualMask(rate=REFERENCE_RATE)
+                self._residual_retry = False
+                self._residual_retry_turn = None
+            else:
+                return cleaned
         # crhy/voxa#72: the residual stage rides on a live TTS turn only. Over continuous media
         # (music) the reference never rests, so the mask would suppress the near end too and
         # distort the user's voice; there the linear canceller alone owns the music.
-        if self.timeline is not None and not self.timeline.turn_is_live():
+        if timeline is not None and not timeline.turn_is_live():
             return cleaned
         try:
             mic = np.frombuffer(mic_bytes, dtype="<i2").astype(np.float64) / 32768.0
@@ -1437,7 +1483,10 @@ class AudioCapture:
             return emit.astype("<i2").tobytes()
         except Exception as exc:  # noqa: BLE001 - recording must never break
             log.warning("residual echo stage failed; keeping the canceller's output: %s", exc)
+            # Issue #170: dead for THIS turn only - the next turn of hers rebuilds the mask.
             self._residual_mask = None
+            self._residual_retry = True
+            self._residual_retry_turn = turn_id
             return cleaned
 
     def _maybe_estimate_delay(self, pcm: bytes) -> None:
@@ -1918,6 +1967,13 @@ class AudioCapture:
         if self.canceller is None or not self._canceller_enabled:
             return self.reference_power(), None, None
         return self.reference_power(), self.canceller.echo_explained_db, self.canceller.residual_power_db
+
+    @property
+    def guard_frames(self) -> int:
+        """Frames the canceller's guard passed through raw (issue #170): AEC3 raised, returned a
+        wrong-size/non-finite frame, or was louder than the microphone. 0 when the canceller is
+        the NLMS path (which has no such counter) or there is no canceller at all."""
+        return int(getattr(self.canceller, "guard_frames", 0) or 0)
 
     @property
     def pilot_prominence(self) -> float | None:

@@ -1304,7 +1304,9 @@ class SpeechService:
             try:
                 self._before_play(path)
             except Exception:  # noqa: BLE001 - callback must not prevent speech
-                pass
+                # Issue #175: the callback's failure was a bare pass - the face never moved
+                # and nothing said why. Name it, the same the prepared-speech path does.
+                LOGGER.warning("speech playback callback failed", exc_info=True)
         _ui_once(self._play_file, path, cancel_event)
 
     def _local_voice_ladder(
@@ -1786,7 +1788,9 @@ class SpeechService:
             try:
                 self._before_play(path)
             except Exception:  # noqa: BLE001 - callback must not prevent speech
-                pass
+                # Issue #175: the callback's failure was a bare pass - the face never moved
+                # and nothing said why. Name it, the same the prepared-speech path does.
+                LOGGER.warning("speech playback callback failed", exc_info=True)
         _ui_once(self._play_file, path, cancel_event)
 
     async def _fetch_natural_audio(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> str:
@@ -2096,7 +2100,8 @@ class SpeechService:
                     try:
                         self._before_play(path)
                     except Exception:  # noqa: BLE001 - callback must not prevent speech
-                        pass
+                        # Issue #175: the callback's failure was a bare pass - name it.
+                        LOGGER.warning("speech playback callback failed", exc_info=True)
                 _ui_once(self._play_file, path, cancel_event)
                 return
             except Exception as exc:  # noqa: BLE001 - network/service boundary
@@ -2150,7 +2155,8 @@ class SpeechService:
                 try:
                     self._before_play(path)
                 except Exception:  # noqa: BLE001 - callback must not prevent speech
-                    pass
+                    # Issue #175: the callback's failure was a bare pass - name it.
+                    LOGGER.warning("speech playback callback failed", exc_info=True)
             _ui_once(self._play_file, path, cancel_event)
         except FileNotFoundError:
             detail = f"Natural voice failed ({natural_error}); eSpeak NG is not installed."

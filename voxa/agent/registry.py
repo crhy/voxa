@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -7,6 +8,8 @@ from typing import Any
 
 from voxa.agent.policy import RiskLevel
 from voxa.agent.result import ToolResult
+
+log = logging.getLogger(__name__)
 
 Handler = Callable[[dict[str, Any]], ToolResult]
 
@@ -74,9 +77,16 @@ class ToolRegistry:
         try:
             return self._call_within_timeout(tool, cleaned)
         except ToolTimeout as exc:
+            log.warning("tool %s timed out: %s", name, exc)
             return ToolResult.failure("That took too long, so I stopped it.", detail=str(exc))
         except Exception as exc:
-            return ToolResult.failure("That didn't work.", detail=str(exc))
+            # Issue #175: the cause has to surface - the exception in the log, and a short
+            # sanitized reason in the spoken failure. The ARGS stay out of both: they may
+            # carry secrets or transcribed text.
+            log.warning("tool %s failed: %s", name, exc)
+            reason = " ".join(str(exc).split())[:100].strip().rstrip(".")
+            speech = f"That didn't work: {reason}." if reason else "That didn't work."
+            return ToolResult.failure(speech, detail=str(exc))
 
     def _call_within_timeout(self, tool: Tool, cleaned: dict[str, str]) -> ToolResult:
         """Run the handler, cutting it off when its timeout_seconds runs out (#161).

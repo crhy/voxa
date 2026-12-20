@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
+import time
 import weakref
 
 import numpy as np
+
+log = logging.getLogger("voxa.anc")
 
 # --- one echo canceller owns the microphone at a time -------------------------------------------
 # Handoff 7 ("Use one owner for AEC"): cascading unrelated echo cancellers makes the result
@@ -657,6 +661,11 @@ class EchoCanceller:
 
 
 # --- WebRTC AEC3 -------------------------------------------------------------------------------
+# Issue #170: a guard frame (AEC3 raised, or returned a wrong-size/non-finite frame) must not pass
+# silently - a broken backend would otherwise hand raw microphone audio on forever with nothing in
+# the log. The warn is rate-limited to at most one per this many seconds, never one per frame, and
+# the running count rides along so the echo measurement can see how much raw audio got through.
+GUARD_LOG_SECONDS = 30.0
 # What is actually linked, verified on 2026-11-19 rather than read off the wrapper's name
 # (handoff 5.6/7: "do not infer AEC3 from a wrapper name"):
 #   * pywebrtc-audio 0.2.0, Apache-2.0, cp314 manylinux x86_64 wheel, build-id
@@ -767,6 +776,9 @@ class Aec3Canceller:
         self._pos = 0
         self._frames = 0
         self._guard_frames = 0
+        # Issue #170: when the guard warn last fired. The rate limiter belongs to the log, not to
+        # the echo path, so reset() leaves it alone.
+        self._last_guard_log = 0.0
         self._double_talk_frames = 0
         self._dt_hold_frames = 0
         self._converged = 0.0
@@ -812,13 +824,15 @@ class Aec3Canceller:
         p_ref = float(np.mean(ref_b.astype(np.float64) ** 2))
         try:
             cleaned = np.asarray(self._impl.process(mic_b, ref_b), dtype=np.float32)
-        except Exception:  # noqa: BLE001 - a frame AEC3 cannot take must not stop the microphone
+        except Exception as exc:  # noqa: BLE001 - a frame AEC3 can not take must not stop the microphone
             self._guard_frames += 1
+            self._note_guard(f"AEC3 raised {type(exc).__name__}: {exc}")
             self._note(p_mic, p_mic, p_ref)
             return mic_b
         if cleaned.size != mic_b.size or not np.all(np.isfinite(cleaned)):
             # AEC3 gone wrong on this frame: hand the microphone through and keep going.
             self._guard_frames += 1
+            self._note_guard("AEC3 returned a wrong-size or non-finite frame")
             self._note(p_mic, p_mic, p_ref)
             return mic_b
         p_res = float(np.mean(cleaned.astype(np.float64) ** 2))
@@ -867,6 +881,17 @@ class Aec3Canceller:
         self._last_residual_power = p_res
         self._last_reference_power = p_ref
         self._pos += self.BLOCK
+
+    def _note_guard(self, reason: str) -> None:
+        """Issue #170: a broken AEC3 backend must not pass raw microphone audio on silently -
+        name the failure in the log, rate-limited to at most one entry per GUARD_LOG_SECONDS so
+        a per-frame failure can not flood it, with the running guard count riding along."""
+        now = time.monotonic()
+        if now - self._last_guard_log < GUARD_LOG_SECONDS:
+            return
+        self._last_guard_log = now
+        log.warning("AEC3 guard frame: %s (%d guard frame(s) passed raw so far)",
+                    reason, self._guard_frames)
 
     def reset(self) -> None:
         """Drop AEC3's internal state (a route change, an explicit epoch) - never per sentence."""
@@ -936,7 +961,8 @@ class Aec3Canceller:
 
     @property
     def guard_frames(self) -> int:
-        """Frames passed through raw because AEC3's output failed the never-worse guard."""
+        """Frames passed through raw because AEC3's output failed: it raised, returned a
+        wrong-size/non-finite frame, or the result was louder than the microphone itself."""
         return self._guard_frames
 
     @property

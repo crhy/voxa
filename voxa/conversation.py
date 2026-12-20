@@ -477,7 +477,10 @@ class ConversationController:
 
                 self._voice_detector = VoiceDetector()
             except Exception as exc:  # noqa: BLE001 - optional detector
-                logging.debug("voice detector unavailable: %s", exc)
+                # Issue #175: a detector that never loads means the loudness rule runs for
+                # the whole session - a warn, not a debug line nobody reads. (The user
+                # announcement lives in _voice_check: the callbacks are not wired yet here.)
+                logging.warning("voice detector unavailable: %s", exc)
                 self._voice_detector = None
         # Roadmap task 9: the acoustic endpoint decision. The weights ship with the
         # flatpak (or the bench data root); without them the pause rules stay as
@@ -1061,15 +1064,21 @@ class ConversationController:
         """Detector verdict for one chunk; falls back to the loudness rule on error.
 
         Once the detector has raised, the fallback stays for the rest of the
-        session and the failure is logged once.
+        session: the failure is logged at warn and announced once through
+        ``on_status`` (issue #175), never on every chunk.
         """
         if self._voice_detector is None or self._voice_fell_back:
             return level >= self.threshold
         try:
             return self._voice_detector.feed(pcm)
         except Exception as exc:  # noqa: BLE001 - detector boundary
+            # Issue #175: detector death was a debug line and the user was never told - the
+            # session silently ran the loudness rule for the rest of its life. This branch
+            # runs exactly once (the guard above holds the fallback from here on), so the
+            # status announcement fires once per session: a warn in the log, a word to the user.
             self._voice_fell_back = True
-            logging.debug("voice detector failed; using the loudness rule: %s", exc)
+            logging.warning("voice detector failed; using the loudness rule: %s", exc)
+            self.on_status("Voice detector failed - using the loudness rule")
             return level >= self.threshold
 
     def _filter_own_speech(self, text: str, *, evidence=None, confirmed_user: bool = False,
