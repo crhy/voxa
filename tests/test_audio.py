@@ -323,3 +323,100 @@ def test_the_dtln_epoch_builds_off_thread_and_claims_the_owner_at_publish(monkey
         cap.stop()
         if canceller is not None:
             anc.release_aec_owner(canceller)
+
+
+def test_a_foreign_owner_blocks_the_dtln_swap_without_killing_the_builder(monkeypatch) -> None:
+    """Issue #157 (vrel4b): a claim that collides with a LIVE owner used to raise out of
+    _publish_canceller and kill the voxa-dtln-build thread with the built stage in hand
+    ("Exception in thread voxa-dtln-build"). The builder now drops the replacement, keeps
+    the live path where it is, and the next epoch - once the path is free - publishes."""
+    from voxa import anc
+
+    class FakeDtln:
+        instances: list = []
+
+        def __init__(self, *, claim: bool = True) -> None:
+            self.claimed = claim
+            self.closed = False
+            FakeDtln.instances.append(self)
+
+        def process(self, mic, ref):
+            return np.asarray(mic, dtype=np.float32)
+
+        def close(self) -> None:
+            self.closed = True
+
+    monkeypatch.setattr(audio_mod, "DtlnCanceller", FakeDtln)
+    FakeDtln.instances.clear()
+    cap = AudioCapture()
+    cap._echo_mode = "dtln"
+
+    class Blocker:
+        pass
+
+    blocker = Blocker()  # weakref-able: the owner is held by reference, not by name
+    anc.claim_aec_owner(blocker, "dtln")  # someone else holds the echo path
+    try:
+        cap.begin_epoch(reason="test")
+        deadline = time.monotonic() + 5.0
+        while (not FakeDtln.instances or not FakeDtln.instances[0].closed) and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert FakeDtln.instances, "the DTLN builder thread never ran"
+        assert FakeDtln.instances[0].closed, "the collision killed the builder thread (no graceful drop)"
+        assert anc.aec_owner() is blocker  # the path was NOT stolen from its live owner
+        assert cap.canceller is None  # the replacement was dropped, never published
+
+        anc.release_aec_owner(blocker)  # the path is free again: the next epoch publishes
+        cap.begin_epoch(reason="test-2")
+        deadline = time.monotonic() + 5.0
+        while cap.canceller is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert cap.canceller is not None, "the DTLN builder never published after the path freed"
+        assert anc.aec_owner_kind() == "dtln"
+    finally:
+        canceller = cap.canceller
+        cap.stop()
+        if canceller is not None:
+            anc.release_aec_owner(canceller)
+        if anc.aec_owner() is not None:
+            anc.release_aec_owner(anc.aec_owner())
+
+
+def test_echo_mode_off_gives_up_the_canceller_claim() -> None:
+    """Issue #157 (vrel4b): "off" replaced the canceller without releasing its claim, so the
+    next claim - and every test after it - failed on an owner nobody gave up."""
+    from voxa import anc
+
+    class CancelledCanceller:
+        pass
+
+    cap = AudioCapture()
+    canceller = CancelledCanceller()  # weakref-able, like every real canceller
+    anc.claim_aec_owner(canceller, "dtln")
+    cap.canceller = canceller
+    cap.set_echo_mode("off")
+    assert cap.canceller is None
+    assert anc.aec_owner() is None
+
+
+def test_stop_gives_up_the_canceller_claim_and_start_reclaims_it(monkeypatch) -> None:
+    """Issue #157 (vrel4b): a stopped session left its canceller's claim on the echo path, so
+    the next session's claim - and every test after it - failed. stop() now releases it;
+    start() re-claims it for the session that is starting (the canceller _prepare_microphone
+    built already carries its claim kind)."""
+    from voxa import anc
+
+    monkeypatch.setattr(audio_mod, "_ensure_gstreamer", _fake_capture_gst)
+    cap = AudioCapture()
+
+    class SessionCanceller:
+        def process(self, mic, ref):
+            return np.asarray(mic, dtype=np.float32)
+
+    canceller = SessionCanceller()
+    anc.claim_aec_owner(canceller, "dtln")  # what _prepare_microphone's build leaves behind
+    cap.canceller = canceller
+    cap.start("test-mic", lambda *_: None, None, None)
+    assert anc.aec_owner() is canceller  # start() re-claimed for the session that is running
+    cap.stop()
+    assert anc.aec_owner() is None  # the stopped session gave the path up

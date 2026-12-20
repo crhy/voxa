@@ -46,6 +46,12 @@ def aec_owner_kind() -> str | None:
         return getattr(current, "_aec_kind", None) if current is not None else None
 
 
+def aec_owner():
+    """The live object holding the echo-path claim (``None`` = nobody holds it)."""
+    with _AEC_LOCK:
+        return _AEC_OWNER() if _AEC_OWNER is not None else None
+
+
 def erle_db(mic, cleaned) -> float:
     """Energy removed by cleaning, in dB. 0.0 when the mic is silent."""
     mic_ms = float(np.mean(np.asarray(mic, dtype=np.float64) ** 2))

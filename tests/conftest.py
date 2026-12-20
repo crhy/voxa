@@ -113,6 +113,34 @@ def _hermetic_state_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
 
 
+@pytest.fixture(autouse=True)
+def _echo_path_is_free_between_tests():
+    """Every test leaves the echo-path claim to the next one (issue #157, vrel4b).
+
+    The DTLN stage is built on a ``voxa-dtln-build`` thread and claims the single echo
+    path in ``voxa.anc`` when it publishes. A test that leaves a live owner behind makes
+    every later claim raise "already owns the echo path" - that is how the whole window
+    suite turned red after vrel4. Wait for any builder thread still in flight, then hold
+    every test to a free path; release whatever is left so one leak does not cascade.
+    """
+    import threading
+    import time
+
+    from voxa import anc
+
+    yield
+    deadline = time.monotonic() + 10.0
+    for thread in threading.enumerate():
+        if thread.name.startswith("voxa-dtln-build") and thread is not threading.current_thread():
+            thread.join(max(0.0, deadline - time.monotonic()))
+    owner = anc.aec_owner()
+    try:
+        assert owner is None, f"the test left an echo-path owner behind: {owner!r}"
+    finally:
+        if owner is not None:
+            anc.release_aec_owner(owner)
+
+
 # Every attribute MainWindow wires on a tool module when it is built.
 _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT", "ON_CHARACTER")),

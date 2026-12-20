@@ -70,6 +70,7 @@ class TeardownMixin:
         """What a Dictate session owns, with no widgets: safe to run off the GTK
         thread, which is where OFFLINE does its slow teardown (vx13)."""
         self.audio.stop()
+        self._release_echo_owner()
         if self.dictation is not None:
             self.dictation.stop()
             self.dictation = None
@@ -89,6 +90,7 @@ class TeardownMixin:
         """The conversation pipeline's services, with no widgets: safe to run off
         the GTK thread, which is where OFFLINE does its slow teardown (vx13)."""
         self.audio.stop()
+        self._release_echo_owner()
         if self.conversation is not None:
             self.conversation.stop()
             self.conversation.unmute()
@@ -123,3 +125,16 @@ class TeardownMixin:
             GLib.source_remove(self._level_source)
             self._level_source = 0
         self._latest_level = 0.0
+
+    def _release_echo_owner(self) -> None:
+        """Issue #157 (vrel4b): a stopped session gives up the echo path.
+
+        ``AudioCapture.stop()`` releases the pipeline's claim, but the canceller the
+        session built (``self.audio.canceller``) outlives every reference the window
+        drops - GLib idles and threads keep it alive, and with it the weakref claim
+        in ``anc``. Release it here so the next claim does not fail on an owner that
+        belongs to a session that is already gone. Test windows install stub audio
+        objects, which is why the release lives at window level too."""
+        release = getattr(getattr(self.audio, "canceller", None), "close", None)
+        if release is not None:
+            release()

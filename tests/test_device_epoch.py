@@ -7,6 +7,7 @@ runner through its own epoch machinery with a stubbed ASR.
 
 from __future__ import annotations
 
+import threading
 import time
 
 import numpy as np
@@ -15,6 +16,25 @@ import pytest
 from voxa.audio import AudioCapture, ReferenceRing
 from voxa.echo import OUTPUT_BT_A2DP, OUTPUT_BT_HFP, OUTPUT_HEADPHONES, OUTPUT_SPEAKERS
 from voxa.onset import OnsetDetector
+
+
+def _join_dtln_builders(timeout: float = 10.0) -> None:
+    """Wait for the ``voxa-dtln-build`` thread an epoch started (issue #157, vrel4b).
+
+    Until the builder publishes, the echo-path claim belongs to the PREVIOUS canceller and the
+    new stage is not live yet; a test that leaves the thread running hands the next test a claim
+    it never gave up."""
+    deadline = time.monotonic() + timeout
+    for thread in threading.enumerate():
+        if thread.name.startswith("voxa-dtln-build") and thread is not threading.current_thread():
+            thread.join(max(0.0, deadline - time.monotonic()))
+
+
+def _release_capture(capture: AudioCapture) -> None:
+    """Give up the echo-path claim the capture's canceller holds (issue #157, vrel4b)."""
+    close = getattr(capture.canceller, "close", None)
+    if close is not None:
+        close()
 
 
 class StubASR:
@@ -69,12 +89,16 @@ def test_an_epoch_never_drops_the_dtln_stage() -> None:
     if not dtln_available()[0]:
         pytest.skip("no DTLN stage on this machine")
     capture = AudioCapture()
-    capture.set_echo_mode("dtln", None)
-    assert isinstance(capture.canceller, DtlnCanceller)
-    capture.timeline = None
-    capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
-    assert isinstance(capture.canceller, DtlnCanceller)
-    assert capture.echo_path_qualified() is True
+    try:
+        capture.set_echo_mode("dtln", None)
+        assert isinstance(capture.canceller, DtlnCanceller)
+        capture.timeline = None
+        capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
+        assert isinstance(capture.canceller, DtlnCanceller)
+        assert capture.echo_path_qualified() is True
+    finally:
+        _join_dtln_builders()
+        _release_capture(capture)
 
 
 def test_the_app_may_assign_the_canceller_directly_but_must_name_the_mode() -> None:
@@ -86,12 +110,16 @@ def test_the_app_may_assign_the_canceller_directly_but_must_name_the_mode() -> N
     if not dtln_available()[0]:
         pytest.skip("no DTLN stage on this machine")
     capture = AudioCapture()
-    capture.canceller = DtlnCanceller()          # what _prepare_microphone does
-    capture.note_echo_mode("dtln")               # and now also says which backend
-    capture.timeline = None
-    capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
-    assert isinstance(capture.canceller, DtlnCanceller)
-    assert capture.echo_path_qualified() is True
+    try:
+        capture.canceller = DtlnCanceller()          # what _prepare_microphone does
+        capture.note_echo_mode("dtln")               # and now also says which backend
+        capture.timeline = None
+        capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
+        assert isinstance(capture.canceller, DtlnCanceller)
+        assert capture.echo_path_qualified() is True
+    finally:
+        _join_dtln_builders()
+        _release_capture(capture)
 
 
 def test_an_epoch_with_echo_off_keeps_no_canceller() -> None:
@@ -393,14 +421,18 @@ def test_dtln_tracks_its_reference_travel_instead_of_the_nlms_estimator() -> Non
     if not dtln_available()[0]:
         pytest.skip("no DTLN stage on this machine")
     capture = AudioCapture()
-    capture.set_echo_mode("dtln", None)
-    seen: list[bytes] = []
-    capture._fit_echo_travel = lambda pcm: seen.append(pcm)  # type: ignore[assignment]
-    capture._maybe_estimate_delay(b"\x00\x00\x00\x00")
-    assert seen == [b"\x00\x00\x00\x00"]          # the travel lock ran
-    assert capture._delay_done is True            # the NLMS estimator stayed out
-    capture._echo_travel = 0.120
-    capture.timeline = None
-    capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
-    assert isinstance(capture.canceller, DtlnCanceller)
-    assert capture._echo_travel == 0.0           # the old route's travel is gone
+    try:
+        capture.set_echo_mode("dtln", None)
+        seen: list[bytes] = []
+        capture._fit_echo_travel = lambda pcm: seen.append(pcm)  # type: ignore[assignment]
+        capture._maybe_estimate_delay(b"\x00\x00\x00\x00")
+        assert seen == [b"\x00\x00\x00\x00"]          # the travel lock ran
+        assert capture._delay_done is True            # the NLMS estimator stayed out
+        capture._echo_travel = 0.120
+        capture.timeline = None
+        capture.begin_epoch(OUTPUT_BT_A2DP, reason="bluetooth-profile")
+        assert isinstance(capture.canceller, DtlnCanceller)
+        assert capture._echo_travel == 0.0           # the old route's travel is gone
+    finally:
+        _join_dtln_builders()
+        _release_capture(capture)

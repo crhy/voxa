@@ -386,6 +386,12 @@ class AudioCapture:
 
     def start(self, device_id: str, on_audio, on_level, on_error) -> None:
         self.stop()
+        # Issue #157 (vrel4b): stop() gave the session's canceller up; the session that is
+        # starting re-takes the echo path it is about to run with (a canceller built for this
+        # session by _prepare_microphone already carries its claim kind).
+        kind = getattr(self.canceller, "_aec_kind", None)
+        if kind is not None:
+            claim_aec_owner(self.canceller, kind)
         self._start_args = (device_id, on_audio, on_level, on_error)
         self._on_audio = on_audio
         self._on_error = on_error
@@ -765,7 +771,15 @@ class AudioCapture:
             log.warning("echo canceller could not restart (%s): raw microphone, degraded state", exc)
             self._publish_canceller(None, old, mode="dtln", generation=generation)
             return
-        self._publish_canceller(canceller, old, mode="dtln", generation=generation)
+        try:
+            self._publish_canceller(canceller, old, mode="dtln", generation=generation)
+        except Exception as exc:  # noqa: BLE001 - the builder thread must never die on a failed publish
+            # Issue #157 (vrel4b): an exception escaping here used to kill the builder thread
+            # silently ("Exception in thread voxa-dtln-build") with the built stage still holding
+            # whatever it had; the build is abandoned and its claim given up.
+            log.warning("the DTLN echo stage could not be published: %s", exc)
+            with contextlib.suppress(Exception):
+                canceller.close()
 
     def _publish_canceller(self, new: Any, old: Any, *, mode: str,
                            generation: int | None = None) -> None:
@@ -790,7 +804,21 @@ class AudioCapture:
             if new is not None:
                 kind = {"aec3": "aec3", "dtln": "dtln"}.get(mode)
                 if kind is not None:
-                    claim_aec_owner(new, kind)
+                    try:
+                        claim_aec_owner(new, kind)
+                    except AssertionError:
+                        # Issue #157 (vrel4b): a live owner that is NOT `old` blocks the swap.
+                        # The replacement is dropped and the live stage kept - the builder thread
+                        # must not die on this, and the path must not end up owned by nobody
+                        # while a canceller still runs (old re-takes its claim where it can).
+                        log.warning("echo path is owned by another canceller; the %s replacement "
+                                    "is dropped and the live stage kept", mode)
+                        with contextlib.suppress(Exception):
+                            new.close()
+                        if old is not None:
+                            with contextlib.suppress(AssertionError):
+                                claim_aec_owner(old, getattr(old, "_aec_kind", kind))
+                        return
             self.canceller = new
             if old is not None:
                 with contextlib.suppress(Exception):
@@ -1807,6 +1835,10 @@ class AudioCapture:
                 pipeline.set_state(gst.State.NULL)
             # The GStreamer DSP route owned the echo path while that pipeline lived.
             release_aec_owner(self)
+        # Issue #157 (vrel4b): the session's canceller owned the echo path while the session
+        # ran; a stopped session leaves the path free, or the next claim - and every test after
+        # it - fails on a claim nobody gave up. start() re-claims it for the new session.
+        release_aec_owner(self.canceller)
         if ref_pipeline is not None and gst is not None:
             ref_pipeline.set_state(gst.State.NULL)
         self._ref_level = 0.0
@@ -1921,6 +1953,9 @@ class AudioCapture:
         if mode not in ("voxa", "aec3", "dtln"):
             self.pulse_source = None
             self.reference_source = None
+            # Issue #157 (vrel4b): "off" replaces the canceller too - the one being dropped
+            # gives its claim up, like every other replaced owner does.
+            release_aec_owner(self.canceller)
             self.canceller = None
             self._canceller_enabled = False
             self._delay_done = True

@@ -1030,6 +1030,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if self.conversation_active or self.conversation is not None:
             self._stop_conversation_capture()
         self.audio.stop()
+        self._release_echo_owner()
         # Every listening change records the truth (issue #130); this is the stop
         # half of the kill switch both the OFFLINE button and scripted stop run through.
         # _start_failure carries why a start was refused, so the failed-start cleanup
@@ -4894,6 +4895,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.stop_current_work()
         self._stop_gpu_monitor()
         self.audio.stop()
+        self._release_echo_owner()
         self.config_store.save(self.settings)
         # Give a voice download in flight a moment to close its network session; a thread killed
         # mid-stream at exit printed "Unclosed client session" and "Task was destroyed".
