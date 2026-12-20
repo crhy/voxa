@@ -1,6 +1,12 @@
 # Voxa changelog
 
-## Unreleased
+## 0.1.13-rc1 — 2026-12-18 (pre-release)
+
+Pre-release for trying Voxa on a machine other than bigboy. The Flatpak update channel
+stays at 0.1.12: this build is a GitHub pre-release and never publishes the update repository.
+Consolidated 2026-12-20 for the release prep (vrel27): the single Unreleased section is folded
+in here, and the vrel1-vrel26 fixes (issues #154-#183, #132, #143, #144, #147, #148) are listed
+under Fixed below.
 
 ### New
 
@@ -125,17 +131,33 @@ Still open on #57: important email and deliveries join the briefing only once a 
 - **`tools/release_check.py` now requires the changelog to carry a `## <version>` entry for the version being tagged (vrel18; crhy/voxa#180).** The four `## Unreleased` sections are consolidated into the single one at the top of this file.
 - **The Ollama install refusals no longer teach `curl … | sh` (vrel18; crhy/voxa#132).** When the downloaded installer's digest is not pinned or `pkexec` is missing, the message names routes that exist: review and pin the digest, install Ollama from a distribution package or https://ollama.com/download, or use Voxa's own verified install (Preferences → Local AI), which needs no password. The reviewed pin list has carried one reviewed script since 2026-12-19 (vdict11; #185), so the privileged update path works whenever ollama.com serves exactly that script.
 
-### Still open
+The vrel1-vrel26 fixes, in order (vrel18's #179/#180 are the two entries above):
 
-- Which big-brain model to run, how the GPU is split between the two brains, and the review sampling rate: #116 §7 keeps these to be decided by measurement, and nothing here chooses them.
-- The escalation prompt that decides when the little brain asks the big brain.
-- The improvement loop that turns logged disagreements into VoxaTest cases and periodic reports.
-- **The High face download can arrive from more than one place.** When a release publishes a torrent, a file your machine already has is reused if it matches the published checksum, and the release's web seeds are tried alongside the GitHub download. The published checksums are checked either way, so another machine can only ever make the download faster, never different; when nothing else has the file, the plain GitHub download is used at full speed. (#117)
-
-## 0.1.13-rc1 — 2026-12-18 (pre-release)
-
-Pre-release for trying Voxa on a machine other than bigboy. The Flatpak update channel
-stays at 0.1.12: this build is a GitHub pre-release and never publishes the update repository.
+- **The reference-mask history is bounded and the residual stage returns exactly `len(chunk)` (vrel1; crhy/voxa#154).**
+- **DTLN's buffers stay bounded in long sessions (vrel2; crhy/voxa#155).** The echo stage drops the FIFO/output prefixes it has consumed, so a session no longer grows its queues without bound.
+- **The aligner's GCC-PHAT cadence is decimated off the capture thread and DelayTracker's utterance buffer is a rolling window (vrel3; crhy/voxa#156).**
+- **The device-epoch canceller is built before it is published, bus errors always bring the pipeline down, and every session gives up the echo-path claim the DTLN stage holds (vrel4, vrel4b; crhy/voxa#157, #158).** The EOS failure path is covered too.
+- **TTS finish is gated on generation currency and prepared-file leaks stop (vrel5; crhy/voxa#159, #160).**
+- **Declared tool risk and timeout are enforced and a spoken yes is required (vrel6; crhy/voxa#161).**
+- **The TTS stream waits are bounded, the local voice timeout scales with the machine and voice startup is announced (vrel7; crhy/voxa#171).**
+- **Hearing, dictation and conversation worker restarts can no longer double the thread and the control queue is bounded (vrel8; crhy/voxa#168, #173).**
+- **Swallowed AEC3/reference/residual failures surface (vrel9; crhy/voxa#165, #170, #175).** AEC3 guard failures warn once per 30 s, a failed echo reference reports through `on_error`, and the spoken agent errors no longer hide the reason.
+- **AEC3 never discards a partial frame (vrel10; crhy/voxa#163).** The remainder is zero-padded into a full 10 ms frame, so the echo canceller sees a whole frame on every pass.
+- **One reference window per mic chunk; the render tap can never stall playback (vrel11; crhy/voxa#166, #169).**
+- **DeviceWatcher: a wake event polls at once, a failed epoch retries and the pactl reads run in parallel (vrel12; crhy/voxa#167).**
+- **Secrets ride stdin, never argv, and the action log masks speech and meta (vrel13; crhy/voxa#172).**
+- **The keyring migration keeps 0600 permissions on the config and the restore path (vrel14; crhy/voxa#176).**
+- **Backup redaction fails closed on unparseable configs; newer archives are refused and unknown config keys are preserved (vrel15; crhy/voxa#177, #178).**
+- **The face/voice bundle manifest's own SHA-256 is pinned and it unpacks with a safe tarfile filter (vrel16; crhy/voxa#162).**
+- **Hearing-profile restore never clobbers the selected canceller or raises on a non-NLMS save (vrel17; crhy/voxa#164).**
+- **CI is hardened (vrel19; crhy/voxa#181).** Every action is SHA-pinned, both Fedora jobs are pinned to fedora:44, the jobs and pytest carry timeouts, releases are created as drafts, and the live-web search test sits behind a `network` marker excluded from the default CI run.
+- **Tests run against a throwaway HOME/XDG session-wide and the slowest files are deselected from the fast PR run (vrel20; crhy/voxa#182).** main and release tags keep the full run.
+- **Spaced 0.8b leads the GGUF brain suggestions and a card-less machine is sized against its RAM share (vrel21; crhy/voxa#144).**
+- **Redundant Whisper passes per turn are bounded on slow machines (vrel22; crhy/voxa#148).**
+- **INTERRUPTED is reachable from every state adjacent to speaking: spoken cancel/stop and a mid-reply pause land the visible Interrupted (vrel23; crhy/voxa#143).**
+- **The acoustic verdict vetoes the early endpoint cut, so a mid-sentence pause resumes, and dangling-ending speech waits out the incomplete floor (vrel24; crhy/voxa#147).**
+- **Live dictation typing is chunked and the state reconciles when xdotool times out (vrel25; crhy/voxa#174).**
+- **Pre-release polish (vrel26; crhy/voxa#183).** The timeline takes an RLock with atomic snapshot reads, profile writes go through a temp file + `os.replace` under a profile lock, conversation debug lines log a length+sha256 digest rather than raw speech, the Flatpak NVML sources carry verified sha256 and the p2p web seeds are https-only.
 
 ### The brain fits the machine (#152, #144)
 
@@ -199,6 +221,13 @@ stays at 0.1.12: this build is a GitHub pre-release and never publishes the upda
 - Voxa matches the themes named "hyper spaced"/"HyprSpaced" and just "Spaced"
   (rhY 2026-12-13).
 - Docs record the installed-app acceptance and the completed review validation (#152, #151).
+
+### Still open
+
+- Which big-brain model to run, how the GPU is split between the two brains, and the review sampling rate: #116 §7 keeps these to be decided by measurement, and nothing here chooses them.
+- The escalation prompt that decides when the little brain asks the big brain.
+- The improvement loop that turns logged disagreements into VoxaTest cases and periodic reports.
+- **The High face download can arrive from more than one place.** When a release publishes a torrent, a file your machine already has is reused if it matches the published checksum, and the release's web seeds are tried alongside the GitHub download. The published checksums are checked either way, so another machine can only ever make the download faster, never different; when nothing else has the file, the plain GitHub download is used at full speed. (#117)
 
 ## 0.1.12 — 2026-12-13
 
