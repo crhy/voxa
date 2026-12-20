@@ -265,10 +265,7 @@ class QueryController:
                 if self._ui.web_enabled() and hasattr(client, "capabilities"):
                     context = self.web_context(prompt, generation, cancel_event, needs_lookup(heard))
                     if context:
-                        if messages:
-                            messages = [*messages[:-1], {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"}]
-                        else:
-                            prompt = f"{context}\n\nQuestion: {prompt}"
+                        prompt, messages = self._with_search_context(messages, prompt, context)
                 rec = self.search_record
                 if rec is not None:
                     route = rec["route"]
@@ -353,13 +350,7 @@ class QueryController:
                     # find: no question back to the user.
                     context = self.web_context(prompt, generation, cancel_event, True)
                     if context:
-                        if messages:
-                            messages = [
-                                *messages[:-1],
-                                {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"},
-                            ]
-                        else:
-                            prompt = f"{context}\n\nQuestion: {prompt}"
+                        prompt, messages = self._with_search_context(messages, prompt, context)
                         answer = self._generate_stream(
                             client,
                             model=model,
@@ -404,6 +395,22 @@ class QueryController:
                 self._ui.schedule(self._on_query_error, f"{type(exc).__name__}: {exc}", generation, cancel_event)
 
         threading.Thread(target=worker, name=f"ollama-query-{generation}", daemon=True).start()
+
+    def _with_search_context(
+        self, messages: list[dict[str, str]] | None, prompt: str, context: str
+    ) -> tuple[str, list[dict[str, str]] | None]:
+        """The request of a turn whose search found results.
+
+        vdict4 (#188): the answer is grounded in these results only. The earlier
+        answers in the conversation - the previous search's answer above all -
+        must not reach the model as a pattern to repeat, so they stay out of what
+        is sent; the user's own earlier questions remain for continuity.
+        """
+        if not messages:
+            return f"{context}\n\nQuestion: {prompt}", messages
+        earlier = [message for message in messages[:-1] if message.get("role") != "assistant"]
+        last = {**messages[-1], "content": f"{context}\n\n{messages[-1]['content']}"}
+        return prompt, [*earlier, last]
 
     def web_context(self, prompt: str, generation: int, cancel_event: threading.Event, force: bool = False) -> str:
         self.search_record = None
