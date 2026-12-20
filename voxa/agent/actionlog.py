@@ -72,14 +72,22 @@ def _mask(text: str) -> str:
 
 
 def _redact_record(record: ActionRecord) -> ActionRecord:
-    """Mask registered secret values in heard, args and detail; the record's
-    shape, ok and speech fields stay as they are."""
+    """Mask registered secret values in heard, args, speech, detail and meta;
+    the record's shape and ok fields stay as they are."""
     args = {key: _mask(value) for key, value in record.args.items()}
     heard = _mask(record.heard)
+    speech = _mask(record.speech)
     detail = _mask(record.detail)
-    if heard == record.heard and args == record.args and detail == record.detail:
+    meta = {key: _mask(value) for key, value in record.meta.items()} if record.meta else record.meta
+    if (
+        heard == record.heard
+        and args == record.args
+        and speech == record.speech
+        and detail == record.detail
+        and meta == record.meta
+    ):
         return record
-    return replace(record, heard=heard, args=args, detail=detail)
+    return replace(record, heard=heard, args=args, speech=speech, detail=detail, meta=meta)
 
 
 def default_path() -> Path:

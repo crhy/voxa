@@ -2,9 +2,10 @@
 
 Pure Python: no GTK, no model, no settings file. The keyring is reached through a
 backend object, so tests use a fake one and the real app picks its helper at
-runtime: libsecret's ``secret-tool`` first, then the ``keyring`` command line.
-When a machine has neither, the store refuses and nothing is kept anywhere;
-there is no fallback that writes a secret to disk.
+runtime: the ``keyring`` command line first - its secret arrives on stdin - then
+libsecret's ``secret-tool``, which also takes the secret on stdin. When a machine
+has neither, the store refuses and nothing is kept anywhere; there is no fallback
+that writes a secret to disk.
 
 The value never appears in a spoken reply or in the action log: ``store``,
 ``describe`` and ``forget`` talk about the secret by name, and only ``lookup``
@@ -135,44 +136,49 @@ class SecretStore:
 
 
 class SecretToolBackend:
-    """libsecret's helper: ``secret-tool store|lookup|delete --label "Voxa <key>" <key> <value>``."""
+    """libsecret's helper: ``secret-tool store|lookup|clear <attribute> <attribute-value>``.
+
+    secret-tool identifies an item by its attribute pairs and reads the password
+    from stdin, so the item's own key doubles as its attribute value and the
+    secret itself never reaches the command line that ps shows.
+    """
 
     label = "secret-tool"
 
     def __init__(self, binary: str = "secret-tool") -> None:
         self.binary = binary
 
-    def _run(self, args: list[str], secret: str = "") -> subprocess.CompletedProcess[str] | None:
+    def _run(self, args: list[str], stdin: str = "") -> subprocess.CompletedProcess[str] | None:
         command = [self.binary, *args]
         if simulation.actions_simulated():
-            logged = [part if part != secret else "(value)" for part in command] if secret else command
-            log.info("simulated action: would run %s", logged)
+            log.info("simulated action: would run %s", command)
             return subprocess.CompletedProcess(command, 0, "", "")
         try:
             return subprocess.run(
                 host_command(command),
+                input=stdin,
                 capture_output=True,
                 text=True,
                 timeout=6,
                 check=False,
             )
         except (OSError, subprocess.SubprocessError) as exc:
-            # A timeout's text repeats the command line, which carries the value here.
-            log.warning("keyring helper failed: %s", exc.__class__.__name__ if secret else exc)
+            # The command line never carries the secret, so the exception text is safe.
+            log.warning("keyring helper failed: %s", exc)
             return None
 
     def set(self, key: str, value: str) -> bool:
-        done = self._run(["store", "--label", f"{LABEL} {key}", key, value], secret=value)
+        done = self._run(["store", "--label", f"{LABEL} {key}", key, key], stdin=value)
         return done is not None and done.returncode == 0
 
     def get(self, key: str) -> str:
-        done = self._run(["lookup", key])
+        done = self._run(["lookup", key, key])
         if done is None or done.returncode != 0:
             return ""
         return done.stdout.strip()
 
     def delete(self, key: str) -> bool:
-        done = self._run(["delete", key])
+        done = self._run(["clear", key, key])
         return done is not None and done.returncode == 0
 
 
@@ -223,11 +229,15 @@ class KeyringCliBackend:
 
 
 def available_backend() -> SecretBackend | None:
-    """The keyring helper this machine has, or None when it has none."""
-    if shutil.which("secret-tool"):
-        return SecretToolBackend()
+    """The keyring helper this machine has, or None when it has none.
+
+    The keyring CLI is preferred; both helpers take the secret on stdin, so
+    neither ever shows it on the command line (#172).
+    """
     if shutil.which("keyring"):
         return KeyringCliBackend()
+    if shutil.which("secret-tool"):
+        return SecretToolBackend()
     return None
 
 

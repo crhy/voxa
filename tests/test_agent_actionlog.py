@@ -5,7 +5,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from voxa.agent.actionlog import ActionLog, ActionRecord, default_path, summarize
+from voxa.agent.actionlog import (
+    REDACTED_MARKER,
+    ActionLog,
+    ActionRecord,
+    default_path,
+    register_secret_value,
+    summarize,
+)
 
 
 def _record(heard: str, route: str = "tool", **kwargs) -> ActionRecord:
@@ -92,6 +99,32 @@ def test_unwritable_path_never_raises(tmp_path: Path) -> None:
     log = ActionLog(blocker / "actions.jsonl")
     log.append(_record("open gmail"))
     assert log.read() == []
+
+
+def test_registered_secret_is_masked_in_speech_and_meta(tmp_path: Path) -> None:
+    """#172 regression: a registered canary in every field of a record - heard,
+    args, speech, detail and meta - never reaches the file unmasked."""
+    secret = "canary-do-not-leak-9f3a"
+    register_secret_value(secret)
+    log = ActionLog(tmp_path / "actions.jsonl")
+    log.append(
+        _record(
+            f"save my canary {secret}",
+            tool="set_secret",
+            args={"name": "canary", "value": secret},
+            speech=f"I kept the canary {secret}",
+            detail=f"stored {secret}",
+            meta={"token": secret, "hardware": "headset"},
+        )
+    )
+    written = (tmp_path / "actions.jsonl").read_text(encoding="utf-8")
+    assert secret not in written
+    record = log.read()[0]
+    assert record["heard"] == f"save my canary {REDACTED_MARKER}"
+    assert record["args"] == {"name": "canary", "value": REDACTED_MARKER}
+    assert record["speech"] == f"I kept the canary {REDACTED_MARKER}"
+    assert record["detail"] == f"stored {REDACTED_MARKER}"
+    assert record["meta"] == {"token": REDACTED_MARKER, "hardware": "headset"}
 
 
 def test_summarize_counts_routes_tools_and_failures() -> None:
