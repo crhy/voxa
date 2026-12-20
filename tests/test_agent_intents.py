@@ -269,6 +269,19 @@ CASES: list[tuple[str, ToolCall | None]] = [
     ("clear my turn log", ToolCall("turn_log_clear", {})),
     ("delete the turn log", ToolCall("turn_log_clear", {})),
     ("turn log clear", ToolCall("turn_log_clear", {})),
+    # Task vdict10 (crhy/voxa#188): the field utterance that sat on "Thinking" for
+    # three minutes has a deterministic answer, so it routes to a tool, never the model.
+    ("read that back", ToolCall("read_back_last", {})),
+    ("read that back to me", ToolCall("read_back_last", {})),
+    ("read it back to me", ToolCall("read_back_last", {})),
+    ("read back what I said", ToolCall("read_back_last", {})),
+    ("read back what I dictated", ToolCall("read_back_last", {})),
+    ("read back my dictation", ToolCall("read_back_last", {})),
+    ("what did I just dictate", ToolCall("read_back_last", {})),
+    ("what did I just say", ToolCall("read_back_last", {})),
+    # The neighbours stay theirs: the selection reader and Voxa's own last reply.
+    ("read that", ToolCall("read_selection", {})),
+    ("what did you say", ToolCall("repeat_last", {})),
 ]
 
 
@@ -441,3 +454,26 @@ def test_a_request_is_found_among_other_peoples_words():
     # two requests among the chatter are not guessed at, and plain chatter is still nothing
     assert route_spoken("So anyway what time is it. And then what day is it. He said no.")[0] is None
     assert route_spoken("I went to the shop. It was closed.")[0] is None
+
+
+def test_read_back_is_answered_without_calling_ollama() -> None:
+    # Task vdict10 (crhy/voxa#188): the field utterance "Voxa, read that back to me."
+    # sat on Thinking for three minutes because it went to the model. It is a routed
+    # tool call (the CASES above) whose handler speaks the dictated text itself - no
+    # model, no Ollama, no network in between.
+    from voxa.agent.tools import typing as typing_mod
+
+    registry = default_registry()
+    assert "read_back_last" in registry.names()
+    registry.validate("read_back_last", {})
+    assert route("read that back to me") == ToolCall("read_back_last", {})
+
+    typing_mod.LAST_DICTATED = "buy oat milk and bread"
+    try:
+        result = registry.call("read_back_last", {})
+        assert result.ok and result.speech == "buy oat milk and bread"
+        typing_mod.LAST_DICTATED = ""
+        empty = registry.call("read_back_last", {})
+        assert empty.ok and empty.speech == "I have not heard you dictate anything yet."
+    finally:
+        typing_mod.LAST_DICTATED = ""

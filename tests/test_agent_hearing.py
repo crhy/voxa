@@ -257,3 +257,25 @@ def test_the_crash_log_lives_beside_the_listening_state(tmp_path, monkeypatch) -
     assert path == listening.default_path().parent / "crash.log"
     assert path.exists()
     assert faulthandler.is_enabled()
+
+def test_the_dictation_session_feeds_the_read_back(close_window) -> None:
+    """Task vdict10 (crhy/voxa#188): "read that back" speaks the whole dictation
+    session - every confirmed utterance joined, not just the newest segment - and an
+    undo takes the last segment back out of what the read-back speaks."""
+    from types import SimpleNamespace
+
+    import voxa.agent.tools.typing as typing_mod
+
+    win = close_window
+    win._live_dictation = SimpleNamespace(final=lambda text: None, discard=lambda: None)
+    win._external_dictation = True
+    typing_mod.LAST_DICTATED = ""
+    try:
+        win._dictate_external("buy milk")
+        win._dictate_external("and eggs")
+        assert typing_mod.LAST_DICTATED == "buy milk and eggs "
+        win._dictate_external("undo that")
+        assert typing_mod.LAST_DICTATED == "buy milk "
+    finally:
+        win._external_dictation = False
+        typing_mod.LAST_DICTATED = ""

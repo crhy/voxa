@@ -15,6 +15,9 @@ from voxa.agent.spoken_text import format_dictation
 log = logging.getLogger("voxa.agent.tools.typing")
 
 LAST_REPLY: str = ""
+# The last dictation session's text, kept by the window next to its own _last_dictated
+# (task vdict10, crhy/voxa#188): "read that back" speaks this, never the model.
+LAST_DICTATED: str = ""
 
 _KEY_COMBO = re.compile(r"^[A-Za-z0-9_+]+$")
 
@@ -141,6 +144,14 @@ def _repeat_last_handler(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(LAST_REPLY)
 
 
+def _read_back_last_handler(args: dict[str, str]) -> ToolResult:
+    # Task vdict10 (crhy/voxa#188): the dictated text has a deterministic answer,
+    # so reading it back never goes near the model.
+    if not LAST_DICTATED:
+        return ToolResult.success("I have not heard you dictate anything yet.")
+    return ToolResult.success(LAST_DICTATED)
+
+
 def _key_combo(key: str) -> str | None:
     """Resolve a spoken key name to an xdotool combo, accepting common aliases."""
     name = re.sub(r"\s+", " ", key.strip().casefold().replace("_", " "))
@@ -194,6 +205,13 @@ def typing_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_repeat_last_handler,
+        ),
+        Tool(
+            name="read_back_last",
+            description="Read back aloud the last thing the user dictated.",
+            parameters={},
+            risk=RiskLevel.READ_ONLY,
+            handler=_read_back_last_handler,
         ),
         Tool(
             name="press_key",

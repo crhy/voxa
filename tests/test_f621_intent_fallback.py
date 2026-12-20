@@ -421,3 +421,16 @@ def test_the_shot_wiring_sits_before_the_no_model_toast_block():
     shot = source.index("intent_fallback.handle_miss(self, prompt)")
     toast = source.index("if not self.settings.ollama_model:")
     assert shot < toast
+
+def test_a_read_back_utterance_never_reaches_the_model(tmp_path, monkeypatch):
+    """Task vdict10 (crhy/voxa#188): the field's "Voxa, read that back to me." sat on
+    Thinking for three minutes because it fell through to the model. It now routes to a
+    deterministic tool call before any model machinery runs; test_agent_intents.py pins
+    the tool's handler speaking the dictated text itself."""
+    t = _miss_app(tmp_path, monkeypatch, ollama_model="qwen3-4b", brain_answer=VALID)
+    t.MainWindow.ask_ai(t.app, "read that back to me")
+    assert t.ran == [(ToolCall("read_back_last", {}), "read that back to me")]
+    assert t.asked == []  # no free-chat turn: the model was never called
+    assert t.brain.prompts == []  # the little brain never got a shot either
+    assert t.drafted == [] and t.browsed == []
+    assert t.toasts == []

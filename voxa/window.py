@@ -665,6 +665,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._last_tool_call = None
         self._welcome_followup = False
         self._last_dictated = ""
+        # The session's dictated segments in order: "read that back" speaks their
+        # join (task vdict10), while _last_dictated stays the newest segment alone
+        # because the dictation final pass uses it as transcription context.
+        self._dictation_session = []
         # The single source of truth for what the assistant is doing; the shell renders it.
         self.assistant_model = AssistantModel()
         # ACTIVE / OFFLINE and every stale-callback decision go through this controller.
@@ -3525,6 +3529,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         target = intents.dictation_target(prompt)
         self._external_dictation = True
         self._last_dictated = ""
+        self._dictation_session = []
+        typing.LAST_DICTATED = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
         self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
                                                     lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
@@ -3722,6 +3728,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if action == "undo":
             erased = len(self._last_dictated)
             self._last_dictated = ""
+            # Undo takes the last segment back out of the document, so the session
+            # the read-back speaks loses it too (task vdict10).
+            if self._dictation_session:
+                self._dictation_session.pop()
+            typing.LAST_DICTATED = "".join(self._dictation_session)
 
             def worker() -> None:
                 try:
@@ -3737,6 +3748,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
 
         self._last_dictated = format_dictation(text)
+        self._dictation_session.append(self._last_dictated)
+        # The read-back intent speaks this without the model (task vdict10, #188).
+        typing.LAST_DICTATED = "".join(self._dictation_session)
         self._log_action(text, "dictation", ok=True)
         live.final(text)  # what was typed live becomes exactly this sentence
 

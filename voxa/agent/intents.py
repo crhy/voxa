@@ -777,6 +777,16 @@ _REPEAT_LAST = _LazyPattern(
     r"(?:say|repeat)\s+that(?:\s+again)?|what\s+did\s+you\s+say",
     re.IGNORECASE,
 )
+# Task vdict10 (crhy/voxa#188): "read that back" has a deterministic answer - the last
+# dictation - and must never reach the model. Deliberately narrow, and distinct from
+# _READ_SELECTION ("read that": the screen selection aloud) and _REPEAT_LAST ("repeat
+# that": Voxa's own last reply).
+_READ_BACK = _LazyPattern(
+    r"read\s+(?:that|it|this)\s+back(?:\s+to\s+me)?"
+    r"|read\s+back\s+(?:what\s+i\s+(?:said|dictated|typed)|everything\s+i\s+(?:said|dictated|typed)|my\s+dictation)"
+    r"|what\s+did\s+i\s+(?:just|now)\s+(?:dictate|say|type)",
+    re.IGNORECASE,
+)
 # The local, opt-in turn log of crhy/voxa#116 §6: "show my turn log" speaks the
 # summary and names the file, "clear my turn log" deletes it. Deliberately narrow,
 # and matched before the generic delete/cancel rules further down.
@@ -2297,6 +2307,8 @@ def _route_command(text: str) -> ToolCall | None:
 
     if _REPEAT_LAST.fullmatch(s):
         return call("repeat_last")
+    if _READ_BACK.fullmatch(s):
+        return call("read_back_last")
     interpreter_start = _INTERPRETER_START.fullmatch(s)
     if interpreter_start:
         sides = interpreter.pair_in(interpreter_start.group(1) or "")
