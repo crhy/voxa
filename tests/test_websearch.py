@@ -184,8 +184,13 @@ def test_parse_lite_results_real_url_title_and_snippet() -> None:
     assert results[1].url == "https://example.com/two" and results[1].snippet == ""
 
 
+@pytest.mark.network
 def test_lite_endpoint_answers_with_results_live() -> None:
-    """A real query returns results from the lite/ endpoint (skipped when the network is down)."""
+    """A real query returns results from the lite/ endpoint (skipped when the network is down).
+
+    Marked network: the default CI run excludes it with -m "not network" (issue #181);
+    run it on demand with -m network.
+    """
     try:
         results = websearch.search("OpenAI news")
     except (OSError, websearch.AllBackendsFailed) as exc:  # no network in CI - the parser above still gates the fix

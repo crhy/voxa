@@ -17,6 +17,9 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+  "network: reaches the live network; excluded from the default CI run (run on demand with -m network)",
+]
 
 [tool.ruff]
 target-version = "py311"
