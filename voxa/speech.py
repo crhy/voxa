@@ -32,6 +32,11 @@ GLib: Any = None
 
 NATURAL_VOICE_ATTEMPTS = 2
 NATURAL_VOICE_RETRY_SECONDS = 0.35
+# Issue #171: the Edge TTS stream reads are bounded. A stalled socket used to await forever
+# between messages: the retry ladder never ran and the reply was permanent silence. Each
+# message gets the idle budget; the whole utterance gets the total budget from its start.
+NATURAL_STREAM_IDLE_TIMEOUT = 15.0
+NATURAL_STREAM_TOTAL_TIMEOUT = 180.0
 LOGGER = logging.getLogger(__name__)
 
 # Roadmap task 4 (voxa-hearing research report 4): keep TTS output peaks around -3 dBFS so the
@@ -189,7 +194,19 @@ LOCAL_VOICE_PREFIX = "local:"
 # The Edge voice the local chain falls back to when the server is down: Aoife's, so the accent
 # and gender match Maggie's. The espeak NG fallback then maps from this id unchanged.
 LOCAL_VOICE_EDGE_FALLBACK = "en-IE-EmilyNeural"
-VOICE_SERVER_TIMEOUT = 2.0
+# Issue #171: the local whole-WAV budget scales with the text. CPU Kokoro synthesizes slower
+# than realtime, so the old fixed 2 s failed any real reply; the warm-up already allows 120 s
+# for one synthesis, and that allowance is the floor here. A real utterance gets the same floor
+# plus a per-character budget for the slower pace, capped so a hung server still fails into the
+# ladder within a bounded wait.
+LOCAL_VOICE_TIMEOUT_FLOOR = 120.0
+LOCAL_VOICE_TIMEOUT_PER_CHAR = 0.5
+LOCAL_VOICE_TIMEOUT_MAX = 600.0
+
+
+def local_voice_timeout(text: str) -> float:
+    """The whole-WAV synthesis budget for ``text``: the warm-up allowance plus per-character."""
+    return min(LOCAL_VOICE_TIMEOUT_MAX, LOCAL_VOICE_TIMEOUT_FLOOR + LOCAL_VOICE_TIMEOUT_PER_CHAR * len(text))
 
 
 def is_local_voice(voice: str) -> bool:
@@ -245,17 +262,21 @@ def voice_server_healthy(timeout: float = 0.5) -> bool:
     return bool(health and health.get("ok") is True)
 
 
-def synthesize_local_voice(text: str, voice: str, timeout: float = VOICE_SERVER_TIMEOUT) -> bytes:
+def synthesize_local_voice(text: str, voice: str, timeout: float | None = None) -> bytes:
     """POST {"text", "voice"} to the local voice server; returns the WAV bytes.
 
     Raises OSError/urllib errors when the server is down, which the caller turns into the
     edge-tts and espeak-ng fallbacks. The speaking rate is the voice's own (the designed
-    clip carries its pace); no text leaves this machine.
+    clip carries its pace); no text leaves this machine. The timeout defaults to the
+    length-scaled :func:`local_voice_timeout` budget (issue #171): the fixed 2 s the old
+    default gave could not cover a real reply synthesized by CPU Kokoro.
     """
     body = json.dumps({"text": text, "voice": local_voice_name(voice)}).encode("utf-8")
     request = Request(
         f"{voice_server_url()}/synthesize", data=body, headers={"Content-Type": "application/json"}
     )
+    if timeout is None:
+        timeout = local_voice_timeout(text)
     with urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed localhost port
         audio = response.read()
     if not audio:
@@ -396,6 +417,14 @@ def voice_server_command() -> list[str] | None:
     return None
 
 
+# Issue #171: the readiness wait is bounded. A restarting server used to look like a hang:
+# the full 300 s patience was awaited in silence before the ladder ran. This is long enough
+# for a warm restart's /health to answer; when the patience runs out a ``voice starting``
+# status is logged and the caller takes the announced ladder while the supervisor keeps
+# bringing the server up.
+VOICE_SERVER_READY_PATIENCE = 15.0
+
+
 class VoiceServerSupervisor:
     """vx19: keep Maggie's host voice server UP - never one lazy attempt per process.
 
@@ -403,11 +432,13 @@ class VoiceServerSupervisor:
     first reply), checks ``GET /health`` every ``interval`` seconds, and restarts the
     process on exit or hang with backoff. A warm-up synthesis follows every start, so the
     first sentence is not the model load. While it is starting or restarting the LOCAL
-    voice is kept: :meth:`ready_or_exhausted` queues the current sentence until the server
-    answers. Only when the launcher cannot bring the server up at all (``max_starts``
-    starts without one healthy answer) is the ladder allowed - in-process Kokoro, then
-    Emily - and the reason is logged. Everything the supervisor does is a ``voice-server``
-    line in barge.log.
+    voice is kept: :meth:`ready_or_exhausted` queues the current sentence while the server
+    starts, up to a bounded patience (issue #171: never a silent 300 s wait - when the
+    patience runs out a ``voice starting`` status is logged). The ladder - in-process
+    Kokoro, then Emily - is allowed only when the launcher gives up entirely
+    (``max_starts`` starts without one healthy answer) or the patience runs out first, and
+    the reason is logged. Everything the supervisor does is a ``voice-server`` line in
+    barge.log.
     """
 
     def __init__(self, *, interval: float = 5.0, start_deadline: float = 120.0,
@@ -465,12 +496,16 @@ class VoiceServerSupervisor:
         return self._starts_without_health >= self.max_starts
 
     def ready_or_exhausted(self, cancel_event: threading.Event | None = None,
-                           patience: float = 300.0) -> bool:
+                           patience: float = VOICE_SERVER_READY_PATIENCE) -> bool:
         """True when the server answers /health; waits while it is starting or restarting.
 
-        Never False while a start is still in flight ("never switch away from Maggie,
-        never wait" is resolved by the queue, not by a voice switch): the caller speaks
-        local until this says False, which means the launcher gave up.
+        Never False while a start is still in flight within the patience ("never switch away
+        from Maggie, never wait" is resolved by the queue, not by a voice switch): the caller
+        speaks local until this says False, which means the launcher gave up or the bounded
+        patience ran out. Issue #171: the wait is no longer a silent 300 s - when the
+        patience runs out without an answer a ``voice starting`` status is logged and False
+        is returned, so the caller takes the announced ladder while the supervisor keeps
+        restarting the server.
         """
         deadline = time.monotonic() + patience
         while True:
@@ -481,6 +516,10 @@ class VoiceServerSupervisor:
             if self.exhausted() and not self._spawning():
                 return False
             if time.monotonic() >= deadline:
+                log_voice_server(
+                    f"voice starting: /health did not answer within {patience:.0f}s; "
+                    "the ladder speaks this piece"
+                )
                 return False
             time.sleep(0.25)
 
@@ -616,7 +655,9 @@ def ensure_local_voice_server(voice: str) -> str:
 
     Returns the voice to speak with, so a window can ask inline. The one-attempt-per-process
     rule is gone: a supervisor keeps the server up (health check, restart with backoff,
-    warm-up after every start) and speech NEVER switches voice while it is starting.
+    warm-up after every start) and speech keeps the local voice while the server is starting
+    (bounded by ``VOICE_SERVER_READY_PATIENCE``; past it the announced ladder speaks,
+    issue #171).
     """
     if is_local_voice(voice):
         default_supervisor().ensure()
@@ -775,6 +816,24 @@ def _run_quietly(coro):
         return value
     finally:
         loop.close()
+
+
+async def _next_stream_message(stream, total_deadline: float):
+    """One message from an Edge TTS stream, bounded by the idle and total timeouts (#171).
+
+    ``async for`` on a stalled socket awaited forever: the retry ladder never ran and the
+    reply was silence. Here each message waits at most ``NATURAL_STREAM_IDLE_TIMEOUT`` and
+    the whole utterance at most ``NATURAL_STREAM_TOTAL_TIMEOUT`` from its start; a stall
+    raises ``TimeoutError``, which the callers already treat as a failed attempt and fall
+    through to the announced fallback. ``StopAsyncIteration`` passes through unchanged.
+    """
+    remaining = total_deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("The speech stream used its whole time budget.")
+    try:
+        return await asyncio.wait_for(stream.__anext__(), timeout=min(NATURAL_STREAM_IDLE_TIMEOUT, remaining))
+    except TimeoutError as exc:
+        raise TimeoutError("The speech service stopped answering mid-stream.") from exc
 
 
 def _ui_once(callback, *args) -> None:
@@ -1199,9 +1258,10 @@ class SpeechService:
         """vx19: Maggie speaks through the tapped pipeline, sentence by sentence, STREAMED.
 
         Never drops: while the supervisor is starting or restarting the server this piece
-        waits in the queue (the local voice is kept); the ladder only runs when the
-        launcher cannot bring the server up at all - in-process Kokoro first, Emily last,
-        each announced. Never unheard: the PCM goes through the same appsrc ->
+        waits in the queue (the local voice is kept), up to the bounded readiness patience
+        (issue #171: never a silent 300 s wait); the ladder runs when the launcher gives up
+        entirely or that patience runs out - in-process Kokoro first, Emily last, each
+        announced. Never unheard: the PCM goes through the same appsrc ->
         render-tap -> sink chain edge-tts streams into, so the reference follows Maggie.
         """
         supervisor = default_supervisor()
@@ -1658,9 +1718,14 @@ class SpeechService:
         with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
             path = handle.name
             wrote = False
+            total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
             stream = communicate.stream()
             try:
-                async for message in stream:
+                while True:
+                    try:
+                        message = await _next_stream_message(stream, total_deadline)
+                    except StopAsyncIteration:
+                        break
                     if should_stop():
                         break
                     kind = message.get("type")
@@ -1732,9 +1797,14 @@ class SpeechService:
         with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
             path = handle.name
             wrote = False
+            total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
             stream = communicate.stream()
             try:
-                async for message in stream:
+                while True:
+                    try:
+                        message = await _next_stream_message(stream, total_deadline)
+                    except StopAsyncIteration:
+                        break
                     if cancel_event.is_set() or cancel_event is not self.cancel_event:
                         break
                     kind = message.get("type")
@@ -1914,9 +1984,14 @@ class SpeechService:
         )
         received_audio = False
         cancelled = False
+        total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
         stream = communicate.stream()
         try:
-            async for message in stream:
+            while True:
+                try:
+                    message = await _next_stream_message(stream, total_deadline)
+                except StopAsyncIteration:
+                    break
                 if cancel_event.is_set() or cancel_event is not self.cancel_event:
                     cancelled = True
                     break

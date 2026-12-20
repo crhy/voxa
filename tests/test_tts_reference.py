@@ -756,3 +756,198 @@ def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp
     # The worker's cleanup unlinked the file it wrote; nothing is left on disk.
     assert item.path == ""
     assert list(tmp_path.glob("voxa-voice-*")) == []
+
+
+# --------------------------------------------------- issue #171: the TTS network paths are bounded
+
+def _stalled_edge_tts(created: list):
+    """A fake ``edge_tts`` whose stream yields one word boundary, then goes silent forever.
+
+    The shape of a stalled socket: the old ``async for`` awaited here forever and the retry
+    ladder never ran. Every instance is recorded so the test can prove the stream was closed.
+    """
+    import asyncio
+    from types import ModuleType
+
+    mod = ModuleType("edge_tts")
+
+    class _StalledCommunicate:
+        def __init__(self, *args, **kwargs):
+            self.closed = False
+            created.append(self)
+
+        def stream(self):
+            return self._gen()
+
+        async def _gen(self):
+            try:
+                yield {"type": "WordBoundary", "text": "hi", "offset": 0, "duration": 0}
+                await asyncio.sleep(3600)  # the socket goes silent: a stalled connection
+            finally:
+                self.closed = True
+
+    mod.Communicate = _StalledCommunicate
+    return mod
+
+
+def test_a_stalled_edge_stream_times_out_and_the_fallback_speaks(monkeypatch) -> None:
+    """Issue #171: a stream that goes silent must not hang the reply: the idle timeout fires,
+    both natural attempts fail, and the announced fallback ladder takes over within seconds."""
+    import threading
+    import time
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import voxa.speech as speech_mod
+    from voxa.speech import SpeechService
+
+    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_IDLE_TIMEOUT", 0.05)
+    monkeypatch.setattr(speech_mod, "NATURAL_VOICE_RETRY_SECONDS", 0)
+    monkeypatch.setattr(speech_mod, "_ensure_gstreamer", lambda: None)
+    monkeypatch.setattr(speech_mod, "Gst", None)
+    monkeypatch.setattr(speech_mod, "_ui_once", lambda callback, *args: callback(*args))
+    created: list = []
+    monkeypatch.setattr(speech_mod, "edge_tts", _stalled_edge_tts(created))
+
+    service = SpeechService()
+    cancel_event = threading.Event()
+    service.cancel_event = cancel_event
+
+    switches: list[tuple] = []
+    monkeypatch.setattr(speech_mod, "log_voice_switch", lambda reason, frm, to: switches.append((reason, frm, to)))
+    monkeypatch.setattr(
+        speech_mod, "_download_google_voice", lambda _text, path, *_rest: Path(path).write_bytes(b"fallback audio")
+    )
+    played: list = []
+    monkeypatch.setattr(service, "_play_file", lambda path, event: played.append((path, event)))
+    monkeypatch.setattr(service, "_synthesize_offline", lambda *args: pytest.fail("the online fallback must answer first"))
+
+    service._natural_worker(
+        "hello there", 180, "en-US-AriaNeural", SimpleNamespace(emit=lambda *args: None), cancel_event
+    )
+    deadline = time.monotonic() + 10
+    while not played and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+    # The pre-fix code hung here forever: the stalled stream never raised and the ladder never ran.
+    assert played, "the fallback ladder never spoke after the stalled stream"
+    assert switches and "edge-tts failed" in switches[0][0], switches
+    assert "stopped answering" in switches[0][0], "the ladder must announce why the voice switched"
+    assert created and all(item.closed for item in created), "a timed-out stream was not closed"
+
+
+def test_a_stream_that_never_finishes_hits_the_total_timeout(monkeypatch) -> None:
+    """Issue #171: even a stream that keeps trickling messages has a whole-utterance budget:
+    a reply that never completes fails within NATURAL_STREAM_TOTAL_TIMEOUT, not forever."""
+    import asyncio
+    from types import ModuleType
+
+    import voxa.speech as speech_mod
+    from voxa.speech import SpeechService, _run_quietly
+
+    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_TOTAL_TIMEOUT", 0.2)
+    mod = ModuleType("edge_tts")
+
+    class _TrickleCommunicate:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def stream(self):
+            return self._gen()
+
+        async def _gen(self):
+            for _ in range(10_000):
+                yield {"type": "WordBoundary", "text": "w", "offset": 0, "duration": 0}
+                await asyncio.sleep(0.02)
+
+    mod.Communicate = _TrickleCommunicate
+    monkeypatch.setattr(speech_mod, "edge_tts", mod)
+
+    with pytest.raises(TimeoutError):
+        _run_quietly(SpeechService._fetch_to_file(None, "hi", 180, "", lambda: False))
+
+
+def test_the_two_fetch_paths_time_out_on_a_stalled_stream(monkeypatch) -> None:
+    """Issue #171: both whole-file fetch paths share the bounded stream read: a stalled socket
+    raises within the idle budget, which the callers turn into the announced fallback."""
+    import threading
+    from types import SimpleNamespace
+
+    import voxa.speech as speech_mod
+    from voxa.speech import SpeechService, _run_quietly
+
+    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_IDLE_TIMEOUT", 0.05)
+    created: list = []
+    monkeypatch.setattr(speech_mod, "edge_tts", _stalled_edge_tts(created))
+
+    with pytest.raises(TimeoutError):
+        _run_quietly(SpeechService._fetch_to_file(None, "hi", 180, "", lambda: False))
+
+    cancel_event = threading.Event()
+    namespace = SimpleNamespace(cancel_event=cancel_event, _on_words=None)
+    with pytest.raises(TimeoutError):
+        _run_quietly(SpeechService._fetch_natural_audio(namespace, "hi", 180, "", cancel_event))
+
+    assert len(created) == 2 and all(item.closed for item in created), "a timed-out stream was not closed"
+
+
+def test_the_local_whole_wav_timeout_scales_with_the_text(monkeypatch) -> None:
+    """Issue #171: the local whole-WAV budget scales with the text - the fixed 2 s the old
+    default gave could not cover a real reply synthesized by CPU Kokoro. The warm-up's 120 s
+    allowance is the floor, and a cap bounds the wait for a hung server."""
+    import voxa.speech as speech_mod
+    from voxa.speech import local_voice_timeout
+
+    assert local_voice_timeout("Warming up.") >= 120.0, "the warm-up allowance is the floor"
+    assert local_voice_timeout("x" * 500) > local_voice_timeout("hi"), "the budget must scale with length"
+    assert local_voice_timeout("x" * 1_000_000) <= speech_mod.LOCAL_VOICE_TIMEOUT_MAX
+
+    recorded: list[float] = []
+
+    class _FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self):
+            return b"RIFF-fake-wav"
+
+    def fake_urlopen(_request, timeout=None):
+        recorded.append(timeout)
+        return _FakeResponse()
+
+    monkeypatch.setattr(speech_mod, "urlopen", fake_urlopen)
+    speech_mod.synthesize_local_voice("hi", "local:maggie")
+    speech_mod.synthesize_local_voice("x" * 500, "local:maggie")
+    assert recorded == [local_voice_timeout("hi"), local_voice_timeout("x" * 500)]
+
+
+def test_a_restarting_voice_server_is_announced_not_silently_waited(monkeypatch) -> None:
+    """Issue #171: the readiness wait is bounded (~15-20 s, not 300): when the patience runs
+    out a 'voice starting' status is logged and False is returned, so the caller takes the
+    announced ladder. A launcher that gave up stays False without the status."""
+    import inspect
+    import time
+
+    import voxa.speech as speech_mod
+    from voxa.speech import VoiceServerSupervisor
+
+    default_patience = inspect.signature(VoiceServerSupervisor.ready_or_exhausted).parameters["patience"].default
+    assert 0 < default_patience <= 20.0, "the silent 300 s patience must be capped"
+
+    supervisor = VoiceServerSupervisor()
+    monkeypatch.setattr(speech_mod, "voice_server_healthy", lambda timeout=0.5: False)
+    lines: list[str] = []
+    monkeypatch.setattr(speech_mod, "log_voice_server", lines.append)
+
+    started = time.monotonic()
+    assert supervisor.ready_or_exhausted(patience=0.3) is False
+    assert time.monotonic() - started < 5.0, "the readiness wait was not bounded"
+    assert any("voice starting" in line for line in lines), lines
+
+    lines.clear()
+    supervisor._starts_without_health = supervisor.max_starts  # noqa: SLF001 - the exhausted branch
+    assert supervisor.ready_or_exhausted(patience=0.3) is False
+    assert not any("voice starting" in line for line in lines), lines
