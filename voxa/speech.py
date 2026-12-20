@@ -2203,14 +2203,16 @@ class SpeechService:
         stream = communicate.stream()
         try:
             # vdict9 (#171): never await a stalled socket forever. Before the first byte
-            # the silence is a failed start (the retry/offline ladder below, inside the
-            # whole-utterance budget); mid-piece it is a stall: the piece ends with what
-            # arrived and the window hands the rest of the reply to the local voice.
+            # the silence is a failed start (the retry/offline ladder below, bounded by
+            # the idle timeout and the whole-utterance budget); mid-piece it is a stall:
+            # the piece ends with what arrived and the window hands the rest of the
+            # reply to the local voice.
             while True:
                 if received_audio:
                     timeout = STREAM_STALL_FALLBACK_SECONDS
                 else:
                     timeout = min(
+                        NATURAL_STREAM_IDLE_TIMEOUT,
                         NATURAL_NO_AUDIO_TIMEOUT_SECONDS,
                         total_deadline - time.monotonic(),
                     )
@@ -2220,7 +2222,7 @@ class SpeechService:
                     if received_audio:
                         _ui_once(self._emit_stream_stall, cancel_event)
                         break
-                    raise RuntimeError("The speech service went silent.") from None
+                    raise TimeoutError("The speech service stopped answering.") from None
                 except StopAsyncIteration:
                     break
                 if cancel_event.is_set() or cancel_event is not self.cancel_event:
