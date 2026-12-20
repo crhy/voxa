@@ -592,6 +592,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._rtf_guard = speechfit.RtfGuard()
         self._rtf_asked: set[str] = set()
         self._rtf_saved_at = 0.0
+        # Issue #148 (vrel22): the guard's "this machine is behind" verdict, cached as a plain
+        # bool so the conversation WORKER thread can read it without touching the guard's
+        # sample dict from two threads. Refreshed on the UI thread in _on_transcribe_timing.
+        self._slow_machine_flag = False
         self._model_combo_updating = False
         # Set when the window starts closing, so callbacks that arrive afterwards do nothing.
         self._closing = False
@@ -1645,6 +1649,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         """Record one real prompt transcription's speed; offer a lighter model when this one lags."""
         self._stage_note_transcription(model)  # issue #69: the turn's stage report names its model
         self._rtf_guard.add(model, audio_seconds, processing_seconds)
+        # Issue #148 (vrel22): cache the guard's verdict for the conversation worker, which
+        # reads the plain bool to skip the optional refine/retry/probe passes on a slow machine.
+        self._slow_machine_flag = self._rtf_guard.should_step_down(model)
         median = self._rtf_guard.median(model)
         if median is not None:
             self.settings.whisper_rtf[model] = median
@@ -2375,6 +2382,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # wake word, logged as its own barge.log event; paused (#136), only the wake word acts.
         self.conversation.on_wakeless_dictation = self._trace_wakeless_dictation
         self.conversation.is_paused = lambda: self.assistant.is_paused
+        # Issue #148 (vrel22): when the RTF guard says this machine is transcribing behind
+        # real time, the optional accuracy passes (wake refinement + hintless retry, endpoint
+        # probe) are skipped for the turn. Reads the cached bool, never the guard's dict.
+        self.conversation.slow_machine = lambda: self._slow_machine_flag
         self.conversation.start()
         try:
             self._prepare_microphone()
@@ -4058,16 +4069,18 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         messages: list[dict[str, str]] | None = self._conversation_history.messages()
         # vd03b (crhy/spaced-0.8b docs/factbase-voxa.md): look the question up in the fact
         # base before she answers from her weights; with nothing in it the same messages
-        # go out. A stored value is a system message right before the user turn.
-        messages = factsdb.inject(messages, prompt)
+        # go out. A stored value is a system message right before the user turn. vrel22
+        # (issue #148): the lookup and the reply-language suffix are applied in the query
+        # worker, so the scan runs once and off the UI thread.
         self._query.pending_user_generation = generation
         self._last_user_prompt = prompt
+        system_suffix = ""
         if (
             self.conversation_active
             and self._reply_language
             and self._reply_language != self._own_language()
         ):
-            messages[0]["content"] += f"\nAnswer only in {self._reply_language}."
+            system_suffix = f"\nAnswer only in {self._reply_language}."
 
         model = self._chat_model()
         # A visible task for the request, and THINKING while hands-free. When OFFLINE
@@ -4094,6 +4107,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             heard=heard_prompt,
             generation=generation,
             cancel_event=cancel_event,
+            system_suffix=system_suffix,
         )
 
     def _draft_and_act(

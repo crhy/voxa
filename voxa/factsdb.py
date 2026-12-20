@@ -83,18 +83,52 @@ def db_paths(directory: Path | None = None) -> list[Path]:
     return [user_db_path(), shipped_db_path(directory)]
 
 
+# vrel22 (issue #148): one heard turn used to pay for the full lookup twice -
+# once when the system message was injected and once when his notes were read
+# aloud - and both scans ran on the UI thread. The query worker now looks the
+# question up once, off the UI thread, and this one-entry memo makes the second
+# lookup of the same question (and the same databases) free. It is dropped
+# whenever the fact base is written, so it can never hand out a stale answer.
+_context_cache_lock = threading.Lock()
+_context_cache_key: tuple[str, str, str] | None = None
+_context_cache_value = ""
+
+
+def _context_cache_key_for(question: str, directory: Path | None) -> tuple[str, str, str]:
+    return (question, str(user_db_path()), str(shipped_db_path(directory)))
+
+
+def _forget_context_cache() -> None:
+    global _context_cache_key, _context_cache_value
+    with _context_cache_lock:
+        _context_cache_key = None
+        _context_cache_value = ""
+
+
 def context(question: str, directory: Path | None = None) -> str:
     """The fact-base context for a question ("" when nothing fits).
 
     The user's own facts answer before the shipped ones, so a value he wrote
     beats the release's; the notes store adds the best-matching lines he wrote
-    that no rule could turn into a row. A database that cannot be read is simply
-    no answer: the question goes to the model as it always did."""
+    that no rule could turn into a row. A database that can't be read is simply
+    no answer: the question goes to the model as it always did.
+
+    The answer for a question is memoised until the fact base changes, so the
+    injection and the read-aloud in one turn share a single scan (vrel22)."""
+    global _context_cache_key, _context_cache_value
+    key = _context_cache_key_for(question, directory)
+    with _context_cache_lock:
+        if _context_cache_key == key:
+            return _context_cache_value
     try:
-        return fact_context(question, db_paths(directory))
+        found = fact_context(question, db_paths(directory))
     except (sqlite3.Error, OSError) as exc:
         log.warning("factbase: the lookup failed: %s", exc)
-        return ""
+        found = ""
+    with _context_cache_lock:
+        _context_cache_key = key
+        _context_cache_value = found
+    return found
 
 
 def inject(
@@ -172,12 +206,15 @@ def ensure_shipped_db(
 ) -> Path:
     """Fetch the release's database with the same checks as the brain; it is only
     trusted when it hashes to the published digest."""
-    download(
-        SPACED_FACTS_DB,
-        on_progress=on_progress,
-        cancel=cancel if cancel is not None else threading.Event(),
-        directory=directory,
-    )
+    try:
+        download(
+            SPACED_FACTS_DB,
+            on_progress=on_progress,
+            cancel=cancel if cancel is not None else threading.Event(),
+            directory=directory,
+        )
+    finally:
+        _forget_context_cache()
     return shipped_db_path(directory)
 
 
@@ -247,6 +284,7 @@ def forget(target: str) -> int:
         return 0
     finally:
         db.close()
+        _forget_context_cache()
 
 
 def _drop_matching_lines(db: FactDB, target: str) -> int:
@@ -286,6 +324,7 @@ def ingest_file(path: Path) -> None:
         Ingester(db, Schema()).ingest_file(Path(path))
     finally:
         db.close()
+        _forget_context_cache()
 
 
 def done_marker_path() -> Path:

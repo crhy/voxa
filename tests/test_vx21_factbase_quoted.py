@@ -51,6 +51,20 @@ class NoteHooks(FakeHooks):
         return self._read_aloud
 
 
+class RecordingClient(FakeClient):
+    """A fake backend that keeps the messages it was asked with."""
+
+    def __init__(self, answer: str) -> None:
+        super().__init__(answer=answer)
+        self.seen_messages: list[dict[str, str]] = []
+
+    def generate_stream(self, *, model, prompt, cancel_event, on_chunk, messages=None) -> str:
+        self.seen_messages = [dict(message) for message in (messages or [])]
+        for chunk in self.chunks:
+            on_chunk(chunk)
+        return self.answer
+
+
 def ask_with_notes(hooks: NoteHooks, answer: str) -> None:
     controller = QueryController(
         backend=lambda: FakeClient(answer=answer),
@@ -143,3 +157,40 @@ def test_the_setting_off_leaves_the_query_unchanged(factbase) -> None:
     ask_with_notes(hooks, "In the shed behind the house.")
     assert not any(call[0] == "speak" and "notes say" in call[1] for call in hooks.calls)
     assert ("answer", "In the shed behind the house.") in hooks.calls
+
+
+def test_one_heard_turn_scans_the_fact_base_once_and_the_context_reaches_the_model(factbase, monkeypatch) -> None:
+    """vrel22 (issue #148): the injection and the read-aloud in one turn share a single
+    fact-base scan, and the stored context is what the model is actually asked with."""
+    write_notes(NOTE)
+    scanned: list[str] = []
+    real_lookup = factsdb.fact_context
+
+    def counting_lookup(question, db_path=None):
+        scanned.append(question)
+        return real_lookup(question, db_path)
+
+    monkeypatch.setattr(factsdb, "fact_context", counting_lookup)
+    hooks = NoteHooks()
+    client = RecordingClient(answer="In the shed behind the house.")
+    controller = QueryController(
+        backend=lambda: client,
+        ui=hooks,
+        clock=lambda: 0.0,
+        history=ConversationHistory("system", 8),
+    )
+    controller.ask(
+        model="m",
+        prompt="where does merlin keep his tools",
+        messages=[
+            {"role": "system", "content": "system"},
+            {"role": "user", "content": "where does merlin keep his tools"},
+        ],
+        heard="where does merlin keep his tools",
+        generation=hooks.generation,
+        cancel_event=threading.Event(),
+    )
+    assert _wait_for(lambda: any(call[0] == "task_end" for call in hooks.calls))
+    assert len(scanned) == 1, "the injection and the read-aloud must share one scan, not two"
+    assert client.seen_messages[0]["role"] == "system"
+    assert "Merlin keeps his tools" in client.seen_messages[0]["content"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
@@ -796,3 +797,162 @@ def test_background_speech_gets_exactly_two_prompt_passes(monkeypatch) -> None:
     _drain(controller)
     assert prompts == []  # never became a command
     assert len(prompt.hints) == 2
+
+
+# --- issue #148 (vrel22): bound the redundant Whisper passes a slow machine pays per turn ---
+
+
+def test_pause_wait_is_bounded_not_unbounded(monkeypatch) -> None:
+    """The pause pass is a HEAD START, not a requirement. When it has not landed by the time
+    the turn ends, the turn must not block on it forever: the wait is bounded and a timeout
+    is a cache miss (the final pass then runs). Before vrel22 the wait was unbounded."""
+    monkeypatch.setattr("voxa.conversation.PAUSE_PASS_WAIT_SECONDS", 0.05)
+    controller = ConversationController(
+        wake_whisper=object(),
+        prompt_whisper=object(),
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=700,
+        voice_detector=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    # A pause pass that never lands: the turn must give up on it after the bound, not hang.
+    controller._pause_transcriptions[(b"audio", "en", "")] = {"event": threading.Event(), "text": None}
+    start = time.monotonic()
+    result = controller._take_pause_transcription(b"audio", "en", "")
+    elapsed = time.monotonic() - start
+    assert result is None
+    assert elapsed < 1.0, f"the pause wait was not bounded: {elapsed:.2f}s"
+
+
+class _CompleteSmartTurn:
+    """Smart Turn stub whose acoustic verdict is always "complete", so the probe reaches its
+    transcript step (the only part the slow-machine skip and the reuse care about)."""
+
+    def is_complete(self, segment: bytes) -> bool:
+        return True
+
+
+def test_slow_machine_skips_the_endpoint_probe() -> None:
+    """The endpoint probe is an optional pass. On a machine the RTF guard says is behind it
+    is skipped (None -> the plain silence timing runs) and spends no wake pass; off a slow
+    machine it still reads the turn."""
+    wake = CountingTranscriber("open the map")
+    controller = ConversationController(
+        wake_whisper=wake,
+        prompt_whisper=CountingTranscriber("open the map"),
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=700,
+        voice_detector=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    controller._smart_turn = _CompleteSmartTurn()
+    controller.slow_machine = lambda: True
+    assert controller._endpoint_probe(b"audio") is None
+    assert wake.calls == 0, "the slow machine must skip the probe before any transcription"
+    controller.slow_machine = lambda: False
+    controller._endpoint_probe(b"audio")
+    assert wake.calls == 1, "off a slow machine the probe still reads the turn"
+
+
+def test_early_check_reuses_the_endpoint_probe_transcript() -> None:
+    """The endpoint probe and the early check read the same turn with the same wake route.
+    When the probe already cached exactly this audio, the early check reuses the transcript
+    and spends no second wake pass (issue #148: "reuse the endpoint-probe transcript")."""
+    wake = CountingTranscriber("voxa open gmail")
+    controller = ConversationController(
+        wake_whisper=wake,
+        prompt_whisper=CountingTranscriber("voxa open gmail"),
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=700,
+        voice_detector=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    with controller._wake_transcript_lock:
+        controller._wake_transcript_cache = (b"audio", "voxa open gmail")
+    assert controller._early_check(b"audio", controller._early_epoch) is True
+    assert wake.calls == 0, "the early check must reuse the cached probe transcript"
+    # Any audio the probe did not read is still transcribed: the reuse is exact-match only.
+    assert controller._early_check(b"other", controller._early_epoch) is True
+    assert wake.calls == 1
+
+
+def test_slow_machine_skips_the_refine_pass(monkeypatch) -> None:
+    """On a machine the RTF guard says is behind, the optional wake refinement (and its
+    hintless retry) is skipped: the quick model's transcript is delivered as-is and the
+    prompt model spends no pass on it. The quick early check still reads the turn."""
+    monkeypatch.setattr("voxa.conversation.refresh_app_names", lambda: [])
+    prompts: list[str] = []
+    wake = CountingTranscriber("voxa open gmail")
+    prompt = CountingTranscriber("voxa open gmail")
+    controller = ConversationController(
+        wake_whisper=wake,
+        prompt_whisper=prompt,
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=100,
+        voice_detector=False,
+        early_silence_ms=50,
+        early_final_pass=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=prompts.append,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    controller.slow_machine = lambda: True
+    controller.start()
+    _feed_early_utterance(controller)
+    _drain(controller)
+    assert prompts == ["open gmail"]
+    assert wake.calls == 1, "the quick early check still reads the turn"
+    assert prompt.calls == 0, "the optional refinement pass was skipped on the slow machine"
+
+
+def test_slow_machine_skip_is_logged_once_per_turn(caplog) -> None:
+    """The slow-machine decision is logged once per turn, not once per skipped pass, so a
+    slow turn drops the optional passes quietly."""
+    controller = ConversationController(
+        wake_whisper=object(),
+        prompt_whisper=object(),
+        language="en",
+        wake_word="voxa",
+        threshold=500,
+        silence_ms=700,
+        voice_detector=False,
+        max_segment_seconds=5.0,
+        on_woken=lambda: None,
+        on_prompt=lambda _text: None,
+        on_status=lambda _status: None,
+        on_error=lambda _error: None,
+    )
+    controller.slow_machine = lambda: True
+    with caplog.at_level(logging.INFO):
+        first = controller._skip_for_slow_machine()
+        second = controller._skip_for_slow_machine()
+    assert first and second
+    logged = [r for r in caplog.records if "slow machine" in r.getMessage()]
+    assert len(logged) == 1, "the skip decision must be logged once, not per pass"
+    # A new turn re-arms the once-per-turn log (the flag is reset in _next_segment).
+    controller._slow_skip_logged = False
+    with caplog.at_level(logging.INFO):
+        controller._skip_for_slow_machine()
+    assert len([r for r in caplog.records if "slow machine" in r.getMessage()]) == 2

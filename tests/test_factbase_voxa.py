@@ -150,6 +150,34 @@ def test_what_is_already_filed_away_is_read_once_and_stays_where_it_is(factbase)
     assert factsdb.ingest_done_once() is False, "the pass runs once"
 
 
+def test_the_lookup_is_computed_once_per_prompt_until_the_base_changes(factbase, monkeypatch) -> None:
+    """vrel22 (issue #148): one heard turn pays for the fact-base scan once - the
+    injection and the read-aloud share it - and a write to the base drops the memo,
+    so a stale answer can never outlive the fact it came from."""
+    scanned: list[str] = []
+    real_lookup = factsdb.fact_context
+
+    def counting_lookup(question, db_path=None):
+        scanned.append(question)
+        return real_lookup(question, db_path)
+
+    monkeypatch.setattr(factsdb, "fact_context", counting_lookup)
+    write_shipped_db(factbase, [("voxa", "uses", "Whisper")])
+
+    assert factsdb.context("what does voxa use") != ""
+    assert len(scanned) == 1, "the first lookup scans"
+    assert factsdb.context("what does voxa use") != ""
+    assert len(scanned) == 1, "the same question in the same turn is a memo hit, not a second scan"
+    factsdb.context("who has no facts at all")
+    assert len(scanned) == 2, "a different question is a different memo key"
+
+    inbox = factbase / "inbox" / "voxa-test.txt"
+    inbox.write_text("Voxa uses Piper.\n", encoding="utf-8")
+    factsdb.ingest_file(inbox)
+    assert factsdb.context("what does voxa use") != ""
+    assert len(scanned) == 3, "a write to the fact base drops the memo, so the next lookup is fresh"
+
+
 def test_the_lookup_adds_under_five_milliseconds_median(factbase) -> None:
     """200 calls over both databases and a notes store the size of rhY's own."""
     write_shipped_db(factbase, [("voxa", "uses", "Whisper"), ("rhy", "uses", "Spaced Linux")])

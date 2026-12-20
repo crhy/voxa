@@ -28,6 +28,14 @@ from .pausewords import is_pause_mishearing, is_pause_request
 from .transcription import WhisperService, dictation_prompt
 from .vocabulary import build_hint, refresh_app_names
 
+# Issue #148 (vrel22): the pause pass is a HEAD START, not a requirement (issue #69). The
+# turn waits for it only so the head start is not wasted; on a machine that is already
+# behind, that wait used to be unbounded and could hold the worker well past the point the
+# reply was due. The wait is now bounded: if the pass has not landed shortly after the turn
+# ended, the head start is lost anyway, so the turn moves on to the final pass. Generous
+# enough that a normal pass (which had the whole pause window to run) is still reused.
+PAUSE_PASS_WAIT_SECONDS = 2.0
+
 # A polite opener before the wake word ("hey", "ok", "okay") still addresses her, and the
 # wake word itself may contain one ("hey voice assistant"): both count as an address.
 _OPENER_PREFIX = re.compile(r"^(?:okay|ok|hey)\b[\s,]*", re.IGNORECASE)
@@ -641,6 +649,22 @@ class ConversationController:
         # transcript that is (part of) what Voxa was saying is dropped, not fed
         # to the wake check, the prompt or a barge-in candidate. None = off.
         self.own_speech = None
+        # Issue #148 (vrel22): set by the window to the RTF guard's verdict on the prompt
+        # model. True = this machine is transcribing behind real time, so the OPTIONAL
+        # accuracy passes (the wake refinement + its hintless retry, and the endpoint
+        # probe) are skipped for the turn rather than spending passes the machine may not
+        # finish. None = never slow (tests and the bench build the controller directly).
+        self.slow_machine: Callable[[], bool] | None = None
+        # The slow-machine skip is logged once per turn (reset in _next_segment), so a slow
+        # turn does not spam the log with every optional pass it decided to drop.
+        self._slow_skip_logged = False
+        # Issue #148 (vrel22): the endpoint probe and the early check read the pending turn
+        # with the SAME wake route (wake_whisper + language + the wake hint/hotword). The
+        # probe's transcript is cached here so the early check reuses it when the audio
+        # matches exactly, rather than transcribing the same route a second time. Guarded
+        # because the probe runs on the segmenter thread and the early check on its own.
+        self._wake_transcript_lock = threading.Lock()
+        self._wake_transcript_cache: tuple[bytes, str] | None = None
 
     @property
     def muted(self) -> bool:
@@ -876,6 +900,12 @@ class ConversationController:
     def _next_segment(self, idle_timeout_seconds: float | None) -> bytes | None:
         self._early_text = None
         self._woken_early = False
+        # issue #148 (vrel22): the slow-machine skip and the wake-transcript cache belong
+        # to the turn about to start; a verdict or a transcript from the previous utterance
+        # must not carry over.
+        self._slow_skip_logged = False
+        with self._wake_transcript_lock:
+            self._wake_transcript_cache = None
         # issue #69 (task f631): every utterance gets its own epoch, so an early
         # check that overran its deadline and lands now can only touch THIS turn.
         self._early_epoch += 1
@@ -1014,7 +1044,11 @@ class ConversationController:
             self._pause_transcriptions.clear()
         if chosen is None:
             return None
-        chosen[1]["event"].wait()
+        # Issue #148 (vrel22): bounded wait. The head start is only worth waiting for while
+        # it is nearly done; past :data:`PAUSE_PASS_WAIT_SECONDS` the machine is behind and
+        # the turn moves on to the final pass rather than blocking the worker on the pause.
+        if not chosen[1]["event"].wait(PAUSE_PASS_WAIT_SECONDS):
+            return None
         return chosen[1]["text"] or None
 
     def note_endpoint_evidence(self, *, joint_suspect: bool | None = None,
@@ -1031,6 +1065,29 @@ class ConversationController:
         self._turn_suspect = turn_suspect
         self._more_speech_arriving = more_speech_arriving
 
+    def _skip_for_slow_machine(self) -> bool:
+        """Issue #148 (vrel22): True when the RTF guard says this machine is transcribing
+        behind real time, so an OPTIONAL accuracy pass should be skipped for this turn.
+
+        The optional passes (the wake refinement + its hintless retry, and the endpoint
+        probe) buy accuracy the user may never notice; on a CPU-only machine that is
+        already behind they are passes it may not finish before the reply is due. The
+        decision is logged once per turn (the flag is reset in :meth:`_next_segment`), so a
+        slow turn drops the passes quietly. A hook that raises is treated as "not slow": a
+        broken hook must never be what costs the turn its accuracy.
+        """
+        if self.slow_machine is None:
+            return False
+        try:
+            slow = bool(self.slow_machine())
+        except Exception:  # noqa: BLE001 - a broken hook must not skip passes
+            return False
+        if slow and not self._slow_skip_logged:
+            self._slow_skip_logged = True
+            logging.info("slow machine: skipping optional refine/retry/endpoint-probe "
+                         "passes for this turn")
+        return slow
+
     def _endpoint_probe(self, segment: bytes) -> bool | None:
         """Roadmap task 9: is the WHOLE turn heard so far acoustically finished?
 
@@ -1044,6 +1101,10 @@ class ConversationController:
         """
         if self._smart_turn is None:
             return None
+        # Issue #148 (vrel22): on a machine already behind, the probe is an optional pass;
+        # skipping it falls back to the plain silence timing rather than spending a pass.
+        if self._skip_for_slow_machine():
+            return None
         complete = self._smart_turn.is_complete(segment)
         if complete is not True:
             return complete
@@ -1054,6 +1115,10 @@ class ConversationController:
         except Exception as exc:  # noqa: BLE001 - a probe must not lose the turn
             logging.debug("endpoint probe transcript failed: %s", exc)
             return True
+        # Issue #148 (vrel22): the early check reads this same turn with this same wake
+        # route; hand the transcript over so the early check does not pay for it twice.
+        with self._wake_transcript_lock:
+            self._wake_transcript_cache = (segment, text)
         model_verdict = not ends_dangling(text)
         return arbitrate_endpoint(model_verdict,
                                   joint_suspect=self._joint_suspect,
@@ -1129,12 +1194,19 @@ class ConversationController:
         if self.stop_event.is_set():
             return False
         hint = f"{self.wake_word.strip().capitalize()}."
-        try:
-            text = self.wake_whisper.transcribe(segment, self.language, hint,
-                                                self.wake_word.strip().capitalize())
-        except Exception as exc:  # noqa: BLE001 - early-check boundary
-            logging.debug("early completion check failed: %s", exc)
-            return False
+        # Issue #148 (vrel22): the endpoint probe reads this same turn with this same wake
+        # route. When its transcript is already cached for exactly this audio, reuse it
+        # rather than paying for the pass a second time; any other audio is transcribed.
+        with self._wake_transcript_lock:
+            cached = self._wake_transcript_cache
+        text = cached[1] if cached is not None and cached[0] == segment else None
+        if text is None:
+            try:
+                text = self.wake_whisper.transcribe(segment, self.language, hint,
+                                                    self.wake_word.strip().capitalize())
+            except Exception as exc:  # noqa: BLE001 - early-check boundary
+                logging.debug("early completion check failed: %s", exc)
+                return False
         text = self._filter_own_speech(text)
         if text is None:
             return False
@@ -1210,6 +1282,11 @@ class ConversationController:
         accurate command text.
         """
         if self.prompt_whisper is self.wake_whisper:
+            return wake_text, wake_remainder
+        # Issue #148 (vrel22): on a machine already behind, the refinement (and the hintless
+        # retry inside it) is an optional accuracy pass; skipping it keeps the quick model's
+        # transcript rather than spending a pass the machine may not finish in time.
+        if self._skip_for_slow_machine():
             return wake_text, wake_remainder
 
         hint = self._prompt_hint or f"{self.wake_word.strip().capitalize()}."

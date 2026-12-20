@@ -222,12 +222,18 @@ class QueryController:
     # ---- the heard question itself -------------------------------------------------
 
     def ask(self, *, model: str, prompt: str, messages: list[dict[str, str]],
-            heard: str, generation: int, cancel_event: threading.Event) -> None:
+            heard: str, generation: int, cancel_event: threading.Event,
+            system_suffix: str = "") -> None:
         """One heard question: keep one bounded thread for it and report at the end.
 
         Typed questions and spoken conversation use the same model, so
         follow-ups must see the same earlier turns regardless of how the user
         entered them.
+
+        ``system_suffix`` is appended to the leading system message after the
+        fact-base context is injected (the reply-language instruction); the
+        injection and the read-aloud lookup both happen in the worker, off the
+        UI thread, sharing one scan (vrel22).
         """
         self.search_record = None
         self.search_source = ""
@@ -241,15 +247,6 @@ class QueryController:
         # Task vdict10 (issue #188): the worker below is the thread that can be stuck,
         # so the ceiling on its silence is watched from a second thread that is not.
         worker_done = threading.Event()
-
-        # vx21: when his own notes answer the question, she first reads them out as his, before
-        # the model gets started on it. If the setting is off, this is exactly the query it was.
-        notes_prefix = ""
-        if getattr(self._ui, "read_notes_aloud", lambda: False)():
-            notes_prefix = factsdb.notes_prefix(prompt)
-        if notes_prefix and self._ui.conversation_active():
-            first_batch_at.append(self._clock())  # his notes are the first words spoken in this turn
-            self._ui.speak(notes_prefix)
 
         def flush_chunks() -> None:
             if pending_chunks:
@@ -266,8 +263,23 @@ class QueryController:
 
         def worker() -> None:
             try:
-                client = self._backend()
                 nonlocal messages, prompt
+                # vrel22 (issue #148): the fact base used to be scanned twice per heard turn -
+                # once to inject the system message and once to read his notes aloud - and both
+                # scans ran on the UI thread. The lookup happens once here, off the UI thread;
+                # the memo in factsdb.context makes the injection and the read-aloud share it.
+                messages = factsdb.inject(messages, prompt)
+                if system_suffix and messages:
+                    messages[0] = {**messages[0], "content": messages[0]["content"] + system_suffix}
+                # vx21: when his own notes answer the question, she first reads them out as his, before
+                # the model gets started on it. If the setting is off, this is exactly the query it was.
+                notes_prefix = ""
+                if getattr(self._ui, "read_notes_aloud", lambda: False)():
+                    notes_prefix = factsdb.notes_prefix(prompt)
+                if notes_prefix and self._ui.conversation_active():
+                    first_batch_at.append(self._clock())  # his notes are the first words spoken in this turn
+                    self._ui.schedule(self._ui.speak, notes_prefix)
+                client = self._backend()
                 # Web search only augments the question of a real AI backend:
                 # the contract marks the real ones with capabilities(); a
                 # client that predates the contract gets the question as
