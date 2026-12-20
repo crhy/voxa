@@ -47,6 +47,11 @@ dependencies = [
   # key before it goes to Blossom, and the key rides inside the encrypted DM. Imported lazily by
   # voxa/reportsend.py; BSD, prebuilt manylinux wheels (abi3) for x86_64/aarch64.
   "pycryptodome>=4.8,<5",
+  # In-process Kokoro TTS (task vdict9, crhy/voxa#188): the default local voice (Maggie)
+  # speaks with it on any machine; the Flatpak bundles the sha256-pinned Kokoro-82M v1.0 fp32
+  # model and the voice weights. Imported lazily by voxa/speech.py; Apache-2.0, prebuilt
+  # wheels, on the CPU or the machine's existing GPU plan (no VRAM floor).
+  "kokoro-onnx>=0.6,<0.7",
 ]
 
 [tool.pytest.ini_options]
