@@ -840,7 +840,10 @@ def restore_backup(
             tmp_out = destination.with_suffix(destination.suffix + ".tmp")
             try:
                 tmp_out.write_bytes(data)
-                os.chmod(tmp_out, 0o644)
+                # A file whose backup entry carries redacted keys held
+                # credentials: it is restored owner-only (0600), like the live
+                # config file (issue #176). Everything else keeps 0644.
+                os.chmod(tmp_out, 0o600 if entry.get("redacted_keys") else 0o644)
                 if _sha256_file(tmp_out) != entry["sha256"]:
                     raise BackupError("post-write hash mismatch")
                 tmp_out.replace(destination)
