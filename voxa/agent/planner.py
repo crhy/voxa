@@ -230,10 +230,17 @@ def run_plan(
     on_step: Callable[[ToolCall, ToolResult, int], None] | None = None,
     pause_seconds: float = 0.8,
     sleep: Callable[[float], None] = time.sleep,
+    should_stop: Callable[[], bool] | None = None,
 ) -> str:
-    """Run the steps in order, stopping at the first failure; return the sentence to speak."""
+    """Run the steps in order, stopping at the first failure; return the sentence to speak.
+
+    ``should_stop`` (#161) is checked before every step, so a cancelled query
+    stops the plan's remaining tools between steps.
+    """
     last_speech = ""
     for index, step in enumerate(plan.steps):
+        if should_stop is not None and should_stop():
+            break
         if index:
             sleep(pause_seconds)
         started = time.perf_counter()

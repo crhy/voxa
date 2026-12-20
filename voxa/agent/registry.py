@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -22,7 +23,11 @@ class Tool:
 
 
 class ToolError(Exception):
-    """Raised when a tool cannot be registered, found, or validated."""
+    """Raised when a tool can not be registered, found, or validated."""
+
+
+class ToolTimeout(Exception):
+    """Raised when a tool's handler runs past its declared timeout_seconds."""
 
 
 class ToolRegistry:
@@ -65,7 +70,37 @@ class ToolRegistry:
 
     def call(self, name: str, args: dict[str, Any]) -> ToolResult:
         cleaned = self.validate(name, args)
+        tool = self.get(name)
         try:
-            return self.get(name).handler(cleaned)
+            return self._call_within_timeout(tool, cleaned)
+        except ToolTimeout as exc:
+            return ToolResult.failure("That took too long, so I stopped it.", detail=str(exc))
         except Exception as exc:
             return ToolResult.failure("That didn't work.", detail=str(exc))
+
+    def _call_within_timeout(self, tool: Tool, cleaned: dict[str, str]) -> ToolResult:
+        """Run the handler, cutting it off when its timeout_seconds runs out (#161).
+
+        The handler runs on its own daemon thread so a hung tool can be
+        abandoned: Python can not kill a thread, so the abandoned handler keeps
+        running and its late result is dropped. A handler that raises is
+        re-raised here so call() reports it as before.
+        """
+        if tool.timeout_seconds <= 0:
+            return tool.handler(cleaned)
+        outcome: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                outcome["result"] = tool.handler(cleaned)
+            except BaseException as exc:  # noqa: BLE001 - re-raised on the caller's thread
+                outcome["error"] = exc
+
+        worker = threading.Thread(target=run, name=f"tool-{tool.name}", daemon=True)
+        worker.start()
+        worker.join(tool.timeout_seconds)
+        if worker.is_alive():
+            raise ToolTimeout(f"{tool.name} ran past its {tool.timeout_seconds:g}s limit")
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["result"]

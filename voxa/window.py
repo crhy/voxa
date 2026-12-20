@@ -4184,7 +4184,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
         steps: list[str] = []
         result = planner.run_plan(
-            plan, self.tools, on_step=lambda call, outcome, ms: (steps.append(call.tool), on_step(call, outcome, ms))
+            plan,
+            self.tools,
+            on_step=lambda call, outcome, ms: (steps.append(call.tool), on_step(call, outcome, ms)),
+            should_stop=self.query_cancel.is_set,
         )
         if not steps:
             # A plan that only speaks ran no tool: still record what was heard and answered.

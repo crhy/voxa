@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from voxa.agent.policy import RiskLevel
@@ -93,6 +95,32 @@ def test_call_unknown_tool_raises():
     registry = ToolRegistry()
     with pytest.raises(ToolError):
         registry.call("ghost", {})
+
+
+def test_call_cuts_a_tool_off_at_its_declared_timeout():
+    """vrel6 (crhy/voxa#161): a tool that runs past timeout_seconds is stopped
+    and reported, rather than holding the agent until it finishes."""
+    def hangs(args):
+        time.sleep(30)
+        return ToolResult.success("never says this")
+
+    registry = ToolRegistry()
+    registry.register(
+        Tool(
+            name="slow",
+            description="takes far too long",
+            parameters={},
+            risk=RiskLevel.REVERSIBLE,
+            handler=hangs,
+            timeout_seconds=0.2,
+        )
+    )
+    started = time.monotonic()
+    result = registry.call("slow", {})
+    elapsed = time.monotonic() - started
+    assert result.ok is False
+    assert result.speech == "That took too long, so I stopped it."
+    assert elapsed < 5.0
 
 
 def test_policy_grants_nothing_and_asks_nothing():

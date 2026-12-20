@@ -118,7 +118,7 @@ def test_empty_trash_clears_undo(monkeypatch):
     fresh(monkeypatch)
     filemanage.move_file({"name": "report", "source": "downloads", "destination": "documents"})
     assert filemanage.LAST_UNDO is not None
-    filemanage.empty_trash({})
+    filemanage.empty_trash({"confirm": "yes"})
     assert filemanage.LAST_UNDO is None
 
 

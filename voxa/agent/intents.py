@@ -655,7 +655,11 @@ _MOVE_FILE = _LazyPattern(r"move (?:the )?(?:file )?(.+?) from (.+?) to (.+)", r
 _TRASH_FILE = _LazyPattern(
     r"(?:delete|trash|remove) (?:the )?(?:file )?(.+?) (?:from|in) (.+)", re.IGNORECASE
 )
-_EMPTY_TRASH = _LazyPattern(r"empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE)
+# vrel6 (crhy/voxa#161): emptying the trash is permanent, so "yes, empty the
+# trash" carries the confirm word through to the tool, like form_submit (#63).
+_EMPTY_TRASH = _LazyPattern(
+    r"(?P<confirm>yes,?\s+)?empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE
+)
 _LARGE_FILES = _LazyPattern(
     r"(?:find|locate|show)(?: me)?(?: all)?(?: the)? files (?:bigger|larger) than (\d+) ?"
     r"(megabytes?|gigabytes?|mb|gb|megs?|gigs?)",
@@ -739,7 +743,11 @@ _HOME_COVER_NOUNS = frozenset(
         "hatches",
     }
 )
-_HOME_LOCK = _LazyPattern(r"(lock|unlock)\s+(?:the\s+)?(.+)", re.IGNORECASE)
+# vrel6 (crhy/voxa#161): "yes, unlock the door" carries the confirm word to
+# the tool, like form_submit (#63). Named groups keep the capture stable.
+_HOME_LOCK = _LazyPattern(
+    r"(?P<confirm>yes,?\s+)?(?P<action>lock|unlock)\s+(?:the\s+)?(?P<name>.+)", re.IGNORECASE
+)
 _HOME_LOCK_NOUNS = frozenset(
     {"door", "doors", "lock", "locks", "gate", "gates", "garage", "deadbolt", "latch", "padlock"}
 )
@@ -3464,10 +3472,15 @@ def _route_command(text: str) -> ToolCall | None:
             return call("home_cover", name=name, action=cover_match.group(1).casefold())
     lock_match = _HOME_LOCK.fullmatch(s)
     if lock_match:
-        name = lock_match.group(2).strip()
+        name = lock_match.group("name").strip()
         words = name.split()
         if words and words[-1] in _HOME_LOCK_NOUNS:
-            return call("home_lock", name=name, action=lock_match.group(1).casefold())
+            return call(
+                "home_lock",
+                name=name,
+                action=lock_match.group("action").casefold(),
+                confirm="yes" if lock_match.group("confirm") else "",
+            )
     toggle_match = _HOME_TOGGLE.fullmatch(s)
     if toggle_match:
         return call("home_toggle", name=toggle_match.group(1).strip())
@@ -3555,8 +3568,9 @@ def _route_command(text: str) -> ToolCall | None:
     trash_match = _TRASH_FILE.fullmatch(s)
     if trash_match and folder_key(trash_match.group(2)) is not None:
         return call("trash_file", name=trash_match.group(1), folder=trash_match.group(2))
-    if _EMPTY_TRASH.fullmatch(s):
-        return call("empty_trash")
+    empty_trash_match = _EMPTY_TRASH.fullmatch(s)
+    if empty_trash_match:
+        return call("empty_trash", confirm="yes" if empty_trash_match.group("confirm") else "")
     contents_match = _FILE_CONTENTS.fullmatch(s)
     if contents_match:
         words = next((group for group in contents_match.groups()[1:] if group), "")

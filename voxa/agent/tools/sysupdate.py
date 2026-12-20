@@ -132,8 +132,12 @@ def sysupdate_tools() -> list[Tool]:
             name="update_system",
             description="Open Spaced Update and press its buttons: the OS release update first, then the app updates.",
             parameters={},
-            risk=RiskLevel.REVERSIBLE,
+            # vrel6 (crhy/voxa#161): a system update is irreversible and long, so it is
+            # SENSITIVE, and the registry cut-off must cover the handler's own bounded
+            # waits or a healthy update would be killed mid-way.
+            risk=RiskLevel.SENSITIVE,
             handler=update_system,
+            timeout_seconds=OS_TIMEOUT + APPS_TIMEOUT + CHECK_TIMEOUT + 120.0,
         ),
         Tool(
             name="check_system_version",

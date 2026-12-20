@@ -45,6 +45,15 @@ _VERBS = {
 # the match, the nearest-match suggestions and the reply.
 _DEVICE_CAP = 12
 
+# vrel6 (crhy/voxa#161): a lock is the one home device where a wrong guess
+# matters, so its name must match clearly: two locks scoring within this
+# margin of each other mean "which one?", not "guess".
+_LOCK_MARGIN = 0.05
+
+# The spoken yes a lock unlock demands, like form_submit's (#63) and
+# empty_trash's (#161).
+YES = "yes"
+
 
 def _settings():
     from voxa.config import ConfigStore
@@ -173,14 +182,17 @@ def home_cover(args: dict[str, str]) -> ToolResult:
 
 
 def home_lock(args: dict[str, str]) -> ToolResult:
+    action = args["action"].casefold()
+    if action == "unlock" and args.get("confirm", "").strip().casefold() != YES:
+        return ToolResult.failure("I only unlock when you say yes. Say yes and I'll unlock it.")
     client = _client()
     if client is None:
         return ToolResult.failure(NOT_CONFIGURED)
     entities = client.entities()
-    entity = match_entity(args["name"], entities, domains=_LOCK_DOMAINS)
+    entity = match_entity(args["name"], entities, domains=_LOCK_DOMAINS, margin=_LOCK_MARGIN)
     if entity is None:
         return ToolResult.failure(_not_found(args["name"], entities, _LOCK_DOMAINS, "lock"))
-    return _move(client, entity, args["action"].casefold())
+    return _move(client, entity, action)
 
 
 def home_toggle(args: dict[str, str]) -> ToolResult:
@@ -277,8 +289,12 @@ def home_tools() -> list[Tool]:
         ),
         Tool(
             name="home_lock",
-            description="Lock, unlock or toggle a door lock.",
-            parameters={"name": "the entity name", "action": "lock, unlock or toggle"},
+            description="Lock, unlock or toggle a door lock. Unlocking only works when confirm is exactly yes.",
+            parameters={
+                "name": "the entity name",
+                "action": "lock, unlock or toggle",
+                "confirm": "yes, and only yes, to unlock",
+            },
             risk=RiskLevel.REVERSIBLE,
             handler=home_lock,
             required=("name", "action"),

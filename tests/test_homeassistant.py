@@ -162,6 +162,25 @@ def test_match_no_result() -> None:
     assert match_entity("garage", ents) is None
 
 
+def test_match_margin_refuses_a_name_only_just_better_than_its_rival() -> None:
+    """vrel6 (crhy/voxa#161): "offspace" is 0.91 against "Office Space" and
+    0.89 against "Offices". Picking one silently is how the wrong door opens."""
+    ents = [
+        Entity("light.office_space", "Office Space", "light", "on"),
+        Entity("light.offices", "Offices", "light", "on"),
+    ]
+    assert match_entity("offspace", ents).entity_id == "light.office_space"
+    assert match_entity("offspace", ents, margin=0.05) is None
+
+
+def test_match_margin_still_matches_a_name_that_is_clearly_the_best() -> None:
+    ents = [
+        Entity("light.kitchen", "Kitchen Light", "light", "on"),
+        Entity("garage_door.door", "Garage Door", "garage_door", "closed"),
+    ]
+    assert match_entity("kitchen lights", ents, margin=0.05).entity_id == "light.kitchen"
+
+
 # --- each tool's speech and not-configured message ---
 
 def test_home_turn_not_configured() -> None:
@@ -324,9 +343,34 @@ def test_home_lock_posts_lock() -> None:
 def test_home_lock_posts_unlock() -> None:
     with configured(), patch("voxa.config.ConfigStore") as store:
         store.return_value.load.return_value = FakeSettings
-        result = home_lock({"name": "front door", "action": "unlock"})
+        result = home_lock({"name": "front door", "action": "unlock", "confirm": "yes"})
     assert result.ok
     assert result.speech == "Unlocking Front Door."
+    assert posts() == [("lock/unlock", {"entity_id": "lock.front_door"})]
+
+
+def test_home_lock_refuses_to_unlock_without_a_spoken_yes() -> None:
+    with configured(), patch("voxa.config.ConfigStore") as store:
+        store.return_value.load.return_value = FakeSettings
+        result = home_lock({"name": "front door", "action": "unlock", "confirm": ""})
+    assert not result.ok
+    assert result.speech == "I only unlock when you say yes. Say yes and I'll unlock it."
+    assert posts() == []
+
+
+def test_home_lock_refuses_to_unlock_on_a_say_yes_that_is_not_yes() -> None:
+    with configured(), patch("voxa.config.ConfigStore") as store:
+        store.return_value.load.return_value = FakeSettings
+        result = home_lock({"name": "front door", "action": "unlock", "confirm": "yeah"})
+    assert not result.ok
+    assert posts() == []
+
+
+def test_home_turn_off_a_lock_still_unlocks_without_confirm() -> None:
+    with configured(), patch("voxa.config.ConfigStore") as store:
+        store.return_value.load.return_value = FakeSettings
+        result = home_turn({"name": "front door", "state": "off"})
+    assert result.ok
     assert posts() == [("lock/unlock", {"entity_id": "lock.front_door"})]
 
 
@@ -487,8 +531,18 @@ def test_router_close_cover() -> None:
 
 
 def test_router_lock_and_unlock() -> None:
-    assert route("lock the front door") == ToolCall("home_lock", {"name": "front door", "action": "lock"})
-    assert route("unlock the door") == ToolCall("home_lock", {"name": "door", "action": "unlock"})
+    assert route("lock the front door") == ToolCall(
+        "home_lock", {"name": "front door", "action": "lock", "confirm": ""}
+    )
+    assert route("unlock the door") == ToolCall(
+        "home_lock", {"name": "door", "action": "unlock", "confirm": ""}
+    )
+
+
+def test_router_unlock_carries_the_spoken_yes() -> None:
+    assert route("Yes, unlock the door") == ToolCall(
+        "home_lock", {"name": "door", "action": "unlock", "confirm": "yes"}
+    )
 
 
 def test_router_colour() -> None:

@@ -198,6 +198,24 @@ def test_run_plan_calls_steps_in_order_with_sleeps_between_only() -> None:
     assert sentence == "Done."
 
 
+def test_run_plan_stops_between_steps_once_cancelled() -> None:
+    """vrel6 (crhy/voxa#161): a cancelled query stops the plan's remaining tools."""
+    calls: list[tuple[str, dict[str, str]]] = []
+    registry = make_registry(calls)
+    plan = Plan(
+        steps=(
+            ToolCall("open_site", {"name": "gmail"}),
+            ToolCall("compose_gmail", {}),
+        ),
+        say="Done.",
+    )
+    sentence = run_plan(
+        plan, registry, sleep=lambda seconds: None, should_stop=lambda: len(calls) >= 1
+    )
+    assert calls == [("open_site", {"name": "gmail"})]
+    assert sentence == "Done."
+
+
 def test_run_plan_stops_at_first_failure_and_returns_its_speech() -> None:
     calls: list[tuple[str, dict[str, str]]] = []
     registry = make_registry(calls, fail_on="compose_gmail")

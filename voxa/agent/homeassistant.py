@@ -165,15 +165,29 @@ def _ranked(spoken: str, entities: list[Entity], domains: set[str] | None = None
     return scored
 
 
-def match_entity(spoken: str, entities: list[Entity], domains: set[str] | None = None) -> Entity | None:
+def match_entity(
+    spoken: str,
+    entities: list[Entity],
+    domains: set[str] | None = None,
+    margin: float = 0.0,
+) -> Entity | None:
     """Find the entity a spoken phrase refers to, or None.
 
     Tries an exact friendly-name match, then word containment, then a
     phonetic_key similarity of at least 0.82 (so "kitchen lights" still
     matches "Kitchen Light" / "light.kitchen").
+
+    ``margin`` (vrel6, crhy/voxa#161) refuses a match that is not clearly the
+    best one: when two candidates score within ``margin`` of each other the
+    spoken name is ambiguous and None is returned. The lock tools use it so a
+    0.82 soundalike can never move the wrong door.
     """
     ranked = _ranked(spoken, entities, domains)
-    return ranked[0][1] if ranked else None
+    if not ranked:
+        return None
+    if margin > 0.0 and len(ranked) > 1 and ranked[0][0] - ranked[1][0] < margin:
+        return None
+    return ranked[0][1]
 
 
 def closest_entities(spoken: str, entities: list[Entity], limit: int = 3, domains: set[str] | None = None) -> list[Entity]:
