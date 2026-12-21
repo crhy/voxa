@@ -152,3 +152,9 @@ def test_no_wheel_pin_changed() -> None:
     # The application's own requirements (single-sourced in pyproject.toml, #179)
     # must still be covered by those wheels.
     assert _runtime_dependencies() <= specs
+
+
+def test_host_assets_do_not_shadow_writable_models():
+    args = _manifest()["finish-args"]
+    assert "--filesystem=xdg-data/voxa:ro" not in args
+    assert "--filesystem=xdg-data/voxa/avatars:ro" in args
