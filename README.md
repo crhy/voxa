@@ -164,8 +164,16 @@ slower spoken end-to-end coverage and compare the result with
 
 ### VoxaTest desktop app
 
-VoxaTest is packaged as a separate desktop application, so it can run beside
-Voxa while speaking prompts, listening to replies, and streaming its progress:
+[Download the VoxaTest prerelease for x86_64 Linux](https://github.com/crhy/voxa/releases/tag/voxatest-0.1.13-rc1).
+If the signed Spaced catalog has no VoxaTest package, download both the Flatpak
+and its SHA-256 file from the release. In the download directory, run
+
+```bash
+sha256sum -c VoxaTest-0.1.13-rc1-x86_64.flatpak.sha256 &&
+  flatpak install --user ./VoxaTest-0.1.13-rc1-x86_64.flatpak
+```
+
+VoxaTest runs beside Voxa, speaks prompts and listens to replies. Start it with
 
 ```bash
 flatpak run io.github.crhy.voxatest

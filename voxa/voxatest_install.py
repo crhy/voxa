@@ -21,6 +21,7 @@ from .agent import host
 from .installer import InstallerError, is_flatpak
 
 VOXATEST_APP_ID = "io.github.crhy.voxatest"
+VOXATEST_RELEASE_URL = "https://github.com/crhy/voxa/releases/tag/voxatest-0.1.13-rc1"
 SPACED_GITHUB_REMOTE = "spaced-github"
 SPACED_GITHUB_FLATPAKREPO_URL = "https://crhy.github.io/spacedbazaar/spaced-github.flatpakrepo"
 
@@ -102,6 +103,10 @@ def plain_error(output: str) -> str:
     """One honest sentence for a failed flatpak run: the two failures the task
     names, else flatpak's own words (they are already plain)."""
     lowered = output.lower()
+    if VOXATEST_APP_ID in lowered and any(
+        marker in lowered for marker in ("nothing matches", "can't find ref", "no remote refs found")
+    ):
+        return "VoxaTest is missing from the catalog. Use the GitHub download in Preferences → Help."
     if "not enough disk space" in lowered:
         return "Not enough disk space."
     if (
