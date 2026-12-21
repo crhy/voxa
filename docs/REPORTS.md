@@ -1,122 +1,64 @@
-# Report a problem (task vrep1)
+# Report a problem
 
-Voxa is easy to run on an unusual machine, which means its logs are the most
-useful thing a maintainer can read - and the most private thing a user has.
-So the report is OPT-IN, ANONYMISED, PREVIEWED, and sent end-to-end encrypted
-over Nostr: no account, no login, no server we run. The privacy promise the
-dialog shows verbatim:
+Open **Help → Report a problem** or say “Voxa, send a problem report”. Both
+open a preview. No GitHub account, login, or GitHub CLI is needed.
 
-> Your report is encrypted so only the Voxa developers can read it. It does
-> not include your name, and nothing is sent unless you press Send.
+**Send report** asks for confirmation. **Create public issue** submits the
+preview to `https://voxaai.me/api/reports`. The service opens a public issue in
+[crhy/voxa](https://github.com/crhy/voxa/issues) under the service account.
+Anyone can read it. Review your description and device information before
+publishing. Leave conversation transcripts unchecked unless you want to publish
+those words. The service receives the request IP for rate limiting and does
+not add it to the issue.
 
-Both sides live in this repo: the app half is `voxa/report.py` (build) and
-`voxa/reportsend.py` (encrypt + deliver) behind the Help menu item and the
-voice command; the maintainer half is `tools/voxa-reports.py` plus
-`tools/voxa-reports-server/` (collect on an always-on host).
+The public body includes the report code, description, system and performance
+data and recent actions in reverse order. The log window is 10, 30 or 120
+minutes. Raw application and microphone logs, command arguments and free-form
+action details stay out of the issue. Large previews trim the end of the text
+to fit a 60,000-byte budget. **View issue** opens the returned GitHub URL.
+If submission times out, search the repository for the report code before
+retrying to avoid duplicate issues.
 
-## The user side
+**Save report** writes the fuller diagnostic ZIP locally. It can contain private
+information even with transcripts off. Review it separately before sharing.
+The dialog does not upload that ZIP. The older encrypted collector tools
+remain available for legacy reports and are separate from the public flow.
 
-**Help menu → "Report a problem…"** or the voice command **"Voxa, send a
-problem report"** opens the same dialog. The voice command only opens it - it
-never sends anything by itself. The dialog offers:
+## Configure the production Worker
 
-- a short form for what went wrong,
-- **Logs from the last** 10 / 30 / 120 minutes (default 30),
-- a checkbox **"Include what was said (helps with hearing problems)"** - OFF
-  by default: without it every transcript becomes `<speech: N words>`,
-- a **preview of every file exactly as it will be sent**, and
-- **Send report** (one click, no login) and **Save report** (the local zip).
-
-Nothing leaves the machine unless Send is pressed. A failed send says plainly
-what happened and the report stays on the machine - Save report always works.
-
-### What the report carries
-
-- `report.txt` - the report code (`VXR-7K3P-QM`) and the description.
-- `system.json` - Voxa version + commit, Flatpak runtime, distro (os-release
-  NAME/VERSION only), kernel, CPU model + cores, RAM, every GPU (vendor,
-  model, driver, VRAM), the chosen brain/engine and whether it is loaded, the
-  STT model + device, the TTS voice, echo-cancel mode, audio devices, session
-  type and desktop.
-- `performance.json` - the last measured turns' stage timings and a 10-second
-  idle CPU/RAM/GPU sample.
-- `logs/` - `barge.log`, `actions.jsonl` and the app log (when one exists)
-  for the chosen window.
-
-Before anything is written the **anonymiser** replaces: the home path with
-`~`, the user name with `<user>`, the hostname with `<host>`, IP and MAC
-addresses, e-mail addresses, anything matching a key/token/secret/password
-assignment, and every value the secrets store ever held. Transcripts and her
-replies are replaced by `<speech: N words>` unless the checkbox is on. The zip
-is capped at 5 MB; over the cap the oldest log lines are trimmed first (the
-preview says so) and the system/performance facts are never touched.
-
-### How it is sent
-
-Every send uses a **fresh throwaway Nostr keypair**, so reports are anonymous
-and unlinkable to each other or to the machine:
-
-1. the zip is encrypted with AES-256-GCM under a fresh random 32-byte key;
-2. the ciphertext is uploaded to the public **Blossom** blob servers listed in
-   `voxa/data/report_servers.json` (BUD-02/11, signed with the throwaway key);
-3. ONE **NIP-17/NIP-44** encrypted direct message goes to the maintainers'
-   npub over the public relays from the same file, carrying the report code,
-   a short summary, the blob URLs + sha256s, and the blob key.
-
-Success means at least 2 relays and 1 blob server accepted. The recipients
-live in `voxa/data/report_recipients.json` - **empty on purpose** until a real
-maintainer npub is provisioned and round-trip verified from the collector
-host; until then Send stays disabled with an accurate explanation and only
-the local preview and Save paths work. A test key never ships there.
-
-## The maintainer side: the collector
-
-`tools/voxa-reports.py` is the other half. Given the maintainer nsec it
-fetches the DMs from the relays, downloads each blob, verifies its sha256,
-decrypts it with the key the DM carries, and saves every report to
-`~/voxa-reports/<code>/`. It is idempotent (an already-collected code is
-skipped) and takes `--since` to only look at DMs newer than a point in time.
-It reads the key from `~/.config/voxa-reports/key` - a 0600 file, never in
-the repo - and it belongs on a **separate always-on server**, not a developer
-workstation (rhY, 2026-12: "put it on a different server, not BigBoy").
+1. Use a dedicated GitHub service account with access to crhy/voxa. Create a
+   fine-grained token scoped to this repository with **Issues read and write**.
+   Give it an expiry and schedule rotation. Keep repository contents, workflows
+   and administration permissions off. Check that issues are enabled.
+2. In Cloudflare Workers & Pages, select the production **voxa** Worker.
+   Under Settings → Variables and Secrets, add **VOXA_ISSUES_TOKEN** as a
+   secret. Keep it out of Git, website assets, build variables and Flatpaks.
+   Use a separate staging Worker with a fake upstream for testing.
+3. From the checkout root run the checks below. Deploy the reviewed revision
+   to the existing Worker with its voxaai.me domain. The config builds the
+   static site and routes /api/reports to website/worker.mjs. Preserve the
+   production secret across deployments.
 
 ```sh
-# One report, by hand, on the collector host:
-tools/voxa-reports.py --key ~/.config/voxa-reports/key --since 2026-12-01
+node --test website/worker.test.mjs
+python3 -m pytest -q tests/test_report_issue.py tests/test_vrep1_report.py
+npx wrangler@4 deploy --dry-run
+# From a Cloudflare-authenticated deployment environment
+npx wrangler@4 deploy
 ```
 
-### Installing the collector server
+4. Check the homepage and verify GET /api/reports returns 405. After deployment
+   send one approved synthetic report from Voxa. Verify the returned URL and
+   body before shipping the client. A missing secret returns 503. A 502 means
+   the Worker could not confirm issue creation. Check token expiry, scope,
+   repository access and GitHub service health. Keep request bodies and
+   authorization headers out of logs.
 
-`tools/voxa-reports-server/` is a self-contained install. On the collector
-host, as the maintainer user:
+The [Worker rate limiter](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+allows three attempts per IP per minute per Cloudflare location. This is
+approximate. Monitor spam, apply edge rules as needed, and treat incoming issue
+text as untrusted user content. Remove the Worker secret to suspend submissions
+while retaining local saves. Revoke the token on GitHub if compromised.
 
-```sh
-sh tools/voxa-reports-server/install.sh
-# then: put the maintainer nsec1... in ~/.config/voxa-reports/key (chmod 600)
-```
-
-`install.sh` creates a private venv with the pinned delivery libraries
-(`nostr-sdk`, `pycryptodome` - the same versions `pyproject.toml` and the
-Flatpak manifest pin) and adds a cron job that runs `poll.sh` every 15
-minutes. Any scheduler that runs `poll.sh` on that cadence works the same
-(sysvinit wrapper included). `poll.sh`:
-
-- polls the relays with the 0600 nsec and collects new reports into
-  `~/voxa-reports/<code>/` (extra arguments are passed through to the
-  collector, e.g. `poll.sh --relays ws://...`),
-- keeps a **local index** in `tools/voxa-reports-server/state/` (the codes
-  seen in `seen.txt`, the `--since` cutoff in `since.txt`),
-- forwards a plain-text summary of each NEW report **only when configured**:
-  `config.json` ships with `"email": null, "webhook": null` - set `"email"`
-  to an address (delivered through a local SMTP agent) or `"webhook"` to an
-  HTTPS URL (POSTed as `{"text": ...}`) to be notified. The forwarded summary
-  is the plain-text `report.txt` the collector wrote - never the encrypted
-  blob, never anything the reporter did not opt into.
-
-## Production provisioning status
-
-Pending, by design: no real maintainer recipient is provisioned yet, so
-`report_recipients.json` ships empty, Send is disabled with the explanation
-above, and delivery is recorded as pending. Once the maintainer npub exists
-and a report has round-tripped app → relays/Blossom → collector host, add the
-npub to `report_recipients.json` - nothing else changes.
+See [GitHub issue creation permissions](https://docs.github.com/en/rest/issues/issues#create-an-issue)
+and [Cloudflare Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
