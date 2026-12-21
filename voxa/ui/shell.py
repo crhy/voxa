@@ -59,6 +59,9 @@ class AssistantShell(Gtk.Overlay):
         self.on_character_selected: Callable[[str], None] | None = None
         self.on_face_mode_selected: Callable[[str], None] | None = None
         self.on_present: Callable[[], None] | None = None
+        # Task vconv1: set by the window to True while a follow-up window is open, so the READY
+        # standby tip can say the wake word is not required. Defaults to False (wake word required).
+        self.followup_open: Callable[[], bool] | None = None
         self.focus_window: FocusWindow | None = None
 
         self.set_hexpand(True)
@@ -365,9 +368,11 @@ class AssistantShell(Gtk.Overlay):
 
     def _refresh_tips(self, state: AssistantState) -> None:
         """Push the current state's tips into the top-left tips panel."""
+        followup_open = bool(self.followup_open()) if self.followup_open is not None else False
         context = {
             "tick": self._tips_tick,
             "face_mode": self.settings.face_mode if self.settings else "prerendered",
+            "followup_open": followup_open,
         }
         self.tips_panel.set_tips(tips_for(state.name, context))
 

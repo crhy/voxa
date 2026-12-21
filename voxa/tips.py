@@ -3,7 +3,9 @@
 ``tips_for`` is pure: it maps a state name plus a context dict to at most
 three short lines. Unknown states yield no tips. Context flags:
 ``media_playing`` adds a music tip, ``no_models`` points at the model
-installer, and ``face_mode == "live"`` adds nothing extra.
+installer, ``followup_open`` swaps the READY wake-word line for the
+standby line that says her name is not required, and ``face_mode ==
+"live"`` adds nothing extra.
 """
 
 from __future__ import annotations
@@ -43,6 +45,9 @@ _STATE_TIPS: dict[str, tuple[str, ...]] = {
 
 _MEDIA_TIP = "Say “stop music” or “pause the music”"
 _NO_MODELS_TIP = "Open Preferences → Local AI to install a model"
+# Task vconv1: while a follow-up window is open her name is not required; the READY standby
+# line says so, and returns to “Say “Voxa”, then your request” once the window closes.
+STANDBY_FOLLOWUP_HINT = "Go ahead — no need to say “Voxa”"
 
 
 def tips_for(state: str, context: dict) -> list[str]:
@@ -54,6 +59,9 @@ def _tips_for(state: str, context: dict) -> list[str]:
     """At most three short tip lines for ``state`` given ``context`` flags."""
     base = list(_STATE_TIPS.get(state, ()))
     if state == "READY" and base:
+        if context.get("followup_open"):
+            # Task vconv1: the follow-up window is open, so the wake word is not required.
+            base = [STANDBY_FOLLOWUP_HINT, *base[1:]]
         tick = int(context.get("tick", 0)) % len(base)
         base = base[tick:] + base[:tick]
     extras = []
