@@ -20,6 +20,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gtk  # noqa: E402
 
 from .. import wakelabel  # noqa: E402
+from ..tips import STANDBY_FOLLOWUP_HINT  # noqa: E402
 from .avatars import get_avatar, portrait_is_available  # noqa: E402
 from .state import AssistantState  # noqa: E402
 
@@ -55,6 +56,15 @@ STATE_HINTS = {
     AssistantState.ERROR: "Try again",
     AssistantState.INTERRUPTED: "Go ahead",
 }
+
+
+def standby_hint(followup_open: bool) -> str:
+    """Return the READY standby hint for the current follow-up state.
+
+    Task vconv1: with the follow-up window open the wake word is not required, so the
+    standby text says so; once the window closes it returns to the wake-word prompt.
+    """
+    return STANDBY_FOLLOWUP_HINT if followup_open else STATE_HINTS[AssistantState.READY]
 
 
 class AvatarRenderer(Protocol):

@@ -590,6 +590,10 @@ class ConversationController:
         # an utterance without the wake word may still be delivered as a prompt
         # (see open_followup). None means no window is open.
         self.followup_deadline: float | None = None
+        # Task vconv1 fix 3: the window's time ran out while an utterance was still in
+        # flight (expire_followup). The window stops being open, but the onset record is
+        # kept so the sentence that started inside it is still heard when it finishes.
+        self._followup_closed = False
         # Task vfix1c rule A: when the window opened, and when the speech of the segment
         # most recently completed began / whether it continued a clip the max-segment
         # limit cut. Only an utterance whose speech STARTED inside the window counts as a
@@ -840,6 +844,7 @@ class ConversationController:
         A non-positive ``seconds`` disables the window. The deadline is cleared
         by the first accepted follow-up, by :meth:`stop`, and by dictation mode.
         """
+        self._followup_closed = False
         if seconds <= 0:
             self.followup_deadline = None
             self.followup_started = None
@@ -847,8 +852,20 @@ class ConversationController:
             self.followup_started = time.monotonic()
             self.followup_deadline = self.followup_started + seconds
 
+    def expire_followup(self) -> None:
+        """Task vconv1 fix 3: the window's time ran out while an utterance was in flight.
+
+        The window stops being open, but the onset record is kept, so a sentence whose speech
+        began inside the window is still delivered when it finishes. A full close (pause, media,
+        screen lock) is :meth:`open_followup` with a non-positive ``seconds``, which erases the
+        record entirely.
+        """
+        self._followup_closed = True
+
     def _followup_open(self) -> bool:
-        return self.followup_deadline is not None and time.monotonic() < self.followup_deadline
+        return (not self._followup_closed
+                and self.followup_deadline is not None
+                and time.monotonic() < self.followup_deadline)
 
     def _onset_in_followup_window(self) -> bool:
         """True when the last completed segment's speech began inside the open window.
@@ -896,6 +913,7 @@ class ConversationController:
         self.waiting_for_prompt = False
         self.followup_deadline = None
         self.followup_started = None
+        self._followup_closed = False
         with self._pause_lock:
             self._pause_transcriptions.clear()
         self._recent_wake_turn = None
@@ -1520,6 +1538,12 @@ class ConversationController:
 
             self.on_timing("speech_end")
 
+            # Task vconv1 fix 1: a segment whose speech began inside the follow-up window is a
+            # wake-word-free request, so the full transcription model hears it - the small wake
+            # model stays for wake detection outside the window. Onset-based, so a sentence that
+            # crosses the deadline is still heard by the accurate model (fix 3).
+            followup_capture = self._onset_in_followup_window()
+
             if self.keep_prompt:
                 # Task vdict2 (issue #188 step 2): the segment ended - the final pass
                 # owns the model from here on. No new partial pass starts until it is
@@ -1550,12 +1574,15 @@ class ConversationController:
                 tail_text = (self._filter_own_speech(tail_raw, confirmed_user=True)
                              or "") if tail_raw else ""
                 text = f"{prefix_text} {tail_text}".strip()
-            elif not self.early_final_pass and self._early_text is not None:
+            elif not self.early_final_pass and self._early_text is not None and not followup_capture:
                 text = self._early_text
             else:
-                whisper = self.prompt_whisper if waiting_for_prompt else self.wake_whisper
-                hint = self._prompt_hint if waiting_for_prompt else f"{self.wake_word.strip().capitalize()}."
-                hotwords = "" if waiting_for_prompt else self.wake_word.strip().capitalize()
+                # Task vconv1 fix 1: inside an open follow-up window the full transcription
+                # model reads the segment; the small wake model stays outside the window.
+                full_model = waiting_for_prompt or followup_capture
+                whisper = self.prompt_whisper if full_model else self.wake_whisper
+                hint = self._prompt_hint if full_model else f"{self.wake_word.strip().capitalize()}."
+                hotwords = "" if full_model else self.wake_word.strip().capitalize()
                 cached = None
                 if whisper is self.prompt_whisper:
                     cached = self._take_pause_transcription(
@@ -1656,14 +1683,14 @@ class ConversationController:
                             self.on_wakeless_dictation(text)
                         self.on_prompt(text)
                         continue
-                    # No wake word: accept it as a follow-up only while the window is
-                    # open, its speech began INSIDE the window, it is clearly addressed
-                    # to Voxa (at least two words and a routed call, continuation or
-                    # question), and it is not a monologue or narration about her.
-                    # The first accepted follow-up clears the window.
+                    # No wake word: accept it as a follow-up only when its speech began INSIDE
+                    # the follow-up window - onset-based (task vconv1 fix 3), so a sentence that
+                    # crosses the deadline is still heard - it is clearly addressed to Voxa (at
+                    # least two words and a routed call, continuation or question), and it is not
+                    # a monologue or narration about her. The first accepted follow-up clears the
+                    # window.
                     if (
-                        self._followup_open()
-                        and self._onset_in_followup_window()
+                        self._onset_in_followup_window()
                         and len(text.split()) >= 2
                         and is_followup(text)
                         and not followup_needs_wake(text)

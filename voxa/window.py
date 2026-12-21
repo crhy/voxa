@@ -819,6 +819,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.shell.on_face_mode_selected = self._on_shell_face_mode_selected
         self.shell.set_characters(self.settings.character_id)
         self.shell.on_present = self.present
+        # Task vconv1: the READY standby tip must know when a follow-up window is open.
+        self.shell.followup_open = lambda: self.conversation is not None and self.conversation._followup_open()
         if overlay_supported():
             self.shell.enable_focus_window(self.present)
         self.shell.face_quality.set_mode(self.settings.face_mode)

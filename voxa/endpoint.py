@@ -94,6 +94,11 @@ _QUESTION_STARTS = frozenset(
     {"who", "what", "when", "where", "why", "how", "is", "are", "can", "could", "do", "does", "will"}
 )
 
+# Conversational request verbs: "tell me about X", "explain ...", "describe ..." are addressed
+# to Voxa even without a question shape. The verb alone is not a request ("tell" by itself is
+# ordinary speech), so it must be followed by at least one more word. (task vconv1 field report 2)
+_FOLLOWUP_REQUEST_VERBS = frozenset({"tell", "explain", "describe"})
+
 
 def _bare(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9'\s]", " ", text.casefold()).split())
@@ -138,8 +143,9 @@ def is_complete(text: str, wake_word: str = "voxa") -> bool:
 def is_followup(text: str) -> bool:
     """True when an utterance without the wake word still looks addressed to Voxa.
 
-    A routed tool call, a continuation word/phrase, or a question all count;
-    anything else is treated as ordinary speech not meant for Voxa.
+    A routed tool call, a continuation word/phrase, a question, or a conversational
+    request verb ("tell me ...", "explain ...", "describe ...") all count; anything else
+    is treated as ordinary speech not meant for Voxa.
     """
     if route(text) is not None:
         return True
@@ -154,6 +160,8 @@ def is_followup(text: str) -> bool:
     if " ".join(words[:2]) in _CONTINUATION_PHRASES:
         return True
     if words[0] in _QUESTION_STARTS:
+        return True
+    if words[0] in _FOLLOWUP_REQUEST_VERBS and len(words) >= 2:
         return True
     if text.strip().endswith("?"):
         return True
