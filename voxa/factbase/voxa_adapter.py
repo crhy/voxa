@@ -13,7 +13,6 @@ vd03b adds two things on the Voxa side, and a re-vendor must keep them:
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 from pathlib import Path
 
@@ -38,9 +37,8 @@ def _db_files(db_path: Path | str | None) -> list[Path]:
 
 
 def _open(path: Path) -> FactDB:
-    """Read one DB; a file Voxa cannot write (the database a release ships) is never
-    written to, not even to add its schema."""
-    return FactDB(path, read_only=not os.access(path, os.W_OK))
+    """A lookup must never migrate a downloaded database or change its digest."""
+    return FactDB(path.resolve(), read_only=True)
 
 
 def _note_score(note: sqlite3.Row, words: set[str]) -> int:

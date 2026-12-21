@@ -217,3 +217,23 @@ def test_the_shipped_facts_database_pin_is_real() -> None:
     assert "OK spaced-facts-12.26.db" in result.stdout
     assert factsdb.SPACED_FACTS_DB.bytes == 28672
     assert not (CHECKOUT / ".build" / "facts_dl" / "spaced-facts-12.26.db").exists()
+
+
+def test_reading_a_writable_release_db_does_not_migrate_it(factbase):
+    import sqlite3
+
+    path = write_shipped_db(factbase, [])
+    with sqlite3.connect(path) as con:
+        con.execute("DROP TABLE notes")
+    before = path.read_bytes()
+    factsdb.context("Where is the library?")
+    assert path.read_bytes() == before
+
+
+def test_unavailable_models_do_not_abort_the_query(factbase, monkeypatch):
+    def unavailable():
+        raise OSError("Read-only file system")
+
+    monkeypatch.setattr(factsdb.engine, "models_dir", unavailable)
+    messages = [{"role": "user", "content": "hello"}]
+    assert factsdb.inject(messages, "hello") is messages
