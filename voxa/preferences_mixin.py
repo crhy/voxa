@@ -442,10 +442,7 @@ class PreferencesMixin:
             self._toast("VoxaTest is installed but did not start.")
         return False
     def show_report(self) -> None:
-        """The Help menu item and the "send a problem report" voice command (vrep1):
-        the previewed, encrypted problem-report dialog. It never sends on its own -
-        only the Send button in the dialog does, and only when a maintainer
-        recipient is provisioned (voxa/reportsend.send_availability)."""
+        """Open a preview. Publishing requires explicit confirmation in the dialog."""
         from .ui.report_dialog import ReportDialog
 
         ReportDialog(self).present(self)

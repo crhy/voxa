@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from voxa import report, reportsend
+from voxa import report, report_issue, reportsend
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COLLECTOR_TOOL = REPO_ROOT / "tools" / "voxa-reports.py"
@@ -386,13 +386,12 @@ def test_dialog_opens_with_a_full_preview_and_sends_nothing(monkeypatch):
     def no_send(*args, **kwargs):
         raise AssertionError("the dialog must not send anything on its own")
 
-    monkeypatch.setattr(reportsend, "send_report", no_send)
+    monkeypatch.setattr(report_issue, "create_issue", no_send)
     app = make_test_application("io.github.crhy.voxa.vrep1.dialog")
     dialog = ReportDialog(app)
     try:
-        # The shipped state: no maintainer recipient, so Send is disabled with the reason.
-        assert not dialog._send.get_sensitive()
-        assert dialog._status.get_label() == reportsend.NO_RECIPIENTS_MESSAGE
+        assert dialog._send.get_sensitive()
+        assert not dialog._transcripts.get_active()
         # The promise is shown verbatim.
         labels = []
         child = dialog.get_child().get_first_child()
@@ -408,8 +407,42 @@ def test_dialog_opens_with_a_full_preview_and_sends_nothing(monkeypatch):
         assert f"Report code: {dialog._code}" in preview
         for name in ("report.txt", "system.json", "performance.json"):
             assert f"--- {name} ---" in preview, name
-        # Even triggered directly, Send re-checks availability first: nothing is sent.
+        assert preview == dialog._body
+        assert "public GitHub issue" in PRIVACY_PROMISE
+        alerts = []
+
+        class Alert:
+            def __init__(self, **kwargs):
+                alerts.append(self)
+
+            def connect(self, _signal, callback, body):
+                self.callback = callback
+                self.body = body
+
+            def __getattr__(self, _name):
+                return lambda *args: None
+
+        import voxa.ui.report_dialog as ui
+        monkeypatch.setattr(ui.Adw, "AlertDialog", Alert)
         dialog._on_send()
-        assert dialog._status.get_label() == reportsend.NO_RECIPIENTS_MESSAGE
+        dialog._on_send()
+        assert len(alerts) == 1
+        assert not dialog._send.get_sensitive()
+        alerts[0].callback(alerts[0], "cancel", alerts[0].body)
+        assert dialog._send.get_sensitive()
+        sent = []
+
+        def submit(code, body):
+            sent.append((code, body))
+            return {"success": True, "message": "published", "url": "https://github.com/crhy/voxa/issues/42"}
+
+        monkeypatch.setattr(report_issue, "create_issue", submit)
+        monkeypatch.setattr(ui, "idle", lambda func, *args: func(*args))
+        monkeypatch.setattr(ui.threading, "Thread", lambda **kw: type("Immediate", (), {"start": staticmethod(kw["target"])})())
+        dialog._on_send()
+        alerts[1].callback(alerts[1], "publish", alerts[1].body)
+        dialog._on_send()
+        assert sent == [(dialog._code, preview)]
+        assert not dialog._send.get_sensitive()
     finally:
         dialog.close()
