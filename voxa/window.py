@@ -119,6 +119,8 @@ from .conversation import (  # noqa: E402
     strip_wake_word,
 )
 from .dictation import DictationController  # noqa: E402
+from .dictation_focus import DictationFocusGuard  # noqa: E402
+from .dictation_history import DictationHistory  # noqa: E402
 from .dtln import DtlnCanceller, dtln_available  # noqa: E402
 from .echo import (  # noqa: E402
     default_monitor_source,
@@ -163,7 +165,13 @@ from .query_controller import (  # noqa: E402
     QueryHooks,
 )
 from .refhealth import ReferenceHealth  # noqa: E402
-from .replylang import LANGUAGES, is_only_a_language_request, language_voice, note_reply_language, requested_language  # noqa: E402
+from .replylang import (  # noqa: E402
+    LANGUAGES,
+    is_only_a_language_request,
+    language_voice,
+    note_reply_language,
+    requested_language,
+)
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
 from .speech import (  # noqa: E402
@@ -680,10 +688,16 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._last_tool_call = None
         self._welcome_followup = False
         self._last_dictated = ""
-        # The session's dictated segments in order: "read that back" speaks their
-        # join (task vdict10), while _last_dictated stays the newest segment alone
-        # because the dictation final pass uses it as transcription context.
-        self._dictation_session = []
+        # The session's confirmed segments (task vrel28, #197): "read that back" speaks
+        # their join (task vdict10) and Undo takes the last one back out of both - a
+        # segment leaves the history only once its deletion succeeded. _last_dictated
+        # stays the newest segment alone because the dictation final pass uses it as
+        # transcription context.
+        self._dictation_history = DictationHistory(typing.erase)
+        # Issue #197: the running dictation's destination guard - it holds every edit
+        # until the requested window is confirmed, so nothing is typed into the wrong
+        # window. None between runs.
+        self._dictation_focus: DictationFocusGuard | None = None
         # The single source of truth for what the assistant is doing; the shell renders it.
         self.assistant_model = AssistantModel()
         # ACTIVE / OFFLINE and every stale-callback decision go through this controller.
@@ -3609,28 +3623,61 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         target = intents.dictation_target(prompt)
         self._external_dictation = True
         self._last_dictated = ""
-        self._dictation_session = []
+        # A new session's history is fresh, bound to the current erase (task vrel28).
+        self._dictation_history = DictationHistory(typing.erase)
+        if self._dictation_focus is not None:
+            self._dictation_focus.close()
+            self._dictation_focus = None
         typing.LAST_DICTATED = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
         self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
                                                     lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
         if self.conversation is not None:
             self.conversation.hold_prompt()
-            self.conversation.on_partial_text = self._live_dictation.partial
+            # Issue #197: partials go through the destination guard, never straight to
+            # the keyboard - during the switch they wait for the confirmed window.
+            self.conversation.on_partial_text = self._dictate_partial
             # Task vdict2 (issue #188): the dictation final pass decodes with the text
             # dictated so far as context - _last_dictated is the session's most recent
             # dictated segment, reset to "" when dictation starts.
             self.conversation.dictation_context = lambda: self._last_dictated
         if target:
+            # Issue #197: the destination switch is asynchronous and wmctrl's exit is not
+            # X's focus change. The guard holds every keystroke until the switch has
+            # landed and the destination's identity is confirmed - the window that has
+            # focus right now receives nothing.
+            def active_window() -> str:
+                try:
+                    return windows._active_window_id()
+                except Exception:  # noqa: BLE001 - no window system: the guard degrades, never crashes
+                    return ""
+
+            guard = DictationFocusGuard(active_window_id=active_window, drain=self._drain_dictation)
+            self._dictation_focus = guard
+            guard.begin()
+
             # Focusing the destination can take seconds: do it in parallel, dictation starts now.
             def focus_destination() -> None:
+                previous = active_window()
                 try:
                     result = windows.switch_to({"name": target})
                 except Exception as exc:
                     logging.warning("Could not focus dictation target %s: %s", target, exc)
+                    idle(self._dictation_target_failed, f"I could not focus {target}.")
                     return
                 if not result.ok:
-                    idle(self._dictation_note, result.speech, generation)
+                    idle(self._dictation_target_failed, result.speech)
+                    return
+                # The activation can lag wmctrl's exit: confirm once the focus change has
+                # landed, so the guard records the destination - never the old window.
+                deadline = time.monotonic() + 1.0
+                while time.monotonic() < deadline:
+                    current = active_window()
+                    if current and current != previous:
+                        break
+                    time.sleep(0.05)
+                if self._dictation_focus is guard:
+                    guard.confirm()
 
             threading.Thread(
                 target=focus_destination,
@@ -3656,6 +3703,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self.assistant_model.set_state(AssistantState.READY, "")
         if getattr(self, "_live_dictation", None) is not None:
             self._live_dictation.close()
+        if self._dictation_focus is not None:
+            # Issue #197: the run is over - the watcher stops and nothing is ever drained.
+            self._dictation_focus.close()
+            self._dictation_focus = None
         if self.conversation is not None:
             self.conversation.on_partial_text = None
             self.conversation.dictation_context = None
@@ -3794,10 +3845,49 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._on_tool_finished(ToolResult.success(speech))
         return False
 
+    def _dictate_partial(self, text: str) -> None:
+        """The conversation's partial callback (issue #197): live typing goes through
+        the destination guard, so while the switch is in flight - or focus has moved
+        away - the words wait for the confirmed window, never land in the wrong one."""
+        guard = self._dictation_focus
+        if guard is not None and not guard.ready():
+            guard.hold("partial", text)
+            return
+        self._live_dictation.partial(text)
+
+    def _drain_dictation(self) -> None:
+        """Replay the guard's held edits, in order, on the confirmed destination."""
+        guard = self._dictation_focus
+        if guard is None:
+            return
+        for op, args in guard.take():
+            if op == "partial":
+                self._dictate_partial(args[0])
+            elif op == "dictate":
+                self._dictate_external(args[0])
+
+    def _dictation_target_failed(self, speech: str) -> None:
+        """Issue #197: the destination switch failed - retire the run. The held
+        keystrokes are dropped and dictation ends: it never continues into the
+        window that happens to hold focus."""
+        guard = self._dictation_focus
+        if guard is not None:
+            guard.fail()
+        self._stop_external_dictation()
+        # The stop bumped the generation, so a generation-checked toast would be
+        # dropped as stale: the failed run's reason speaks on its own.
+        self._dictation_note(speech)
+
     def _dictate_external(self, text: str) -> None:
         """Handle one utterance while dictating: type it, undo it, send it, or stop."""
         generation = self._dictation_generation.value
         action = parse_dictation_control(text)
+        guard = self._dictation_focus
+        if guard is not None and action != "stop" and not guard.ready():
+            # Issue #197: the destination is not confirmed, or focus moved away - the
+            # words wait for the confirmed window rather than land in the wrong one.
+            guard.hold("dictate", text)
+            return
         live = getattr(self, "_live_dictation", None)
         if action and live is not None:
             live.discard()  # a command's own words, typed live, are taken back
@@ -3806,33 +3896,43 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._on_tool_finished(ToolResult.success("Stopping dictation."))
             return
         if action == "undo":
-            erased = len(self._last_dictated)
-            self._last_dictated = ""
-            # Undo takes the last segment back out of the document, so the session
-            # the read-back speaks loses it too (task vdict10).
-            if self._dictation_session:
-                self._dictation_session.pop()
-            typing.LAST_DICTATED = "".join(self._dictation_session)
 
-            def worker() -> None:
-                try:
-                    typing.erase(erased)
-                except Exception as exc:  # noqa: BLE001 - worker boundary
-                    idle(self._dictation_note, f"I can't type here. {exc}", generation)
+            def do_undo() -> None:
+                if not self._dictation_history.read_back():
+                    return  # nothing is confirmed: there is nothing to take back
+                if self._dictation_history.undo():
+                    self._last_dictated = ""
+                    # Undo takes the last segment back out of the document, so the
+                    # session the read-back speaks loses it too (task vdict10, #197).
+                    typing.LAST_DICTATED = self._dictation_history.read_back()
+                else:
+                    # The backspace failed: the segment stays confirmed, so the
+                    # read-back keeps speaking what the document still holds.
+                    idle(self._dictation_note, "I can't type here.", generation)
 
-            threading.Thread(target=worker, name="external-dictation", daemon=True).start()
+            if live is not None:
+                # Serialized on the keystroke worker: never interleaves with typing.
+                live.edit(do_undo)
+            else:
+                threading.Thread(target=do_undo, name="external-dictation", daemon=True).start()
             return
         if action == "send":
             self._stop_external_dictation()
             self._run_tool(intents.ToolCall("send_gmail", {}), text)
             return
 
-        self._last_dictated = format_dictation(text)
-        self._dictation_session.append(self._last_dictated)
-        # The read-back intent speaks this without the model (task vdict10, #188).
-        typing.LAST_DICTATED = "".join(self._dictation_session)
+        # The segment is fixed at utterance time: the confirmation runs on the
+        # keystroke worker, once the final pass has landed (task vrel28, #197).
+        segment = format_dictation(text)
+
+        def confirm_segment() -> None:
+            self._last_dictated = segment
+            self._dictation_history.record(segment)
+            # The read-back intent speaks this without the model (task vdict10, #188).
+            typing.LAST_DICTATED = self._dictation_history.read_back()
+
         self._log_action(text, "dictation", ok=True)
-        live.final(text)  # what was typed live becomes exactly this sentence
+        live.final(text, on_success=confirm_segment)  # what was typed live becomes exactly this sentence
 
     def _speak_next_reply_in(self, language: str) -> None:
         """One reply in another language's voice ("how do I say … in Japanese"), then back to normal."""

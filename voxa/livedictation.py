@@ -61,6 +61,23 @@ class LiveDictation:
         # landed, so ``typed`` is only an upper bound and the screen may be missing
         # its tail. The next final() erases the whole session footprint and retypes.
         self._needs_rebuild = False
+        # Issue #197: the confirmed boundary - how many characters of the session
+        # are proven to be on screen, contiguously from the session's first
+        # keystroke. It freezes at a chunk that timed out without a reported count
+        # (nothing about that chunk is proven) and only the rebuild moves it. The
+        # erase of final()/discard() never passes it, so a timeout can never eat
+        # the document's pre-existing text.
+        self._confirmed = 0
+        # The text a chunk timed out without a count was typing: the screen may
+        # hold a landed prefix of it. The rebuild erases the confirmed boundary
+        # and retypes the corrected sentence over whatever survived.
+        self._lost_tail = ""
+        # True once a chunk landed after the lost tail: the session moved on, so
+        # the rebuild may erase the whole session footprint (issue #174's exact
+        # reconstruction). While the lost tail is the session's last word, the
+        # erase stays at the confirmed boundary and the fragment survives (issue
+        # #197: the document's pre-existing text is never backspaced).
+        self._typed_since_lost = False
 
     def _could_be_control(self, words: list[str]) -> bool:
         said = " ".join(_norm(w) for w in words).strip()
@@ -105,6 +122,11 @@ class LiveDictation:
         missing the chunk's tail, so the next final() rebuilds the utterance.
         The error is raised for the session to surface once; the remaining
         chunks are left to the next pass.
+
+        Issue #197: with no reported count the confirmed boundary freezes at the
+        pre-chunk position - nothing about the failed chunk is proven - so the
+        rebuild's erase can never backspace past the confirmed text into the
+        document's pre-existing prefix.
         """
         pos = len(self.typed)
         for start in range(0, len(added), _TYPE_CHUNK):
@@ -114,13 +136,27 @@ class LiveDictation:
             except Exception as exc:
                 landed = getattr(exc, "landed", None)
                 if isinstance(landed, int):
-                    self.typed = target[:pos + max(0, min(landed, len(chunk)))]
+                    landed = max(0, min(landed, len(chunk)))
+                    self._confirmed = pos + landed
+                    self.typed = target[:pos + landed]
                 else:
+                    # No count: the chunk's footprint is an upper bound only. The
+                    # confirmed boundary stays where it was, and the chunk's text
+                    # is remembered as the lost tail for the rebuild.
                     self.typed = target[:pos + len(chunk)]
+                    self._lost_tail = target[pos:]
                     self._needs_rebuild = True
                 raise
             pos += len(chunk)
             self.typed = target[:pos]
+            if self._lost_tail:
+                # The session typed on after the lost tail: the rebuild may now
+                # trust the whole session footprint (issue #174).
+                self._typed_since_lost = True
+            else:
+                # Every character up to here is proven on screen; a lost tail
+                # freezes the boundary until the rebuild clears it.
+                self._confirmed = pos
 
     def final(self, text: str) -> str:
         """The utterance ended with ``text``: make the screen say exactly that, once."""
@@ -128,11 +164,19 @@ class LiveDictation:
         with self._lock:
             try:
                 if self._needs_rebuild:
-                    # Issue #174: a chunk timed out without saying how much landed,
-                    # so the screen may be missing its tail and ``typed`` is only an
-                    # upper bound. Erase the whole session footprint and retype the
-                    # corrected sentence once, rather than trust the stale boundary.
-                    self._erase(len(self.typed))
+                    # Issue #174/#197: a chunk timed out without saying how much
+                    # landed, so the screen may be missing its tail and ``typed``
+                    # is only an upper bound. When the session typed on after the
+                    # lost tail, the whole session footprint is the session's own
+                    # and the rebuild erases it and retypes the corrected sentence
+                    # once (issue #174's exact reconstruction). While the lost
+                    # tail is the session's last word, the erase stays at the
+                    # confirmed boundary: the uncounted chunk's landed fragment
+                    # survives and the corrected sentence is retyped over it - an
+                    # honest recovery that never backspaces the document's
+                    # pre-existing text (issue #197).
+                    erase_count = len(self.typed) if self._typed_since_lost else self._confirmed
+                    self._erase(erase_count)
                     if target:
                         self._type(target)
                 else:
@@ -149,17 +193,27 @@ class LiveDictation:
                 self.typed = ""
                 self._previous = []
                 self._needs_rebuild = False
+                self._confirmed = 0
+                self._lost_tail = ""
+                self._typed_since_lost = False
         return target
 
     def discard(self) -> int:
         """The utterance was a command ("stop dictating"): take back what it typed."""
         with self._lock:
-            count = len(self.typed)
+            # The same rebuild rule as final() (issue #174/#197): the whole session
+            # footprint once the session typed on past the lost tail, never one
+            # character past the confirmed boundary while the lost tail is the
+            # session's last word - the document's pre-existing text survives.
+            count = len(self.typed) if self._typed_since_lost else self._confirmed
             if count:
                 self._erase(count)
             self.typed = ""
             self._previous = []
             self._needs_rebuild = False
+            self._confirmed = 0
+            self._lost_tail = ""
+            self._typed_since_lost = False
         return count
 
 
@@ -196,8 +250,22 @@ class LiveDictationSession:
     def partial(self, text: str) -> None:
         self._submit(self.live.partial, text)
 
-    def final(self, text: str) -> None:
-        self._submit(self.live.final, text)
+    def final(self, text: str, on_success: Callable[[], None] | None = None) -> None:
+        """Correct the live sentence; ``on_success`` runs only once that correction landed."""
+        if on_success is None:
+            self._submit(self.live.final, text)
+            return
+
+        def run() -> None:
+            self.live.final(text)  # a failure here propagates: on_success never runs
+            on_success()
+
+        self._submit(run)
+
+    def edit(self, action: Callable[[], None]) -> None:
+        """Run a non-typing dictation edit (an undo's backspace) on the same worker,
+        so it never interleaves with the partial passes and the final correction."""
+        self._submit(action)
 
     def discard(self) -> None:
         self._submit(self.live.discard)

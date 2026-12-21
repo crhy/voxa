@@ -409,9 +409,17 @@ def test_the_dictation_session_feeds_the_read_back(close_window) -> None:
     from types import SimpleNamespace
 
     import voxa.agent.tools.typing as typing_mod
+    from voxa.dictation_history import DictationHistory
 
     win = close_window
-    win._live_dictation = SimpleNamespace(final=lambda text: None, discard=lambda: None)
+    win._live_dictation = SimpleNamespace(
+        final=lambda text, on_success=None: on_success(),
+        discard=lambda: None,
+        edit=lambda action: action(),
+    )
+    # The undo's backspace is hermetic here: this test is about the read-back's
+    # bookkeeping, not about X.
+    win._dictation_history = DictationHistory(lambda count: None)
     win._external_dictation = True
     typing_mod.LAST_DICTATED = ""
     try:
