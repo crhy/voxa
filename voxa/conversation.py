@@ -1520,6 +1520,12 @@ class ConversationController:
 
             self.on_timing("speech_end")
 
+            # Task vconv1 fix 1: a segment whose speech began inside the follow-up window is a
+            # wake-word-free request, so the full transcription model hears it - the small wake
+            # model stays for wake detection outside the window. Onset-based, so a sentence that
+            # crosses the deadline is still heard by the accurate model (fix 3).
+            followup_capture = self._onset_in_followup_window()
+
             if self.keep_prompt:
                 # Task vdict2 (issue #188 step 2): the segment ended - the final pass
                 # owns the model from here on. No new partial pass starts until it is
@@ -1550,12 +1556,15 @@ class ConversationController:
                 tail_text = (self._filter_own_speech(tail_raw, confirmed_user=True)
                              or "") if tail_raw else ""
                 text = f"{prefix_text} {tail_text}".strip()
-            elif not self.early_final_pass and self._early_text is not None:
+            elif not self.early_final_pass and self._early_text is not None and not followup_capture:
                 text = self._early_text
             else:
-                whisper = self.prompt_whisper if waiting_for_prompt else self.wake_whisper
-                hint = self._prompt_hint if waiting_for_prompt else f"{self.wake_word.strip().capitalize()}."
-                hotwords = "" if waiting_for_prompt else self.wake_word.strip().capitalize()
+                # Task vconv1 fix 1: inside an open follow-up window the full transcription
+                # model reads the segment; the small wake model stays outside the window.
+                full_model = waiting_for_prompt or followup_capture
+                whisper = self.prompt_whisper if full_model else self.wake_whisper
+                hint = self._prompt_hint if full_model else f"{self.wake_word.strip().capitalize()}."
+                hotwords = "" if full_model else self.wake_word.strip().capitalize()
                 cached = None
                 if whisper is self.prompt_whisper:
                     cached = self._take_pause_transcription(
