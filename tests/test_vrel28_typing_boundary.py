@@ -100,3 +100,48 @@ def test_a_failed_chunk_is_never_backspaced_as_an_exact_count() -> None:
     # or the sentence re-typed - either way nothing of "KEEP:" may be gone.
     assert screen.text.startswith(PRE)
     assert "he" in screen.text or screen.text == "KEEP:hello "
+
+@pytest.mark.parametrize("lands", [0, 2, 6])
+@pytest.mark.parametrize("finish", ["final", "discard"])
+def test_worker_never_counts_an_unknown_chunk_after_more_typing(lands, finish):
+    from threading import Event
+
+    from voxa.livedictation import LiveDictationSession
+
+    screen = Screen(PRE)
+    errors = []
+    done = Event()
+    worker = LiveDictationSession(ChunkTyper(screen, lands, False), screen.erase, on_error=errors.append)
+    try:
+        for text in ("hello", "hello", "hello world", "hello world"):
+            worker.partial(text)
+        if finish == "final":
+            worker.final("hello world")
+        else:
+            worker.discard()
+        worker.edit(done.set)
+        assert done.wait(3)
+    finally:
+        worker.close()
+    assert len(errors) == 1 and isinstance(errors[0], TimeoutError)
+    assert screen.text == PRE + "hello "[:lands] + ("hello world " if finish == "final" else "")
+
+
+def test_later_reported_timeout_cannot_confirm_an_earlier_unknown_chunk():
+    screen = Screen(PRE)
+    counts = iter([None, 2])
+
+    def type_chunk(text):
+        landed = next(counts)
+        if landed is None:
+            raise TimeoutError()
+        screen.type(text[:landed])
+        raise LandedTimeout(landed)
+
+    live = LiveDictation(type_chunk, screen.erase)
+    for text in ("hello", "hello world"):
+        live.partial(text)
+        with pytest.raises(TimeoutError):
+            live.partial(text)
+    assert live.discard() == 2
+    assert screen.text == PRE

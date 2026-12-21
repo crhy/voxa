@@ -116,7 +116,11 @@ def context(question: str, directory: Path | None = None) -> str:
     The answer for a question is memoised until the fact base changes, so the
     injection and the read-aloud in one turn share a single scan (vrel22)."""
     global _context_cache_key, _context_cache_value
-    key = _context_cache_key_for(question, directory)
+    try:
+        key = _context_cache_key_for(question, directory)
+    except OSError as exc:
+        log.warning("factbase: models directory unavailable: %s", exc)
+        return ""
     with _context_cache_lock:
         if _context_cache_key == key:
             return _context_cache_value

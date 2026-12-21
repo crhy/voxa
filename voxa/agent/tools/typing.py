@@ -4,6 +4,7 @@ import logging
 import re
 import shutil
 import subprocess
+from collections.abc import Callable
 
 import voxa.simulation
 from voxa.agent.host import IN_FLATPAK, host_command
@@ -119,6 +120,38 @@ def erase(count: int) -> None:
         timeout=30,
         check=True,
     )
+
+
+class PasteError(RuntimeError):
+    """A completed dictation could not be delivered automatically."""
+
+
+def paste_dictation(
+    text: str,
+    *,
+    write: Callable[[str], None],
+    read: Callable[[], str],
+    active: Callable[[], str],
+    ready: Callable[[], bool],
+) -> None:
+    """Deliver one final transcription. Never retry an ambiguous paste."""
+    if not text or voxa.simulation.actions_simulated():
+        return
+    try:
+        destination = active()
+    except Exception:
+        destination = ""
+    write(text)
+    if read() != text:
+        raise PasteError("Could not verify the clipboard. Copy the text from Voxa.")
+    try:
+        if not destination or not ready() or active() != destination:
+            raise PasteError("Focus changed. Your dictation is on the clipboard.")
+        press_keys("ctrl+v")
+    except PasteError:
+        raise
+    except Exception as exc:
+        raise PasteError("Check the destination before pasting. Your dictation is on the clipboard.") from exc
 
 
 def press_keys(combo: str) -> None:
