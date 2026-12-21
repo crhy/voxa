@@ -27,8 +27,8 @@ EXCHANGE_NAMES = ("kraken", "coinbase", "bitstamp")
 BIG_BRAIN_PROVIDERS = ("local", "claude", "openai")
 # Opus 5.5's reasoning efforts, sent as output_config.effort.
 BIG_BRAIN_CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
-DEFAULT_TTS_RATE = 230
-LEGACY_DEFAULT_TTS_RATES = (180, 225, 250)
+DEFAULT_TTS_RATE = 220
+LEGACY_DEFAULT_TTS_RATES = (180, 225, 230, 250)
 # vdict9 (crhy/voxa#188, release blocker, owner decision 2026-12-19): every user
 # speaks with a local Kokoro voice by default. A new config gets Maggie; the
 # Edge voices below were shipped as the untouched default and a profile that
@@ -445,7 +445,7 @@ class ConfigStore:
             clean["silence_ms"] = Settings().silence_ms
         # Move profiles still carrying a previously shipped default to today's
         # conversational pace; other custom rates remain untouched.
-        if payload.get("tts_rate") in LEGACY_DEFAULT_TTS_RATES:
+        if not payload.get("shared_tts_rate") and payload.get("tts_rate") in LEGACY_DEFAULT_TTS_RATES:
             clean["tts_rate"] = DEFAULT_TTS_RATE
 
         # Apply fields one at a time so a single invalid value (e.g.
@@ -470,6 +470,7 @@ class ConfigStore:
     def save(self, settings: Settings) -> None:
         settings.normalized()
         payload = asdict(settings)
+        payload["shared_tts_rate"] = True  # Never migrate an explicitly saved rate again.
         # The credential fields go to the keyring, never into the file
         # (issue #176). A machine with no keyring refuses and keeps nothing
         # anywhere - the same refusal voxa/agent/secrets.py makes, with no

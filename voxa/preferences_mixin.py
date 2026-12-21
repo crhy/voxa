@@ -1163,7 +1163,7 @@ class PreferencesMixin:
             voice_id = voice_pick["id"]
             if voice_id.startswith("local:"):
                 sample = voice_sample_path(voice_id)
-                if sample is not None and play_sample_file(sample):
+                if sample is not None and play_sample_file(sample, int(rate_row.get_value())):
                     return
                 self._toast(f"No sample clip for {voice_id.split(':', 1)[-1]} is installed here.")
             else:
@@ -1277,7 +1277,7 @@ class PreferencesMixin:
         character_row.connect("notify::selected", _sync_voice_from_character)
         rate_row = Adw.SpinRow.new_with_range(80, 350, 5)
         rate_row.set_title("Speaking rate")
-        rate_row.set_subtitle("Words per minute")
+        rate_row.set_subtitle("Target words per minute for all voices")
         rate_row.set_value(self.settings.tts_rate)
         voice_group.add(rate_row)
         dialog.add(speech_page)
