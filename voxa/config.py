@@ -153,7 +153,7 @@ class Settings:
     # base, so it ends in /v1; an empty model means "whichever model the server's /models lists
     # first". No key is stored or asked for: a local endpoint needs none. Speed is the point
     # (#69), so big_brain_first_token_s is the wait before the small brain takes the turn back.
-    big_brain_enabled: bool = True
+    big_brain_enabled: bool = False
     big_brain_url: str = "http://127.0.0.1:8080/v1"
     big_brain_model: str = ""
     big_brain_first_token_s: float = 2.5

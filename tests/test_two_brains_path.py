@@ -520,7 +520,7 @@ def test_a_big_brain_that_only_thinks_continues_nothing_at_the_cap() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     host, port = server.server_address[:2]
     try:
-        settings = Settings()
+        settings = Settings(big_brain_enabled=True)
         settings.big_brain_url = f"http://{host}:{port}/v1"
         settings.big_brain_max_think_s = 3.0  # the shipped default is 45 s
         hooks = FakeHooks()
