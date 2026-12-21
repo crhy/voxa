@@ -40,6 +40,7 @@ class ReportDialog(Adw.Dialog):
         self._system_facts = report.default_system_facts(app=app, anonymizer=self._anonymizer)
         self._files: dict[str, bytes] = {}
         self._usage: dict | None = None
+        self._sending = False
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         for setter in (box.set_margin_top, box.set_margin_bottom, box.set_margin_start, box.set_margin_end):
@@ -51,6 +52,9 @@ class ReportDialog(Adw.Dialog):
         box.append(promise)
 
         self._entry = Gtk.Entry(placeholder_text="What went wrong?")
+        # The description is part of the snapshot: every edit rebuilds the files,
+        # so the preview, the saved zip and the delivery can never disagree.
+        self._entry.connect("changed", lambda *_args: self._refresh())
         box.append(self._entry)
 
         self._window = Adw.ComboRow(title="Logs from the last")
@@ -129,7 +133,13 @@ class ReportDialog(Adw.Dialog):
     def _show_preview(self, trimmed: bool) -> None:
         parts = [f"Report code: {self._code}"]
         if trimmed:
-            parts.append("The logs were trimmed oldest-first to keep the zip under 5 MB.")
+            if len(report.zip_report_files(self._files)) > report.REPORT_SIZE_CAP_BYTES:
+                parts.append(
+                    "The report's required files alone are larger than 5 MB, so it could "
+                    "not be trimmed under the cap; every log has been dropped."
+                )
+            else:
+                parts.append("The logs were trimmed oldest-first to keep the zip under 5 MB.")
         for name in sorted(self._files):
             parts.append(f"--- {name} ---")
             parts.append(self._files[name].decode("utf-8", "replace"))
@@ -143,25 +153,36 @@ class ReportDialog(Adw.Dialog):
         idle(self._refresh)
 
     def _on_send(self, *_args) -> None:
+        if self._sending:
+            return  # one delivery at a time: a second press must not duplicate it
         available, reason = reportsend.send_availability()
         if not available:
             self._set_status(reason)
             return
         zip_bytes = report.zip_report_files(self._files)
         description = self._description()
+        self._sending = True
         self._send.set_sensitive(False)
         self._set_status("Sending…")
 
         def worker() -> None:
-            result = reportsend.send_report(zip_bytes, code=self._code, description=description)
+            try:
+                result = reportsend.send_report(zip_bytes, code=self._code, description=description)
+            except Exception as exc:  # noqa: BLE001 - a crashed send is a failure message, not a stuck button
+                result = {"success": False, "message": f"The report could not be sent ({exc})."}
             idle(self._on_send_done, result)
 
         threading.Thread(target=worker, name="report-send", daemon=True).start()
 
     def _on_send_done(self, result: dict) -> None:
+        self._sending = False
         self._set_status(result.get("message", ""))
         if result.get("success"):
             self._send.set_sensitive(False)
+        else:
+            # A failed delivery keeps Send usable: the user can retry right away.
+            available, _reason = reportsend.send_availability()
+            self._send.set_sensitive(available)
 
     def _on_save(self, *_args) -> None:
         folder = report.reports_root() / datetime.now().strftime("%Y%m%d-%H%M%S")

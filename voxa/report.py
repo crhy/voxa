@@ -664,34 +664,42 @@ def zip_report_files(files: dict[str, bytes]) -> bytes:
 def fit_report_to_cap(files: dict[str, bytes], cap: int = REPORT_SIZE_CAP_BYTES) -> tuple[dict[str, bytes], bool]:
     """Return ``(files, trimmed)`` with the report zip at or under ``cap`` bytes.
 
-    When the zip is over the cap the oldest log lines go first - a report is more
-    useful with its recent history than its oldest - and the system/performance
-    facts are never touched. The caller says so in the preview when ``trimmed``.
+    When the zip is over the cap the newest suffix of each log is kept and the
+    oldest lines go first - a report is more useful with its recent history than
+    its oldest - and the system/performance facts are never touched. Every pass
+    makes progress: each log is cut to a strictly smaller suffix or dropped whole,
+    so the loop always ends with the zip under the cap or with no logs left. When
+    the required non-log files alone are over the cap they are returned untouched
+    and ``trimmed`` is True; the caller explains that in the preview.
     """
     files = dict(files)
     trimmed = False
-    for _ in range(64):
-        if len(zip_report_files(files)) <= cap:
+    while True:
+        size = len(zip_report_files(files))
+        if size <= cap:
             return files, trimmed
         logs = {name: files[name] for name in files if name.startswith("logs/")}
         if not logs:
             return files, trimmed  # nothing left to cut: the cap is what it is
         # Cut the oldest lines proportionally to how far over the cap the zip is;
         # the loop re-measures, so a rough first cut converges in a few rounds.
-        size = len(zip_report_files(files))
         keep_fraction = max(0.0, 1.0 - (size - cap) / size)
+        changed = False
         for name, content in logs.items():
             lines = content.decode("utf-8", "replace").splitlines(keepends=True)
             keep = int(len(lines) * keep_fraction)
-            if keep >= len(lines):
-                continue
-            remaining = "".join(lines[keep:])
-            if remaining:
-                files[name] = remaining.encode()
+            if keep >= len(lines) and lines:
+                continue  # this log fits whole; nothing to cut from it
+            if keep <= 0 or not lines:
+                del files[name]  # not one line fits: the log goes whole
             else:
-                del files[name]
+                # The NEWEST ``keep`` lines. The old code sliced lines[keep:], which
+                # kept the oldest remainder and kept everything when keep was 0.
+                files[name] = "".join(lines[len(lines) - keep :]).encode()
+            changed = True
+        if not changed:
+            return files, trimmed
         trimmed = True
-    return files, trimmed
 
 
 def write_report(folder: Path, files: dict[str, bytes], zip_bytes: bytes) -> Path:
