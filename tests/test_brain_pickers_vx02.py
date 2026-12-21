@@ -197,7 +197,6 @@ def test_small_brain_group_holds_the_backend_and_manage_brains(window, monkeypat
 
 
 def test_big_brain_switch_toggles_the_other_big_rows(window, monkeypatch) -> None:
-    window.settings.big_brain_enabled = True
     window.settings.big_brain_provider = "local"
     dialog = _open_preferences(window, monkeypatch)
     big = _group(dialog, "Big brain")
@@ -206,6 +205,8 @@ def test_big_brain_switch_toggles_the_other_big_rows(window, monkeypatch) -> Non
     provider = next(w for w in _walk(big) if isinstance(w, Adw.ComboRow) and w.get_title() == "Answers from")
     url = next(w for w in _walk(big) if isinstance(w, Adw.EntryRow) and w.get_title() == "Server address")
 
+    assert not switch.get_active()
+    assert not provider.get_visible()
     switch.set_active(True)
     _pump()
     assert provider.get_visible()
@@ -228,6 +229,7 @@ def test_big_brain_switch_toggles_the_other_big_rows(window, monkeypatch) -> Non
 
 
 def test_big_brain_rows_follow_the_provider(window, monkeypatch) -> None:
+    window.settings.big_brain_enabled = True
     dialog = _open_preferences(window, monkeypatch)
     big = _group(dialog, "Big brain")
     provider = next(w for w in _walk(big) if isinstance(w, Adw.ComboRow) and w.get_title() == "Answers from")

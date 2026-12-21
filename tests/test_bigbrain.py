@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
-from voxa.config import Settings
+from voxa.config import ConfigStore, Settings
 from voxa.openai_compat import OpenAICompatibleClient
 
 pytestmark = pytest.mark.slow
@@ -141,19 +141,32 @@ def dead_url() -> str:
 
 
 def settings_for(url: str) -> Settings:
-    settings = Settings()
+    settings = Settings(big_brain_enabled=True)
     settings.big_brain_url = url
     return settings
 
 
 def test_the_defaults_are_the_two_brains_plan_numbered() -> None:
     defaults = Settings()
-    assert defaults.big_brain_enabled is True
+    assert defaults.big_brain_enabled is False
     assert defaults.big_brain_url == "http://127.0.0.1:8080/v1"
     assert defaults.big_brain_model == ""
     assert defaults.big_brain_first_token_s == 2.5
     assert defaults.big_brain_thinking is True  # rhY 2026-12-02: thinking on by default
     assert defaults.big_brain_max_think_s == 45.0
+
+
+def test_fresh_install_never_probes_a_big_brain_until_enabled(tmp_path, brain_server) -> None:
+    store = ConfigStore(tmp_path / "config.json")
+    settings = store.load(migrate=False)
+    settings.big_brain_url = brain_server
+    assert BigBrain(settings).available() is False
+    assert _Handler.models_hits == _Handler.chat_hits == 0
+
+    settings.big_brain_enabled = True
+    store.save(settings)
+    assert BigBrain(store.load(migrate=False)).available() is True
+    assert _Handler.models_hits == 1
 
 
 def test_an_up_big_brain_streams_its_answer_in_order(brain_server) -> None:
