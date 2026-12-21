@@ -2,7 +2,10 @@
 
 Prepared 2026-12-20 from branch `strata/vrel27-voxa-release-0113-prep` (fleet task vrel27,
 issue #180). Updated 2026-12-20 on branch `strata/vrel31-voxa-rc13-build` (fleet task vrel31,
-issue #197): the #197 review fixes (vrel28-vrel30) are merged into this branch.
+issue #197): the #197 review fixes (vrel28-vrel30) are merged into this branch. Rebuilt
+2026-12-20 as 0.1.13-rc14 on branch `strata/vrel31b-voxa-rc14-build` (fleet task vrel31b,
+issue #197): the vrel28b/vrel30b verification tasks confirmed the dictation-safety (#197
+findings 1-3) and report (findings 5-8) fixes already in rc13 — no code changed since rc13.
 **Nothing is tagged, published or installed by this task**: the live VoxaTest
 run rhY approves comes first, and Claude does the tag/release after it.
 
@@ -60,6 +63,12 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   environment failures documented from vrel27 onward). The earlier vrel27 gate run
   (7276 passed, 5 skipped, 0 failed, via the `/Voxa/.venv` PYTHONPATH that no longer
   exists) was on the pre-#197 tree.
+- Full offline suite on the rc14 rebuild (vrel31b), same command and bare interpreter:
+  **71 failed, 7207 passed, 33 skipped** in 480.90 s (log `.tmp-validation/full.txt`,
+  failing ids `.tmp-validation/vrel31b-failed-ids.txt`). The 71 failing ids are identical
+  to the rc13 record (`.tmp-validation/vrel31-failed-ids.txt`): the two merges were
+  no-ops (both branches were already ancestors of HEAD) and the branch carries no code
+  change over origin/main, so nothing here can be merge-caused.
 - Four test functions in `tests/test_bargein_worker.py` and `tests/test_window_tools.py`
   were timing/race-flaky under load and are de-flaked in commit `3a9a2759` (test-only
   changes, no product code): the barge-in worker test now counts only its own hearing
@@ -94,6 +103,14 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   builder exit 0, bundle exit 0, 844,435,000 bytes. The build carries the pinned Kokoro
   voice (`share/voxa/models/kokoro/model.onnx` sha256 7d5df8ec... and `voices.bin` sha256
   bca610b8..., both matching the manifest pins). **Not installed, not started.**
+- `~/Voxa-0.1.13-rc14-local.flatpak` (2026-12-20, fleet task vrel31b): rebuilt from
+  `strata/vrel31b-voxa-rc14-build` with the same commands as rc13 (`FLATPAK_BUILDER_N_JOBS=6
+  flatpak-builder --user --disable-rofiles-fuse --force-clean --state-dir=.flatpak-builder
+  --repo=.build/repo .build/rel27 io.github.crhy.voxa.yml`, then `flatpak build-bundle
+  --arch=x86_64`): builder exit 0, bundle exit 0, 844,434,720 bytes. The build carries the
+  pinned Kokoro voice (`model.onnx` sha256 7d5df8ec... and `voices.bin` sha256 bca610b8...,
+  both matching the manifest pins, sha256sum-verified from the repo commit the bundle was
+  built from). **Not installed, not started.**
 - One manifest fix was needed: the pycryptodome 4.8.0 x86_64 wheel sha256 pin in
   `python3-requirements-flatpak.json` did not match what PyPI serves (commit `9d7299d7`;
   all 82 pinned sources re-verified against the PyPI JSON API).
@@ -130,6 +147,13 @@ From the CHANGELOG `### Still open`:
   `parked/vrel30-voxa-report-fixes-160540`; one vrel30 test
   (`test_multiple_logs_are_each_trimmed_newest_first`) passes on the pre-fix code too, so it
   pins behaviour rather than reproducing a defect.
+- **The `strata/vrel28b-voxa-dictation-typing-safety-land` and
+  `strata/vrel30b-voxa-report-fixes-notes` branches also do not exist on origin**: both tasks
+  ended with no repo changes (vrel28b verified the parked dictation work; vrel30b corrected
+  the vrel30 notes), and their tips — `eed209c0` and `c3916549`, the parked tips — were
+  already ancestors of main, so the runner had nothing to push. The rc14 gate's merge-base
+  check resolves them from remote-tracking refs recreated locally in the vrel31b checkout
+  (nothing was pushed); rhY can push the two local branches if he wants them on origin.
 
 ## What this task did NOT do
 

@@ -7,7 +7,9 @@ stays at 0.1.12: this build is a GitHub pre-release and never publishes the upda
 Consolidated 2026-12-20 for the release prep (vrel27): the single Unreleased section is folded
 in here, and the vrel1-vrel26 fixes (issues #154-#183, #132, #143, #144, #147, #148) are listed
 under Fixed below. On 2026-12-20 the #197 review fixes (vrel28-vrel30) were merged into this
-release branch and are listed under Fixed below as well.
+release branch and are listed under Fixed below as well. The 0.1.13-rc14 rebuild (vrel31b,
+2026-12-20) re-verified the dictation-safety (#197 findings 1-3) and report (findings 5-8)
+fixes on the vrel28b/vrel30b branches and changed no code since rc13.
 
 ### New
 
@@ -172,7 +174,8 @@ The vrel1-vrel26 fixes, in order (vrel18's #179/#180 are the two entries above):
 
 The #197 review fixes — Astra's 0.1.13-rc1 review, merged 2026-12-20 (vrel29 directly; vrel28
 and vrel30 from their parked branches, the `strata/vrel28-*` and `strata/vrel30-*` branches
-never having been pushed):
+never having been pushed; the vrel28b/vrel30b verification branches hold the same tips —
+already ancestors of main — and were likewise never pushed):
 
 - **Dictation never erases pre-existing text on a typing timeout (vrel28; #197 finding 1, #174).**
   A chunk that times out with no reported landed count freezes the confirmed prefix, and
