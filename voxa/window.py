@@ -3630,12 +3630,24 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._dictation_focus = None
         typing.LAST_DICTATED = ""
         self.assistant_model.set_state(AssistantState.DICTATING, "")
-        self._live_dictation = LiveDictationSession(typing.type_text, typing.erase, self.settings.wake_word,
-                                                    lambda exc, g=generation: idle(self._dictation_note, "I can't type here.", g))
+
+        def deliver(text: str) -> None:
+            def ready() -> bool:
+                guard = self._dictation_focus
+                return self._dictation_generation.is_current(generation) and (guard is None or guard.ready())
+
+            typing.paste_dictation(
+                text, write=clipboard.write_text, read=clipboard.read_text,
+                active=windows._active_window_id, ready=ready,
+            )
+
+        def failed(exc: Exception) -> None:
+            message = str(exc) if isinstance(exc, typing.PasteError) else "I can't type here."
+            idle(self._dictation_note, message, generation)
+
+        self._live_dictation = LiveDictationSession(deliver, typing.erase, self.settings.wake_word, failed)
         if self.conversation is not None:
             self.conversation.hold_prompt()
-            # Issue #197: partials go through the destination guard, never straight to
-            # the keyboard - during the switch they wait for the confirmed window.
             self.conversation.on_partial_text = self._dictate_partial
             # Task vdict2 (issue #188): the dictation final pass decodes with the text
             # dictated so far as context - _last_dictated is the session's most recent
@@ -3846,14 +3858,15 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return False
 
     def _dictate_partial(self, text: str) -> None:
-        """The conversation's partial callback (issue #197): live typing goes through
-        the destination guard, so while the switch is in flight - or focus has moved
-        away - the words wait for the confirmed window, never land in the wrong one."""
-        guard = self._dictation_focus
-        if guard is not None and not guard.ready():
-            guard.hold("partial", text)
-            return
-        self._live_dictation.partial(text)
+        """Preview recognition locally. Only the final transcript reaches the editor."""
+        generation = self._dictation_generation.value
+
+        def preview() -> bool:
+            if self._external_dictation and self._dictation_generation.is_current(generation):
+                self.assistant_model.set_state(AssistantState.DICTATING, text)
+            return False
+
+        idle(preview)
 
     def _drain_dictation(self) -> None:
         """Replay the guard's held edits, in order, on the confirmed destination."""
@@ -3890,7 +3903,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         live = getattr(self, "_live_dictation", None)
         if action and live is not None:
-            live.discard()  # a command's own words, typed live, are taken back
+            live.discard()
         if action == "stop":
             self._stop_external_dictation()
             self._on_tool_finished(ToolResult.success("Stopping dictation."))
@@ -3924,6 +3937,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # The segment is fixed at utterance time: the confirmation runs on the
         # keystroke worker, once the final pass has landed (task vrel28, #197).
         segment = format_dictation(text)
+        idle(self._set_text, self.transcript_view, segment)
 
         def confirm_segment() -> None:
             self._last_dictated = segment
