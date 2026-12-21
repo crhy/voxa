@@ -950,7 +950,7 @@ def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp
     started = threading.Event()
     release = threading.Event()
 
-    def fake_local_wav(_text, _voice, _cancelled):
+    def fake_local_wav(_text, _voice, _cancelled, _rate):
         started.set()
         assert release.wait(10), "the test never released the fetch"
         return b"fake-wav-bytes"

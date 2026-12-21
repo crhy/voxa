@@ -20,6 +20,8 @@ from urllib import error as urllib_error
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from . import speechrate
+from .config import DEFAULT_TTS_RATE
 from .speechtext import normalize_for_speech
 
 try:
@@ -445,7 +447,7 @@ def _on_sample_bus_message(_bus, message, pipeline) -> bool:
     return True
 
 
-def play_sample_file(path: str | Path) -> bool:
+def play_sample_file(path: str | Path, rate: int = DEFAULT_TTS_RATE) -> bool:
     """Play one pre-rendered voice sample through the app's output (vdict9 step 3).
 
     The previous sample is torn down, so only one plays at a time; VOXA_AUDIO_SINK
@@ -462,15 +464,18 @@ def play_sample_file(path: str | Path) -> bool:
         for old in _SAMPLE_PIPELINES:
             old.set_state(Gst.State.NULL)
         _SAMPLE_PIPELINES.clear()
+        audio = speechrate.paced_wav(path.read_bytes(), rate)
         pipeline = Gst.parse_launch(
-            f'filesrc location="{path}" ! decodebin ! audioconvert ! {_audio_sink_tail()}'
+            f"appsrc name=sample ! wavparse ! audioconvert ! {_audio_sink_tail()}"
         )
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect("message", _on_sample_bus_message, pipeline)
         _SAMPLE_PIPELINES.append(pipeline)
         pipeline.set_state(Gst.State.PLAYING)
-        return True
+        source = pipeline.get_by_name("sample")
+        source.emit("push-buffer", Gst.Buffer.new_wrapped(audio))
+        return source.emit("end-of-stream") == Gst.FlowReturn.OK
     except Exception:  # noqa: BLE001 - a bad uri or a missing element means no playback
         return False
 
@@ -525,7 +530,7 @@ def _kokoro_paths(voice: str) -> tuple[Path | None, Path | None, dict]:
     return kokoro_model_path(), kokoro_voices_path(), designed_voice_meta(voice)
 
 
-def in_process_kokoro_chunks(text: str, voice: str, on_chunk) -> bool:
+def in_process_kokoro_chunks(text: str, voice: str, on_chunk, rate: int = DEFAULT_TTS_RATE) -> bool:
     """Speak a designed Kokoro voice in THIS process (vdict9: the primary local path).
 
     The Flatpak bundles the weights, so this needs no host install and no network; the
@@ -553,10 +558,10 @@ def in_process_kokoro_chunks(text: str, voice: str, on_chunk) -> bool:
         kokoro = _kokoro_instance(model, voices_bin)
 
         async def _stream() -> None:
-            async for audio, rate in kokoro.create_stream(
-                text, voice=style, speed=float(meta.get("speed", 1.0)), lang=str(meta.get("lang", "en-us"))
+            async for audio, sample_rate in kokoro.create_stream(
+                text, voice=style, speed=speechrate.speed(rate), lang=str(meta.get("lang", "en-us"))
             ):
-                on_chunk({"rate": rate, "channels": 1,
+                on_chunk({"rate": sample_rate, "channels": 1,
                           "data": (audio * 32767).astype("int16").tobytes()})
 
         asyncio.run(_stream())
@@ -1465,7 +1470,7 @@ class SpeechService:
         # first - no host server needed; the supervisor below is the heavy-engine path.
         if bundled_kokoro_voice(voice):
             if self._speak_local_chunks(
-                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk), cancel_event
+                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk, rate), cancel_event
             ):
                 return
 
@@ -1475,7 +1480,7 @@ class SpeechService:
                 return
             log_voice_server("cannot start the server; in-process Kokoro, Emily last")
             if self._speak_local_chunks(
-                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk), cancel_event
+                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk, rate), cancel_event
             ):
                 return
             log_voice_switch("local voice server could not start", voice, local_voice_edge_fallback(voice))
@@ -1483,15 +1488,20 @@ class SpeechService:
             return
 
         def server_chunks(on_chunk) -> bool:
-            return synthesize_local_voice_stream(
-                text, voice, on_chunk,
+            tempo = speechrate.Tempo(rate, on_chunk)
+            streamed = synthesize_local_voice_stream(
+                text, voice, tempo.push,
                 should_stop=lambda: cancel_event.is_set() or cancel_event is not self.cancel_event,
             )
+
+            if streamed and not cancel_event.is_set():
+                tempo.finish()
+            return streamed
 
         try:
             if self._speak_local_chunks(server_chunks, cancel_event):
                 return
-            data = synthesize_local_voice(text, voice)  # an install without /synthesize_stream
+            data = speechrate.paced_wav(synthesize_local_voice(text, voice), rate)  # an install without /synthesize_stream
         except Exception as exc:  # noqa: BLE001 - the server may simply be down
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return
@@ -1526,7 +1536,8 @@ class SpeechService:
             return
         self._start_fallback_worker(text, rate, cancel_event, error)
 
-    def _prepared_local_wav(self, text: str, voice: str, cancelled: threading.Event) -> bytes | None:
+    def _prepared_local_wav(self, text: str, voice: str, cancelled: threading.Event,
+                            rate: int = DEFAULT_TTS_RATE) -> bytes | None:
         """The whole WAV for a prepared local piece, never switching voice on the way (vx19).
 
         Returns None only when the ladder has already been announced (the external server
@@ -1534,14 +1545,14 @@ class SpeechService:
         """
         # vdict9: the bundled Kokoro blend is the primary local path for a prepared piece.
         if bundled_kokoro_voice(voice):
-            wav = self._in_process_kokoro_wav(text, voice)
+            wav = self._in_process_kokoro_wav(text, voice, rate)
             if wav is not None:
                 return wav
 
         supervisor = default_supervisor()
         if not supervisor.active():
             try:
-                return synthesize_local_voice(text, voice)
+                return speechrate.paced_wav(synthesize_local_voice(text, voice), rate)
             except Exception as exc:  # noqa: BLE001 - external server: down means the ladder
                 LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
                 # vx12: a prepared piece switching voice is as visible as any switch.
@@ -1552,11 +1563,11 @@ class SpeechService:
                 return None
             if supervisor.ready_or_exhausted(cancelled):
                 try:
-                    return synthesize_local_voice(text, voice)
+                    return speechrate.paced_wav(synthesize_local_voice(text, voice), rate)
                 except Exception:  # noqa: BLE001 - died between health and fetch: wait for the restart
                     continue
             log_voice_server("cannot start the server; in-process Kokoro, Edge last")
-            wav = self._in_process_kokoro_wav(text, voice)
+            wav = self._in_process_kokoro_wav(text, voice, rate)
             if wav is None:
                 log_voice_switch("local voice server could not start", voice,
                                  local_voice_edge_fallback(voice))
@@ -1564,7 +1575,7 @@ class SpeechService:
         return None
 
     @staticmethod
-    def _in_process_kokoro_wav(text: str, voice: str) -> bytes | None:
+    def _in_process_kokoro_wav(text: str, voice: str, rate: int = DEFAULT_TTS_RATE) -> bytes | None:
         """``in_process_kokoro_chunks`` collected into one WAV (the prepared path has no sink yet)."""
         parts: list[bytes] = []
         meta: dict = {}
@@ -1573,7 +1584,7 @@ class SpeechService:
             meta["rate"], meta["channels"] = chunk.get("rate"), chunk.get("channels")
             parts.append(chunk["data"])
 
-        if not in_process_kokoro_chunks(text, voice, on_chunk) or not parts:
+        if not in_process_kokoro_chunks(text, voice, on_chunk, rate) or not parts:
             return None
         import io
         import wave
@@ -1840,7 +1851,7 @@ class SpeechService:
                     # vx19: a supervised server is WAITED for (never a voice switch while it
                     # starts or restarts); only a launcher that cannot bring it up at all
                     # drops to in-process Kokoro, and Emily behind that.
-                    data = self._prepared_local_wav(text, voice, item.cancelled)
+                    data = self._prepared_local_wav(text, voice, item.cancelled, rate)
                     if data is not None:
                         with tempfile.NamedTemporaryFile(
                             prefix="voxa-voice-", suffix=".wav", delete=False
@@ -1925,8 +1936,7 @@ class SpeechService:
 
     async def _fetch_to_file(self, text: str, rate: int, voice: str, should_stop) -> tuple[str, list]:
         """Download one utterance to a temporary MP3. Returns (path, word timings)."""
-        percent = max(-50, min(50, round(((rate - 180) / 120) * 50)))
-        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=f"{percent:+d}%", **_WORD_TIMING)
+        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=speechrate.edge_rate(rate), **_WORD_TIMING)
         words: list[tuple[str, float, float]] = []
         with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
             path = handle.name
@@ -2006,8 +2016,7 @@ class SpeechService:
 
     async def _fetch_natural_audio(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> str:
         """Download the whole utterance to a temporary MP3; word timings are reported as they arrive."""
-        percent = max(-50, min(50, round(((rate - 180) / 120) * 50)))
-        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=f"{percent:+d}%", **_WORD_TIMING)
+        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=speechrate.edge_rate(rate), **_WORD_TIMING)
         words: list[tuple[str, float, float]] = []
         with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
             path = handle.name
@@ -2190,11 +2199,10 @@ class SpeechService:
         _ensure_gstreamer()
         if edge_tts is None:
             raise RuntimeError("Edge TTS is unavailable")
-        percent = max(-50, min(50, round(((rate - 180) / 120) * 50)))
         communicate = edge_tts.Communicate(
             text,
             voice or "en-US-AriaNeural",
-            rate=f"{percent:+d}%",
+            rate=speechrate.edge_rate(rate),
             **_WORD_TIMING,
         )
         received_audio = False
@@ -2335,6 +2343,12 @@ class SpeechService:
                     return
                 if not os.path.getsize(path):
                     raise RuntimeError("Google TTS returned no audio")
+                if speechrate.speed(rate) != 1:
+                    paced = speechrate.paced_wav(Path(path).read_bytes(), rate)
+                    with tempfile.NamedTemporaryFile(prefix="voxa-google-", suffix=".wav", delete=False) as wav:
+                        wav.write(paced)
+                    os.unlink(path)
+                    path = wav.name
                 if self._before_play is not None:
                     try:
                         self._before_play(path)

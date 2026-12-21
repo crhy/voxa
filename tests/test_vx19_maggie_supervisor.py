@@ -145,6 +145,7 @@ class _FakeSupervisor:
 
 def test_speech_never_switches_voice_while_the_server_is_starting(monkeypatch) -> None:
     """Queued, not swapped: while a start is in flight the local voice is KEPT."""
+    monkeypatch.setattr(speech_mod, "bundled_kokoro_voice", lambda voice: False)
     fake = _FakeSupervisor(ready_after=5.0)
     monkeypatch.setattr(speech_mod, "default_supervisor", lambda: fake)
     service = SpeechService()
@@ -293,6 +294,7 @@ class _StreamingVoiceServer:
 
 def test_first_words_are_heard_before_the_sentence_is_done(monkeypatch, tmp_path) -> None:
     """vx19 instant: the first chunk reaches the sink seconds before the server closes the stream."""
+    monkeypatch.setattr(speech_mod, "bundled_kokoro_voice", lambda voice: False)
     _ensure_glib_loop()
     with _StreamingVoiceServer() as fake:
         monkeypatch.setenv("VOXA_AUDIO_SINK", f"file:{tmp_path / 'reply.wav'}")
