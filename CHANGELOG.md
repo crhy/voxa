@@ -6,7 +6,8 @@ Pre-release for trying Voxa on a machine other than bigboy. The Flatpak update c
 stays at 0.1.12: this build is a GitHub pre-release and never publishes the update repository.
 Consolidated 2026-12-20 for the release prep (vrel27): the single Unreleased section is folded
 in here, and the vrel1-vrel26 fixes (issues #154-#183, #132, #143, #144, #147, #148) are listed
-under Fixed below.
+under Fixed below. On 2026-12-20 the #197 review fixes (vrel28-vrel30) were merged into this
+release branch and are listed under Fixed below as well.
 
 ### New
 
@@ -169,6 +170,43 @@ The vrel1-vrel26 fixes, in order (vrel18's #179/#180 are the two entries above):
 - **Live dictation typing is chunked and the state reconciles when xdotool times out (vrel25; crhy/voxa#174).**
 - **Pre-release polish (vrel26; crhy/voxa#183).** The timeline takes an RLock with atomic snapshot reads, profile writes go through a temp file + `os.replace` under a profile lock, conversation debug lines log a length+sha256 digest rather than raw speech, the Flatpak NVML sources carry verified sha256 and the p2p web seeds are https-only.
 
+The #197 review fixes — Astra's 0.1.13-rc1 review, merged 2026-12-20 (vrel29 directly; vrel28
+and vrel30 from their parked branches, the `strata/vrel28-*` and `strata/vrel30-*` branches
+never having been pushed):
+
+- **Dictation never erases pre-existing text on a typing timeout (vrel28; #197 finding 1, #174).**
+  A chunk that times out with no reported landed count freezes the confirmed prefix, and
+  finalize/discard erase either the whole session footprint (when typing resumed after the
+  loss) or only the confirmed characters — never one beyond them — so a pre-existing prefix
+  survives (`voxa/livedictation.py`, `tests/test_vrel28_typing_boundary.py`).
+- **Dictation never types into the wrong window (vrel28; #197 finding 2).** Edits are held
+  until the destination window's identity is confirmed, a focus change before an edit pauses
+  the run, and a failed switch retires it — keystrokes never land in an unconfirmed window
+  (`voxa/dictation_focus.py`, wired in `voxa/window.py`, `tests/test_vrel28_focus_guard.py`).
+- **Repeated Undo stays consistent with the document (vrel28; #197 finding 3).** Undo pops the
+  confirmed-segment stack only after the deletion succeeded, and the read-back speaks their
+  join, serialized on the single keystroke worker with partials, corrections, discard and send
+  (`voxa/dictation_history.py`, `tests/test_vrel28_undo_stack.py`).
+- **A cancelled or failed Ollama update leaves the working server alone (vrel29; #197 finding 4,
+  #185).** Choice (b) checks the cancel event before it writes settings or restarts, and the
+  upgrade is all-or-nothing: a failed restart, re-check, pull or verification restores the
+  previous configuration and server (`voxa/ollama_update.py`,
+  `tests/test_vrel29_ollama_cancel.py`).
+- **Report log trimming keeps the newest suffix that fits and always makes progress
+  (vrel30; #197 finding 5).** The retained count is no longer used as the slice start, a log
+  that fits nothing is dropped whole, and an unreachable cap returns the required files
+  untouched and says so (`voxa/report.py`, `tests/test_vrel30_reports.py`).
+- **The report description is part of one snapshot (vrel30; #197 finding 6).** Editing the
+  description after sampling rebuilds the preview, the saved files, the ZIP and the delivered
+  description together, so they can never disagree (`voxa/ui/report_dialog.py`).
+- **The built wheel ships the report configuration (vrel30; #197 finding 7).**
+  `voxa/data/report_servers.json` and `report_recipients.json` are packaged (recipients stay
+  intentionally empty until provisioned) and a test builds the wheel and parses both
+  (`pyproject.toml`, `tests/test_vrel30_reports.py`).
+- **A failed report delivery restores Send without duplicate in-flight requests
+  (vrel30; #197 finding 8).** Send has an in-flight guard and a failure path that re-enables
+  retry when delivery is available again (`voxa/ui/report_dialog.py`).
+
 ### The brain fits the machine (#152, #144)
 
 - The default brain (Spaced 0.8b) is offered only when this machine can actually carry
@@ -243,6 +281,17 @@ The vrel1-vrel26 fixes, in order (vrel18's #179/#180 are the two entries above):
 - The escalation prompt that decides when the little brain asks the big brain.
 - The improvement loop that turns logged disagreements into VoxaTest cases and periodic reports.
 - **The High face download can arrive from more than one place.** When a release publishes a torrent, a file your machine already has is reused if it matches the published checksum, and the release's web seeds are tried alongside the GitHub download. The published checksums are checked either way, so another machine can only ever make the download faster, never different; when nothing else has the file, the plain GitHub download is used at full speed. (#117)
+- **#197's further-improvement items are not built yet** (the findings 1-8 above are fixed):
+  measuring speech-end to first audible response and showing transcription/inference/speech
+  times in optional diagnostics; suggesting microphone calibration after repeated clipping or
+  consistently low input; adapting endpoint detection to individual speaking pauses and testing
+  mid-sentence interruptions; startup diagnostics for microphone access, speech synthesis, model
+  availability and desktop integration; a Repair Voxa action; CI validation of installed release
+  artifacts including package data; replacing the Spaced Update label matching with a supported
+  machine-readable interface (until then action results are checked and incomplete checks are
+  distinguished from available updates); splitting dictation and other responsibilities out of
+  window.py; consolidating the duplicate `AiServerManager._host_command` definitions; and
+  centralizing cancellation and worker shutdown.
 
 ## 0.1.12 — 2026-12-13
 

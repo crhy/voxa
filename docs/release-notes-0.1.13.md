@@ -1,7 +1,9 @@
 # Voxa 0.1.13-rc1 — release notes (DRAFT, not published)
 
 Prepared 2026-12-20 from branch `strata/vrel27-voxa-release-0113-prep` (fleet task vrel27,
-issue #180). **Nothing is tagged, published or installed by this task**: the live VoxaTest
+issue #180). Updated 2026-12-20 on branch `strata/vrel31-voxa-rc13-build` (fleet task vrel31,
+issue #197): the #197 review fixes (vrel28-vrel30) are merged into this branch.
+**Nothing is tagged, published or installed by this task**: the live VoxaTest
 run rhY approves comes first, and Claude does the tag/release after it.
 
 ## What changed
@@ -36,6 +38,16 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   email triage categories (f673, #56), subscription recognition and bill reminders (#60),
   the graphics-card picker (#9, #113), receipt logging (#62), IMAP inbox reading (#56),
   meeting notes (#65), exchange-backed Bitcoin answers (#46), and more.
+- **#197 review fixes, merged 2026-12-20 (vrel29 directly; vrel28 and vrel30 from their parked
+  branches)** — all eight findings of Astra's 0.1.13-rc1 review: dictation never erases
+  pre-existing text on a typing timeout (finding 1, #174), never types into the wrong window
+  (finding 2), repeated Undo stays consistent with the document (finding 3); a cancelled or
+  failed Ollama update leaves the working server alone (finding 4, #185); report log trimming
+  keeps the newest suffix that fits and always makes progress (finding 5), the report
+  description is part of one previewed/saved/delivered snapshot (finding 6), the built wheel
+  ships the report configuration (finding 7), and a failed report delivery restores Send
+  without duplicate in-flight requests (finding 8). Details and tests per finding are in the
+  CHANGELOG entry.
 
 ## Gate (offline, this branch)
 
@@ -92,6 +104,21 @@ From the CHANGELOG `### Still open`:
 - Repo findings from this task: there is no `AGENTS.md` in voxa (the task says to read it);
   the existing tag `v0.1.13-rc1` points at `9db89e34` (2026-12-18) — whether to move it to
   this branch or cut an rc2 is a decision for rhY/Claude after the live run.
+- **#197's further-improvement items are not fixed yet** (findings 1-8 above are): the
+  speech-end-to-first-audible-response measurement and stage timings in optional diagnostics,
+  microphone-calibration suggestions, endpoint detection adapted to individual speaking pauses;
+  startup diagnostics, a Repair Voxa action, CI validation of installed release artifacts
+  including package data, and a machine-readable Spaced Update interface; splitting window.py,
+  consolidating the duplicate `AiServerManager._host_command`, and centralizing cancellation and
+  worker shutdown.
+- **The `strata/vrel28-voxa-dictation-typing-safety` and `strata/vrel30-voxa-report-fixes`
+  branches do not exist on origin** (both tasks were parked: vrel28 because `python3 -m ruff`
+  was missing at gate time, vrel30 refuted for a notes-accuracy issue only — the refuter
+  re-verified its gate green). Their work is merged here from
+  `parked/vrel28-voxa-dictation-typing-safety-154908` and
+  `parked/vrel30-voxa-report-fixes-160540`; one vrel30 test
+  (`test_multiple_logs_are_each_trimmed_newest_first`) passes on the pre-fix code too, so it
+  pins behaviour rather than reproducing a defect.
 
 ## What this task did NOT do
 
