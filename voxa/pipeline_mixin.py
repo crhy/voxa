@@ -342,9 +342,10 @@ class VoicePipelineMixin:
         """The follow-up window's time ran out (task vfix1c rule B).
 
         The window's deadline rides with the timer: when a newer reply opened a newer
-        window, this stale timer sees a different deadline and leaves it alone. Whatever
-        the state, neither the window nor a pending prompt turn survives it: the window
-        closes, and listening simply ends when nothing is in flight.
+        window, this stale timer sees a different deadline and leaves it alone. The window
+        closes, but the onset record survives, so a sentence whose speech began inside the
+        window is still delivered when it finishes (task vconv1 fix 3); a pending prompt turn
+        does not survive it, and listening ends here when nothing is in flight.
         """
         conversation = self.conversation
         if token != self._follow_up_token or conversation is None:
@@ -352,7 +353,7 @@ class VoicePipelineMixin:
         if deadline is not None and conversation.followup_deadline != deadline:
             return False  # a newer window is open; this timer belongs to an older one
         self._follow_up_token = None
-        conversation.open_followup(0)
+        conversation.expire_followup()
         conversation.waiting_for_prompt = False
         if self.assistant.model.state is AssistantState.LISTENING:
             # Nothing is in flight: listening ends here and the face goes back to Ready.
