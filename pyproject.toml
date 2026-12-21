@@ -51,7 +51,7 @@ dependencies = [
   # speaks with it on any machine; the Flatpak bundles the sha256-pinned Kokoro-82M v1.0 fp32
   # model and the voice weights. Imported lazily by voxa/speech.py; Apache-2.0, prebuilt
   # wheels, on the CPU or the machine's existing GPU plan (no VRAM floor).
-  "kokoro-onnx>=0.6,<0.7",
+  "kokoro-onnx>=0.6,<0.7; python_version < '3.14'",
 ]
 
 [tool.pytest.ini_options]

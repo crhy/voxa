@@ -127,7 +127,10 @@ class ReportDialog(Adw.Dialog):
     def _show_preview(self, trimmed: bool) -> None:
         self._body = report_issue.public_body(self._code, self._files, self._transcripts.get_active())
         if trimmed:
-            self._body += "    [Local archive trimmed]\n"
+            if len(report.zip_report_files(self._files)) > report.REPORT_SIZE_CAP_BYTES:
+                self._body += "    [The local archive could not be reduced to 5 MB even without logs.]\n"
+            else:
+                self._body += "    [Local archive trimmed]\n"
         self._preview.get_buffer().set_text(self._body)
 
     def _sample_worker(self) -> None:

@@ -8,7 +8,7 @@ import re
 
 from . import simulation
 
-_MAX_BYTES = 60000
+_MAX_BYTES = 59872  # Leave space for the archive status appended by the dialog.
 _ISSUE = re.compile(r"https://github\.com/crhy/voxa/issues/[1-9][0-9]*", re.I)
 
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from voxa import report, reportsend
+from voxa import report, report_issue
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -117,7 +117,7 @@ def test_preview_explains_when_the_required_files_alone_exceed_the_cap(monkeypat
     dialog = ReportDialog(app)
     try:
         monkeypatch.setattr(report, "REPORT_SIZE_CAP_BYTES", 100)
-        dialog._files = {"report.txt": secrets.token_hex(5000).encode()}  # incompressible
+        dialog._files["report.txt"] = secrets.token_hex(5000).encode()  # incompressible
         dialog._show_preview(trimmed=True)
         start, end = dialog._preview.get_buffer().get_bounds()
         preview = dialog._preview.get_buffer().get_text(start, end, True)
@@ -140,6 +140,8 @@ def _build_test_dialog(monkeypatch, app_id: str):
     from voxa.ui.report_dialog import ReportDialog
 
     monkeypatch.setattr(report, "sample_idle_usage", lambda: {"seconds": 0, "start": {}, "end": {}})
+    # Confirm each synthetic report without presenting a modal in the headless run.
+    monkeypatch.setattr(dialog_module.Adw.AlertDialog, "present", lambda alert, parent: alert.emit("response", "publish"))
     pending: list[tuple] = []
     monkeypatch.setattr(dialog_module, "idle", lambda callback, *args: pending.append((callback, args)))
     app = make_test_application(app_id)
@@ -171,14 +173,13 @@ def _find_button(widget, label: str):
 
 
 def test_description_edited_after_sampling_reaches_preview_saved_zip_and_delivery(monkeypatch):
-    monkeypatch.setattr(reportsend, "send_availability", lambda recipients=None: (True, ""))
-    sent: list[tuple[bytes, str]] = []
+    sent: list[tuple[str, str]] = []
 
-    def fake_send(zip_bytes, *, code, description, **kwargs):
-        sent.append((zip_bytes, description))
-        return {"success": True, "message": "sent"}
+    def fake_send(code, body):
+        sent.append((code, body))
+        return {"success": True, "url": "https://github.com/crhy/voxa/issues/42", "message": "sent"}
 
-    monkeypatch.setattr(reportsend, "send_report", fake_send)
+    monkeypatch.setattr(report_issue, "create_issue", fake_send)
     dialog, pending = _build_test_dialog(monkeypatch, "io.github.crhy.voxa.vrel30.dialog-desc")
     try:
         _drain_idle(pending)  # the idle sample has landed; now edit ONLY the description
@@ -204,27 +205,25 @@ def test_description_edited_after_sampling_reaches_preview_saved_zip_and_deliver
         dialog._on_send()  # delivery carries the same snapshot too
         _drain_idle(pending)
         assert len(sent) == 1
-        zip_bytes, description = sent[0]
-        assert description == "the window froze after the update"
-        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
-            assert b"the window froze after the update" in archive.read("report.txt")
+        assert sent[0] == (dialog._code, preview)
     finally:
         dialog.close()
 
 
 def test_failed_delivery_restores_send_without_duplicate_inflight_requests(monkeypatch):
-    monkeypatch.setattr(reportsend, "send_availability", lambda recipients=None: (True, ""))
-    calls: list[bytes] = []
+    calls: list[str] = []
+    started = threading.Event()
     first_in_flight = threading.Event()
 
-    def fake_send(zip_bytes, *, code, description, **kwargs):
-        calls.append(zip_bytes)
+    def fake_send(code, body):
+        calls.append(body)
+        started.set()
         if len(calls) == 1:
             assert first_in_flight.wait(10), "the test never released the first delivery"
             return {"success": False, "message": "the report could not be sent"}
-        return {"success": True, "message": "sent - thank you"}
+        return {"success": True, "url": "https://github.com/crhy/voxa/issues/42", "message": "sent - thank you"}
 
-    monkeypatch.setattr(reportsend, "send_report", fake_send)
+    monkeypatch.setattr(report_issue, "create_issue", fake_send)
     dialog, pending = _build_test_dialog(monkeypatch, "io.github.crhy.voxa.vrel30.dialog-send")
     try:
         _drain_idle(pending)  # let the idle sample land before the first send
@@ -234,7 +233,7 @@ def test_failed_delivery_restores_send_without_duplicate_inflight_requests(monke
         dialog._on_send()
         assert not dialog._send.get_sensitive()  # disabled while the delivery is in flight
         dialog._on_send()  # a second press must not dispatch a duplicate request
-        assert len(calls) == 1
+        assert started.wait(5) and len(calls) == 1
         assert not pending
 
         first_in_flight.set()

@@ -34,13 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.13-rc1" date="2026-12-18">
+    <release version="0.1.13" date="2026-12-21">
       <description>
-        <p>Pre-release of Voxa 0.1.13 to try on a different machine: the default brain is now
-        offered only when this machine can actually carry it, every spoken turn records its
-        latency stages, spoken page outlining and download requests route to their tools, and
-        the interrupted state, icons and VoxaTest live-run fixes of the December work are in.
-        This build never updates the Flatpak update channel; that stays at 0.1.12.</p>
+        <p>Voxa uses the full speech model for follow-up questions and lets you finish a sentence
+        after the timer runs out. One speaking rate controls every voice and preview. This release
+        also improves dictation, model storage and access to VoxaTest. Larger models are opt-in.</p>
       </description>
     </release>
     <release version="0.1.12" date="2026-12-13">

@@ -270,3 +270,12 @@ footer nav { display: flex; justify-content: flex-end; gap: 1.3rem; font-size: .
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Keep the release headings within their columns on Linux sans-serif fallbacks. */
+.hero-copy, .manifesto-grid { container-type: inline-size; }
+.hero h1 { font-size: min(14cqi, 9rem); line-height: .94; }
+.manifesto h2 { font-size: min(7.3cqi, 8.5rem); line-height: .96; }
+#release { scroll-margin-top: 5rem; }
+@media (max-width: 1000px) {
+  .manifesto h2 { font-size: min(13cqi, 7rem); }
+}

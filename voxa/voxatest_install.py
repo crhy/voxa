@@ -21,7 +21,7 @@ from .agent import host
 from .installer import InstallerError, is_flatpak
 
 VOXATEST_APP_ID = "io.github.crhy.voxatest"
-VOXATEST_RELEASE_URL = "https://github.com/crhy/voxa/releases/tag/voxatest-0.1.13-rc1"
+VOXATEST_RELEASE_URL = "https://github.com/crhy/voxa/releases/tag/v0.1.13"
 SPACED_GITHUB_REMOTE = "spaced-github"
 SPACED_GITHUB_FLATPAKREPO_URL = "https://crhy.github.io/spacedbazaar/spaced-github.flatpakrepo"
 

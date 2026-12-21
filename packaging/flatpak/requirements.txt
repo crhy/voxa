@@ -46,4 +46,4 @@ pycryptodome>=4.8,<5
 # has a local voice with no host install and no network. numpy/onnxruntime/attrs/
 # typing-extensions ride with the modules above; espeakng-loader, phonemizer, joblib,
 # cloudpickle and dlinfo are its remaining tree (sha256-verified in the wheel module).
-kokoro-onnx>=0.6,<0.7
+kokoro-onnx>=0.6,<0.7; python_version < '3.14'

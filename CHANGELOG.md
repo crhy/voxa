@@ -1,17 +1,11 @@
 # Voxa changelog
 
-## 0.1.13-rc1 — 2026-12-18 (pre-release)
+## 0.1.13 — 2026-12-21
 
-Pre-release for trying Voxa on a machine other than bigboy. The Flatpak update channel
-stays at 0.1.12: this build is a GitHub pre-release and never publishes the update repository.
-Consolidated 2026-12-20 for the release prep (vrel27): the single Unreleased section is folded
-in here, and the vrel1-vrel26 fixes (issues #154-#183, #132, #143, #144, #147, #148) are listed
-under Fixed below. On 2026-12-20 the #197 review fixes (vrel28-vrel30) were merged into this
-release branch and are listed under Fixed below as well. The 0.1.13-rc14 rebuild (vrel31b,
-2026-12-20) re-verified the dictation-safety (#197 findings 1-3) and report (findings 5-8)
-fixes on the vrel28b/vrel30b branches and changed no code since rc13. The 0.1.13-rc15
-rebuild (vrel31c, 2026-12-21) is rc14 plus the conversational follow-up fixes (vconv1) from
-rhY's 2026-12-20 field report; they are listed under Fixed below.
+- All voices and previews share one speaking rate, initially 220 words per minute.
+- Fresh installations leave the larger brain off until selected.
+- Dictation commits the finalized transcript once. Flatpak keeps model storage writable and tolerates unavailable facts.
+- Help includes a GitHub download for VoxaTest. Public issue reports require preview and confirmation, and depend on the website service.
 
 ### New
 
