@@ -9,7 +9,9 @@ in here, and the vrel1-vrel26 fixes (issues #154-#183, #132, #143, #144, #147, #
 under Fixed below. On 2026-12-20 the #197 review fixes (vrel28-vrel30) were merged into this
 release branch and are listed under Fixed below as well. The 0.1.13-rc14 rebuild (vrel31b,
 2026-12-20) re-verified the dictation-safety (#197 findings 1-3) and report (findings 5-8)
-fixes on the vrel28b/vrel30b branches and changed no code since rc13.
+fixes on the vrel28b/vrel30b branches and changed no code since rc13. The 0.1.13-rc15
+rebuild (vrel31c, 2026-12-21) is rc14 plus the conversational follow-up fixes (vconv1) from
+rhY's 2026-12-20 field report; they are listed under Fixed below.
 
 ### New
 
@@ -209,6 +211,29 @@ already ancestors of main — and were likewise never pushed):
 - **A failed report delivery restores Send without duplicate in-flight requests
   (vrel30; #197 finding 8).** Send has an in-flight guard and a failure path that re-enables
   retry when delivery is available again (`voxa/ui/report_dialog.py`).
+
+The conversational follow-up fixes — rhY's 2026-12-20 field report on rc14 (vconv1, branch
+`strata/vconv1-voxa-conversational-followups`). The strict owner rule is kept everywhere:
+outside an open follow-up window nothing is heard without her name, and every rejection path
+is still a rejection.
+
+- **In-window follow-ups are transcribed by the full model (vconv1).** A segment whose onset
+  falls inside an open follow-up window is routed to the full transcription model, not the
+  small wake model, so "Tell me about space clinics" is heard intact
+  (`voxa/conversation.py`).
+- **"tell me / explain / describe" count as follow-ups (vconv1).** `endpoint.is_followup`
+  accepts these conversational request forms when they open a segment of two or more words,
+  so they no longer need the wake word; a bare "tell" is ordinary speech, and narration and
+  monologue cases stay covered by `followup_needs_wake` (`voxa/endpoint.py`).
+- **A follow-up that began inside the window is heard even when the window expires
+  mid-sentence (vconv1).** Acceptance is decided on the onset, so the deadline passing during
+  speech no longer drops the utterance; pause, media and screen lock still close the window
+  for good (`voxa/conversation.py`, `voxa/pipeline_mixin.py`).
+- **The READY standby text says when "Voxa" is required (vconv1).** While a follow-up window
+  is open the standby line reads "Go ahead — no need to say “Voxa”" and returns to
+  "Say “Voxa”, then your request" once the window closes (`voxa/tips.py`,
+  `voxa/ui/assistant_view.py`, `voxa/ui/shell.py`, `voxa/window.py`). The face's READY hint
+  stays static; the live standby text is the tips panel. `tests/test_vconv1_followups.py`.
 
 ### The brain fits the machine (#152, #144)
 

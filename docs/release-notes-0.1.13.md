@@ -6,6 +6,9 @@ issue #197): the #197 review fixes (vrel28-vrel30) are merged into this branch. 
 2026-12-20 as 0.1.13-rc14 on branch `strata/vrel31b-voxa-rc14-build` (fleet task vrel31b,
 issue #197): the vrel28b/vrel30b verification tasks confirmed the dictation-safety (#197
 findings 1-3) and report (findings 5-8) fixes already in rc13 — no code changed since rc13.
+Rebuilt 2026-12-21 as 0.1.13-rc15 on branch `strata/vrel31c-voxa-rc15-build` (fleet task
+vrel31c): rc14 plus the conversational follow-up fixes (vconv1) from rhY's 2026-12-20 field
+report, on top of main (which by then also carried the timeline sample-rate fix, #150).
 **Nothing is tagged, published or installed by this task**: the live VoxaTest
 run rhY approves comes first, and Claude does the tag/release after it.
 
@@ -51,6 +54,13 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   ships the report configuration (finding 7), and a failed report delivery restores Send
   without duplicate in-flight requests (finding 8). Details and tests per finding are in the
   CHANGELOG entry.
+- **Conversational follow-ups fixed 2026-12-21 (vconv1, rhY's 2026-12-20 field report on
+  rc14)** — in-window follow-ups are transcribed by the full ASR model, not the wake model;
+  "tell me / explain / describe" count as follow-ups without the wake word; a follow-up that
+  began inside the window is heard even when the window expires mid-sentence (pause, media
+  and lock still close it for good); and the READY standby text says when "Voxa" is required.
+  Each defect was reproduced with a failing test first
+  (`tests/test_vconv1_followups.py`). Details in the CHANGELOG entry.
 
 ## Gate (offline, this branch)
 
