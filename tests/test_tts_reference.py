@@ -260,6 +260,30 @@ def test_a_stereo_tap_starts_a_new_epoch_instead_of_losing_the_reference() -> No
     assert np.allclose(window[:, 1], -ramp(320, start=320))
 
 
+def test_set_sample_rate_rebuilds_the_timeline_at_the_new_rate() -> None:
+    # Issue #150: set_sample_rate used to bump the epoch but keep the old rate, so the ring was
+    # rebuilt at the old capacity and every sample-to-time conversion stayed wrong.
+    timeline = RenderTimeline(sample_rate=RATE, seconds=3.0, clock=lambda: 100.0)
+    timeline.open("g1", "tts-file")
+    timeline.submit(ramp(320), generation="g1", path="tts-file", sink=FakeSink(0.0), now=100.0)
+    timeline.set_sample_rate(RATE * 3)
+    assert timeline.sample_rate == RATE * 3
+    assert timeline.ring.capacity == RATE * 3 * 3
+    assert timeline.epoch == 1
+    assert timeline.total == 0  # the pre-change render belonged to the old epoch's clock
+    # Conversions run at the new rate: half a second of samples lands half a second later.
+    chunk = timeline.submit(ramp(RATE * 3 // 2), generation="g1", path="tts-file",
+                            sink=FakeSink(0.0), now=100.0)
+    assert chunk is not None and chunk.first_index == 0
+    assert timeline.audible_time(chunk.end_index - 1) == pytest.approx(100.5, abs=0.001)
+    # Re-setting the current rate is a no-op, and a non-positive rate is rejected untouched.
+    timeline.set_sample_rate(RATE * 3)
+    assert timeline.epoch == 1
+    with pytest.raises(ValueError, match="positive"):
+        timeline.set_sample_rate(0)
+    assert timeline.sample_rate == RATE * 3 and timeline.epoch == 1
+
+
 # --------------------------------------------------------------------------- the tap in front of the sink
 
 class FakePad:
