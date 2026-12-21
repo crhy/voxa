@@ -809,16 +809,28 @@ def test_a_final_that_fails_still_resets_the_state() -> None:
     assert live._previous == []
 
 
-def test_a_final_after_a_timeout_rebuilds_the_sentence_once() -> None:
-    """Issue #174: the timed-out chunk may be missing its tail on screen, so the final
-    pass erases the whole session footprint and retypes the corrected sentence once -
-    the screen ends exactly at the final text, with no duplicate and no permanent gap."""
+@pytest.mark.parametrize("reported", [True, False])
+def test_a_final_after_a_timeout_rebuilds_the_sentence_once(reported: bool) -> None:
+    """An exact count allows an exact correction. An unknown fragment must
+    survive rather than risk deleting the original document (#174, #197)."""
     screen = _TypingScreen()
-    live = LiveDictation(_TimesOutOnceTyper(screen), screen.erase)
+    screen.type("Existing document. ")
+    typer = _TimesOutOnceTyper(screen)
+
+    def type_chunk(text: str) -> None:
+        try:
+            typer(text)
+        except TimeoutError as error:
+            if reported:
+                error.landed = typer.lands
+            raise
+
+    live = LiveDictation(type_chunk, screen.erase)
     live.partial("the quick brown fox jumps")
     with pytest.raises(TimeoutError):
         live.partial("the quick brown fox jumps over")
     live.partial("the quick brown fox jumps over the lazy dog")
     result = live.final("the quick brown fox jumps over the lazy dog and kept going")
-    assert screen.text == result
-    assert screen.text == "the quick brown fox jumps over the lazy dog and kept going "
+    assert result == "the quick brown fox jumps over the lazy dog and kept going "
+    fragment = "" if reported else "the quick "
+    assert screen.text == "Existing document. " + fragment + result
