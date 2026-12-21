@@ -162,7 +162,7 @@ def cloud_server():
 
 def settings_for(url: str, provider: str) -> Settings:
     """Settings as vx01 stores them: the provider names itself, the url is today's."""
-    settings = Settings()
+    settings = Settings(big_brain_enabled=True)
     settings.big_brain_url = url
     settings.big_brain_openai_url = url
     settings.big_brain_provider = provider
@@ -346,7 +346,7 @@ def _thinking_then_text() -> list:
 
 
 def claude_settings() -> Settings:
-    settings = Settings()
+    settings = Settings(big_brain_enabled=True)
     settings.big_brain_provider = "claude"
     return settings
 
