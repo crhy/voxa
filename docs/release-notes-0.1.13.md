@@ -79,6 +79,12 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   to the rc13 record (`.tmp-validation/vrel31-failed-ids.txt`): the two merges were
   no-ops (both branches were already ancestors of HEAD) and the branch carries no code
   change over origin/main, so nothing here can be merge-caused.
+- Gate on the rc15 branch (vrel31c), run verbatim and in the runner's stripped-env form:
+  ruff clean, `local:maggie` in `voxa/config.py`, the rc15 Flatpak present, and
+  **51 passed** (`timeout 900 xvfb-run -a python3 -m pytest -q -p no:cacheprovider
+  tests/test_vconv1_followups.py tests/test_vrel28_typing_boundary.py
+  tests/test_release_metadata.py`). The whole `tests/` suite was not re-run for rc15;
+  the vconv1 branch's own record (its fleet notes) covers the surfaces it touched.
 - Four test functions in `tests/test_bargein_worker.py` and `tests/test_window_tools.py`
   were timing/race-flaky under load and are de-flaked in commit `3a9a2759` (test-only
   changes, no product code): the barge-in worker test now counts only its own hearing
@@ -121,6 +127,16 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
   pinned Kokoro voice (`model.onnx` sha256 7d5df8ec... and `voices.bin` sha256 bca610b8...,
   both matching the manifest pins, sha256sum-verified from the repo commit the bundle was
   built from). **Not installed, not started.**
+- `~/Voxa-0.1.13-rc15-local.flatpak` (2026-12-21, fleet task vrel31c): rebuilt from
+  `strata/vrel31c-voxa-rc15-build`, based on `origin/strata/vconv1-voxa-conversational-
+  followups` (tip 1acdb26f), with the same commands as rc14 (`FLATPAK_BUILDER_N_JOBS=6
+  flatpak-builder --user --disable-rofiles-fuse --force-clean --state-dir=.flatpak-builder
+  --repo=.build/repo .build/rel27 io.github.crhy.voxa.yml`, then `flatpak build-bundle
+  --arch=x86_64`): builder exit 0, bundle exit 0, 844,437,008 bytes. Only the `voxa` module
+  rebuilt (repo commit 2cd4fa0c589c...); the bundle carries the vconv1 code (verified from
+  the repo commit it was built from) and the pinned Kokoro voice (`model.onnx` sha256
+  7d5df8ec... and `voices.bin` sha256 bca610b8..., both sha256sum-verified). **Not
+  installed, not started.**
 - One manifest fix was needed: the pycryptodome 4.8.0 x86_64 wheel sha256 pin in
   `python3-requirements-flatpak.json` did not match what PyPI serves (commit `9d7299d7`;
   all 82 pinned sources re-verified against the PyPI JSON API).
