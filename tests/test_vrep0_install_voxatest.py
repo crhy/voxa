@@ -9,6 +9,7 @@ tools/release_check.py, which now names both bundles.
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -181,3 +182,20 @@ def test_release_check_knows_both_bundles() -> None:
     assert release_check.voxatest_artifact_name("1.2.3", "aarch64") == "VoxaTest-1.2.3-aarch64.flatpak"
     # The real repository carries both build inputs, so the checker stays green.
     assert release_check.check() == []
+
+
+@pytest.mark.parametrize("error", [
+    f"Nothing matches {VOXATEST} in remote {REMOTE}",
+    f"Can't find ref {VOXATEST}",
+    f"No remote refs found for {VOXATEST}",
+])
+def test_missing_catalog_package_points_to_manual_download(error: str) -> None:
+    assert "GitHub" in voxatest_install.plain_error(error)
+    assert voxatest_install.VOXATEST_RELEASE_URL in (
+        Path(__file__).resolve().parents[1] / "README.md"
+    ).read_text(encoding="utf-8")
+
+
+def test_missing_runtime_preserves_diagnostic() -> None:
+    message = "Nothing matches org.gnome.Platform in remote flathub"
+    assert voxatest_install.plain_error(message) == message

@@ -1637,17 +1637,29 @@ class PreferencesMixin:
             ),
         )
         help_page.add(help_group)
+        test_installed = voxatest_install.voxatest_installed()
         voxatest_row = Adw.ActionRow(
             title="VoxaTest",
             subtitle="Install the VoxaTest Flatpak, or open it when it is already installed",
         )
         voxatest_button = Gtk.Button(
-            label=voxatest_install.button_label(voxatest_install.voxatest_installed()),
+            label=voxatest_install.button_label(test_installed),
             valign=Gtk.Align.CENTER,
         )
         voxatest_button.connect("clicked", lambda *_: self.show_voxatest())
         voxatest_row.add_suffix(voxatest_button)
         help_group.add(voxatest_row)
+        if not test_installed:
+            download = Adw.ActionRow(
+                title="Download VoxaTest from GitHub",
+                subtitle="Manual installation for x86_64 if the catalog package is unavailable",
+            )
+            link = Gtk.LinkButton(
+                uri=voxatest_install.VOXATEST_RELEASE_URL, label="GitHub", valign=Gtk.Align.CENTER,
+            )
+            download.add_suffix(link)
+            download.set_activatable_widget(link)
+            help_group.add(download)
         dialog.add(help_page)
 
         dialog.connect(
