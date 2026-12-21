@@ -219,3 +219,20 @@ def test_window_stream_stall_is_a_noop_when_the_reply_is_already_local(monkeypat
 
     assert fake._early["voice"] == "local:maggie"
     assert switches == []
+
+def test_local_voice_uses_shared_rate_for_live_and_prepared_audio(monkeypatch, tmp_path):
+    from voxa import speech
+
+    model, voices, _ = _write_weights(tmp_path)
+    monkeypatch.setattr(speech, "_kokoro_paths", lambda name: (model, voices, {"blend": MAGGIE_BLEND, "speed": 1.0}))
+    observed = []
+
+    class Engine:
+        async def create_stream(self, text, voice, speed, lang):
+            observed.append(speed)
+            yield np.zeros(240, dtype=np.float32), 24000
+
+    monkeypatch.setattr(speech, "_kokoro_instance", lambda *_: Engine())
+    assert speech.in_process_kokoro_chunks("Hi", "local:jack", lambda chunk: None)
+    assert SpeechService._in_process_kokoro_wav("Hi", "local:maggie", 260)
+    assert observed == pytest.approx([220 / 180, 260 / 180])

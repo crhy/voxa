@@ -112,11 +112,15 @@ def test_legacy_config_dir_is_migrated(tmp_path: Path) -> None:
     assert (tmp_path / "config" / "voxa" / "config.json").is_file()
 
 
-def test_legacy_default_speech_rate_moves_to_quicker_conversational_pace(tmp_path: Path) -> None:
+def test_legacy_default_speech_rate_moves_to_shared_default(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
-    for old_default in (180, 225, 250):
+    assert Settings().tts_rate == DEFAULT_TTS_RATE == 220
+    for old_default in (180, 225, 230, 250):
         path.write_text(json.dumps({"tts_rate": old_default}), encoding="utf-8")
         assert ConfigStore(path).load().tts_rate == DEFAULT_TTS_RATE
+        store = ConfigStore(path)
+        store.save(Settings(tts_rate=old_default))
+        assert store.load().tts_rate == old_default
 
 
 def test_early_silence_ms_defaults_and_clamps(tmp_path: Path) -> None:

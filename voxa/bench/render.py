@@ -36,6 +36,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..config import DEFAULT_TTS_RATE
 from ..speech import SpeechService, _run_quietly, espeak_voice
 
 SR = 16000  # voxa/audio.py REFERENCE_RATE
@@ -43,7 +44,7 @@ DEFAULT_DATA_ROOT = Path("/home/rhy/voxa-bench-data")
 
 # Voxa's own voice and pace (voxa/config.py Settings.tts_voice / DEFAULT_TTS_RATE).
 VOXA_TTS_VOICE = "en-US-AriaNeural"
-VOXA_TTS_RATE = 230
+VOXA_TTS_RATE = DEFAULT_TTS_RATE
 # The bench "user" voice: voxatest/config.py DEFAULT_TTS_VOICE. A different voice from Voxa's, so a
 # matched pair really is the same WORDS from two different speakers.
 USER_TTS_VOICE = "en-US-GuyNeural"
