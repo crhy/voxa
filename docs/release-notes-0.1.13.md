@@ -51,11 +51,15 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
 
 ## Gate (offline, this branch)
 
-- `python3 -m ruff check voxa tests`: clean.
-- Full offline suite under `xvfb-run`: **7276 passed, 5 skipped, 0 failed** in 540.90 s
-  (fleet invocation: `PYTHONPATH=/Voxa/.venv/lib/python3.14/site-packages xvfb-run -a
-  python3 -m pytest -q -p no:cacheprovider`; the bare system interpreter lacks
-  faster-whisper/pycryptodome/yt-dlp). Log: `.tmp-validation/vrel27-gate-venv2.log`.
+- `python3 -m ruff check voxa tests`: clean (ruff 0.17.0).
+- Full offline suite on this branch (vrel31, with the #197 fixes merged), bare system
+  interpreter under `xvfb-run`: **71 failed, 7207 passed, 33 skipped** in 486.82 s
+  (`timeout 1800 xvfb-run -a python3 -m pytest -q -p no:cacheprovider tests`; log
+  `.tmp-validation/full.txt`). All 71 failures reproduce as the identical test set on a
+  clean `origin/main` worktree — zero merge-caused failures (they are the pre-existing
+  environment failures documented from vrel27 onward). The earlier vrel27 gate run
+  (7276 passed, 5 skipped, 0 failed, via the `/Voxa/.venv` PYTHONPATH that no longer
+  exists) was on the pre-#197 tree.
 - Four test functions in `tests/test_bargein_worker.py` and `tests/test_window_tools.py`
   were timing/race-flaky under load and are de-flaked in commit `3a9a2759` (test-only
   changes, no product code): the barge-in worker test now counts only its own hearing
@@ -83,6 +87,13 @@ The full list is the single `## 0.1.13-rc1 — 2026-12-18 (pre-release)` entry i
 - `~/Voxa-0.1.13-rc1-local.flatpak`, built locally from `io.github.crhy.voxa.yml`
   (`flatpak-builder --user --state-dir=.flatpak-builder --repo=.build/repo .build/rel27
   io.github.crhy.voxa.yml`, then `flatpak build-bundle`). **Not installed, not started.**
+- `~/Voxa-0.1.13-rc13-local.flatpak` (2026-12-20, fleet task vrel31): rebuilt from this
+  branch with the #197 fixes merged, same commands (`FLATPAK_BUILDER_N_JOBS=6 flatpak-builder
+  --user --disable-rofiles-fuse --force-clean --state-dir=.flatpak-builder --repo=.build/repo
+  .build/rel27 io.github.crhy.voxa.yml`, then `flatpak build-bundle --arch=x86_64`):
+  builder exit 0, bundle exit 0, 844,435,000 bytes. The build carries the pinned Kokoro
+  voice (`share/voxa/models/kokoro/model.onnx` sha256 7d5df8ec... and `voices.bin` sha256
+  bca610b8..., both matching the manifest pins). **Not installed, not started.**
 - One manifest fix was needed: the pycryptodome 4.8.0 x86_64 wheel sha256 pin in
   `python3-requirements-flatpak.json` did not match what PyPI serves (commit `9d7299d7`;
   all 82 pinned sources re-verified against the PyPI JSON API).
