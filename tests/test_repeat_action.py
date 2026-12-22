@@ -9,7 +9,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from conftest import make_test_application  # noqa: E402
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
 if not Gtk.init_check():
     pytest.skip("no GTK display available")
@@ -19,6 +19,7 @@ Adw.init()
 from voxa.agent import repeat  # noqa: E402
 from voxa.agent.intents import ToolCall  # noqa: E402
 from voxa.agent.result import ToolResult  # noqa: E402
+from voxa.ui import styles  # noqa: E402
 from voxa.window import MainWindow  # noqa: E402
 
 REPEATABLE_PHRASES = [
@@ -141,7 +142,11 @@ def test_again_expires():
 def application():
     app = make_test_application("com.crhy.Voxa.RepeatTests")
     assert app.register()
-    return app
+    yield app
+    # A real window installs Voxa's stylesheet for the whole display; later layout tests measure without it.
+    if styles._provider is not None:
+        Gtk.StyleContext.remove_provider_for_display(Gdk.Display.get_default(), styles._provider)
+        styles._provider = None
 
 
 @pytest.fixture
