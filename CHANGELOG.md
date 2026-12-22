@@ -7,6 +7,7 @@
 - Interrupting Voxa no longer leaves her quiet for good. With an online voice, her lowered volume was stored by the sound server and used for every later reply; an existing low setting is repaired at the next reply (#187).
 - "Again" repeats only small, harmless steps: volume, next or previous track, zoom, turning the cube and scrolling. It no longer runs a deletion, an order, a sent message or a failed command a second time, and never reaches back past another request (#191).
 - The website has a favicon, and the README shows the microphone icon (#209, #210).
+- The pop-over face sits one face width to the left of the screen corner (#211).
 - Echo cancelling keeps working when the microphone delivers odd-sized chunks: a partial frame now waits for the next chunk instead of being padded with silence (#163).
 - "Tell him ..." said to someone else during the follow-up window is no longer taken as a request to Voxa.
 - Keep the face, status and listening timer in sync after silent actions. Starting media no longer advertises a wake-free follow-up.
