@@ -606,16 +606,18 @@ _MAIL_CLEAN = _LazyPattern(
     r"|archive\s+(?:my|the)?\s*(?:newsletters?|inbox|mail)",
     re.IGNORECASE,
 )
+# Naming the document is what asks for all of it; anything else means the selection (#189).
+_WHOLE_DOCUMENT = _LazyPattern(r"\b(?:document|email)$", re.IGNORECASE)
 _CLEANUP_TEXT = _LazyPattern(
-    r"clean\s+up\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|paragraph|sentence|selection|document|email))?",
+    r"clean\s+up\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|paragraph|sentence|selection|(?:whole\s+|entire\s+)?(?:document|email)))?",
     re.IGNORECASE,
 )
 _FIX_TEXT = _LazyPattern(
-    r"fix\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|grammar|spelling|paragraph|sentence|selection|document|email))?",
+    r"fix\s+(?:the|this|that|my|it)(?:\s+(?:text|writing|grammar|spelling|paragraph|sentence|selection|(?:whole\s+|entire\s+)?(?:document|email)))?",
     re.IGNORECASE,
 )
 _PROOFREAD = _LazyPattern(
-    r"proofread\s+(?:this|it|that|(?:the\s+)?(?:text|writing|paragraph|sentence|selection|document|email))",
+    r"proofread\s+(?:this|it|that|(?:(?:the|my)\s+)?(?:text|writing|paragraph|sentence|selection|(?:whole\s+|entire\s+)?(?:document|email)))",
     re.IGNORECASE,
 )
 _EDIT_CLARITY = _LazyPattern(r"edit\s+(?:this|it)\s+for\s+clarity", re.IGNORECASE)
@@ -3611,7 +3613,7 @@ def _route_command(text: str) -> ToolCall | None:
         or _FIX_SELECTION.fullmatch(s)
         or _CLEAN_IT_UP.fullmatch(s)
     ):
-        return call("cleanup_text")
+        return call("cleanup_text", scope="document") if _WHOLE_DOCUMENT.search(s) else call("cleanup_text")
 
     if _READ_SELECTION.fullmatch(s):
         return call("read_selection")

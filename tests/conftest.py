@@ -189,7 +189,7 @@ def _echo_path_is_free_between_tests():
 # Every attribute MainWindow wires on a tool module when it is built.
 _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT", "ON_CHARACTER")),
-    ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard")),
+    ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard", "show_review")),
     ("voxa.agent.tools.browser", ("ask_model",)),
     ("voxa.agent.tools.media", ("get_my_channel", "set_my_channel")),
     ("voxa.agent.tools.github", ("set_owner",)),

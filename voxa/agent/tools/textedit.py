@@ -11,12 +11,19 @@ from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
+from voxa.agent.tools.windows import _active_window_id
 
 log = logging.getLogger(__name__)
 
 ask_model: Callable | None = None
 read_clipboard: Callable[[], str] | None = None
 write_clipboard: Callable[[str], None] | None = None
+#: Shows an edit that was not applied, with Copy and Discard; set by the window.
+show_review: Callable[[str], None] | None = None
+
+#: How long a program may take to answer Ctrl+C: 1.5 s in all.
+COPY_WAIT_STEPS = 30
+COPY_WAIT_SECONDS = 0.05
 
 
 def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -33,32 +40,80 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     )
 
 
-def cleanup_text(args: dict[str, str]) -> ToolResult:
-    if read_clipboard is None or write_clipboard is None or ask_model is None:
-        return ToolResult.failure("I cannot reach the clipboard here.")
+def _copy() -> str:
+    """The selected text of the focused window; empty when nothing arrives in time.
+
+    The clipboard holds what it held before again when this returns. A slow program gets
+    COPY_WAIT_STEPS to answer: silence is never taken to mean that nothing is selected and
+    something larger is wanted (issue #189).
+    """
     saved = read_clipboard()
     write_clipboard("")
-    _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
-    time.sleep(0.25)
-    copied = read_clipboard()
-    if copied.strip():
-        whole = False
-    else:
-        _run(["xdotool", "key", "--clearmodifiers", "ctrl+a"])
+    try:
         _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
-        time.sleep(0.25)
-        copied = read_clipboard()
-        whole = True
+        for _ in range(COPY_WAIT_STEPS):
+            time.sleep(COPY_WAIT_SECONDS)
+            copied = read_clipboard()
+            if copied:
+                return copied
+        return ""
+    finally:
+        write_clipboard(saved)
+
+
+def _paste(text: str) -> None:
+    """Paste ``text`` once and give the clipboard back, unless something newer is on it."""
+    saved = read_clipboard()
+    write_clipboard(text)
+    try:
+        time.sleep(0.1)
+        _run(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
+        time.sleep(0.4)
+    finally:
+        if read_clipboard() == text:
+            write_clipboard(saved)
+
+
+def _keep_for_review(text: str, why: str) -> ToolResult:
+    """The edit is not applied; the user decides what to do with it."""
+    if show_review is None:
+        return ToolResult.failure(f"{why} I did not change anything.")
+    show_review(text)
+    return ToolResult.success(f"{why} I did not change anything. My version is waiting in my window.")
+
+
+def cleanup_text(args: dict[str, str]) -> ToolResult:
+    whole = args.get("scope", "") == "document"
+    window = _active_window_id()
+    result, pasted = _cleanup(whole, window)
+    if whole and window and not pasted and _active_window_id() == window:
+        # Everything is still selected there: the next key would replace the whole document.
+        _run(["xdotool", "key", "Right"], check=False)
+    return result
+
+
+def _cleanup(whole: bool, window: str) -> tuple[ToolResult, bool]:
+    """The result, and whether the edit is in the text now.
+
+    Edits the selection, or the whole document only when that was asked for (issue #189).
+
+    The model can take a while, and the user goes on working meanwhile. The edit replaces the
+    text only while the same window still has the same text selected; otherwise it is offered
+    for review and nothing is pasted.
+    """
+    if read_clipboard is None or write_clipboard is None or ask_model is None:
+        return ToolResult.failure("I cannot reach the clipboard here."), False
+    if whole:
+        _run(["xdotool", "key", "--clearmodifiers", "ctrl+a"])
+    copied = _copy()
     if not copied.strip():
-        write_clipboard(saved)
         if whole:
-            _run(["xdotool", "key", "Right"])
-        return ToolResult.failure("I could not read any text in that window.")
+            return ToolResult.failure("I could not read any text in that window."), False
+        return ToolResult.failure(
+            "I could not read a selection. Select the text first, or ask me to clean up the whole document."
+        ), False
     if len(copied) > 20000:
-        write_clipboard(saved)
-        if whole:
-            _run(["xdotool", "key", "Right"])
-        return ToolResult.failure("That is too much text for me to clean up in one go.")
+        return ToolResult.failure("That is too much text for me to clean up in one go."), False
     edited, done, total = clean_in_pieces(
         copied,
         lambda piece: ask_model(
@@ -68,33 +123,31 @@ def cleanup_text(args: dict[str, str]) -> ToolResult:
             ]
         ),
     )
-    if done and edited != copied:
-        write_clipboard(edited)
-        time.sleep(0.1)
-        _run(["xdotool", "key", "--clearmodifiers", "ctrl+v"])
-        time.sleep(0.4)
-        write_clipboard(saved)
-        speech = "Text edited for clarity." if whole else "Selection edited for clarity."
-        if done < total:
-            speech += f" I left {total - done} of {total} parts as they were."
-        return ToolResult.success(speech)
-    write_clipboard(saved)
-    if whole:
-        _run(["xdotool", "key", "Right"])
-    return ToolResult.success("I was not sure about my edit, so I left your text as it was.")
+    if not done or edited == copied:
+        return ToolResult.success("I was not sure about my edit, so I left your text as it was."), False
+    if not window:
+        return _keep_for_review(edited, "I cannot tell which window your text is in."), False
+    if _active_window_id() != window:
+        return _keep_for_review(edited, "You are in another window now."), False
+    # The copy also shows whether the cursor, the tab or the text changed in the same window.
+    if _copy() != copied or _active_window_id() != window:
+        return _keep_for_review(edited, "The text or the selection has changed."), False
+    try:
+        _paste(edited)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("the edited text could not be pasted: %s", type(exc).__name__)
+        return _keep_for_review(edited, "I could not paste my edit."), False
+    speech = "Text edited for clarity." if whole else "Selection edited for clarity."
+    if done < total:
+        speech += f" I left {total - done} of {total} parts as they were."
+    return ToolResult.success(speech), True
 
 
 SUMMARY_PROMPT = "Summarise the user's text in at most three short spoken sentences. Plain words, no lists, no preamble."
 
 
 def _selected_text() -> str:
-    saved = read_clipboard()
-    write_clipboard("")
-    _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
-    time.sleep(0.25)
-    text = read_clipboard()
-    write_clipboard(saved)
-    return text.strip()
+    return _copy().strip()
 
 
 def speakable(text: str, limit: int = 900) -> str:
@@ -156,8 +209,8 @@ def textedit_tools() -> list[Tool]:
     return [
         Tool(
             name="cleanup_text",
-            description="Clean up the text in the focused window for clarity, spelling and grammar.",
-            parameters={},
+            description="Clean up the selected text in the focused window for clarity, spelling and grammar.",
+            parameters={"scope": "'document' only when the user asks for the whole document; otherwise empty"},
             risk=RiskLevel.REVERSIBLE,
             handler=cleanup_text,
             required=(),
