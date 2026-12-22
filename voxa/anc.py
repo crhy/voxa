@@ -773,6 +773,7 @@ class Aec3Canceller:
                                    stream_delay_ms=self._stream_delay_ms)
         self._mic_rem = np.zeros(0, dtype=np.float32)
         self._ref_rem = np.zeros(0, dtype=np.float32)
+        self._out_pending = np.zeros(0, dtype=np.float32)
         self._pos = 0
         self._frames = 0
         self._guard_frames = 0
@@ -790,9 +791,10 @@ class Aec3Canceller:
     def process(self, mic, ref) -> np.ndarray:
         """Clean one chunk against the reference covering the same span; both float -1..1.
 
-        The output is EXACTLY len(mic) samples - a fixed delay of 0 samples (issue #163): a
-        partial frame is completed to a whole 10 ms frame with zero padding, AEC3 sees every
-        sample exactly once, and only the valid leading samples go back to the caller.
+        The output is EXACTLY len(mic) samples (issue #163). AEC3 hears one unbroken stream: a
+        partial frame waits, with its reference, for the next call to complete it. While chunks
+        are whole frames the delay is 0; the first partial frame sets it to BLOCK - 1 samples
+        (under 10 ms), where it stays until :meth:`reset`.
         """
         mic = np.asarray(mic, dtype=np.float32)
         ref = np.asarray(ref, dtype=np.float32)
@@ -812,26 +814,12 @@ class Aec3Canceller:
             i += self.BLOCK
         self._mic_rem = self._mic_rem[i:]
         self._ref_rem = self._ref_rem[i:]
-        if self._mic_rem.size:
-            # Issue #163: the remainder must not bypass AEC3. Handing it on raw meant those
-            # samples never reached the filter and the reference remainder was discarded, so
-            # the frame alignment shifted - with repeatedly non-multiple-of-160 chunks AEC3
-            # could see nothing at all. The remainder is therefore completed into a whole
-            # 10 ms frame with zero padding - silence on BOTH streams, so there is no echo in
-            # the padding for the filter to learn, unlike a raw microphone tail against a
-            # discarded reference - the whole frame goes through AEC3, and the caller gets
-            # its own length back: the fixed delay stays 0 samples.
-            rem = self._mic_rem.size
-            mic_b = np.zeros(self.BLOCK, dtype=np.float32)
-            mic_b[:rem] = self._mic_rem
-            ref_b = np.zeros(self.BLOCK, dtype=np.float32)
-            ref_b[:rem] = self._ref_rem
-            out.append(self._frame(mic_b, ref_b)[:rem])
-            self._mic_rem = self._mic_rem[0:0]
-            self._ref_rem = self._ref_rem[0:0]
-        if not out:
-            return np.zeros(0, dtype=np.float32)
-        return np.concatenate(out).astype(np.float32)
+        self._out_pending = np.concatenate([self._out_pending, *out])
+        if self._out_pending.size < length:
+            # At most BLOCK - 1 samples ever wait for their frame, so this happens once.
+            self._out_pending = np.concatenate([np.zeros(self.BLOCK - 1, dtype=np.float32), self._out_pending])
+        cleaned, self._out_pending = self._out_pending[:length], self._out_pending[length:]
+        return cleaned.astype(np.float32)
 
     def _frame(self, mic_b: np.ndarray, ref_b: np.ndarray) -> np.ndarray:
         """One 10 ms frame through AEC3, with the same never-worse guard the NLMS path has."""
@@ -914,6 +902,7 @@ class Aec3Canceller:
             self._impl.reset()
         self._mic_rem = np.zeros(0, dtype=np.float32)
         self._ref_rem = np.zeros(0, dtype=np.float32)
+        self._out_pending = np.zeros(0, dtype=np.float32)
         self._pos = 0
         self._frames = 0
         self._guard_frames = 0

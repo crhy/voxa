@@ -71,7 +71,7 @@ def test_any_chunk_length_is_cut_into_aec3s_10ms_frames():
     canceller = Aec3Canceller()
     try:
         pieces, i = [], 0
-        sizes = (320, 37, 160, 1000, 1, 96)  # not multiples of 160: remainders flush whole
+        sizes = (320, 37, 160, 1000, 1, 96)  # not multiples of 160: the remainder waits for the next call
         k = 0
         while i < len(mic):
             size = sizes[k % len(sizes)]
@@ -82,14 +82,7 @@ def test_any_chunk_length_is_cut_into_aec3s_10ms_frames():
         assert sum(piece.size for piece in pieces) == len(mic)
         out = np.concatenate(pieces)
         assert out.size == len(mic)  # process() never swallows and never invents samples
-        # Issue #163: a sub-frame remainder no longer flushes raw - it is completed into a
-        # whole 10 ms frame (zero-padded), so the frames AEC3 saw tile the WHOLE stream: every
-        # sample reached AEC3 inside a whole frame, AEC3 never saw more frames than the chunks
-        # owed, and the vast majority of the fed frames were still cancelled by AEC3
-        # (measured here: 127 frames fed over 16000 samples, 102 of them cancelled).
-        frames_fed = sum(-(-piece.size // 160) for piece in pieces)
-        assert frames_fed * 160 >= len(mic)  # nothing bypasses AEC3 any more
-        assert canceller.frames_processed <= frames_fed  # and nothing is invented either
+        assert canceller.frames_processed * 160 <= len(mic)  # nothing is invented (issue #163)
         assert canceller.frames_processed >= 0.7 * (len(mic) // 160)
     finally:
         canceller.close()
@@ -112,41 +105,51 @@ class _RecordingAEC3:
 
 
 @needs_aec3
-def test_issue_163_random_chunk_sizes_send_every_sample_through_aec3_exactly_once():
-    """Issue #163: a partial frame used to bypass AEC3 raw and its reference was discarded, so
-    with repeatedly non-multiple-of-160 chunks AEC3 could see nothing at all. Now every sample
-    reaches AEC3 exactly once inside a whole 10 ms frame (the padding is silence on both
-    streams), and each call still returns exactly its own length: the fixed delay is 0 samples."""
-    rng = np.random.default_rng(163)
-    sizes = [int(s) for s in rng.integers(1, 380, size=90)]
+def test_issue_163_random_chunk_sizes_reach_aec3_as_one_unbroken_stream():
+    """Every sample reaches AEC3 once, in order, next to its own reference, with nothing added;
+    each call returns its own length; the output is the whole-stream result, BLOCK - 1 late."""
+    sizes = [int(s) for s in np.random.default_rng(163).integers(1, 380, size=90)]
     total = sum(sizes)
     mic, ref = _echo_pair(seconds=(total + 1600) / 16000.0)
-    assert len(mic) >= total
-    canceller = Aec3Canceller()
-    rec = _RecordingAEC3(canceller._impl)
-    canceller._impl = rec
+    mic, ref = mic[:total], ref[:total]
+    whole = total // 160 * 160
+    canceller, reference = Aec3Canceller(), Aec3Canceller(claim=False)
+    rec = canceller._impl = _RecordingAEC3(canceller._impl)
     try:
-        i = 0
+        pieces, i = [], 0
         for n in sizes:
-            before = len(rec.fed)
-            piece = canceller.process(mic[i:i + n], ref[i:i + n])
-            assert piece.size == n  # the exact-length contract: a chunk owes its caller its length
-            fed = rec.fed[before:]
-            padded = -(-n // 160) * 160  # the whole 10 ms frames this chunk is cut into
-            assert len(fed) == padded // 160
-            mic_fed = np.concatenate([f[0] for f in fed])
-            ref_fed = np.concatenate([f[1] for f in fed])
-            # This chunk's samples reached AEC3 exactly once, in order...
-            assert np.array_equal(mic_fed[:n], mic[i:i + n])
-            assert np.array_equal(ref_fed[:n], ref[i:i + n])
-            # ...and the frame padding is silence on both streams: no echo in it to learn from.
-            assert mic_fed.size == padded and np.all(mic_fed[n:] == 0.0)
-            assert ref_fed.size == padded and np.all(ref_fed[n:] == 0.0)
+            pieces.append(canceller.process(mic[i:i + n], ref[i:i + n]))
+            assert pieces[-1].size == n
             i += n
-        # The issue's "AEC3 can pass everything through" can no longer happen: the frames ran.
-        assert canceller.frames_processed > 0
+        expected = reference.process(mic[:whole], ref[:whole])
     finally:
         canceller.close()
+        reference.close()
+    assert np.array_equal(np.concatenate([f[0] for f in rec.fed]), mic[:whole])
+    assert np.array_equal(np.concatenate([f[1] for f in rec.fed]), ref[:whole])
+    tail = slice(16000 // 2, whole)  # past the point where the delay settled
+    late = np.concatenate(pieces)[159:]
+    n = min(late.size, whole)
+    assert np.array_equal(late[tail.start:n], expected[tail.start:n])
+
+
+@needs_aec3
+@pytest.mark.parametrize("size", [37, 100, 250])
+def test_issue_163_odd_chunks_cancel_as_well_as_whole_frames(size):
+    """Zero-padding each remainder left 0.4 dB at 37-sample chunks and 8 dB at 100."""
+    mic, ref = _echo_pair(seconds=4.0)
+
+    def cancelled(step):
+        canceller = Aec3Canceller()
+        try:
+            out = np.concatenate([canceller.process(mic[i:i + step], ref[i:i + step])
+                                  for i in range(0, len(mic), step)])
+        finally:
+            canceller.close()
+        half = len(mic) // 2
+        return anc.erle_db(mic[half:], out[half:])
+
+    assert cancelled(size) > cancelled(320) - 1.0
 
 
 @needs_aec3
