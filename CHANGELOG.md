@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Again" repeats only small, harmless steps: volume, next or previous track, zoom, turning the cube and scrolling. It no longer runs a deletion, an order, a sent message or a failed command a second time, and never reaches back past another request (#191).
 - Echo cancelling keeps working when the microphone delivers odd-sized chunks: a partial frame now waits for the next chunk instead of being padded with silence (#163).
 - "Tell him ..." said to someone else during the follow-up window is no longer taken as a request to Voxa.
 - Keep the face, status and listening timer in sync after silent actions. Starting media no longer advertises a wake-free follow-up.
