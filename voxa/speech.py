@@ -123,6 +123,47 @@ def duck_envelope(n_frames: int, frame_ms: float, *, duck_gain: float = DUCK_GAI
     return gains
 
 
+def _add_own_gain(playbin: Any) -> None:
+    """Give a playbin a gain of its own for :meth:`SpeechService.duck`.
+
+    Its ``volume`` property is not one: the playbin passes it on to the sound server, which
+    remembers it for the application. A reply that was stopped while ducked then left every later
+    reply, also after a restart, 12 dB down (issue #187).
+    """
+    gain = Gst.ElementFactory.make("volume")
+    if gain is not None:
+        playbin.set_property("audio-filter", gain)
+
+
+def _own_gain(pipeline: Any) -> Any | None:
+    """The element :func:`_add_own_gain` gave this pipeline, if it has one."""
+    if pipeline is None or pipeline.find_property("audio-filter") is None:
+        return None
+    return pipeline.get_property("audio-filter")
+
+
+def _forget_stored_duck(pipeline: Any) -> bool:
+    """Undo the volume that versions up to 0.1.14 left in the sound server (issue #187).
+
+    Only a stream at exactly the ducked volume is put back to full. The user's own setting in a
+    mixer is something else: even 63 % there, the nearest step, is a different number.
+    """
+    try:
+        sinks = pipeline.iterate_recurse()
+        while True:
+            step, element = sinks.next()
+            if step != Gst.IteratorResult.OK:
+                break
+            if element.get_factory() is None or element.get_factory().get_name() != "pulsesink":
+                continue
+            if abs(element.get_property("volume") - DUCK_GAIN) < 0.0002:
+                element.set_property("volume", 1.0)
+                LOGGER.info("restored the stream volume an interrupted reply had left lowered")
+    except Exception:  # noqa: BLE001 - playback matters more than its volume
+        LOGGER.debug("could not check the stored stream volume", exc_info=True)
+    return False
+
+
 FEMALE_VOICES = frozenset({
     "ar-SA-ZariyahNeural", "de-DE-KatjaNeural", "en-GB-SoniaNeural", "en-IE-EmilyNeural", "en-IN-NeerjaNeural",
     "en-NG-EzinneNeural", "en-US-AriaNeural", "en-US-JennyNeural", "es-MX-DaliaNeural", "fr-FR-DeniseNeural",
@@ -1216,8 +1257,8 @@ class SpeechService:
         self.tap: dict[str, Any] = {}
         self._generation: str | None = None
         self._generation_counter = 0
-        # Roadmap task 8: True while this service's OWN stream is ducked for a suspect overlap.
-        self._ducked = False
+        # Roadmap task 8: the stream of this service that is ducked for a suspect overlap.
+        self._ducked_stream: Any | None = None
         # Task vxr1 (issue #72): the echo pilot's own pipeline while its chirp is still playing.
         # A reply that starts cancels it (stop() -> _cancel_pilot) so the reply always gets the
         # output; a stuck pilot never outlives the conversation the way rc4's did.
@@ -2458,6 +2499,7 @@ class SpeechService:
             self._emit_error_for("GStreamer playback is unavailable.", cancel_event)
             return False
         pipeline.set_property("uri", Path(path).as_uri())
+        _add_own_gain(pipeline)
         self._tag_stream(pipeline)
         self._open_generation("tts-file")
         self._attach_reference_tap(pipeline, "tts-file")
@@ -2510,6 +2552,9 @@ class SpeechService:
             return False
         self._started_emitted = True
         self._started_at = time.monotonic()
+        if self.pipeline is not None and GLib is not None:
+            # The sound server has the stream, and its remembered volume, a moment after the start.
+            GLib.timeout_add(400, _forget_stored_duck, self.pipeline)
         if self._on_started is not None:
             self._on_started()
         return False
@@ -2576,36 +2621,32 @@ class SpeechService:
     def duck(self, amount_db: float = DUCK_DB) -> bool:
         """Duck ONLY this service's own playback by ``amount_db`` (roadmap task 8).
 
-        A suspect overlap lowers Voxa's stream (never the system volume, never another app's audio):
-        the playbin's own ``volume`` is the app's stream, so lowering it is the handoff's "duck her
-        stream, keep the audio pinned", not a global mute. ``resume`` undoes it. Both are no-ops when
-        no GStreamer pipeline is playing; the return says whether the stream was actually lowered.
+        A suspect overlap lowers Voxa's stream (never the system volume, never another app's audio)
+        at the gain element of :func:`_own_gain`. ``resume`` undoes it, and so does the end of the
+        stream: the next one starts at full volume (issue #187). The return says whether the stream
+        was lowered. Only replies played from a file have the element; the others are not ducked.
         """
-        if Gst is None or self.pipeline is None:
+        pipeline = self.pipeline
+        gain = _own_gain(pipeline)
+        if gain is None:
             return False
-        try:
-            # playbin3 exposes ``volume``; playbin2 too. The property is the app's own stream gain.
-            self.pipeline.set_property("volume", 10.0 ** (-abs(amount_db) / 20.0))
-            self._ducked = True
-            return True
-        except Exception:  # noqa: BLE001 - a duck that cannot be set must never break playback
-            return False
+        gain.set_property("volume", 10.0 ** (-abs(amount_db) / 20.0))
+        self._ducked_stream = pipeline
+        return True
 
     def resume(self) -> bool:
         """Restore the duck applied by :meth:`duck`: this stream back to unity gain."""
-        if Gst is None or self.pipeline is None or not getattr(self, "_ducked", False):
+        if not self.ducked:
             return False
-        try:
-            self.pipeline.set_property("volume", 1.0)
-            self._ducked = False
-            return True
-        except Exception:  # noqa: BLE001 - the restore must never break playback
-            return False
+        _own_gain(self.pipeline).set_property("volume", 1.0)
+        self._ducked_stream = None
+        return True
 
     @property
     def ducked(self) -> bool:
-        return bool(getattr(self, "_ducked", False))
-
+        """Whether the stream playing now is ducked; a duck never outlives its stream."""
+        stream = getattr(self, "_ducked_stream", None)
+        return stream is not None and stream is self.pipeline
 
     def _close_generation(self, reason: str) -> None:
         """Tell the timeline this utterance is over: heard up to the play position, cancelled after.

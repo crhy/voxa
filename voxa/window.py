@@ -3265,6 +3265,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         bench drives with the same inputs; this method supplies the live state and performs
         the effects.
         """
+        self._turn.release_overdue(self.speech)
         now = time.monotonic()
         dt_ms = (now - self._barge_sample_at) * 1000.0 if self._barge_sample_at else 50.0
         self._barge_sample_at = now

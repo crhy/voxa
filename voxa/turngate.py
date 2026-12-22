@@ -15,6 +15,7 @@ volume is never touched - ``duck``/``resume`` act on the caller-supplied stream 
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 from typing import Protocol
 
@@ -48,6 +49,10 @@ class OwnStream(Protocol):
     def stop(self) -> None: ...
 
 
+#: The longest her voice stays lowered without a new sign of a second speaker.
+DUCK_MAX_S = 3.0
+
+
 class LiveTurnDirector:
     """One reply's explicit turn states and its own-stream duck, driven by the hearing pipeline.
 
@@ -62,6 +67,7 @@ class LiveTurnDirector:
         self.machine = machine if machine is not None else TurnStateMachine()
         self.duck_position: float | None = None
         self.ducked = False
+        self._suspect_at = 0.0
         self._spoke_a_word = False  # has at least one reply word been audible (for reject timing)
 
     # -- reply context (handoff 6.5:235: a short "yes" can be an ANSWER) --------------------
@@ -85,11 +91,22 @@ class LiveTurnDirector:
         """
         if self.machine.user_onset() != DECISION_SUSPECT:
             return False
+        self._suspect_at = time.monotonic()
         if self.ducked:
             return False
         self.duck_position = stream.position()
         self.ducked = bool(stream.duck(12.0))
         return self.ducked
+
+    def release_overdue(self, stream: OwnStream) -> bool:
+        """End a duck nobody decided: neither a word nor a measured echo came for DUCK_MAX_S.
+
+        A frame the gate cannot measure decides nothing, so without a limit a run of them kept her
+        quiet for the rest of the reply (issue #187).
+        """
+        if not self.ducked or time.monotonic() - self._suspect_at < DUCK_MAX_S:
+            return False
+        return self.reject(stream)
 
     # -- rows 3/4: CONFIRM yields, REJECT resumes, SUSPECT holds ----------------------------
     def confirm(self, stream: OwnStream, *, heard: str, gated_speech_ms: float = 0.0,
