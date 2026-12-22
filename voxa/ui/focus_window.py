@@ -129,7 +129,8 @@ class FocusWindow(Gtk.Window):
             except Exception:
                 monitor = (0, 0, 1920, 1080)
         width = FACE_SIZE + 2 * PADDING
-        self._position = x11hints.corner_position(monitor, (width, FACE_SIZE))
+        x, y = x11hints.corner_position(monitor, (width, FACE_SIZE))
+        self._position = (max(monitor[0], x - FACE_SIZE), y)  # one face left of the corner, which stays free (#211)
         if self._xid == 0 and overlay_supported():
             try:
                 self.realize()
