@@ -24,15 +24,15 @@ def _freeze_clock(monkeypatch) -> None:
 
 
 class _NullStore:
-    def add(self, reminder) -> None:
+    def add(self, reminder, *, instead_of=None) -> None:
         pass
 
-    def remove(self, reminder_id: str) -> None:
-        pass
+    def remove_where(self, picked) -> int:
+        return 0
 
 
-def _ids(tmp_path) -> set[str]:
-    return {reminder.id for reminder in ReminderStore(tmp_path / "r.json").upcoming()}
+def _dues(tmp_path) -> set[_dt.datetime]:
+    return {reminder.due for reminder in ReminderStore(tmp_path / "r.json").upcoming()}
 
 
 def test_calendar_move_phrases_route() -> None:
@@ -84,7 +84,7 @@ def test_move_handler_moves_the_reminder(monkeypatch, tmp_path) -> None:
     _calendar_add_handler({"title": "the dentist", "when": "tomorrow at 3 pm"})
     assert store["content"] == "- 2026-10-11 12:00 | Lunch with Sam\n- 2026-10-11 15:00 | The dentist\n"
     old_due = _dt.datetime(2026, 10, 11, 14, 45)
-    assert f"cal{int(old_due.timestamp())}" in _ids(tmp_path)
+    assert old_due in _dues(tmp_path)
 
     moved = _calendar_move_handler({"title": "dentist", "when": "thursday at 4 pm"})
     assert moved.ok
@@ -94,10 +94,7 @@ def test_move_handler_moves_the_reminder(monkeypatch, tmp_path) -> None:
     )
     assert store["content"] == "- 2026-10-11 12:00 | Lunch with Sam\n- 2026-10-15 16:00 | The dentist\n"
     new_due = _dt.datetime(2026, 10, 15, 15, 45)
-    assert _ids(tmp_path) == {
-        f"cal{int(_dt.datetime(2026, 10, 11, 11, 45).timestamp())}",
-        f"cal{int(new_due.timestamp())}",
-    }
+    assert _dues(tmp_path) == {_dt.datetime(2026, 10, 11, 11, 45), new_due}
     assert ReminderStore(tmp_path / "r.json").upcoming()[1].text == "The dentist is in 15 minutes"
 
 

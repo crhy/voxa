@@ -6,7 +6,7 @@ import datetime as _dt
 
 from voxa.agent.calendar_local import add_weekly, conflicts, entries_on, weekly_entries
 from voxa.agent.intents import ToolCall, route
-from voxa.agent.reminders import Reminder, ReminderStore
+from voxa.agent.reminders import ReminderStore
 from voxa.agent.tools.calendar_local import (
     _calendar_add_handler,
     _calendar_add_weekly_handler,
@@ -102,10 +102,8 @@ def test_add_reminder_and_cancel_removes_it(monkeypatch, tmp_path) -> None:
     added = _calendar_add_handler({"title": "lunch with Sam", "when": "tomorrow at noon"})
     assert added.ok and "I'll remind you 15 minutes before." in added.speech
     due = _dt.datetime(2026, 10, 11, 11, 45)
-    reminder_id = f"cal{int(due.timestamp())}"
-    assert ReminderStore(tmp_path / "r.json").upcoming() == [
-        Reminder(id=reminder_id, due=due, text="lunch with Sam is in 15 minutes", kind="reminder")
-    ]
+    (saved,) = ReminderStore(tmp_path / "r.json").upcoming()
+    assert (saved.due, saved.text, saved.kind) == (due, "lunch with Sam is in 15 minutes", "reminder")
 
     cancelled = _calendar_cancel_handler({"title": "lunch with Sam"})
     assert cancelled.ok

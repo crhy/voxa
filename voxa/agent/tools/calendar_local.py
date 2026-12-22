@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
 from voxa import simulation
@@ -30,7 +32,7 @@ from voxa.agent.dates import WEEKDAY_NAMES, WEEKDAYS
 from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore
+from voxa.agent.reminders import Reminder, ReminderSaveError, ReminderStore, new_reminder_id
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -136,6 +138,29 @@ def _when_phrase(day: date, time: tuple[int, int] | None, today: date) -> str:
     return word
 
 
+def _is_reminder_for(title: str, due: datetime) -> Callable[[Reminder], bool]:
+    """Whether a reminder belongs to this event. Two events may start at the same time (#190)."""
+    text = f"{title} is in 15 minutes".casefold()
+    return lambda r: r.id.startswith("cal") and r.due == due and r.text.casefold() == text
+
+
+def _remind_before(title: str, due: datetime) -> str:
+    """Remind of the event at ``due``; what to say about it."""
+    try:
+        ReminderStore().add(
+            Reminder(id=new_reminder_id("cal", due), due=due, text=f"{title} is in 15 minutes", kind="reminder"),
+            instead_of=_is_reminder_for(title, due),
+        )
+    except ReminderSaveError:
+        return " I couldn't save a reminder for it."
+    return " I'll remind you 15 minutes before."
+
+
+def _forget_reminder(title: str, due: datetime) -> None:
+    with contextlib.suppress(ReminderSaveError):  # logged; the calendar itself is already changed
+        ReminderStore().remove_where(_is_reminder_for(title, due))
+
+
 def _calendar_add_handler(args: dict[str, str]) -> ToolResult:
     title = args["title"].strip()
     if not title:
@@ -162,10 +187,7 @@ def _calendar_add_handler(args: dict[str, str]) -> ToolResult:
     if time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
         if due > datetime.now():
-            ReminderStore().add(
-                Reminder(id=f"cal{int(due.timestamp())}", due=due, text=f"{title} is in 15 minutes", kind="reminder")
-            )
-            speech += " I'll remind you 15 minutes before."
+            speech += _remind_before(title, due)
     return ToolResult.success(speech)
 
 
@@ -245,7 +267,7 @@ def _calendar_cancel_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(REACH_ERROR)
     if day and time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
-        ReminderStore().remove(f"cal{int(due.timestamp())}")
+        _forget_reminder(removed, due)
     return ToolResult.success(f"I took {removed} off your calendar.")
 
 
@@ -270,7 +292,7 @@ def _calendar_move_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(REACH_ERROR)
     if old_day and old_time:
         old_due = datetime(old_day.year, old_day.month, old_day.day, old_time[0], old_time[1]) - timedelta(minutes=15)
-        ReminderStore().remove(f"cal{int(old_due.timestamp())}")
+        _forget_reminder(moved, old_due)
     if old_day:
         speech = f"I moved {moved} from {_when_phrase(old_day, old_time, today)} to {_when_phrase(day, time, today)}."
     else:
@@ -285,10 +307,7 @@ def _calendar_move_handler(args: dict[str, str]) -> ToolResult:
     if time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
         if due > datetime.now():
-            ReminderStore().add(
-                Reminder(id=f"cal{int(due.timestamp())}", due=due, text=f"{moved} is in 15 minutes", kind="reminder")
-            )
-            speech += " I'll remind you 15 minutes before."
+            speech += _remind_before(moved, due)
     return ToolResult.success(speech)
 
 
