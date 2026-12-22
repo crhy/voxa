@@ -3,10 +3,10 @@
 tests/test_agent_reminders.py, tests/test_agent_tools_reminders.py and
 tests/test_reminders_bare_duration.py drive the *spoken* helpers of this module
 (``parse_when``, ``reminder_phrase``, ``timer_phrase`` and the add/remove/due/
-upcoming methods) and never name these six internals. At this tip
+upcoming methods) and never name these internals. At this tip
 (``strata/f599-voxa-suggest-coaching-helpers-guard``, the guard-chain tip this
 task resets onto) every ``git grep -cw <name> -- tests`` is EMPTY for
-``_duration_seconds``, ``focus_phrase``, ``ReminderStore._mtime``, ``_refresh``,
+``_duration_seconds``, ``focus_phrase``, ``_refresh``,
 ``_load`` and ``_save``. reminders.py is pure stdlib + voxa.agent.actionlog: no
 GTK, no audio, no network, no host - so it imports offline and the store is fed
 an explicit tmp_path (``default_path()`` is never touched).
@@ -18,10 +18,9 @@ a unit (both -> 3600), ``_load`` silently skipping bad entries (KeyError on a
 missing "id", TypeError on a bare int, ValueError on a bad "due"), a missing
 "kind" defaulting to "reminder", ``_save`` writing due with
 ``isoformat(timespec="seconds")`` and ``ensure_ascii=False`` (non-ASCII text kept
-literal), ``_refresh`` reloading only when the file's mtime CHANGED (a rewrite
-with the same mtime keeps stale items), and ``_save`` swallowing the OSError of a
-read-only parent dir (logs "could not write reminders", creates nothing, and
-still updates ``_seen_mtime``). These are not new expectations.
+literal). Issue #190 replaced three of the measured quirks: a rewrite with the same
+mtime is now seen, a save that fails is reported instead of swallowed, and there is
+no ``_mtime`` any more.
 """
 
 from __future__ import annotations
@@ -33,7 +32,13 @@ from datetime import datetime
 
 import pytest
 
-from voxa.agent.reminders import Reminder, ReminderStore, _duration_seconds, focus_phrase
+from voxa.agent.reminders import (
+    Reminder,
+    ReminderSaveError,
+    ReminderStore,
+    _duration_seconds,
+    focus_phrase,
+)
 
 # --- _duration_seconds ------------------------------------------------------
 
@@ -74,14 +79,6 @@ def test_focus_phrase_with_text():
 
 def test_focus_phrase_with_blank_text():
     assert focus_phrase("  ") == "Your focus time is over. Well done."
-
-
-# --- ReminderStore._mtime ---------------------------------------------------
-
-
-def test_mtime_missing_file_is_zero(tmp_path):
-    store = ReminderStore(tmp_path / "absent.json")
-    assert store._mtime() == 0.0
 
 
 # --- ReminderStore._load ----------------------------------------------------
@@ -167,22 +164,18 @@ def test_save_keeps_non_ascii_text_literal(tmp_path):
     assert "\\u" not in raw  # ensure_ascii=False: no \uXXXX escapes
 
 
-def test_save_swallows_oserror_on_read_only_parent(tmp_path, caplog):
+def test_a_save_into_a_read_only_parent_is_reported(tmp_path, caplog):
     parent = tmp_path / "ro"
     parent.mkdir()
     parent.chmod(0o500)  # r-x: creating a new file in it raises PermissionError
     try:
         path = parent / "reminders.json"
         store = ReminderStore(path)
-        store._items["x"] = Reminder(id="x", due=datetime(2026, 1, 1, 10), text="t")
-        store._seen_mtime = 99999.0  # stale sentinel to prove the tail line runs
-        with caplog.at_level(logging.WARNING, logger="voxa.agent.reminders"):
-            store._save()  # must not raise
-        assert any("could not write reminders" in rec.getMessage() for rec in caplog.records)
+        with caplog.at_level(logging.WARNING, logger="voxa.agent.reminders"), pytest.raises(ReminderSaveError):
+            store.add(Reminder(id="x", due=datetime(2026, 1, 1, 10), text="t"))
+        assert any("could not save reminders" in rec.getMessage() for rec in caplog.records)
         assert not path.exists()  # nothing was created
-        # _save's tail still ran: _seen_mtime was reset to the current _mtime() (0.0,
-        # the file is missing) rather than being left at the sentinel.
-        assert store._seen_mtime == 0.0 == store._mtime()
+        assert store.upcoming() == []  # and nothing pretends to be saved
     finally:
         parent.chmod(0o700)  # restore so tmp_path cleanup can remove it
 
@@ -201,20 +194,16 @@ def test_refresh_picks_up_a_write_from_another_store(tmp_path):
     assert [r.text for r in window.upcoming()] == ["stretch"]
 
 
-def test_refresh_keeps_stale_items_when_mtime_unchanged(tmp_path):
+def test_refresh_sees_another_store_even_when_the_mtime_is_the_same(tmp_path):
     path = tmp_path / "stale.json"
     window = ReminderStore(path)
     window.add(Reminder(id="a", due=datetime(2026, 1, 1, 10), text="a"))
-    # Freeze the mtime the window has already seen.
     os.utime(path, (1000, 1000))
-    window._seen_mtime = 1000.0
-    # Another store rewrites the file with different content ...
-    ReminderStore(path).add(Reminder(id="b", due=datetime(2026, 1, 2, 10), text="b"))
-    # ... but the mtime is put back to the value the window already saw.
-    os.utime(path, (1000, 1000))
-    window._refresh()
-    # _refresh reloads only on a changed mtime, so the stale 'a' is kept and 'b' ignored.
     assert [r.id for r in window.upcoming()] == ["a"]
+    # Two saves within one tick of a coarse file system clock.
+    ReminderStore(path).add(Reminder(id="b", due=datetime(2026, 1, 2, 10), text="b"))
+    os.utime(path, (1000, 1000))
+    assert [r.id for r in window.upcoming()] == ["a", "b"]
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -15,7 +15,7 @@ from voxa.agent import bills
 from voxa.agent.expenses import entries
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore
+from voxa.agent.reminders import Reminder, ReminderSaveError, ReminderStore
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import expenses as expense_files
 
@@ -71,14 +71,17 @@ def _bills_remind_handler(args: dict[str, str]) -> ToolResult:
         if reminder_id in waiting:
             continue  # already waiting for this bill
         due = datetime.combine(sub.next_due, time(BILL_HOUR, 0))
-        store.add(
-            Reminder(
-                id=reminder_id,
-                due=due,
-                text=f"your {sub.label.lower()} bill is due",
-                kind=BILL_KIND,
+        try:
+            store.add(
+                Reminder(
+                    id=reminder_id,
+                    due=due,
+                    text=f"your {sub.label.lower()} bill is due",
+                    kind=BILL_KIND,
+                )
             )
-        )
+        except ReminderSaveError as exc:
+            return ToolResult.failure("I couldn't save those reminders. Ask me again to retry.", detail=str(exc))
         waiting.add(reminder_id)
         added += 1
     if not added:

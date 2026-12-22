@@ -5,12 +5,23 @@ from datetime import datetime
 
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore, parse_when, timer_phrase
+from voxa.agent.reminders import (
+    Reminder,
+    ReminderSaveError,
+    ReminderStore,
+    new_reminder_id,
+    parse_when,
+    timer_phrase,
+)
 from voxa.agent.result import ToolResult
 
 
 def _fmt_time(due: datetime) -> str:
     return due.strftime("%I:%M %p").lstrip("0")
+
+
+def _not_saved(what: str, exc: ReminderSaveError) -> ToolResult:
+    return ToolResult.failure(f"I couldn't {what}. Ask me again to retry.", detail=str(exc))
 
 
 def _set_timer_handler(args: dict[str, str]) -> ToolResult:
@@ -19,7 +30,10 @@ def _set_timer_handler(args: dict[str, str]) -> ToolResult:
     due = parse_when(f"in {duration}", now)
     if due is None:
         return ToolResult.failure("I couldn't understand that duration.")
-    ReminderStore().add(Reminder(id=f"t{int(due.timestamp())}", due=due, text=duration, kind="timer"))
+    try:
+        ReminderStore().add(Reminder(id=new_reminder_id("t", due), due=due, text=duration, kind="timer"))
+    except ReminderSaveError as exc:
+        return _not_saved("save that timer", exc)
     return ToolResult.success(f"Timer set for {duration}.", detail=due.isoformat(timespec="seconds"))
 
 
@@ -29,7 +43,10 @@ def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     due = parse_when(when, now)
     if due is None:
         return ToolResult.failure("I couldn't understand that time.")
-    ReminderStore().add(Reminder(id=f"r{int(due.timestamp())}", due=due, text=text, kind="reminder"))
+    try:
+        ReminderStore().add(Reminder(id=new_reminder_id("r", due), due=due, text=text, kind="reminder"))
+    except ReminderSaveError as exc:
+        return _not_saved("save that reminder", exc)
     return ToolResult.success(f"I'll remind you at {_fmt_time(due)} to {text}.", detail=due.isoformat(timespec="seconds"))
 
 
@@ -46,13 +63,13 @@ def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
 
 
 def _cancel_reminders_handler(args: dict[str, str]) -> ToolResult:
-    store = ReminderStore()
-    items = store.upcoming()
-    if not items:
+    try:
+        count = ReminderStore().remove_where(lambda _: True)
+    except ReminderSaveError as exc:
+        return _not_saved("cancel your reminders", exc)
+    if not count:
         return ToolResult.success("There was nothing to cancel.")
-    for item in items:
-        store.remove(item.id)
-    return ToolResult.success(f"Cancelled {len(items)} reminders.")
+    return ToolResult.success(f"Cancelled {count} reminders.")
 
 
 def _focus_start_handler(args: dict[str, str]) -> ToolResult:
@@ -62,11 +79,13 @@ def _focus_start_handler(args: dict[str, str]) -> ToolResult:
     due = parse_when(f"in {duration}", now)
     if due is None:
         return ToolResult.failure("I couldn't understand that duration.")
-    store = ReminderStore()
-    for item in store.upcoming():
-        if item.kind == "focus":
-            store.remove(item.id)
-    store.add(Reminder(id=f"f{int(due.timestamp())}", due=due, text=what, kind="focus"))
+    try:
+        ReminderStore().add(
+            Reminder(id=new_reminder_id("f", due), due=due, text=what, kind="focus"),
+            instead_of=lambda r: r.kind == "focus",
+        )
+    except ReminderSaveError as exc:
+        return _not_saved("save that focus session", exc)
     suffix = f" for {what}" if what else ""
     return ToolResult.success(
         f"Focus time started: {duration}{suffix}. I'll tell you when it's over.",
@@ -86,12 +105,12 @@ def _focus_status_handler(args: dict[str, str]) -> ToolResult:
 
 
 def _focus_stop_handler(args: dict[str, str]) -> ToolResult:
-    store = ReminderStore()
-    focus = [r for r in store.upcoming() if r.kind == "focus"]
-    if not focus:
+    try:
+        count = ReminderStore().remove_where(lambda r: r.kind == "focus")
+    except ReminderSaveError as exc:
+        return _not_saved("end that focus session", exc)
+    if not count:
         return ToolResult.success("You are not in a focus session.")
-    for item in focus:
-        store.remove(item.id)
     return ToolResult.success("Focus time ended.")
 
 
