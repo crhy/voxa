@@ -1,5 +1,9 @@
 # Voxa changelog
 
+## Unreleased
+
+- After Voxa replies, a quick follow-up no longer inherits the previous command. Reuse the full transcription so ordinary follow-ups avoid up to two extra Whisper passes.
+
 ## 0.1.14 — 2026-12-21
 
 - Publish the conversational follow-up improvements and the website microphone icon through the Voxa Flatpak update channel.
