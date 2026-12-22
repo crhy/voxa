@@ -7,7 +7,7 @@ from voxa.ui.avatars import describe_characters, find_character
 
 ROUTE_CASES = [
     ("clean up that text", ("cleanup_text", {})),
-    ("fix that document", ("cleanup_text", {})),
+    ("fix that document", ("cleanup_text", {"scope": "document"})),
     ("make it full screen", ("maximize_app", {"name": ""})),
     ("fullscreen", ("maximize_app", {"name": ""})),
     ("minimize yourself", ("minimize_self", {})),

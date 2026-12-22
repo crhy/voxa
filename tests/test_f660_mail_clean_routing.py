@@ -18,7 +18,7 @@ def test_spoken_clean_verbs_route_to_mail_clean():
 
 def test_mail_and_cleanup_routing_unchanged():
     keeps = [
-        ("clean up my email", ToolCall("cleanup_text", {})),
+        ("clean up my email", ToolCall("cleanup_text", {"scope": "document"})),
         ("clean up this selection", ToolCall("cleanup_text", {})),
         ("fix the paragraph", ToolCall("cleanup_text", {})),
         ("clean this up", ToolCall("cleanup_text", {})),

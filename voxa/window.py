@@ -189,6 +189,7 @@ from .transcription import WhisperService  # noqa: E402
 from .turngate import LiveTurnDirector  # noqa: E402
 from .ui import clipboard  # noqa: E402
 from .ui.avatars import get_avatar  # noqa: E402
+from .ui.edit_review import show_edit_review  # noqa: E402
 from .ui.focus_window import overlay_supported  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.legacy_view import LegacyCallbacks, LegacyView  # noqa: E402
@@ -657,6 +658,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         anc.get_echo_mode = lambda: getattr(self.settings, "echo_mode", "voxa")
         anc.set_echo_mode = self._save_echo_mode
         textedit.write_clipboard = clipboard.write_text
+        textedit.show_review = lambda text: idle(show_edit_review, self, text)
         # Every command Voxa hears is logged here, so we can see what works.
         self.action_log = ActionLog()
         # True once a tool or app has run for the request being answered; the

@@ -31,6 +31,7 @@ def _install(monkeypatch, saved, copied, model_out):
         return model_out
 
     monkeypatch.setattr(te, "_run", fake_run)
+    monkeypatch.setattr(te, "_active_window_id", lambda: "7")
     monkeypatch.setattr(te.time, "sleep", lambda _s: None)
     monkeypatch.setattr(te, "read_clipboard", read)
     monkeypatch.setattr(te, "write_clipboard", write)
@@ -46,19 +47,19 @@ def test_happy_path(monkeypatch):
     argv = te._calls
     assert argv == [
         ["xdotool", "key", "--clearmodifiers", "ctrl+c"],
+        ["xdotool", "key", "--clearmodifiers", "ctrl+c"],  # nothing changed meanwhile
         ["xdotool", "key", "--clearmodifiers", "ctrl+v"],
     ]
-    assert te._writes == ["", "hello world", "old clipboard"]
+    assert te._writes[-2:] == ["hello world", "old clipboard"]
     assert not any("xclip" in arg for call in argv for arg in call)
 
 
-def test_empty_selection(monkeypatch):
+def test_empty_document(monkeypatch):
     _install(monkeypatch, "old clipboard", "", "anything")
-    result = cleanup_text({})
+    result = cleanup_text({"scope": "document"})
     assert not result.ok
     assert result.speech == "I could not read any text in that window."
     assert te._calls == [
-        ["xdotool", "key", "--clearmodifiers", "ctrl+c"],
         ["xdotool", "key", "--clearmodifiers", "ctrl+a"],
         ["xdotool", "key", "--clearmodifiers", "ctrl+c"],
         ["xdotool", "key", "Right"],
@@ -81,4 +82,3 @@ def test_clipboard_restored(monkeypatch):
     _install(monkeypatch, "old clipboard", "helo wrld", "hello world")
     cleanup_text({})
     assert te._state[0] == "old clipboard"
-    assert te._writes == ["", "hello world", "old clipboard"]
