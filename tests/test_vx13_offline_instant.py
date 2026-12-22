@@ -265,8 +265,11 @@ def test_pressing_offline_switches_at_once_and_stops_everything_within_one_secon
 
     # Nothing keeps listening or speaking after OFFLINE shows: the slow stops ran
     # off the main thread, and the microphone confirmation arrives late behind them.
-    assert _wait_for(lambda: not window.audio.is_active, timeout=1.0), "the microphone is still live after 1 s"
-    assert window.speech.stops >= 1, "speech kept playing after OFFLINE"
+    # The worker stops speech just after the microphone. Observe both within the same deadline.
+    assert _wait_for(
+        lambda: not window.audio.is_active and window.speech.stops >= 1,
+        timeout=pressed + 1.0 - time.monotonic(),
+    ), "the microphone or speech is still active 1 s after OFFLINE"
     assert _wait_for(lambda: "microphone off" in window.assistant_model.detail, timeout=1.0)
     assert window.conversation is None and not window.conversation_active
 
