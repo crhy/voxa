@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the face, status and listening timer in sync after silent actions. Starting media no longer advertises a wake-free follow-up.
+
 - After Voxa replies, a quick follow-up no longer inherits the previous command. Reuse the full transcription so ordinary follow-ups avoid up to two extra Whisper passes.
 
 ## 0.1.14 — 2026-12-21

@@ -497,3 +497,43 @@ def test_open_command_launches_the_matching_menu_app_and_confirms(window, monkey
     assert _wait_for(lambda: launched == ["Brutal Chess"])
     assert _wait_for(lambda: window.shell.exchange_panel.answer.get_text() == "Opening Brutal Chess.")
     assert window._get_text(window.response_view) == ""  # the AI was never asked
+
+
+@pytest.mark.parametrize("tool,seconds,expect_followup", [
+    ("type_text", 7, True),
+    ("type_text", 0, False),
+    ("play_music", 7, False),
+])
+def test_silent_tool_followup_matches_face_and_expires(
+    window, monkeypatch, tool, seconds, expect_followup,
+) -> None:
+    from voxa.agent.result import ToolResult
+
+    window.settings.followup_seconds = seconds
+    assert window.assistant.activate()
+    token = window.assistant.token()
+    assert window.assistant.wake(token)
+    assert window.assistant.prompt_accepted(token)
+    window._last_tool_started = tool
+    monkeypatch.setattr(window, "_maybe_suggest", lambda: None)
+    timers = []
+    monkeypatch.setattr(GLib, "timeout_add_seconds", lambda *args: timers.append(args) or 1)
+    window._on_tool_finished(ToolResult.success(""))
+
+    assert window.conversation._followup_open() is expect_followup
+    assert (_state(window) is AssistantState.LISTENING) is expect_followup
+    assert ("follow-up" in window.status_label.get_text()) is expect_followup
+    expiry = [timer for timer in timers if timer[1] == window._follow_up_expired]
+    if expect_followup:
+        assert expiry == [(seconds, window._follow_up_expired, token, window.conversation.followup_deadline)]
+        _, callback, *args = expiry[0]
+        # A late timer from a previous reply in this session must do nothing.
+        assert callback(token, window.conversation.followup_deadline - 1) is False
+        assert window.conversation._followup_open()
+        assert _state(window) is AssistantState.LISTENING
+        assert callback(*args) is False
+        assert not window.conversation._followup_open()
+        assert "follow-up" not in window.status_label.get_text()
+    else:
+        assert not expiry
+    assert _state(window) is AssistantState.READY
