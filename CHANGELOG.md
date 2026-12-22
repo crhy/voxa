@@ -1,5 +1,10 @@
 # Voxa changelog
 
+## 0.1.14 — 2026-12-21
+
+- Publish the conversational follow-up improvements and the website microphone icon through the Voxa Flatpak update channel.
+- Align the packaged Kokoro dependency with the supported Python versions and exercise dictation paste and undo in the desktop tests.
+
 ## 0.1.13 — 2026-12-21
 
 - All voices and previews share one speaking rate, initially 220 words per minute.

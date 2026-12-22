@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.14" date="2026-12-21">
+      <description>
+        <p>This maintenance release brings improved conversational follow-ups, a shared speaking rate, and the microphone icon from voxaai.me to the Flatpak update channel.</p>
+      </description>
+    </release>
     <release version="0.1.13" date="2026-12-21">
       <description>
         <p>Voxa uses the full speech model for follow-up questions and lets you finish a sentence
