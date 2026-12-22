@@ -108,9 +108,16 @@ def test_show_at_corner():
     window.show_at_corner((0, 0, 1920, 1080))
     _pump()
     assert window.get_visible()
-    assert window._position == x11hints.corner_position(
-        (0, 0, 1920, 1080), (FACE_SIZE + 16, FACE_SIZE)
-    )
+    # One face to the left of the corner, so the corner itself stays free (#211).
+    corner_x, corner_y = x11hints.corner_position((0, 0, 1920, 1080), (FACE_SIZE + 16, FACE_SIZE))
+    assert window._position == (corner_x - FACE_SIZE, corner_y)
+    window.destroy()
+
+
+def test_show_at_corner_stays_on_a_narrow_monitor():
+    window = FocusWindow()
+    window.show_at_corner((1920, 0, 300, 400))
+    assert window._position[0] == 1920
     window.destroy()
 
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The pop-over face sits one face width to the left of the screen corner (#211).
 - The website has a favicon, and the README shows the microphone icon (#209, #210).
 - With her AI server missing or broken, Voxa says so at once. Every question took thirty seconds of silence before. After a normal restart of the server she answers a little sooner, too (#250).
 - "What is 5 miles in kilometers?", "How many cups in a liter?", "How many ounces per pound?" and "How tall is 180 centimeters in feet?" are answered at once and exactly. They went to the AI model. She repeats the question in the answer, so you notice if she misheard a number (#249).
