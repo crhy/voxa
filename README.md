@@ -1,7 +1,7 @@
 # Voxa
 
 <p align="center">
-  <img src="docs/branding/logo-metal-dark.png" alt="Voxa app icon" width="200"><br>
+  <img src="icons/io.github.crhy.voxa-512.png" alt="Voxa app icon" width="200"><br>
   <strong>Local-first voice assistant for Linux</strong>
 </p>
 
@@ -11,7 +11,7 @@ Voxa combines on-device speech recognition, selectable local AI backends, spoken
 
 **Website:** [voxaai.me](https://voxaai.me)
 
-![Voxa ready to listen, with Grace as the assistant](docs/screenshots/main-window.png)
+![Voxa ready to listen, with Hiroshi as the assistant](docs/screenshots/voxa-hiroshi.png)
 
 ![Choosing one of Voxa's 22 characters](docs/screenshots/characters.png)
 
