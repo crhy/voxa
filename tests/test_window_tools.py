@@ -321,10 +321,10 @@ def test_open_files_launches_an_app(window, monkeypatch) -> None:
     assert launched == ["Files"]
 
 
-def test_dictation_types_into_the_window_without_the_model(window, monkeypatch) -> None:
+def test_dictation_pastes_into_the_window_without_the_model(window, monkeypatch) -> None:
     typed: list[str] = []
     erased: list[int] = []
-    monkeypatch.setattr(typing_mod, "type_text", lambda text: typed.append(text))
+    monkeypatch.setattr(typing_mod, "paste_dictation", lambda text, **kwargs: typed.append(text))
     monkeypatch.setattr(typing_mod, "erase", lambda count: erased.append(count))
 
     window.ask_ai("start dictating")
@@ -362,10 +362,7 @@ def test_targeted_dictation_focuses_libreoffice_writer_without_waiting(window, m
     assert focused == ["LibreOffice Writer"]
 
 
-def test_going_offline_ends_dictation(window, monkeypatch) -> None:
-    typed: list[str] = []
-    monkeypatch.setattr(typing_mod, "type_text", lambda text: typed.append(text))
-    monkeypatch.setattr(typing_mod, "erase", lambda count: None)
+def test_going_offline_ends_dictation(window) -> None:
     window.ask_ai("dictate")
     assert window._external_dictation
     window.stop_current_work()
