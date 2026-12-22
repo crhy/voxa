@@ -1,5 +1,10 @@
 # Voxa changelog
 
+## Unreleased
+
+- Echo cancelling keeps working when the microphone delivers odd-sized chunks: a partial frame now waits for the next chunk instead of being padded with silence (#163).
+- "Tell him ..." said to someone else during the follow-up window is no longer taken as a request to Voxa.
+
 ## 0.1.14 — 2026-12-21
 
 - Publish the conversational follow-up improvements and the website microphone icon through the Voxa Flatpak update channel.
