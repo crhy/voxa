@@ -639,7 +639,7 @@
             "name": "python3-kokoro-onnx",
             "buildsystem": "simple",
             "build-commands": [
-                "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} \"kokoro-onnx>=0.6,<0.7\" --no-build-isolation"
+                "pip3 install --verbose --exists-action=i --no-index --find-links=\"file://${PWD}\" --prefix=${FLATPAK_DEST} \"kokoro-onnx>=0.6,<0.7; python_version < '3.14'\" --no-build-isolation"
             ],
             "cleanup": [
                 "/lib/debug",
