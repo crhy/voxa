@@ -116,6 +116,7 @@ def test_is_followup_accepts_conversational_request_forms() -> None:
         "explain how that works",
         "describe it",
         "explain that to me",
+        "tell us a story",
     ]:
         assert is_followup(text), text
 
@@ -131,6 +132,9 @@ def test_is_followup_still_rejects_plain_speech() -> None:
         "tell",
         "explain",
         "describe",
+        "tell him I said hello",
+        "tell them dinner is ready",
+        "tell mom I'll call back",
     ]:
         assert not is_followup(text), text
 

@@ -162,7 +162,8 @@ def is_followup(text: str) -> bool:
     if words[0] in _QUESTION_STARTS:
         return True
     if words[0] in _FOLLOWUP_REQUEST_VERBS and len(words) >= 2:
-        return True
+        # "tell him ..." is said to someone else in the room; "tell me/us ..." is said to her.
+        return words[0] != "tell" or words[1] in {"me", "us"} or text.strip().endswith("?")
     if text.strip().endswith("?"):
         return True
     return False
