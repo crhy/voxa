@@ -687,7 +687,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._issue_flow: issueflow.IssueFlow | None = None
         self._mail_flow: mailflow.MailFlow | None = None
         self._save_flow: saveflow.SaveFlow | None = None
-        self._last_tool_call = None
+        self._last_action = repeat.LastAction()
         self._welcome_followup = False
         self._last_dictated = ""
         # The session's confirmed segments (task vrel28, #197): "read that back" speaks
@@ -977,6 +977,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _pause_now(self) -> None:
         """Pause: drop the answer in progress and stop talking, but keep listening for the wake word."""
         self.query_cancel.set()          # a reply still being written must not be spoken after the pause
+        self._last_action.clear()
         self._early = None
         self._follow_up_token = None    # a follow-up window must not survive the pause either
         if self.conversation is not None:
@@ -1089,6 +1090,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if self._query.pending_user_generation is not None:
             self._conversation_history.drop_last()
         self._query.pending_user_generation = None
+        self._last_action.clear()
         self.query_cancel.set()
         self._query_generation += 1
         self._query_task_id = None  # the controller cancels the task itself
@@ -2745,8 +2747,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if call.args.get("action") != "spin":
             compiz.stop_spin()  # any new command ends a spinning cube (it turns back home)
         self._last_tool_started = call.tool
-        if repeat.repeatable(call.tool):
-            self._last_tool_call = call
+        ticket = self._last_action.begin()
+        by_routine = self._routine_active
         self._tool_ran_for_request = True
         self.query_cancel.set()
         self._query_generation += 1
@@ -2782,6 +2784,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
+                if result.ok and not by_routine:
+                    idle(self._last_action.succeeded, ticket, call, acted)
                 idle(guard(self._on_tool_finished), result)
             except ToolError as exc:
                 acted = time.monotonic()
@@ -4043,6 +4047,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._last_request = prompt
         original = prompt
         prompt = hearing.normalize(prompt) or prompt
+        last_action = self._last_action.take(time.monotonic())  # "again" never reaches back past another request
         if self._radio_reply(prompt):
             return
         if self._save_flow is not None:
@@ -4082,10 +4087,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._start_mail_flow(reply_request.who, original, target.address, target.subject)
             return
         if repeat.is_repeat_action(prompt):
-            if self._last_tool_call is None:
-                self._on_tool_finished(ToolResult.failure("There is nothing to do again yet."))
+            if last_action is None:
+                self._on_tool_finished(ToolResult.failure("I'm not sure what to do again. Tell me the whole command."))
             else:
-                self._run_tool(self._last_tool_call, original)
+                self._run_tool(last_action, original)
             return
         if intents.is_start_dictation(prompt):
             self._start_external_dictation(prompt)

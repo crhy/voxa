@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 import voxa
+from voxa.agent import repeat
 from voxa.agent.intent_fallback import (
     DEFAULT_BUDGET_SECONDS,
     handle_miss,
@@ -300,6 +301,7 @@ def _miss_app(tmp_path, monkeypatch, *, ollama_model="", brain_answer=VALID, bra
         _external_dictation=False,
         routine_store=SimpleNamespace(match=lambda prompt: None),
         interpreter_session=SimpleNamespace(active=interpreter_active),
+        _last_action=repeat.LastAction(),
         _interpreter_turn=lambda: None,
         _begin_query=lambda: (7, threading.Event()),
         _conversation_history=FakeHistory(),
