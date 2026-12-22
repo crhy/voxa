@@ -310,22 +310,29 @@ class VoicePipelineMixin:
             else "Ready"
         )
 
-    def _on_conversation_speech_done(self, reply_id: int | None = None) -> bool:
+    def _open_reply_followup(self) -> bool:
+        """Start the same deadline-bound listening window for spoken and silent replies."""
         # Suppress only the immediate follow-up after Voxa starts radio, television or music:
         # its presenter could otherwise be mistaken for the user. An unrelated player that was
         # already running must not silently turn conversational mode off for every ordinary reply.
-        follow_up = self.settings.followup_seconds > 0 and not self._media_just_started
-        if self.conversation is not None and follow_up and not self.assistant.is_paused:
-            # Task vfix1c rule A: the window IS the only wake-word-free acceptance path.
-            # No prompt state is armed; the conversation controller checks each utterance's
-            # speech onset against the window and rejects monologues and narration.
-            self.conversation.open_followup(self.settings.followup_seconds)
-            self._follow_up_token = self.assistant.token()
-            # One length for the whole window: the setting, not a second hard-coded timer.
-            # The deadline rides with the timer so a stale one cannot close a newer window.
-            seconds = max(1, int(round(self.settings.followup_seconds)))
-            GLib.timeout_add_seconds(seconds, self._follow_up_expired, self._follow_up_token,
-                                     self.conversation.followup_deadline)
+        conversation = self.conversation
+        if conversation is None or self.assistant.is_paused or self._media_just_started:
+            return False
+        # A zero duration also clears any earlier follow-up.
+        duration = self.settings.followup_seconds
+        conversation.open_followup(duration)
+        if not conversation._followup_open():
+            self._follow_up_token = None
+            return False
+        # Leave prompt mode unarmed. The controller checks speech onset and
+        # rejects narration. A stale timer cannot close a newer deadline.
+        self._follow_up_token = self.assistant.token()
+        GLib.timeout_add_seconds(max(1, int(round(duration))), self._follow_up_expired,
+                                 self._follow_up_token, conversation.followup_deadline)
+        return True
+
+    def _on_conversation_speech_done(self, reply_id: int | None = None) -> bool:
+        self._open_reply_followup()
         # The window being open means the pipeline IS capturing: the face shows Listening,
         # not a transient Ready that would contradict the open window.
         waiting = self.conversation is not None and (

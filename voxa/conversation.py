@@ -844,6 +844,9 @@ class ConversationController:
         A non-positive ``seconds`` disables the window. The deadline is cleared
         by the first accepted follow-up, by :meth:`stop`, and by dictation mode.
         """
+        # A reply (or explicit close) ends the previous request. Even a very
+        # fast reply must not let the next speaker inherit its wake word.
+        self._recent_wake_turn = None
         self._followup_closed = False
         if seconds <= 0:
             self.followup_deadline = None
@@ -1653,7 +1656,13 @@ class ConversationController:
                 # A destination-qualified dictation request is already
                 # unambiguous. Avoid a second, slower transcription pass so
                 # "Voxa, start dictation in Pluma" reacts like bare dictation.
-                if remainder is None or (remainder and not is_start_dictation(remainder)):
+                # An in-window follow-up already used the full model above.
+                # Re-running wake detection here can transcribe it twice more
+                # and replace a valid question with a wake-biased guess.
+                # A promoted prefix only transcribed the tail, so keep its
+                # existing whole-utterance verification.
+                already_full = followup_capture and not prefixed
+                if not already_full and (remainder is None or (remainder and not is_start_dictation(remainder))):
                     text, remainder = self._refine_wake_utterance(segment, text, remainder)
                     self.last_heard = text
                 if remainder is None:

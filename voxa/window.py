@@ -2879,14 +2879,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 self._toast(speech)
             self._set_status(speech)
         else:
-            # A silent tool (typing into a window, for instance): no speech, no toast,
-            # but the turn is over and the assistant is listening again.
-            if self.assistant.is_active:
-                self.assistant.reply_finished(self.assistant.token())
-            if (self.conversation is not None and not self.assistant.is_paused
-                    and not self._media_just_started):
-                self.conversation.open_followup(self.settings.followup_seconds)
-            if self.conversation_active and self.settings.followup_seconds > 0:
+            # Silent tools finish in THINKING or WORKING. Both must pass
+            # through READY before the assistant can enter LISTENING.
+            token = self.assistant.token()
+            finished = self.assistant.reply_finished(token)
+            if finished and self.conversation_active and self._open_reply_followup():
+                self.assistant.wake(token)
                 self._set_status("Listening for a follow-up…")
             else:
                 self._set_status(self._conversation_idle_status())

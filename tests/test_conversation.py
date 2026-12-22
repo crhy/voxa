@@ -982,3 +982,40 @@ def test_debug_logs_do_not_carry_the_users_raw_words(caplog) -> None:
     assert any("ignored her own words" in m for m in debug)
     assert all(secret not in m for m in debug), "the raw words must not reach the log"
     assert any("sha256:" in m and f"{len(secret)} chars" in m for m in debug)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("and the hallway too", ["and the hallway too"]),
+        ("what about tomorrow", ["what about tomorrow"]),
+        ("nice weather today", []),
+    ],
+)
+@pytest.mark.parametrize("recent_turn", [False, True])
+def test_followup_after_reply_uses_one_pass_and_never_replays_old_command(
+    monkeypatch, text: str, expected: list[str], recent_turn: bool,
+) -> None:
+    wake = HintRecordingTranscriber([])
+    prompt = HintRecordingTranscriber([text] * 3)
+    controller, prompts = _make_recording_controller(wake, prompt)
+    controller._prompt_hint = "Voxa."
+    if recent_turn:
+        controller._recent_wake_turn = ("voxa tell me a story", time.monotonic())
+    controller.open_followup(6.0)
+    audio = iter([b"follow-up"])
+
+    def next_segment(_timeout):
+        segment = next(audio, None)
+        if segment is None:
+            controller.stop_event.set()
+        else:
+            controller._last_segment_onset = controller.followup_started
+        return segment
+
+    monkeypatch.setattr(controller, "_next_segment", next_segment)
+    controller._run()
+    assert prompts == expected
+    assert wake.hints == []
+    assert prompt.hints == ["Voxa."]
+    assert controller._followup_open() == (not expected)
