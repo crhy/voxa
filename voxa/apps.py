@@ -255,7 +255,111 @@ def match_app(query: str, apps: list[DesktopApp]) -> DesktopApp | None:
                         best = (score, app)
             return best[1] if best else None
         return None
-    return None
+        return None
+
+
+_NAME_WORD = re.compile(r"[A-Za-z']+")
+
+
+def correct_names(text: str, names: Sequence[str]) -> str:
+    """Rewrite a near-misheard installed app name in a transcript.
+
+    Sliding windows of one to four words are compared with the sound of each app
+    name, so "space to monitor" becomes "Spaced Monitor" and "each top" becomes
+    "Htop", while ordinary speech ("the base", "play the radio") is left alone.
+    """
+    words = list(_NAME_WORD.finditer(text))
+    if not words or not names:
+        return text
+    candidates: list[tuple[str, int, str]] = []
+    for name in names:
+        parts = _NAME_WORD.findall(name)
+        joined = phonetic_key(name)
+        if name == name.casefold():
+            continue  # all-lowercase .desktop aliases ("dictionary", "start") mis-correct ordinary speech
+        if len(name) >= 4 and 1 <= len(parts) <= 4 and len(joined) >= 4:
+            candidates.append((name, parts, len(parts), joined))
+    if not candidates:
+        return text
+    exact_forms = {name.replace(" ", "").casefold(): name for name, _p, _n, _k in candidates}
+
+    # Whisper sometimes glues a command verb onto an app name ("opendolphin").
+    # Split such tokens when a properly named app sits at their end.
+    splits: list[tuple[int, int, str]] = []
+    for match in _NAME_WORD.finditer(text):
+        word = match.group(0)
+        low = word.casefold()
+        if low in exact_forms:
+            continue
+        best_split: tuple[int, str] | None = None
+        for name, _parts, _nw, _key in candidates:
+            if not name[:1].isupper():
+                continue
+            name0 = name.replace(" ", "").casefold()
+            junk_len = len(low) - len(name0)
+            if not (1 <= junk_len <= 5) or not low.endswith(name0):
+                continue
+            if best_split is None or len(name0) > best_split[0]:
+                best_split = (len(name0), f"{word[: len(word) - len(name0)]} {name}")
+        if best_split is not None:
+            splits.append((match.start(), match.end(), best_split[1]))
+    for start, end, repaired in reversed(splits):
+        text = text[:start] + repaired + text[end:]
+
+    words = list(_NAME_WORD.finditer(text))
+    # A word run already spelled like a known app is correct as it is, and no
+    # wider window ("open Htop") may cover it and steal its words.
+    exact_spans: set[tuple[int, int]] = set()
+    protected: set[int] = set()
+    for length in (4, 3, 2, 1):
+        for start in range(len(words) - length + 1):
+            joined = "".join(w.group(0).casefold() for w in words[start:start + length])
+            if joined in exact_forms:
+                exact_spans.add((start, start + length))
+                protected.update(range(start, start + length))
+    spans: list[tuple[int, int, str]] = []
+    taken: list[int] = []
+    for length in (4, 3, 2, 1):
+        for start in range(len(words) - length + 1):
+            if any(start < end for end in taken):
+                continue
+            window = set(range(start, start + length))
+            if window & protected and (start, start + length) not in exact_spans:
+                continue
+            heard = [words[start + k] for k in range(length)]
+            heard_words = [w.group(0) for w in heard]
+            heard_joined = "".join(w.casefold() for w in heard_words)
+            heard_key = phonetic_key(heard_joined)
+            if len(heard_key) < 4:
+                continue
+            best: tuple[float, str] | None = None
+            for name, parts, name_words, key in candidates:
+                if abs(name_words - length) > 1:
+                    continue
+                if heard_joined == name.replace(" ", "").casefold():
+                    best = None
+                    break
+                name_joined = name.replace(" ", "").casefold()
+                if heard_joined != name_joined and (heard_joined in name_joined or name_joined in heard_joined):
+                    continue  # "dolphin" is not "dolphinemu"
+                if name.lower().startswith("devu") and any(h.lower().startswith("devo") for h in heard_words):
+                    continue  # "Devon" is not "Devuan"
+                if len(parts) == length:
+                    ratios = [SequenceMatcher(None, phonetic_key(h), phonetic_key(p)).ratio()
+                              for h, p in zip(heard_words, parts, strict=False)]
+                    if min(ratios) < 0.6:
+                        continue
+                score = SequenceMatcher(None, heard_key, key).ratio()
+                if length == 1 and len(name_joined) >= 7 and score < 0.90:
+                    continue  # one ordinary word ("start") is not the whole of a long app name
+                if score >= 0.85 and (best is None or score > best[0]):
+                    best = (score, name)
+            if best is not None:
+                spans.append((heard[0].start(), heard[-1].end(), best[1]))
+                taken.append(start + length - 1)
+    for start, end, name in reversed(spans):
+        text = text[:start] + name + text[end:]
+    return text
 
 
 def _host(command: list[str]) -> list[str]:
