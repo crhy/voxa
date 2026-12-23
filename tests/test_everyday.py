@@ -45,10 +45,10 @@ def test_ordinary_talk_stays_talk(said) -> None:
 def test_every_plain_command_is_one_her_rules_know_and_none_does_harm() -> None:
     """A guess may only do what is easily undone: nothing here deletes, sends or buys."""
     registry = default_registry()
-    slots = {"when": "ten minutes", "n": "five", "u": "minutes", "l": "shopping", "s": "on", "k": "place", "r": "dollars", "day": "today"}
+    slots = {"when": "ten minutes", "n": "five", "u": "minutes", "l": "shopping", "s": "on", "k": "place", "day": "today"}
     for _pattern, target in everyday._ASKS:
         if isinstance(target, str):
-            slots["q"] = {"what time is it in {q}": "Tokyo", "exchange rate {q} to {r}": "euros"}.get(target, "jazz")
+            slots["q"] = {"what time is it in {q}": "Tokyo"}.get(target, "jazz")
             command = everyday.re.sub(r"\{(\w+)(?:\|\w*)?\}", lambda slot: slots[slot[1]], target)
             if command.startswith("remind me"):
                 command = "remind me in ten minutes to stretch"

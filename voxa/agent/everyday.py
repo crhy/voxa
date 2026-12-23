@@ -162,8 +162,6 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"(?:where(?:'s| is) (?:the|a)|find me (?:the|a)|i need (?:the|a)|is there an?|how far is the) (?:nearest|closest|nearby|good)? ?(?P<q>pizza|coffee|petrol|gas|pharmacy|atm|supermarket|hospital|restaurant|cafe|bank|bakery|hotel|parking|toilet|bus|train)"
      r"(?P<k>(?: (?:place|station|stop|shop|machine|garage|lot))?)(?: (?:near me|nearby|around here|near here|close by))?", "nearest {q} {k}"),
     (r"(?:get|bring|drive|guide) me to (?P<q>(?:the |my )?(?:airport|station|train station|bus station|hospital|beach|mall|office|city cent(?:er|re)|downtown|centre|center|harbou?r|museum|zoo|stadium|university|school|work|hotel))", "directions to {q}"),
-    (r"(?:what(?:'s| is| are)|how much (?:is|are)) (?:an? |\w+ (?:hundred |thousand )?|\d[\d.,]* )?(?P<q>euros?|dollars?|pounds?|yen|francs?|pesos?|rupees?|kronor|kroner|zloty) (?:worth )?in (?P<r>euros?|dollars?|pounds?|yen|francs?|pesos?|rupees?|kronor|kroner|zloty)",
-     "exchange rate {q} to {r}"),
     (r"(?:where(?:'s| is)|when (?:does|will|is)) my (?:package|parcel|delivery)(?: (?:come|arrive|arriving|coming|get here))?|what orders are arriving soon", "what is arriving this week"),
     (r"what(?:'s| is) for (?:dinner|supper|lunch)(?: tonight| today)?|what (?:should|can|could) (?:i|we) (?:cook|eat|make for dinner|have for dinner)(?: tonight| today)?|i don't know what to (?:cook|eat)(?: tonight| today)?",
      "what should i cook tonight"),

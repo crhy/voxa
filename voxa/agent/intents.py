@@ -428,7 +428,9 @@ _PLAY_SOMETHING_MOOD = _LazyPattern(r"play\s+something\s+(" + _MOOD + r")", re.I
 _PLAY_SOME_GENRE = _LazyPattern(r"play\s+(?:some|a little|a bit of)\s+(" + _GENRE + r")", re.IGNORECASE)
 _PLAY_THE_SONG = _LazyPattern(r"play\s+the\s+song\s+(.+)", re.IGNORECASE)
 _PLAY_BY_ARTIST = _LazyPattern(r"play\s+(.+?)\s+by\s+(.+)", re.IGNORECASE)
-_PLAY_THE_VIDEO = _LazyPattern(r"play\s+the\s+(?:video|movie|trailer|episode)\s+(.+)", re.IGNORECASE)
+_PLAY_THE_VIDEO = _LazyPattern(
+    r"play\s+(?:me\s+)?(?:the|an?|some)\s+(?:youtube\s+)?(?:videos?|movie|trailer|episode)\s+(?:(?:about|of|with|for|on(?!\s+youtube\b))\s+)?(.+)", re.IGNORECASE
+)
 _PLAY_VIDEO_SUFFIX = _LazyPattern(r"play\s+(.+?)\s+video", re.IGNORECASE)
 _SEARCH_YT = _LazyPattern(r"search\s+youtube\s+for\s+(.+)", re.IGNORECASE)
 _FIND_YT = _LazyPattern(r"find\s+(.+?)\s+on\s+youtube", re.IGNORECASE)
@@ -1027,11 +1029,16 @@ _LIST_ADDED = _LazyPattern(
     rf"(?:i(?:'?ve| have)? (?:just )?)finished (?P<item>.+?) (?:to|on|in) (?P<list>{_LIST})",
     re.IGNORECASE,
 )
+# "Order a taxi" was a grocery order, and "book me a cab" a table in a restaurant (#243).
+_A_RIDE = _LazyPattern(
+    r"(?:(?:order|get|call|book|find|hail)|i (?:need|want)|i'd like) (?:me |us )?(?:a |an |the )?(?:taxi|cab|uber|lyft)(?! (?:company|driver|number|app|support)\b)(?: .*)?",
+    re.IGNORECASE,
+)
 # Ordering/delivering groceries is its own intent, not the shopping list: it must not
 # steal "add X to my shopping list" (which stays on list_add) or any list phrase.
 _GROCERY_ORDER = _LazyPattern(
     r"(?:"
-    r"(?:order|deliver|delivery)\s+(?:my\s+|the\s+|some\s+)?"
+    r"(?:order|deliver|delivery)\s+(?:(?:me|us)\s+)?(?:my\s+|the\s+|some\s+)?"
     r"(?P<items>.+?)"
     r"(?:\s+(?:from|at)\s+(?P<store>.+?))?"
     r"(?:\s+(?:for\s+(?:home\s+)?(?:grocery\s+)?delivery|to\s+be\s+delivered))?"
@@ -2157,9 +2164,10 @@ _LOOK_UP_WIKI = _LazyPattern(
 )
 _LOOK_UP_PERSON = _LazyPattern(r"who is (?P<name>.+)", re.IGNORECASE)
 _EXCHANGE_RATE = _LazyPattern(
-    r"(?:what(?:'s| is) (?:the )?(?:price|value) of|what(?:'s| is)|how much is|convert) "
-    r"(?:one |a |the )?(?P<base>.+?) (?:worth )?(?:in|to) (?P<quote>.+)"
-    r"|(?:what(?:'s| is) )?(?:the )?exchange rate (?:from |for )?(?P<base2>.+?) (?:to|in) (?P<quote2>.+)",
+    r"(?:what(?:'s| is) )?(?:the )?exchange rate (?:from |for |of )?(?P<base2>.+?) (?:to|in|and) (?P<quote2>.+)"
+    r"|how many (?P<quote3>.+?) (?:is|are|do i get for|can i get for) (?P<base3>.+)"
+    r"|(?:(?:what(?:'s| is| are) (?:the )?(?:price|value) of|what(?:'s| is| are)|how much (?:is|are)|convert|change) )?"
+    r"(?:one |the )?(?P<base>.+?) (?:worth )?(?:in|to|into) (?P<quote>.+)",
     re.IGNORECASE,
 )
 # Bitcoin questions go to the user's own exchange (issue #46, read-only slice). They
@@ -2830,6 +2838,8 @@ def _route_command(text: str) -> ToolCall | None:
             topic=presentation.group("topic").strip(),
             count=presentation.group("count") or "",
         )
+    if _A_RIDE.fullmatch(s):
+        return call("ride_quote", request=s)
     grocery = _GROCERY_ORDER.fullmatch(s)
     if grocery:
         found = grocery.groupdict()
@@ -3199,12 +3209,11 @@ def _route_command(text: str) -> ToolCall | None:
     # Live quote questions must be handled before the general-question handoff below.
     exchange_match = _EXCHANGE_RATE.fullmatch(s)
     if exchange_match:
-        base_text = exchange_match.group("base") or exchange_match.group("base2")
-        quote_text = exchange_match.group("quote") or exchange_match.group("quote2")
-        base = lookups.currency_code(base_text)
-        quote = lookups.currency_code(quote_text)
+        found = exchange_match.groupdict()
+        amount, base = lookups.money(found["base"] or found["base2"] or found["base3"])
+        quote = lookups.currency_code(found["quote"] or found["quote2"] or found["quote3"])
         if base and quote:
-            return call("exchange_rate", base=base, quote=quote)
+            return call("exchange_rate", base=base, quote=quote, **({"amount": amount} if amount else {}))
     market_match = _MARKET.fullmatch(s)
     if market_match:
         return call("market", what=(market_match.group("what") or market_match.group("what2")

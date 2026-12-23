@@ -9,6 +9,7 @@ import urllib.request
 from collections.abc import Callable
 
 from voxa.agent import host, lookups
+from voxa.agent.expenses import parse_amount
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -206,6 +207,11 @@ def exchange_rate(args: dict[str, str]) -> ToolResult:
         "JPY": ("Japanese yen", "Japanese yen"),
         "USD": ("U.S. dollar", "U.S. dollars"),
     }
+    many = parse_amount(args.get("amount") or "")
+    if many is not None:
+        worth = many * rate
+        before, after = f"{many:,.2f}".removesuffix(".00"), f"{worth:,.{0 if quote == 'JPY' or worth >= 1000 else 2}f}".removesuffix(".00")
+        return ToolResult.success(f"{before} {names[base][1]} is about {after} {names[quote][1]}.", detail=f"{url} {date}".strip())
     amount = f"{rate:.4f}".rstrip("0").rstrip(".")
     source_date = f", using the reference rate for {date}" if date else ""
     speech = f"One {names[base][0]} is {amount} {names[quote][1]}{source_date}."
@@ -240,8 +246,8 @@ def lookups_tools() -> list[Tool]:
              parameters={"what": "bitcoin, gold, apple stock; empty for the market in general"},
              risk=RiskLevel.REVERSIBLE, handler=market),
         Tool(name="exchange_rate", description="Give the latest reference exchange rate between two currencies.",
-             parameters={"base": "currency to convert from", "quote": "currency to convert to"},
-             risk=RiskLevel.READ_ONLY, handler=exchange_rate),
+             parameters={"base": "currency to convert from", "quote": "currency to convert to", "amount": "how much to convert, empty for the rate"},
+             risk=RiskLevel.READ_ONLY, handler=exchange_rate, required=("base", "quote")),
         Tool(name="fact_check", description="Open fact checkers for a claim.",
              parameters={"claim": "the claim to check"},
              risk=RiskLevel.REVERSIBLE, handler=fact_check),

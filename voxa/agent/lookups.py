@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from voxa.agent.expenses import parse_amount
+
 AIRLINE_CODES = {
     "united": "UA",
     "delta": "DL",
@@ -154,6 +156,26 @@ def currency_code(spoken: str) -> str | None:
     text = re.sub(r"^(?:the|one|a)\s+", "", text)
     text = re.sub(r"\s+worth$", "", text)
     return CURRENCY_CODES.get(text)
+
+
+_SIGNS = {"$": "dollars", "\u20ac": "euros", "\u00a3": "pounds", "\u00a5": "yen"}
+
+
+def money(spoken: str) -> tuple[str, str | None]:
+    """"Fifty euros" as ("50", "EUR"); without a number, or for one single unit, the amount is empty."""
+    words = spoken.strip().split()
+    if words and words[0][:1] in _SIGNS:
+        words = [words[0][1:], *words[1:], _SIGNS[words[0][0]]]
+    for cut in range(len(words)):
+        code = currency_code(" ".join(words[cut:]))
+        if code is None:
+            continue
+        number = " ".join(words[:cut]).replace(",", "")
+        value = parse_amount(number) if number else None
+        if number and value is None:
+            return "", None  # "a bag of pounds"
+        return ("" if value in (None, 1) else f"{value:.10g}"), code
+    return "", None
 
 
 def stock_name(what: str) -> str:

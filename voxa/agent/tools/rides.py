@@ -27,7 +27,7 @@ def ride_quote(args: dict[str, str]) -> ToolResult:
     home = settings.home_location or detect_location()
     req = parse_ride_request(args["request"], date.today(), home)
     if req is None:
-        return ToolResult.failure("That doesn't look like a ride request.")
+        return ToolResult.failure("Where do you want to go? Say, for example, get me a taxi to the airport.")
     pickup = req.pickup or home
     if not pickup:
         return ToolResult.failure(NO_LOCATION)
