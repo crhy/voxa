@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import nvml
+
 
 @dataclass(slots=True, frozen=True)
 class ModelSuggestion:
@@ -273,45 +275,35 @@ def detect_gpu_vram_gb(sysfs_base: Path = Path("/sys/class/drm")) -> float | Non
     return max(totals) if totals else None
 
 
-# Inside the Flatpak the host does not expose nvidia-smi, so hardware.py
-# prefers the copy bundled at /app/lib/nvml when present and falls back to
-# whatever ``nvidia-smi`` is on the PATH (the non-Flatpak dev case).
-_BUNDLED_NVIDIA_SMI = Path("/app/lib/nvml/nvidia-smi")
-
 # The Flatpak marker every Voxa build runs under; the repo uses the same check
 # (mail.py, apps.py) to know when a host program has to be reached through
 # ``flatpak-spawn``.
 IN_FLATPAK = os.path.exists("/.flatpak-info")
 
 
-def _nvidia_smi_command() -> str:
-    return str(_BUNDLED_NVIDIA_SMI) if _BUNDLED_NVIDIA_SMI.exists() else "nvidia-smi"
-
-
 def _run_nvidia_smi(query_args: tuple[str, ...]) -> subprocess.CompletedProcess | None:
-    """One nvidia-smi query: the bundled copy first, the host's copy second.
+    """One query to the computer's own nvidia-smi, for when the driver cannot be asked directly (nvml.py).
 
-    Task vdict6 (crhy/voxa#188): the bundle's NVML (610.57.04, Spaced Linux)
-    does not match every host driver - on the field laptop it failed and the
-    NVIDIA card came back with no memory figures at all, which is how an AMD
-    iGPU ended up the only readable card. Inside the Flatpak the host's own
-    nvidia-smi always matches the host driver, so it is the second try; on a
-    machine without the Flatpak there is no host to reach and the single try
-    stands. None when nothing could be run, which keeps the caller's
-    "card unreadable" path rather than inventing a card.
+    The sandbox has no nvidia-smi, so inside the Flatpak it runs on the host. None when it could not be run,
+    which keeps the caller's "card unreadable" path rather than inventing a card.
     """
-    commands: list[list[str]] = [[_nvidia_smi_command(), *query_args]]
+    command = ["nvidia-smi", *query_args]
     if IN_FLATPAK:
-        commands.append(["flatpak-spawn", "--host", "--directory=/", "nvidia-smi", *query_args])
-    for command in commands:
-        try:
-            return subprocess.run(command, capture_output=True, text=True, timeout=5.0, check=True)
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return None
+        command = ["flatpak-spawn", "--host", "--directory=/", *command]
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=5.0, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _gb(size: int | None) -> float | None:
+    return None if size is None else size / (1024.0**3)
 
 
 def _nvidia_vram_gb() -> float | None:
+    cards = nvml.cards()
+    if cards is not None:
+        return max((_gb(card.total_bytes) for card in cards if card.total_bytes is not None), default=None)
     result = _run_nvidia_smi(("--query-gpu=memory.total", "--format=csv,noheader,nounits"))
     if result is None:
         return None
@@ -430,7 +422,13 @@ def _vendor_words(vendor: str) -> str:
 
 
 def _nvidia_devices() -> list[GpuDevice]:
-    """One line per card from nvidia-smi: index, name, memory total/used, use %."""
+    """Every NVIDIA card with its memory and use %, from the driver or else from nvidia-smi."""
+    cards = nvml.cards()
+    if cards is not None:
+        return [
+            _gpu_device("nvidia", card.index, card.name, _gb(card.total_bytes), _gb(card.used_bytes), card.utilization_percent)
+            for card in cards
+        ]
     result = _run_nvidia_smi(
         ("--query-gpu=index,name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits")
     )
@@ -590,30 +588,22 @@ def detect_gpu_devices(sysfs_base: Path = Path("/sys/class/drm")) -> list[GpuDev
 def compute_app_gpu_index(pid: int) -> int | None:
     """Which card a running process is really using, best effort, never raising.
 
-    ``nvidia-smi --query-compute-apps`` lists the processes holding a card by
-    their PCI bus id and ``--query-gpu`` lists the cards by the same id, so the
-    two listings are joined on the bus. None when there is no card tool, no such
+    The driver names each card's processes. When it cannot be asked, ``nvidia-smi --query-compute-apps`` lists
+    the processes by their card's PCI bus id and ``--query-gpu`` lists the cards by the same id, so the two
+    listings are joined on the bus. None when there is no card tool, no such
     process, or the answer cannot be read: a caller that cannot place a process
     must leave it alone rather than guess at a card.
     """
     if pid <= 0:
         return None
-    try:
-        apps = subprocess.run(
-            [_nvidia_smi_command(), "--query-compute-apps=pid,gpu_bus_id", "--format=csv,noheader"],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-        cards = subprocess.run(
-            [_nvidia_smi_command(), "--query-gpu=index,gpu_bus_id", "--format=csv,noheader"],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
+    processes = nvml.compute_processes()
+    if processes is not None:
+        return processes.get(pid)
+    apps = _run_nvidia_smi(("--query-compute-apps=pid,gpu_bus_id", "--format=csv,noheader"))
+    if apps is None:
+        return None
+    cards = _run_nvidia_smi(("--query-gpu=index,gpu_bus_id", "--format=csv,noheader"))
+    if cards is None:
         return None
 
     by_bus: dict[str, int] = {}
@@ -1231,20 +1221,12 @@ def detect_gpus(sysfs_base: Path = Path("/sys/class/drm")) -> tuple[Gpu, ...]:
 
 
 def _nvidia_gpus() -> tuple[Gpu, ...]:
-    """One line per card from nvidia-smi: index, name, memory in MiB."""
-    try:
-        result = subprocess.run(
-            [
-                _nvidia_smi_command(),
-                "--query-gpu=index,name,memory.total",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
+    """Every NVIDIA card's number, name and memory, from the driver or else from nvidia-smi."""
+    found = nvml.cards()
+    if found is not None:
+        return tuple(Gpu(card.index, f"GPU {card.index}: {card.name}", _gb(card.total_bytes)) for card in found)
+    result = _run_nvidia_smi(("--query-gpu=index,name,memory.total", "--format=csv,noheader,nounits"))
+    if result is None:
         return ()
     cards: list[Gpu] = []
     for line in result.stdout.splitlines():
@@ -1373,19 +1355,15 @@ class GpuPollPolicy:
 def sample_gpu_usage() -> GpuUsage | None:
     """One-shot GPU utilization + VRAM sample, or None if no GPU tool is available.
 
-    Cheap enough to poll every second or so from a background thread — each
-    call is a single subprocess invocation, not a persistent connection.
+    Cheap enough to poll every second or so from a background thread: the NVIDIA
+    driver answers directly, the other tools are a single program each.
     With more than one card the busiest one is reported, which is the card the
     gauge is warning about; the single-card answer is unchanged.
     """
     usage = _busiest_device_usage(_tool_devices())
     if usage is not None:
         return usage
-    for probe in (_nvidia_gpu_usage, _rocm_gpu_usage):
-        usage = probe()
-        if usage is not None:
-            return usage
-    return None
+    return _rocm_gpu_usage()
 
 
 def _tool_devices() -> list[GpuDevice]:
@@ -1416,32 +1394,6 @@ def _busiest_device_usage(devices: list[GpuDevice]) -> GpuUsage | None:
         memory_used_gb=busiest.used_vram_gb or 0.0,
         memory_total_gb=busiest.total_vram_gb or 0.0,
     )
-
-
-def _nvidia_gpu_usage() -> GpuUsage | None:
-    try:
-        result = subprocess.run(
-            [
-                _nvidia_smi_command(),
-                "--query-gpu=utilization.gpu,memory.used,memory.total",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5.0,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    line = next((line for line in result.stdout.splitlines() if line.strip()), "")
-    parts = [part.strip() for part in line.split(",")]
-    if len(parts) != 3:
-        return None
-    try:
-        util, used_mib, total_mib = (float(part) for part in parts)
-    except ValueError:
-        return None
-    return GpuUsage(utilization_percent=util, memory_used_gb=used_mib / 1024.0, memory_total_gb=total_mib / 1024.0)
 
 
 def _rocm_gpu_usage() -> GpuUsage | None:

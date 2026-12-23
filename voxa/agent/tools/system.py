@@ -4,7 +4,7 @@ import logging
 import subprocess
 from datetime import UTC, datetime
 
-from voxa import hardware, simulation
+from voxa import hardware, nvml, simulation
 from voxa.agent import worldtime
 from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
@@ -138,9 +138,20 @@ _GPU_QUERY = [
 ]
 
 
+def _gpu_figures() -> tuple[int, int, int, int] | None:
+    """The first NVIDIA card's temperature, use %, and memory used and total in MiB."""
+    cards = None if simulation.actions_simulated() else nvml.cards()
+    if not cards:
+        return parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+    card = cards[0]
+    if None in (card.temperature_c, card.utilization_percent, card.used_bytes, card.total_bytes):
+        return None
+    return card.temperature_c, round(card.utilization_percent), card.used_bytes >> 20, card.total_bytes >> 20
+
+
 def gpu_status(args: dict[str, str]) -> ToolResult:
     try:
-        gpu = parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+        gpu = _gpu_figures()
         return ToolResult.success(f"{spoken_gpu(gpu)} {_brain_report()}")
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -268,7 +279,7 @@ def system_health(args: dict[str, str]) -> ToolResult:
             _run(["cat", "/proc/loadavg"], check=False).stdout,
             _run(["nproc"], check=False).stdout,
         )
-        gpu = parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+        gpu = _gpu_figures()
         available, total = parse_meminfo(_run(["cat", "/proc/meminfo"], check=False).stdout)
         memory_sentence = spoken_memory(available, total)
         home = _run(["sh", "-c", "echo $HOME"], check=False).stdout.strip()
@@ -307,7 +318,7 @@ def system_problems(args: dict[str, str]) -> ToolResult:
             _run(["cat", "/proc/loadavg"], check=False).stdout,
             _run(["nproc"], check=False).stdout,
         )
-        gpu = parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+        gpu = _gpu_figures()
         memory = parse_meminfo(_run(["cat", "/proc/meminfo"], check=False).stdout)
         home = _run(["sh", "-c", "echo $HOME"], check=False).stdout.strip()
         disk = parse_df(_run(["df", "-B1", "--output=avail,size", home], check=False).stdout)

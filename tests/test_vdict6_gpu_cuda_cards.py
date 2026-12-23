@@ -161,19 +161,16 @@ def test_resolve_brain_device_renumbers_a_mixed_listing_choice() -> None:
 # --- hardware.py: the Flatpak nvidia-smi fallback --------------------------
 
 
-def test_inside_flatpak_the_host_nvidia_smi_is_the_second_try(monkeypatch) -> None:
-    # Task step 2: the bundled NVML (610.57.04) does not match every host
-    # driver - on the field laptop it failed and the NVIDIA card came back
-    # with no memory figures at all. Inside the Flatpak the host's own
-    # nvidia-smi always matches the host driver, so it is the second try.
+def test_inside_flatpak_nvidia_smi_is_the_hosts_own(monkeypatch) -> None:
+    # The sandbox has no nvidia-smi, and the host's own always matches the host
+    # driver. A bundled copy did not: on the field laptop it failed and the
+    # NVIDIA card came back with no memory figures at all (#188, #225).
     monkeypatch.setattr(hardware, "IN_FLATPAK", True)
     query = ("--query-gpu=index,name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits")
     calls: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
         calls.append(list(command))
-        if len(calls) == 1:
-            raise FileNotFoundError("the bundled NVML does not match this host driver")
         return subprocess.CompletedProcess(
             args=command,
             returncode=0,
@@ -185,8 +182,8 @@ def test_inside_flatpak_the_host_nvidia_smi_is_the_second_try(monkeypatch) -> No
 
     result = hardware._run_nvidia_smi(query)
     assert result is not None
-    assert calls[1][:4] == ["flatpak-spawn", "--host", "--directory=/", "nvidia-smi"]
-    assert calls[1][4:] == list(query)
+    assert calls[0][:4] == ["flatpak-spawn", "--host", "--directory=/", "nvidia-smi"]
+    assert calls[0][4:] == list(query)
 
     # The host's answer parses into a card with its memory figures, which is
     # what was missing on the field laptop.

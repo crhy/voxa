@@ -30,7 +30,6 @@ exec "$flatpak_bin" run \
             esac
             export GSK_DEBUG
         fi
-        export PATH="/app/lib/nvml${PATH:+:$PATH}"
-        export LD_LIBRARY_PATH="/app/lib/nvml:/app/lib/cuda${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        export LD_LIBRARY_PATH="/app/lib/cuda${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         exec python3 -m voxa "$@"
     ' voxa-local-test "$@"

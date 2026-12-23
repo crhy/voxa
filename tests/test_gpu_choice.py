@@ -40,21 +40,12 @@ def test_detect_gpus_parses_two_nvidia_cards() -> None:
         )
 
 
-def test_detect_gpus_asks_nvidia_smi_per_card_and_uses_the_bundled_copy(tmp_path: Path) -> None:
-    # Inside the Flatpak the host's nvidia-smi is not on PATH, so the copy
-    # bundled at /app/lib/nvml has to be the one that runs (crhy/voxa#9's
-    # "already detected for the model suggestions" relies on this too).
-    bundled = tmp_path / "nvml" / "nvidia-smi"
-    bundled.parent.mkdir()
-    bundled.touch()
-    with (
-        patch.object(hardware, "_BUNDLED_NVIDIA_SMI", bundled),
-        patch("subprocess.run", return_value=_run("0, NVIDIA GeForce RTX 4090, 24576\n")) as run,
-    ):
+def test_detect_gpus_asks_nvidia_smi_per_card(tmp_path: Path) -> None:
+    with patch("subprocess.run", return_value=_run("0, NVIDIA GeForce RTX 4090, 24576\n")) as run:
         assert detect_gpus(sysfs_base=tmp_path) == (
             Gpu(index=0, label="GPU 0: NVIDIA GeForce RTX 4090", vram_gb=24.0),
         )
-    assert run.call_args.args[0][0] == str(bundled)
+    assert run.call_args.args[0][0] == "nvidia-smi"
     assert "--query-gpu=index,name,memory.total" in run.call_args.args[0]
 
 

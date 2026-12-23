@@ -10,7 +10,6 @@ come from other projects and keep their own licenses.
 | DTLN-aec weights (breizhn) | `voxa/data/dtln` | MIT, text in `voxa/data/dtln/LICENSE.DTLN-aec.txt` |
 | Sentence-splitting rules modelled on TalkWithMe (scorbo2) | `voxa/speakstream.py` | MIT |
 | Designed voices | `voice-server/voices` | Made with Kokoro-82M, Qwen3-TTS and Parler-TTS (Apache-2.0); each voice's `.json` file says which |
-| `nvidia-smi`, `libnvidia-ml.so.1` | `packaging/flatpak/nvml` | NVIDIA proprietary, unmodified; see `SOURCE-NOTES.md` there |
 
 ## Added when the Flatpak is built
 

@@ -78,19 +78,6 @@ modules:
       - ln -sf libcublasLt.so.12.6.4.1 /app/lib/cuda/libcublasLt.so.12
       - ln -sf libcudart.so.12.6.77 /app/lib/cuda/libcudart.so.12
 
-  - name: nvidia-smi-libs
-    buildsystem: simple
-    only-arches: [x86_64]
-    sources:
-      - type: file
-        path: packaging/flatpak/nvml/nvidia-smi
-      - type: file
-        path: packaging/flatpak/nvml/libnvidia-ml.so.1
-    build-commands:
-      - install -d /app/lib/nvml
-      - install -Dm755 nvidia-smi /app/lib/nvml/nvidia-smi
-      - install -Dm755 libnvidia-ml.so.1 /app/lib/nvml/libnvidia-ml.so.1
-
   - name: voxatest
     buildsystem: simple
     sources:

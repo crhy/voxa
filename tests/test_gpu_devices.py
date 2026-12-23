@@ -76,16 +76,10 @@ def test_detect_gpu_devices_lists_both_cards_with_an_identity() -> None:
     assert devices[1].total_vram_gb == 8.0
 
 
-def test_detect_gpu_devices_asks_nvidia_smi_per_card_with_the_bundled_copy(tmp_path: Path) -> None:
-    bundled = tmp_path / "nvml" / "nvidia-smi"
-    bundled.parent.mkdir()
-    bundled.touch()
-    with (
-        patch.object(hardware, "_BUNDLED_NVIDIA_SMI", bundled),
-        patch("subprocess.run", return_value=_run(TWO_CARDS)) as run,
-    ):
+def test_detect_gpu_devices_asks_nvidia_smi_per_card(tmp_path: Path) -> None:
+    with patch("subprocess.run", return_value=_run(TWO_CARDS)) as run:
         assert len(detect_gpu_devices(sysfs_base=tmp_path)) == 2
-    assert run.call_args.args[0][0] == str(bundled)
+    assert run.call_args.args[0][0] == "nvidia-smi"
     assert "--query-gpu=index,name,memory.total,memory.used,utilization.gpu" in run.call_args.args[0]
 
 

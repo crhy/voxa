@@ -95,6 +95,17 @@ def _host_environment(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_nvidia_driver(monkeypatch):
+    """The developer's own card never answers for a test's fake one."""
+    from voxa import nvml
+
+    def no_driver():
+        raise OSError("no NVIDIA driver in tests")
+
+    monkeypatch.setattr(nvml, "_load", no_driver)
+
+
+@pytest.fixture(autouse=True)
 def _no_playback_delay(monkeypatch):
     """Stations and channels start at once in tests instead of after her spoken confirmation."""
     import voxa.agent.player as player

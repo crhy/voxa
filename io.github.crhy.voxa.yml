@@ -124,28 +124,6 @@ modules:
     post-install:
       - find /app/lib/cuda -type d -name debug -prune -exec rm -rf {} +
 
-  # nvidia-smi + NVML: the GNOME 50 runtime does not ship nvidia-smi and the
-  # sandbox does not inherit the host's, so hardware.py's GPU probes (model
-  # sizing + the top-right GPU/percent widgets) come back empty and the app
-  # falls back to a tiny iGPU figure. Vendor the working pair into
-  # /app/lib/nvml (mirrors the /app/lib/cuda layout). See
-  # packaging/flatpak/nvml/SOURCE-NOTES.md for provenance and licensing.
-  - name: nvidia-smi-libs
-    buildsystem: simple
-    only-arches:
-      - x86_64
-    sources:
-      - type: file
-        path: packaging/flatpak/nvml/nvidia-smi
-        sha256: 145cc0ce04286ca2cddc7f39eb63b2cfc1431609125604d3aafdf37631e8c0be
-      - type: file
-        path: packaging/flatpak/nvml/libnvidia-ml.so.1
-        sha256: 50feda0f0d2712bd3b82d1c2f8c5083b9169607d5db481ebc278ec76582068a0
-    build-commands:
-      - install -d /app/lib/nvml
-      - install -Dm755 nvidia-smi /app/lib/nvml/nvidia-smi
-      - install -Dm755 libnvidia-ml.so.1 /app/lib/nvml/libnvidia-ml.so.1
-
   # Pre-rendered face packs for the 22 characters (mouth frames and blink patches): the "Medium" facial
   # quality. Kept out of the source tree because they are 120 MB of JPEGs; published as a data download.
   - name: voxa-faces
