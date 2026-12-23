@@ -60,6 +60,10 @@ _LEAD = re.compile(
     r"lowest\s+price\s+for)\s+)?",
     re.IGNORECASE,
 )
+# "She booked a flight to Rome" tells what happened; nobody asks for a price (#235).
+_TOLD = re.compile(
+    r"^(?:i|we|he|she|they|my \w+)(?:'ve|'s| have| has| had| just| already)* (?:booked|bought|got|took|missed|had|found|sold)\b", re.IGNORECASE
+)
 _MONTH_WORDS = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _WEEK_WORDS = "|".join(sorted(_WEEKDAYS, key=len, reverse=True))
 _ORD = r"(?:st|nd|rd|th)?"
@@ -113,6 +117,8 @@ def parse_request(text: str, today: date) -> DealRequest | None:
     s = text.strip()
     s = re.sub(r"[?!]", "", s)
     s = re.sub(r"\s+", " ", s)
+    if _TOLD.match(s):
+        return None
     lead = _LEAD.match(s)
     verb = (lead.group(1) or "").lower() if lead else ""
     price_phrase = bool(lead and lead.group(2))

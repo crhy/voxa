@@ -18,6 +18,7 @@ from voxa.agent.mailflow import spoken_address
 from voxa.agent.meeting_notes import relative_span
 from voxa.agent.reservations import missing_details, parse_reservation
 from voxa.agent.rides import parse_ride_request
+from voxa.agent.talk import is_talk
 from voxa.agent.tools import translate
 from voxa.agent.tools.browser import site_url
 from voxa.apps import clean_spoken_app_name, plausible_app_name
@@ -279,13 +280,22 @@ _FORGET_EMAIL = _LazyPattern(r"forget (?:my )?(.+?)(?:'s|s')? e-?mail(?: address
 # The personal profile (#41): your name, your home address, your phone number. Plain
 # facts, kept in the settings file, so they may be read back out loud; a secret goes
 # to the keyring instead and is never said back.
-_SET_NAME = _LazyPattern(r"(?:please )?my name is (.+)", re.IGNORECASE)
+# Up to three words, and none that only a longer sentence has ("My name is on the list", #235).
+_SET_NAME = _LazyPattern(
+    r"(?:please )?my name is (?!(?:not|on|in|at|the|an?|hard|easy|also|very|so|too|just|really|important|misspelled|wrong)\b)"
+    r"((?:(?!(?:and|but|or|because|so|that|which|is|was|by)\b)[^\s,.;]+(?:\.(?=\s))?\s*){1,3})(?:,? by the way)?",
+    re.IGNORECASE,
+)
 _GET_NAME = _LazyPattern(
     r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the )?name(?: do (?:you|i) have)?",
     re.IGNORECASE,
 )
 _FORGET_NAME = _LazyPattern(r"(?:please )?forget (?:my |the )?name", re.IGNORECASE)
-_SET_ADDRESS = _LazyPattern(r"(?:my )?(?:home )?address is (.+)", re.IGNORECASE)
+_SET_ADDRESS = _LazyPattern(
+    r"(?:my )?(?:home )?address is (?!(?:(?:still |exactly )?the same|not|still|also|wrong|different|unchanged|private|secret|hard|easy|a|too|very"
+    r"|on (?:the|my|your))\b)(.+)",
+    re.IGNORECASE,
+)
 _GET_ADDRESS = _LazyPattern(
     r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the |your )?(?:home )?address"
     r"(?: do (?:you|i) have)?",
@@ -439,7 +449,8 @@ _IMAGE_LOOK_LIKE = _LazyPattern(r"what\s+does\s+(.+?)\s+look\s+like", re.IGNOREC
 _DIRECTIONS = _LazyPattern(
     r"(?:(?:can you |could you |please )?(?:give me|get me|get|show me|show|find|i need|i want)\s+)?"
     r"(?:driving |walking |biking |cycling |transit |bus |the )?directions?\s+(?:to|for)\s+(.+)"
-    r"|how do i get to\s+(?:the\s+)?(.+)|navigate (?:me )?to\s+(.+)|take me to\s+(.+)",
+    r"|how do i get to\s+(?!(?:know|be|see|sleep|meet|talk|work with|like|love|feel|do|have|make|live|speak)\b)(?:the\s+)?(.+)"
+    r"|navigate (?:me )?to\s+(.+)|take me to\s+(?!(?:the stars|church|heaven|your leader)$)(.+)",
     re.IGNORECASE,
 )
 # "Where is the nearest X", "find the closest X", "nearest X" and "X near me" -> Google Maps search.
@@ -1204,7 +1215,7 @@ _FORGOTTEN = _LazyPattern(
     re.IGNORECASE,
 )
 _SUGGEST_NEXT = _LazyPattern(
-    r"what do you (?:recommend|suggest)(?: i do)?(?: next| now)?|what would you do(?: next| now)?",
+    r"what do you (?:recommend|suggest)(?: i do)?(?: next| now)?|what would you do (?:next|now)",
     re.IGNORECASE,
 )
 _MEETING_BRIEF = _LazyPattern(
@@ -1362,7 +1373,9 @@ _SECRET_FORGET = _LazyPattern(
     re.IGNORECASE,
 )
 _MEMORY_REMEMBER = _LazyPattern(
-    r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b)(?P<fact>.+)",
+    # "Remember when we went to the beach?" and "Remember me?" talk about the past; nothing is stored (#235).
+    r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b|(?:when|how) (?:we|you|i|he|she|they)\b|(?:me|us|him|her|them|it)$"
+    r"|(?:the|that) (?:time|day|night|summer|year) (?:when |that )?(?:we|you|i|he|she|they)\b)(?P<fact>.+)",
     re.IGNORECASE,
 )
 _MEMORY_RECALL = _LazyPattern(
@@ -1377,7 +1390,7 @@ _MEMORY_LIST = _LazyPattern(
     re.IGNORECASE,
 )
 _MEMORY_FORGET = _LazyPattern(
-    r"forget (?:what i said |what i told you )?about (?P<t1>.+)|forget that (?P<t2>.+)",
+    r"forget (?:what i said |what i told you )?about (?!(?:it|this|that|him|her|them|me|us)$)(?P<t1>.+)|forget that (?P<t2>.+)",
     re.IGNORECASE,
 )
 _CAL = r"calendar|schedule|agenda"
@@ -2260,6 +2273,8 @@ _DEAL_READ = _LazyPattern(
 
 def route(text: str) -> ToolCall | None:
     """Map a spoken command to a tool call, or None when no rule matches."""
+    if is_talk(text):
+        return None
     call = _route_command(text)
     if call is not None:
         return call

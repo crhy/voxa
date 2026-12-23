@@ -77,6 +77,8 @@ def clean_spoken_app_name(name: str) -> str:
 
 
 _NAME_PUNCTUATION = re.compile(r"[.,;:?!]")
+# "minds are rare these days" and "with the basics" are pieces of a sentence, not names (#235).
+_SENTENCE_PIECE = re.compile(r"^(?:with|up to|of|from|by)\b|\b(?:is|are|was|were)\b", re.I)
 _YOU_WORD = re.compile(r"\b(?:you|your|yours)\b", re.I)
 
 
@@ -91,7 +93,7 @@ def plausible_app_name(name: str) -> bool:
     """
     if not name or len(name.split()) > 5:
         return False
-    if _NAME_PUNCTUATION.search(name):
+    if _NAME_PUNCTUATION.search(name) or _SENTENCE_PIECE.search(name):
         return False
     return not _YOU_WORD.search(name)
 

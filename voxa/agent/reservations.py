@@ -64,6 +64,15 @@ _BOOK = re.compile(
     r"\b(?:book|books|booking|booked|reserve|reserves|reserving|reserved|reservation|reservations)\b",
     re.IGNORECASE,
 )
+# A booking is asked for: "book", "reserve" or "get me a table" is what the sentence tells her to do. In "I read a
+# great book" and "she booked us in" it is not (#235).
+_ASKED = re.compile(
+    r"^(?:(?:please|voxa|ok(?:ay)?|hey|can you|could you|would you|will you|go ahead and|go and|help me(?: to)?|try to|let'?s"
+    r"|(?:i|we)(?:'d| would) (?:like|love)(?: you)? to|(?:i|we) (?:want|need|have)(?: you)? to|(?:i|we) wanna)\b[\s,]*)*"
+    r"(?:(?:book|reserve)\b|(?:make|get|find|open|show|load|fill|pre-?fill|go to|do)\b.*\b(?:reservation|booking|table)\b"
+    r"|(?:(?:i|we)(?:'d| would) like |(?:i|we) (?:want|need) )?(?:a |the )?(?:\w+ )?(?:table|reservation|booking)\b)",
+    re.IGNORECASE,
+)
 _NOT_A_TABLE = re.compile(
     r"\b(?:hotel|motel|resort|hostel|bnb|flight|flights|airfare|ticket|tickets|room|rooms|cabin|"
     r"cruise|rental|car|cars|truck|vehicle|scooter|bicycle|calendar|appointment|dentist|"
@@ -233,7 +242,7 @@ def parse_reservation(text: str, today: date) -> Reservation | None:
     """Parse a spoken table booking; None when it is not one or names no restaurant."""
     s = " ".join((text or "").strip().split())
     s = re.sub(r"[?!]", "", s).strip(" .,;:").strip()
-    if not s or not _BOOK.search(s) or _NOT_A_TABLE.search(s):
+    if not s or not _BOOK.search(s) or not _ASKED.match(s) or _NOT_A_TABLE.search(s):
         return None
 
     rest = s

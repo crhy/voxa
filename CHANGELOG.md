@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ordinary sentences are no longer taken for commands. "My address is the same as before" replaced your saved address, "Remember when we went to the beach?" was stored as a fact, and "I read a great book" started a table reservation (#235).
 - "Forget it" or "Forget him" no longer deletes saved facts. Every fact that only contained those letters was removed, for example "My kitchen is blue" (#238).
 - Stopping or replacing a question frees the small brain at once. It used to go on reading the old question, and the next answer had to wait for that (#233).
 - Ordinary talk no longer sets off a tool. "I had a rough day at work" could cancel your reminders, because the small brain had to choose one of 282 tools. Voxa's own rules decide now (#232).
