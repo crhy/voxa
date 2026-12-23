@@ -113,6 +113,24 @@ def test_remember_and_forget_round_trip(factbase) -> None:
     assert factsdb.context("serena bike sundays") == ""
 
 
+@pytest.mark.parametrize("said", ["Forget it.", "forget it, it doesn't matter", "Please forget him", "forget them!", "forget this"])
+def test_forget_it_names_no_fact(said) -> None:
+    assert factsdb.forgotten_fact(said) == ""
+
+
+def test_forgetting_matches_whole_words_and_never_a_small_word(factbase) -> None:
+    lines = ["My kitchen is blue", "I visit Rome in May", "I like banana bread", "My sister is called Ana", "The spare key is under the pot"]
+    for line in lines:
+        factsdb.remember(line)
+    for small in ("it", "is", "him", "the", "my", "in"):
+        assert factsdb.forget(small) == 0, small
+    assert factsdb.forget("Ana") >= 1
+    assert "banana" in factsdb.context("do I like banana bread")
+    assert factsdb.context("what is my sister called") == ""
+    assert factsdb.forget("the spare key") >= 1
+    assert factsdb.context("where is the spare key") == ""
+
+
 def test_a_free_form_line_survives_as_a_note(factbase) -> None:
     path = factbase / "inbox" / "notes-2026-12-02.txt"
     path.write_text(

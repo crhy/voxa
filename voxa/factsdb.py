@@ -29,6 +29,7 @@ from datetime import date
 from pathlib import Path
 
 from . import engine
+from .agent.memory_facts import STOPWORDS
 from .factbase.db import FactDB
 from .factbase.ingest import Ingester, default_dirs
 from .factbase.query import forget as db_forget
@@ -58,8 +59,10 @@ DONE_MARKER = ".voxa-facts-done-ingested"
 _REMEMBER = re.compile(r"^(?:please\s+)?remember that\s+(?P<fact>.+)$", re.I | re.S)
 # "forget X" with no "that"/"about": those two forms are already the memory file's
 # own voice command (voxa/agent/tools/memory_facts.py) and are left to it.
+# A pronoun alone names no fact: "forget it" and "forget him" are only something people say.
 _FORGET = re.compile(
-    r"^(?:please\s+)?forget\s+(?!(?:that|what|about)\s)(?P<fact>.+)$", re.I | re.S
+    r"^(?:please\s+)?forget\s+(?!(?:that|what|about)\s)(?!(?:it|this|that|these|those|him|her|them|me|us|you)\s*(?:[.,!?;]|$))(?P<fact>.+)$",
+    re.I | re.S,
 )
 
 
@@ -297,18 +300,20 @@ def _drop_matching_lines(db: FactDB, target: str) -> int:
     Matching is on the words, never on their meaning: nothing here decides that a
     line is unwanted, it only compares what the user said with what he wrote."""
     probe = target.lower().strip(" .!?,")
-    if not probe:
+    if not any(word.strip(" .!?,") not in STOPWORDS for word in probe.split()):
         return 0
+    # Whole words only: "it" is not in "kitchen", and "Ana" is not in "banana".
+    said = re.compile(rf"(?<!\w){re.escape(probe)}(?!\w)")
     removed = 0
     for row in db.all_facts():
         line = f"{row['entity']} {row['relation']} {row['value']}".lower()
-        if probe in line or line in probe:
+        if said.search(line) or line in probe:
             db.delete(row["id"], f"forget: {target}")
             removed += 1
     if db.has_notes():
         for note in db.all_notes():
             text = str(note["text"]).lower()
-            if probe in text or text in probe:
+            if said.search(text) or text in probe:
                 db.con.execute("DELETE FROM notes WHERE id=?", (note["id"],))
                 removed += 1
         db.con.commit()
