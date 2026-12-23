@@ -277,7 +277,10 @@ def _focus_start_handler(args: dict[str, str]) -> ToolResult:
 
 def _focus_status_handler(args: dict[str, str]) -> ToolResult:
     now = datetime.now()
-    focus = [r for r in ReminderStore().upcoming() if r.kind == "focus"]
+    store = ReminderStore()
+    focus = [r for r in store.upcoming() if r.kind == "focus"]
+    if not focus and _timers(store):
+        return _timer_left_handler({})  # "How long is left?" is about the timer then
     if not focus:
         return ToolResult.success("You are not in a focus session.")
     due = min(r.due for r in focus)

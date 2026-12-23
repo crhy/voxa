@@ -8,6 +8,7 @@ from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radi
 from voxa.agent.calendar_local import parse_time, split_when, spoken_time
 from voxa.agent.convert import target_extension
 from voxa.agent.deals import parse_request
+from voxa.agent.everyday import plain_request
 from voxa.agent.expenses import parse_amount
 from voxa.agent.filematch import folder_key
 from voxa.agent.hearing import normalize
@@ -800,7 +801,7 @@ _TYPE = _LazyPattern(r"(?:type|write|dictate|enter)\s+(.+)", re.IGNORECASE)
 _SAY_TEXT = _LazyPattern(r"say\s+(.+)", re.IGNORECASE)
 _REPEAT_AFTER_ME = _LazyPattern(r"repeat\s+after\s+me\s+(.+)", re.IGNORECASE)
 _REPEAT_LAST = _LazyPattern(
-    r"(?:say|repeat)\s+that(?:\s+again)?|what\s+did\s+you\s+say",
+    r"(?:say|repeat)\s+(?:that|(?:that|it)\s+(?:again|one\s+more\s+time|once\s+more))|what\s+did\s+you\s+say",
     re.IGNORECASE,
 )
 # Task vdict10 (crhy/voxa#188): "read that back" has a deterministic answer - the last
@@ -2295,8 +2296,14 @@ def route(text: str) -> ToolCall | None:
     # matched, cut it once ("up, read my notes") and try again.
     junked = _JUNK_LEADING.sub("", s, count=1).strip(" .,!?").strip()
     if junked and junked != s:
-        return _route_command(junked) or _route_iso_download(junked)
-    return None
+        call = _route_command(junked) or _route_iso_download(junked)
+        if call is not None:
+            return call
+    # Last: an everyday way to ask ("it's way too loud in here") stands for a plain command (#234).
+    asked = plain_request(text)
+    if asked is None:
+        return None
+    return _route_command(asked) if isinstance(asked, str) else ToolCall(*asked)
 
 
 def _route_command(text: str) -> ToolCall | None:

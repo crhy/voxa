@@ -1,0 +1,186 @@
+"""Everyday ways to ask for something (#234): "it's way too loud in here", "we're out of milk", "what's new in the world".
+
+Each line of ``_ASKS`` turns one way of saying it into a plain command that Voxa's own rules know ("turn it down"), or
+into a tool and its arguments. The rules read it only when nothing else matched. The whole sentence has to fit, or
+exactly one part of it beside a remark ("I'm hungry, where's the closest pizza place"), so ordinary talk stays talk.
+
+Nothing here deletes, sends or buys anything: a guess may only do what is easily undone.
+"""
+
+from __future__ import annotations
+
+import re
+from itertools import count
+
+_LEAD = re.compile(
+    r"^(?:(?:hey|hi|okay|ok|so|well|oh|um|uh|hmm|please|voxa|sorry|and|but|now|actually|maybe|listen)\b[\s,]*"
+    r"|(?:can|could|would|will) you (?:(?:please|just|maybe|quickly) )?|you (?:can|could) |do me a favou?r and )+",
+    re.IGNORECASE,
+)
+_TAIL = re.compile(
+    r"[\s,]+(?:please|for me|thanks|thank you|right now|now|real quick|quickly|if you can|will you|would you|could you|can you|okay|ok|then|voxa)$",
+    re.IGNORECASE,
+)
+_PARTS = re.compile(r"\s*[,;.!?]\s+|\s+(?:and|because|but)\s+|\s+so\s+(?=(?:i|we|it|you|can|could|please|let)\b)", re.IGNORECASE)
+# What may stand beside the request: a remark about the speaker or the situation, never another question or order.
+_REMARK = re.compile(
+    r"^(?:i|i'm|i've|i'd|it|it's|my|the|this|that|that's|there's|we|we're|we've|he|she|they|you're|hey|hi|sorry|oh|wow|ugh|damn|god)\b", re.IGNORECASE
+)
+
+_TOO = r"(?:way |much |far |a bit |a little |just |really )*too"
+_SOUND = r"(?:it|that|this|the (?:music|sound|volume|song|video|tv|radio))"
+_SOME = r"(?:(?:i'?d|i would) (?:love|like)(?: to (?:hear|listen to))?|i (?:want|need|feel like|could use|wanna)(?: to (?:hear|listen to))?|let me hear|let's (?:hear|have|listen to)|how about|give me)"
+_DAY = r"(?P<day>today|tomorrow|tonight|(?:on )?(?:this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))"
+_PART = r"(?: (?:in the )?(?:morning|afternoon|evening|night))?"
+_SPAN = r"(?:an? |half an? |\w+(?:[ -]\w+)? )(?:hours?|minutes?|mins?|seconds?)"
+_FOOD = r"(?:pasta|spaghetti|noodles|rice|eggs?|potatoes|pizza|cake|cookies|bread|chicken|oven|tea|soup|vegetables|roast|fish|steak)"
+_WEAR = r"(?:an? )?(?:umbrella|coat|jacket|raincoat|scarf|sweater|jumper|hat|gloves|sunglasses|sun ?cream|sunscreen)"
+
+Target = str | tuple[str, dict[str, str]]
+_ASKS: tuple[tuple[str, Target], ...] = (
+    # -- sound and music
+    (rf"{_SOUND}(?:'s| is) {_TOO} loud(?: in here)?|(?:turn|put|bring) {_SOUND} down(?: a (?:bit|little))?|not so loud", "turn it down"),
+    (rf"{_SOUND}(?:'s| is) {_TOO} (?:quiet|low|soft)|i (?:can't|cannot|can barely|can hardly|can't really) hear (?:you|{_SOUND})(?: (?:very )?well)?"
+     rf"|(?:turn|put|bring) {_SOUND} up(?: a (?:bit|little))?|speak up", "turn it up"),
+    (rf"make {_SOUND} (?:a (?:bit|little) )?louder(?: a (?:bit|little))?", "turn it up"),
+    (rf"make {_SOUND} (?:a (?:bit|little) )?(?:quieter|softer)", "turn it down"),
+    (r"(?:make|keep) (?:my|the|this) (?:computer|laptop|pc) (?:quiet|silent)|silence (?:my|the|this) (?:computer|laptop|pc)", "mute the computer"),
+    (rf"{_SOME} (?:some |a (?:bit|little) of )?music|(?:put|play) (?:me )?(?:some )?music(?: on)?|i need music", "play some music"),
+    (rf"{_SOME} (?:some |a (?:bit|little) of |a (?:bit|little) )(?!time\b|help\b|advice\b|sleep\b|space\b|rest\b|food\b|water\b|coffee\b|peace\b|company\b|good news\b)"
+     r"(?P<q>jazz|rock|blues|classical|pop|soul|funk|reggae|techno|house|folk|country|metal|hip ?hop|piano|guitar|opera|disco|ambient|lo-?fi)(?: music)?", "play some {q}"),
+    (r"skip (?:this|the|that) (?:song|track|one)|(?:play )?(?:the )?next (?:song|track)", "next song"),
+    (r"some (?P<q>jazz|rock|blues|classical|pop|soul|funk|reggae|techno|folk|country|metal|hip ?hop|piano|opera|disco)(?: music)? would be (?:nice|good|great|lovely)", "play some {q}"),
+    (r"(?:let me hear|play me) (?:some |something (?:by|from) )(?P<q>.+)", "play {q}"),
+    (rf"{_SOME} (?:to )?the radio|(?:put|turn) (?:on )?the radio(?: on)?", "play the radio"),
+    (r"(?:what|which) (?:song|track|tune) is (?:this|that)|what(?:'s| is) (?:this|that) (?:song|track|tune)(?: called)?|who(?:'s| is) (?:singing|playing)(?: this)?"
+     r"|who sings (?:this|that)(?: song)?|name (?:this|that) (?:song|tune)", "what song is playing"),
+    (r"(?:i (?:want|would like|need|wanna)|i'd (?:like|love)) to (?:watch|see) (?:a |some )?videos? (?:about|on|of) (?P<q>.+)|(?:show|find) me (?:a |some )?videos? (?:about|on|of) (?P<q>.+)",
+     "search youtube for {q}"),
+    (r"there(?:'s| is) (?:way |far )?too much background noise|it(?:'s| is) (?:way |far )?too noisy(?: in here| around here)", "turn noise cancellation on"),
+    # -- what she said
+    (r"(?:repeat yourself|i (?:didn't|did not) (?:catch|get|hear) (?:that|you|what you said)|say (?:that|it) (?:one more time|once more|again)|what (?:did you just say|was that)"
+     r"|come again|one more time|pardon(?: me)?)", "repeat that"),
+    # -- alarms, reminders and timers
+    # Alarms and reminders have their own reader, which knows what is a time (reminders.parse_request).
+    (r"(?:give me a (?:shout|nudge|heads up|reminder)|let me know|tell me) (?P<q>(?:in|at|on|by|today|tomorrow|tonight|this|next) .+ (?:to|about) .+)", "remind me {q}"),
+    (rf"(?:the |my )?(?P<q>{_FOOD}) (?:needs?|takes?|has to cook(?: for)?) (?P<when>{_SPAN})", "set a {q} timer for {when}"),
+    (rf"(?:set|start) (?:a |the )?timer for (?:the |my )?(?P<q>{_FOOD})[, ]+(?P<when>{_SPAN})", "set a {q} timer for {when}"),
+    (rf"time (?P<when>{_SPAN})|count down (?P<when>{_SPAN})", "set a timer for {when}"),
+    (r"how (?:long|much time) (?:is (?:left|there)|until (?:my|the) timer (?:goes off|is done|ends|rings))(?: on (?:my|the) timer)?|when does (?:my|the) timer (?:go off|end|ring)",
+     "how much time is left on the timer"),
+    (r"give me (?P<n>\w+) more (?P<u>minutes?|seconds?|hours?)(?: on (?:that|the|my) timer)?|(?P<n>\w+) more (?P<u>minutes?|seconds?)", "add {n} {u} to the timer"),
+    # -- lists and notes
+    (r"(?:we're|we are|i'm|i am|we've run|i've run|we have run|i have run) (?:all )?out of (?!time|here|town|breath|ideas|luck|work|money|patience|touch|control|bed|order|energy|options|space|memory)"
+     r"(?P<q>[\w' -]{2,30})", "add {q} to my shopping list"),
+    (r"(?:we|i) need (?P<q>(?:(?:some |more |a (?:loaf|carton|bottle|pack|bag|box) of )?(?:milk|bread|eggs?|butter|cheese|sugar|flour|salt|pepper|coffee|tea|rice|pasta|apples|bananas|onions|garlic"
+     r"|tomatoes|potatoes|batteries|toilet paper|paper towels|soap|shampoo|toothpaste|detergent|juice|yogh?urt|cereal|chicken|oil|cat food|dog food)(?:,? and |, )?){1,5})", "add {q} to my shopping list"),
+    (r"don't let me forget (?:the |to buy |to get )(?P<q>[\w' -]{2,30})|(?:i need to remember|remind me) to (?:buy|get|pick up) (?P<q>[\w' -]{2,30})", "add {q} to my shopping list"),
+    (r"(?:cross|tick|strike|take) (?P<q>.+?) off (?:my|the|our) (?P<l>shopping|grocery|to-?do) list", "check off {q} from my {l} list"),
+    (r"what do (?:we|i) (?:still )?(?:need|have) (?:to (?:buy|get)|from the (?:shop|store|supermarket))|what(?:'s| is|'s left| is left) (?:still )?(?:to buy|on (?:the|our) shopping list)",
+     "what is on my shopping list"),
+    (r"what (?:do i (?:still )?have to do|was on my to-?do list)(?: again| today)?|what(?:'s| is) (?:still )?left to do", "what is on my to-do list"),
+    (r"(?:jot|write|note|get) (?:this |it )?down (?:that )?(?P<q>(?!\b(?:to|from|on|off|here|there)\b).+)|make a (?:quick )?note (?:that |saying |of )?(?P<q>.+)", "take a note {q}"),
+    (r"what (?:are|do) my notes (?:about|say)|what did i (?:write|note) down|what(?:'s| is) in my notes", "read my notes"),
+    # -- weather, news, day
+    (rf"(?:do|will|should|would) i (?:need|want|take|bring|wear) {_WEAR}{_PART}(?: (?:today|tonight|tomorrow|with me|outside|out there|there))*"
+     r"|(?:is|will) it (?:going to |gonna )?(?:be |get )?(?:really |very |too )?(?:cold|hot|warm|nice|sunny|windy|freezing|cloudy|chilly|humid|dry|wet)(?: (?:outside|out|out there|today|tonight|tomorrow|this \w+))*"
+     r"|how (?:cold|hot|warm|windy) is it(?: (?:outside|out|out there|today|right now))?|what(?:'s| is) (?:it|the weather) like (?:outside|out|out there)(?: today)?", "what's the weather"),
+    (r"(?:what(?:'s| is|'s been) (?:happening|going on|new) in the (?:world|news)|what(?:'s| is| are) (?:the|today's) (?:latest )?(?:news|headlines)|(?:tell|read|give) me (?:the|some) (?:latest )?(?:news|headlines)"
+     r"|(?:is there )?any (?:interesting |big )?news|anything (?:new |interesting )?in the news)(?: today| this morning| tonight)?", "what's the local news"),
+    (rf"(?:do i have|have i got|is there|are there|did i have) (?:anything|something|any (?:plans|meetings|appointments|events)|a meeting|an appointment)(?: (?:on|planned|scheduled))?(?: for)? {_DAY}{_PART}"
+     rf"|what(?:'s| is| am i) (?:doing|on|happening|planned|on my plate|going on)(?: for)? {_DAY}{_PART}|what does (?:my day|today) look like|am i (?:busy|free) {_DAY}{_PART}",
+     ("calendar_day", {"day": "{day|today}"})),
+    (r"when(?:'s| is) my next (?:appointment|meeting|event)", "what is my next appointment"),
+    # -- mail
+    (r"(?:did|do|have) i (?:get|got|have|receive|received) (?:any )?(?:new )?(?:e-?mails?|mail)(?: today)?|has (?:anyone|anybody|somebody) (?:e-?mailed|written to|mailed) me(?: today)?"
+     r"|who (?:wrote|e-?mailed|has written)(?: to)? me(?: today)?|did (?:anyone|anybody) (?:write|e-?mail)(?: to)? me(?: today)?|(?:is there )?anything (?:new|important|urgent) in my (?:inbox|mail|e-?mail)"
+     r"|did (?:anything|something) (?:important|urgent|new) come in(?: the)? (?:mail|e-?mail)|any (?:new )?(?:e-?mails?|mail)(?: today)?", "any unread emails"),
+    # -- this computer
+    (r"how much (?:battery|juice|power|charge) (?:do i have|is|does (?:my|the|this) (?:laptop|computer|battery) have)(?: left| remaining)?(?: left)?|do i (?:need|have) to (?:charge|plug in) (?:this(?: thing)?|my (?:laptop|computer)|the (?:laptop|computer|battery))"
+     r"|is (?:my|the) battery (?:okay|ok|low|full|charged|good|alright)", "what's the battery level"),
+    (r"(?:am i|are we|is (?:my|the|this) (?:computer|laptop|disk)) (?:running )?(?:out of|low on) (?:disk )?(?:space|storage)|is there (?:enough|any|still) (?:free )?(?:space|room)(?: left)? on (?:my|the|this) (?:disk|computer|laptop|drive)"
+     r"|(?:i wonder )?how much (?:space|room|storage) (?:is (?:left|there|free)|do i have(?: left)?)(?: (?:left )?on (?:my|the|this) (?:disk|computer|laptop|drive))?", "how much disk space is left"),
+    (r"is (?:my|the|this) (?:computer|laptop|pc) (?:running |getting )?(?:too )?(?:hot|warm|overheating)|(?:my|the|this) (?:computer|laptop|pc) (?:is|feels|gets) (?:really |very |so |too )?hot", "how hot is my computer"),
+    (r"(?:why is )?(?:my|the|this) (?:computer|laptop|pc) (?:is )?(?:so |really |very |too |being )*(?:slow|sluggish|laggy)(?: today)?|what(?:'s| is) (?:eating it|slowing (?:it|this|my computer|the computer) down|making (?:it|this|my computer) (?:so )?slow)",
+     "what is using my cpu"),
+    (r"(?:get rid of|shut|close|dismiss) (?:this|that)(?: window)?|i(?: want| need|'d like)? to get rid of this window", "close this window"),
+    (r"(?:i(?: want|'d like| need) to|let me) see (?:my|the) desktop|(?:hide|clear|minimi[sz]e) (?:all )?(?:of )?(?:the|my|these) windows|there are too many windows(?: open| in my way| here)*|clear (?:my|the) (?:screen|desktop)",
+     "show the desktop"),
+    (r"what (?:have i got|do i have|is|programs are|apps are) (?:currently )?open(?: right now)?", "what windows are open"),
+    (r"lock (?:up )?(?:my|the|this) (?:computer|laptop|pc)|lock (?:it|everything) up", "lock the screen"),
+    (r"(?:i need|take|get|make|grab|give me) (?:me )?an? (?:photo|picture|image|snapshot|screen ?grab) of (?:my|the|this) (?:screen|desktop)|screenshot(?: this)?", "take a screenshot"),
+    (r"shut (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal) down|shut down (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal)", "close {q}"),
+    (r"(?:my eyes hurt|(?:the|this|my) screen is (?:way |so |too |really |much too )*bright|(?:turn on|switch on|use|enable|i want|switch to|go to|give me) (?:the )?dark (?:mode|theme)|dark (?:mode|theme)"
+     r"|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)|my (?:screen|desktop)) (?:to )?dark(?:er)?|i want it easier on my eyes)", "switch to the dark theme"),
+    (r"(?:turn on|switch on|use|enable|switch to|go to) (?:the )?light (?:mode|theme)|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)) (?:to )?light", "switch to the light theme"),
+    (r"(?:turn|switch) on (?:the )?noise cancell?(?:ation|ing)", "turn noise cancellation on"),
+    (r"(?:turn|switch) off (?:the )?noise cancell?(?:ation|ing)", "turn noise cancellation off"),
+    (r"(?:tell me |what(?:'s| is) (?:that|the) thing i |what (?:was that thing |did )i )(?:what(?:'s| is) on my clipboard|(?:just |last )?(?:copied|copy)(?: earlier| last| before)?)|what was (?:that|the last) thing i copied(?: earlier)?",
+     "read my clipboard"),
+    (r"(?:take me|go|bring me|i want to go|get me) back(?: to)?(?: the)? (?:previous|last)? ?(?:page|site|one)(?: before| i was on)?", "go back"),
+    (r"(?:where did i (?:save|put)|i can't find|i cannot find|where(?:'s| is)) my (?P<q>report|tax return|resume|cv|essay|invoice|presentation|spreadsheet|letter|homework|thesis|contract|budget|photos?)(?: file| document)?(?: anywhere)?",
+     "find the file {q}"),
+    (r"(?:tidy|clean|fix) up (?:the text|what|the words|the sentence|the paragraph) i(?:'ve| have)? (?:selected|highlighted|marked)|(?:tidy|clean) up (?:the|my) (?:selected|highlighted) text", "clean up the selection"),
+    # -- home
+    (r"it(?:'s| is) (?:too |so |really |very |getting )*dark in (?:the |my )?(?P<q>(?!here\b)[\w ]{3,20})", "turn on the {q} lights"),
+    (r"(?:the |my )?(?P<q>[\w ]{3,20}?) lights? (?:is|are) (?:way |much |a bit |far )*too bright|dim (?:the |my )?(?P<q>[\w ]{3,20}?) lights?(?: a (?:bit|little))?", "set the {q} lights to 30 percent"),
+    (r"(?:switch|turn) (?:the |my )?(?P<q>[\w ]{3,25}? (?:light|lights|lamp|fan)) (?P<s>on|off)", "turn {s} the {q}"),
+    # -- the world
+    (r"what(?:'s| is) the time (?:over |right now )?in (?P<q>[\w .-]+)|what time (?:is it|do they have) (?:over |right now )?in (?P<q>[\w .-]+?)", "what time is it in {q}"),
+    (r"(?:where(?:'s| is) (?:the|a)|find me (?:the|a)|i need (?:the|a)|is there an?|how far is the) (?:nearest|closest|nearby|good)? ?(?P<q>pizza|coffee|petrol|gas|pharmacy|atm|supermarket|hospital|restaurant|cafe|bank|bakery|hotel|parking|toilet|bus|train)"
+     r"(?P<k>(?: (?:place|station|stop|shop|machine|garage|lot))?)(?: (?:near me|nearby|around here|near here|close by))?", "nearest {q} {k}"),
+    (r"(?:get|bring|drive|guide) me to (?P<q>(?:the |my )?(?:airport|station|train station|bus station|hospital|beach|mall|office|city cent(?:er|re)|downtown|centre|center|harbou?r|museum|zoo|stadium|university|school|work|hotel))", "directions to {q}"),
+    (r"(?:what(?:'s| is| are)|how much (?:is|are)) (?:an? |\w+ (?:hundred |thousand )?|\d[\d.,]* )?(?P<q>euros?|dollars?|pounds?|yen|francs?|pesos?|rupees?|kronor|kroner|zloty) (?:worth )?in (?P<r>euros?|dollars?|pounds?|yen|francs?|pesos?|rupees?|kronor|kroner|zloty)",
+     "exchange rate {q} to {r}"),
+    (r"(?:where(?:'s| is)|when (?:does|will|is)) my (?:package|parcel|delivery)(?: (?:come|arrive|arriving|coming|get here))?|what orders are arriving soon", "what is arriving this week"),
+    (r"what(?:'s| is) for (?:dinner|supper|lunch)(?: tonight| today)?|what (?:should|can|could) (?:i|we) (?:cook|eat|make for dinner|have for dinner)(?: tonight| today)?|i don't know what to (?:cook|eat)(?: tonight| today)?",
+     "what should i cook tonight"),
+    (r"i (?:want|need|have) to (?:concentrate|focus)(?: for (?P<when>an? (?:hour|while)|\w+ minutes))?|help me (?:concentrate|focus)", ("focus_start", {"duration": "{when}", "what": ""})),
+    (r"i (?:just )?(?:deleted|moved|renamed) (?:that|the|a|my) (?:file|folder) by (?:mistake|accident)", "undo that"),
+)
+_COMPILED: list[tuple[re.Pattern[str], Target]] = []
+
+
+def _compile(pattern: str) -> re.Pattern[str]:
+    """Every way of saying it may use the same group name: they are numbered here."""
+    numbers = count()
+    return re.compile(re.sub(r"\(\?P<(\w+)>", lambda group: f"(?P<{group[1]}_{next(numbers)}>", pattern), re.IGNORECASE)
+
+
+def _tidy(text: str) -> str:
+    said = " ".join(text.replace("\u2019", "'").split()).strip(" .!?,\u2026")
+    while True:
+        shorter = _TAIL.sub("", _LEAD.sub("", said)).strip(" .!?,")
+        if shorter == said or not shorter:
+            return said
+        said = shorter
+
+
+def _match(said: str) -> Target | None:
+    if not _COMPILED:
+        _COMPILED.extend((_compile(pattern), target) for pattern, target in _ASKS)
+    for pattern, target in _COMPILED:
+        found = pattern.fullmatch(said)
+        if found is None:
+            continue
+        words = {name.partition("_")[0]: value.strip() for name, value in found.groupdict().items() if value is not None}
+
+        def fill(template: str, words: dict[str, str] = words) -> str:
+            return re.sub(r"\{(\w+)(?:\|(\w*))?\}", lambda slot: words.get(slot[1], slot[2] or ""), template).strip()
+
+        return fill(target) if isinstance(target, str) else (target[0], {key: fill(value) for key, value in target[1].items()})
+    return None
+
+
+def plain_request(text: str) -> Target | None:
+    """The plain command, or the tool and its arguments, that an everyday sentence asks for; None for anything else."""
+    said = _tidy(text)
+    target = _match(said) or _match(" ".join(text.split()).strip(" .!?"))  # "Is my battery okay?" ends in a word that _tidy drops
+    if target is None:
+        parts = [part for part in (_tidy(part) for part in _PARTS.split(said)) if part]
+        if 2 <= len(parts) <= 3:
+            found = [(part, target) for part in parts if (target := _match(part)) is not None]
+            rest = [part for part in parts if part not in [part for part, _target in found]]
+            if len({str(target) for _part, target in found}) == 1 and all(_REMARK.match(part) for part in rest):
+                target = found[0][1]
+    return target
