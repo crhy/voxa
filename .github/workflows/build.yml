@@ -30,7 +30,7 @@ jobs:
             /usr/lib64/girepository-1.0/cairo-1.0.typelib pulseaudio-utils ffmpeg-free speexdsp \
             xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers libglvnd-gles adwaita-icon-theme dbus-daemon \
             appstream desktop-file-utils python3-pillow xdg-user-dirs espeak-ng util-linux
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # voxa.APP_VERSION is the single source of the version. This fails the build if
       # pyproject, the AppStream release entry or a release tag disagree with it, and
       # derives the versioned bundle names (Voxa-<version>-x86_64.flatpak and
@@ -101,7 +101,7 @@ jobs:
             python3-cairo cairo-gobject gobject-introspection gdk-pixbuf2 gstreamer1-plugins-base python3-pillow \
             /usr/lib64/girepository-1.0/cairo-1.0.typelib python3-aiohttp \
             xorg-x11-server-Xvfb xorg-x11-xauth mesa-dri-drivers libglvnd-gles adwaita-icon-theme
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: UI and window tests
         # No GPU on the runner: use GTK's software renderer and Mesa's software GL.
         env:
@@ -118,7 +118,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Stable cache key: a commit sha is unique per run and never hits a cache
       # from a previous build, so key on the manifest contents plus runtime
       # version instead.
@@ -212,7 +212,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
       options: --privileged
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Compute Flatpak cache key
         shell: bash
         run: |
