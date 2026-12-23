@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import datetime
 
 import pytest
 
@@ -23,6 +24,7 @@ from voxa.agent.actionlog import ActionLog  # noqa: E402
 from voxa.agent.policy import RiskLevel  # noqa: E402
 from voxa.agent.registry import Tool, ToolRegistry  # noqa: E402
 from voxa.agent.result import ToolResult  # noqa: E402
+from voxa.agent.routines import Routine  # noqa: E402
 from voxa.agent.tools import typing as typing_mod  # noqa: E402
 from voxa.agent.tools import windows as windows_mod  # noqa: E402
 from voxa.apps import DesktopApp  # noqa: E402
@@ -625,7 +627,7 @@ def test_a_normal_model_answer_passes_through_unchanged(window, monkeypatch) -> 
 
 
 def test_reminders_tick_delivers_due_items_as_toasts(window, monkeypatch) -> None:
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     from voxa.agent.reminders import Reminder
 
@@ -732,6 +734,22 @@ def test_stop_ends_the_routine(window, monkeypatch, kind) -> None:
     assert _settle(window, lambda: len(registry.calls) == 1)
     assert not _settle(window, lambda: len(registry.calls) > 1, 0.3)
     assert said == []
+
+
+def test_the_clock_starts_a_routine_once_and_records_the_end(window, monkeypatch) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    now = datetime(2026, 11, 13, 17, 0)
+    window.routine_store.add(
+        Routine("weekly spending", ("weekly spending",), ("open gmail",), weekday=4, at=(17, 0))
+    )
+    window.tools = registry = FakeRegistry()
+    window._run_due_routines(now)
+    window._run_due_routines(now)
+    assert _settle(window, lambda: not window._routine_active)
+    window._run_due_routines(now)
+    assert len(registry.calls) == 1
+    assert said == ["Done."]
+    assert window.routine_runs.cut_off() == []
 
 
 def test_going_offline_ends_the_routine(window, monkeypatch) -> None:

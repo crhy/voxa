@@ -61,17 +61,19 @@ from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer
 from .agent.result import ToolResult  # noqa: E402
 from .agent.routines import (  # noqa: E402
     Routine,
+    RoutineRuns,
     RoutineStore,
     create_reply,
     delete_reply,
     list_reply,
+    missed_reply,
     parse_create,
     parse_delete,
     parse_list,
     parse_schedule,
     parse_unschedule,
     schedule_reply,
-    schedule_text,
+    uncertain_reply,
     unschedule_reply,
 )
 from .agent.spoken_text import format_dictation, parse_dictation_control  # noqa: E402
@@ -681,10 +683,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._routine_active = False
         self._routine_run = 0  # counts starts: a late step of an older run is ignored
         self._routine_failed: list[str] = []
-        # Routines already fired by the 5-second clock this day, so a scheduled run happens
-        # once per weekday and time instead of a dozen times in the same minute.
-        self._routine_fired: set[tuple[str, int | None, tuple[int, int] | None]] = set()
-        self._routine_fired_date = datetime.now().date()
+        self._routine_scheduled = ""  # the name, while the clock's routine runs
+        self.routine_runs = RoutineRuns(self.action_log.path.parent / "routine-runs.json")
         # Dictation mode: utterances go straight into the focused window instead
         # of the model, until the user says "stop dictating".
         self._external_dictation = False
@@ -1749,34 +1749,28 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return True
 
     def _run_due_routines(self, now: datetime) -> None:
-        """Run each routine whose weekday and time say now, once, as if it had been triggered.
+        """Run the routine whose weekday and time say now, once, as if it had been triggered.
 
         The steps go through ``_start_routine``, the same path a spoken trigger uses, so they
         run in order and are logged like any other command. Only the routine's name is spoken;
         the steps never go back through ``match``, so a step cannot re-trigger the routine.
         """
-        if self._routine_fired_date != now.date():
-            self._routine_fired.clear()
-            self._routine_fired_date = now.date()
-        for routine in self.routine_store.due(now):
-            fired = (routine.name, routine.weekday, routine.at)
-            if fired in self._routine_fired:
-                continue
-            if self._routine_active or self._routine_queue:
-                # Another routine is still running; try again on the next tick, while the
-                # scheduled minute still counts.
-                return
-            self._routine_fired.add(fired)
-            self._log_action(
-                f"{schedule_text(routine)} {routine.name}",
-                "routine",
-                detail=f"scheduled run {routine.name}",
-            )
-            phrase = f"Running the {routine.name} routine."
-            self._toast(phrase)
-            if self.assistant.is_active:
-                self._conversation_speak(phrase)
-            self._start_routine(routine.steps)
+        cut_off = self.routine_runs.cut_off() if not self._routine_scheduled else []
+        if cut_off:
+            self._announce_routine(uncertain_reply(cut_off), f"cut off {', '.join(cut_off)}")
+        start, missed = self.routine_runs.check(self.routine_store.all(), now, busy=self._routine_active)
+        if missed:
+            self._announce_routine(missed_reply(missed), f"missed {', '.join(due.routine.name for due in missed)}")
+        if start is not None:
+            routine = start.routine
+            self._announce_routine(f"Running the {routine.name} routine.", f"scheduled run {routine.name}")
+            self._start_routine(routine.steps, scheduled=routine.name)
+
+    def _announce_routine(self, phrase: str, detail: str) -> None:
+        self._log_action("", "routine", detail=detail)
+        self._toast(phrase)
+        if self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak":
+            self._conversation_speak(phrase)
 
     def _start_progress(self) -> None:
         self.progress.set_visible(True)
@@ -2827,8 +2821,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
         threading.Thread(target=worker, name="run-tool", daemon=True).start()
 
-    def _start_routine(self, steps: tuple[str, ...]) -> None:
+    def _start_routine(self, steps: tuple[str, ...], scheduled: str = "") -> None:
         """Queue a routine's steps and run the first through the normal router."""
+        self._note_scheduled_end("stopped")  # a routine still running makes way for this one
+        self._routine_scheduled = scheduled
         self._routine_queue = list(steps)
         self._routine_failed = []
         self._routine_active = True
@@ -2847,6 +2843,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 return
             self._routine_failed.append(step)
         self._routine_active = False
+        self._note_scheduled_end("failed" if self._routine_failed else "done")
         if self._routine_failed:
             self._say_notice(
                 f"I finished the routine, but these steps did not work: {', '.join(self._routine_failed)}."
@@ -2859,6 +2856,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._routine_run += 1
         self._routine_queue = []
         self._routine_active = False
+        self._note_scheduled_end("stopped")
+
+    def _note_scheduled_end(self, state: str) -> None:
+        if self._routine_scheduled:
+            self.routine_runs.finished(self._routine_scheduled, state)
+            self._routine_scheduled = ""
 
     def _on_routine_step(self, run: int, token: int | None, step: str, ok: bool) -> bool:
         """One step ended, well or badly: go on with the next. Its own answer is not spoken."""
@@ -4135,7 +4138,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         if parse_list(prompt):
             self._log_action(prompt, "routine", detail="list")
-            self._say_notice(list_reply(self.routine_store.all()))
+            self._say_notice(list_reply(self.routine_store.all(), self.routine_runs.notes()))
             return
         deleted = parse_delete(prompt)
         if deleted is not None:

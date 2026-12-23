@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A scheduled routine runs once, also when Voxa restarts at that moment. If she was off or the computer slept, she tells you once which routine was missed and how to run it now. "List my routines" shows what went wrong last time (#194).
 - Routines: one failing step no longer leaves the rest waiting, to run later behind some other command whose own answer was lost. The other steps run, and she names the ones that did not work instead of saying "Done". "Stop" and going offline end the routine, and a command given meanwhile gets its own answer (#221).
 - She lowers her voice as soon as you start talking over her. This step did nothing before. After a false alarm her level comes back within two seconds, and every reply starts at full level (#217).
 - Reading or summarising a selection, and cleaning up text, no longer empty the clipboard when a step fails (#218).
