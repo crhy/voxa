@@ -70,6 +70,9 @@ class LlamaCppClient:
         """Voxa starts llama-server itself; it serves one request at a time."""
         return BackendCapabilities(managed=True, serves_one_at_a_time=True, installs_by_pull=False)
 
+    # The server loads its model when it starts. Asking a server that is still loading gives an error.
+    loads_by_itself = True
+
     def cancel(self) -> None:
         """Stop the query this client last started, like the Active button does."""
         if self._active_cancel is not None:

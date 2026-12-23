@@ -572,6 +572,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the
                 # full card to the one chosen, and the question asked again.
                 recover_memory_error=lambda: self.ai_server.recover_from_memory_error(),
+                conversation_messages=lambda: self._conversation_history.messages(),
                 models_refreshed=self._refresh_ollama_models,
                 backend_label=self._backend_label,
                 chat_model=self._chat_model,
@@ -2138,8 +2139,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             models = smallbrain.available_labels(self.settings.llamacpp_model)
         server_status = self.ai_server.health().status
         if backend == "ollama" and generation is not None:
-            # Ollama answered (a live list): online even if the 5 s start-up wait gave up; load the brain now.
+            # Ollama answered (a live list): online even if the 5 s start-up wait gave up.
             server_status = SERVER_READY
+        if generation is not None:
             self._warm_up_brain_after_hearing()
         status = ai_status_for_backend(backend, models, server_status)
         # "Show which device is in use" (crhy/voxa#9): the card the server was
@@ -4229,7 +4231,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         messages: list[dict[str, str]] | None = self._conversation_history.messages()
         # vd03b (crhy/spaced-0.8b docs/factbase-voxa.md): look the question up in the fact
         # base before she answers from her weights; with nothing in it the same messages
-        # go out. A stored value is a system message right before the user turn. vrel22
+        # go out. A stored value goes next to the question (#230). vrel22
         # (issue #148): the lookup and the reply-language suffix are applied in the query
         # worker, so the scan runs once and off the UI thread.
         self._query.pending_user_generation = generation

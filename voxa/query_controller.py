@@ -167,6 +167,18 @@ class QueryHooks:
     # blamed. Returns the plain sentence to say and show, or "" when there is
     # nothing to move; a fake without the hook never moves anything.
     recover_memory_error: Callable[[], str] = lambda: ""
+    # What every request begins with: her instructions and the conversation so far (#230).
+    conversation_messages: Callable[[], list[dict[str, str]]] = lambda: []
+
+
+class _WarmUp:
+    """One warm-up of the brain. ``shown`` is the request the "Loading…" note belongs to, once there is one."""
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+        self.cancel, self.done = threading.Event(), threading.Event()
+        self.shown: tuple[int, threading.Event] | None = None
+        self.error = ""
 
 
 class QueryController:
@@ -215,6 +227,8 @@ class QueryController:
         # heard/route/monotonic-start of the model request whose pre-call action
         # record was written, so its final record can carry ok/speech/ms.
         self._action_pending: tuple[str, str, float, int] | None = None
+        self._warming: _WarmUp | None = None
+        self._warmed: set[str] = set()
         # The "Loading tiny… 3s" note while a cold model warms up.
         self._loading_model_since: float | None = None
         self._loading_model_name: str = ""
@@ -323,10 +337,11 @@ class QueryController:
                     )
                     == "big"
                 )
+                warming = self._warming if self._warming is not None and self._warming.model == model else None
                 # Behavior differs: only llama.cpp/Strata servers serve one request
                 # at a time, so a heard question can queue behind a coding agent;
                 # Ollama answers both at once and must not pay for that probe.
-                if hasattr(client, "is_busy") and client.is_busy():
+                if warming is None and hasattr(client, "is_busy") and client.is_busy():
                     self._ui.schedule(self._on_server_busy, generation, cancel_event)
                 loaded = client.is_model_loaded(model) if hasattr(client, "is_model_loaded") else None
                 if loaded is False:
@@ -359,6 +374,9 @@ class QueryController:
                         self._ui.schedule(self._ui.models_refreshed)
                     if loaded is False:
                         self._ui.schedule(self._on_model_loading, model, generation, cancel_event)
+                # What the warm-up reads is the beginning of this question too: wait for it, or it is read twice.
+                while warming is not None and not warming.done.wait(0.02) and not cancel_event.is_set():
+                    pass
                 answer = self._generate_stream(
                     client,
                     model=model,
@@ -801,64 +819,70 @@ class QueryController:
     # ---- warming a picked model up --------------------------------------------------
 
     def warm_up_once(self, model: str) -> None:
-        """Load the small brain the first time its server answers, so the first question
-        never waits for the model (rhY 2026-12-04: "it should load immediately when she boots")."""
-        warmed = self.__dict__.setdefault("_warmed_models", set())
-        if model and model not in warmed:
-            warmed.add(model)
+        """Called each time a brain's server answers. A server that Voxa starts is warmed again, because a restart
+        forgets everything; another one only once per model, so a model that was unloaded on purpose stays out."""
+        if model and (model not in self._warmed or getattr(self._backend(), "loads_by_itself", False)):
+            self._warmed.add(model)
             self.warm_up(model)
 
     def warm_up(self, model: str) -> None:
-        # Loading a model into memory does not need the microphone, so this runs
-        # whether the assistant is ACTIVE or OFFLINE. A 1-token request makes the
-        # cold-start wait happen the moment the user picks the model.
-        if not model:
+        """Load the brain and let it read her instructions, so the first question waits for neither (#230).
+
+        The brain keeps what it read: a request that begins with the same text costs only its own few words. So this
+        sends the real beginning of a request, also when the model is loaded already. It needs no microphone and runs
+        while OFFLINE too.
+        """
+        running = self._warming
+        if not model or self.pending_user_generation is not None or (running is not None and running.model == model):
             return
         client = self._backend()
-        if not hasattr(client, "is_model_loaded") or client.is_model_loaded(model) is not False:
+        if not hasattr(client, "is_model_loaded"):
             return
-        generation, cancel_event = self._ui.new_query(False)
-        self._ui.schedule(self._on_model_loading, model, generation, cancel_event)
+        if running is not None:
+            running.cancel.set()  # another brain was picked meanwhile
+        warming = self._warming = _WarmUp(model)
+        messages = [*self._ui.conversation_messages(), {"role": "user", "content": "hi"}]
 
         def worker() -> None:
             try:
-                # One brain resident (issue #188 requirement 5): the previous
-                # Ollama model leaves memory before the new one is asked to
-                # load, so a 4 GB card is not left holding two of them.
-                if hasattr(client, "unload_others"):
-                    client.unload_others(model)
-                client.generate_stream(
-                    model=model,
-                    prompt="hi",
-                    cancel_event=cancel_event,
-                    on_chunk=lambda chunk: None,
-                    num_predict=1,
-                )
-                if not cancel_event.is_set():
-                    self._ui.schedule(self._warm_up_finished, generation, cancel_event)
+                loaded = client.is_model_loaded(model)
+                if loaded is None or (loaded is False and getattr(client, "loads_by_itself", False)):
+                    return  # not up yet: this is called again when it answers
+                if loaded is False:
+                    self._ui.schedule(self._show_warm_up, warming)
+                    # One brain resident (issue #188 requirement 5): the previous
+                    # Ollama model leaves memory before the new one is asked to
+                    # load, so a 4 GB card is not left holding two of them.
+                    if hasattr(client, "unload_others"):
+                        client.unload_others(model)
+                client.generate_stream(model=model, prompt="hi", messages=messages, cancel_event=warming.cancel,
+                                       on_chunk=lambda chunk: None, num_predict=1)
             except OllamaError as exc:
-                if not cancel_event.is_set():
-                    self._ui.schedule(self._warm_up_failed, str(exc), generation, cancel_event)
+                warming.error = str(exc)
             except Exception as exc:  # noqa: BLE001 - the loading spinner must not stick forever
                 logging.exception("the AI warm-up thread crashed")
-                if not cancel_event.is_set():
-                    self._ui.schedule(self._warm_up_failed, f"{type(exc).__name__}: {exc}", generation, cancel_event)
+                warming.error = f"{type(exc).__name__}: {exc}"
+            finally:
+                warming.done.set()
+                self._ui.schedule(self._warm_up_ended, warming)
 
-        threading.Thread(target=worker, name=f"warm-up-{generation}", daemon=True).start()
+        threading.Thread(target=worker, name="brain-warm-up", daemon=True).start()
 
-    def _warm_up_finished(self, generation: int, cancel_event: threading.Event) -> bool:
-        if not self._ui.current(generation, cancel_event):
-            return False
-        self.stop_model_loading()
-        self._ui.status("Ready")
+    def _show_warm_up(self, warming: _WarmUp) -> bool:
+        """The model has to be loaded first: say so ("Loading tiny… 3s")."""
+        if not warming.done.is_set() and self.pending_user_generation is None:
+            warming.shown = self._ui.new_query(False)
+            self._on_model_loading(warming.model, *warming.shown)
         return False
 
-    def _warm_up_failed(self, error: str, generation: int, cancel_event: threading.Event) -> bool:
-        if not self._ui.current(generation, cancel_event):
-            return False
-        self.stop_model_loading()
-        self._ui.toast(error)
-        self._ui.status("Ready")
+    def _warm_up_ended(self, warming: _WarmUp) -> bool:
+        if self._warming is warming:
+            self._warming = None
+        if warming.shown is not None and self._ui.current(*warming.shown):
+            self.stop_model_loading()
+            if warming.error:
+                self._ui.toast(warming.error)
+            self._ui.status("Ready")
         return False
 
     # ---- the notes the worker sends while it waits ----------------------------------

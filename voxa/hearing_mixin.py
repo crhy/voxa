@@ -406,7 +406,7 @@ class HearingMixin:
         self.config_store.save(self.settings)
 
     def _warm_up_brain_after_hearing(self) -> None:
-        """Load the Ollama brain once the hearing model has settled (vdict1).
+        """Load the brain, and let it read her instructions, once the hearing model has settled (vdict1, #230).
 
         The field failure (issue #188) was two brains resident at once: Ollama's
         model and the Whisper upgrade competing for one card, which ended in a
@@ -418,6 +418,6 @@ class HearingMixin:
             self._hearing_load_done.wait(timeout=BRAIN_WARMUP_AFTER_HEARING_SECONDS)
             if getattr(self, "_closing", False):
                 return
-            idle(self._query.warm_up_once, self.settings.ollama_model)
+            idle(self._query.warm_up_once, self._chat_model())
 
         threading.Thread(target=worker, name="brain-warmup", daemon=True).start()

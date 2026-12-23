@@ -653,8 +653,7 @@ class OllamaClient:
         built against the context /api/show reports for the model - asked once
         per model and cached: the system prompt and the current request are
         kept, the oldest turns go first, and when even that is not enough the
-        largest message (the injected notes live in the system one) is capped
-        by _discard_oldest_history's edge trim. Short requests keep today's
+        largest message is capped by _discard_oldest_history's edge trim. Short requests keep today's
         behaviour and pay no probe; the error-driven growth below stays as the
         backstop for a context the model does not report."""
         estimate = _estimate_prompt_tokens(body["messages"])

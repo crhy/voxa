@@ -432,7 +432,7 @@ def test_the_brain_warms_up_only_after_the_hearing_model_settles(window, monkeyp
     assert not _await(lambda: warmed, timeout=0.3), "the brain warmed up before the hearing model settled"
     window._hearing_load_done.set()
     assert _await(lambda: warmed), "the brain never warmed up after the hearing model settled"
-    assert warmed == [window.settings.ollama_model]
+    assert warmed == [window._chat_model()]  # the brain she will ask, whichever server it runs on
 
 # --- step 8: the brain sizes itself to the video memory Whisper left -------------
 
@@ -529,7 +529,7 @@ def test_a_brain_asked_for_first_still_ends_with_whisper_on_cuda(window, monkeyp
     window.whisper._backend = "cuda/int8_float16"
     window._on_whisper_ready("base", "cuda/int8_float16")
     assert _await(lambda: fired), "the brain never fired after the hearing model settled"
-    assert fired == [window.settings.ollama_model]
+    assert fired == [window._chat_model()]
     assert window.whisper.backend.startswith("cuda")
     assert ollama.hearing_on_gpu()
 
@@ -547,5 +547,5 @@ def test_whisper_first_load_order_ends_with_the_brain_loaded_after(window, monke
     assert window._hearing_load_done.is_set()
     window._warm_up_brain_after_hearing()
     assert _await(lambda: fired)
-    assert fired == [window.settings.ollama_model]
+    assert fired == [window._chat_model()]
     assert window.whisper.backend.startswith("cuda")

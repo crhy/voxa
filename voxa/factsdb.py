@@ -143,25 +143,19 @@ def inject(
     question: str,
     directory: Path | None = None,
 ) -> list[dict[str, str]] | None:
-    """The messages to send for `question`, with the fact-base context added to the
-    leading system message (vd03b, docs/factbase-voxa.md step 3).
+    """The messages to send for `question`, with what the fact base knows about it next to the question (vd03b, #230).
 
-    Chat templates such as Qwen3.5's raise "System message must be at the
-    beginning" for a second system message mid-conversation (Ollama HTTP 500/400,
-    rhY 2026-12-03), so the context joins the first system message, or becomes
-    one at the very start when there is none.
+    It stands in brackets after the user's own words, in the newest message. Everything before that stays as it was,
+    so the brain does not read her instructions and the conversation again. File names become "your notes": she
+    said "according to people.md:3".
 
     Nothing is added, and the very same list comes back, when the fact base has
     nothing for the question: the free-reply path must be untouched in that case."""
     known = context(question, directory)
     if not known or not messages:
         return messages
-    out = list(messages)
-    if out[0].get("role") == "system":
-        out[0] = {**out[0], "content": f"{out[0]['content']}\n\n{known}"}
-    else:
-        out.insert(0, {"role": "system", "content": known})
-    return out
+    known = _SOURCE.sub(" (from your notes)", known)
+    return [*messages[:-1], {**messages[-1], "content": f"{messages[-1]['content']} ({known})"}]
 
 
 # -- reading his notes aloud (vx21) -------------------------------------------
@@ -169,6 +163,7 @@ def inject(
 # the ranking and the line format belong to fact_context, this only reads them.
 _SPEECH_NOTES_LIMIT = 2
 _SOURCE_TAG = re.compile(r" \(from [^()]*:\d+\)$")
+_SOURCE = re.compile(_SOURCE_TAG.pattern, re.MULTILINE)
 
 
 def matching_notes(question: str, directory: Path | None = None) -> list[str]:

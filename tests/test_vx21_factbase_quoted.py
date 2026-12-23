@@ -193,4 +193,4 @@ def test_one_heard_turn_scans_the_fact_base_once_and_the_context_reaches_the_mod
     assert _wait_for(lambda: any(call[0] == "task_end" for call in hooks.calls))
     assert len(scanned) == 1, "the injection and the read-aloud must share one scan, not two"
     assert client.seen_messages[0]["role"] == "system"
-    assert "Merlin keeps his tools" in client.seen_messages[0]["content"]
+    assert "Merlin keeps his tools" in client.seen_messages[-1]["content"]

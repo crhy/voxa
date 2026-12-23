@@ -2,7 +2,7 @@
 
 The fact base is the user's own (~/factbase, FACTBASE_DIR honoured) and the
 database the Spaced 0.8b release ships; the lookup order is the user's first, and
-the answer reaches the model as a system message right before the user turn.
+the answer reaches the model in brackets behind the user's own question.
 """
 
 from __future__ import annotations
@@ -68,24 +68,24 @@ def test_a_question_nothing_answers_for_sends_the_same_messages(factbase) -> Non
     assert sent is messages
     assert len(sent) == 2
 
-    # A fact base with something to say joins the LEADING system message: chat
-    # templates such as Qwen3.5's reject a system message anywhere but first
-    # ("System message must be at the beginning", Ollama HTTP 500, 2026-12-03).
+    # A fact base with something to say joins the user's newest message (#230): never a second
+    # system message, which chat templates such as Qwen3.5's reject (Ollama HTTP 500, 2026-12-03),
+    # and never her instructions, which the brain would have to read again for every question.
     asked = factsdb.inject(messages, "what does voxa use")
     assert asked is not messages
     assert len(asked) == 2
     assert [m["role"] for m in asked] == ["system", "user"]
-    assert asked[0]["content"].startswith("You are Voxa.")
-    assert "Whisper" in asked[0]["content"]
-    assert asked[-1] == messages[-1]
-    assert messages[0]["content"] == "You are Voxa."  # the history itself is left alone
+    assert asked[0] == messages[0]
+    assert asked[-1]["content"].startswith("What is the airspeed of a swallow? (")
+    assert "Whisper" in asked[-1]["content"]
+    assert "(from your notes)" in asked[-1]["content"] and ".txt:" not in asked[-1]["content"]  # no file name to read aloud
+    assert messages[-1]["content"] == "What is the airspeed of a swallow?"  # the history itself is left alone
 
-    # No system message yet: the facts become the first one.
     bare = [{"role": "user", "content": "what does voxa use"}]
     asked = factsdb.inject(bare, "what does voxa use")
-    assert [m["role"] for m in asked] == ["system", "user"]
+    assert [m["role"] for m in asked] == ["user"]
     assert "Whisper" in asked[0]["content"]
-    assert len(bare) == 1
+    assert bare == [{"role": "user", "content": "what does voxa use"}]
 
 
 def test_the_words_the_fact_base_takes_and_the_words_it_leaves_alone() -> None:

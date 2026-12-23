@@ -7,7 +7,6 @@ import queue
 import re
 import threading
 import time
-from collections import deque
 from collections.abc import Callable
 from difflib import SequenceMatcher
 
@@ -387,19 +386,28 @@ class ConversationHistory:
     """The system prompt plus a bounded list of user/assistant turns.
 
     The system prompt is stored separately from the turns so it survives the
-    turn cap: a single deque holding it would evict it once the conversation
+    turn cap: a single list holding it would evict it once the conversation
     grows past the limit.
+
+    Past the limit the oldest third goes at once. The brain keeps what it has read only while the beginning stays the
+    same: dropping one turn each time made it read the whole conversation again for every answer (#230).
     """
 
     def __init__(self, system_prompt: str, max_turns: int) -> None:
         self.system_prompt = system_prompt
-        self._turns: deque[dict[str, str]] = deque(maxlen=max_turns)
+        self._max_turns = max_turns
+        self._turns: list[dict[str, str]] = []
+
+    def _add(self, role: str, content: str) -> None:
+        self._turns.append({"role": role, "content": content})
+        if len(self._turns) > self._max_turns:
+            del self._turns[: max(1, self._max_turns // 3)]
 
     def add_user(self, content: str) -> None:
-        self._turns.append({"role": "user", "content": content})
+        self._add("user", content)
 
     def add_assistant(self, content: str) -> None:
-        self._turns.append({"role": "assistant", "content": content})
+        self._add("assistant", content)
 
     def drop_last(self) -> None:
         if self._turns:
