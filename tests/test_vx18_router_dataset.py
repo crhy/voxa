@@ -73,5 +73,5 @@ def test_no_personal_data_shipped() -> None:
 
 def test_readme_documents_sources_and_license() -> None:
     readme = (DATA / "README.md").read_text(encoding="utf-8")
-    for word in ("real", "holdout", "generated", "licence", "mit"):
+    for word in ("real", "holdout", "generated", "licence", "rhy license 1.0"):
         assert word in readme.lower(), word
