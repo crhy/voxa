@@ -3473,6 +3473,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self.speech.stop()
             self._discard_prefetched_reply()
             self._live_reset()
+            if self.conversation is not None:
+                # What the user said before she stopped goes first, then the open microphone (#231). This
+                # comes before the reply is closed, because closing it lets go of the stored sound.
+                self.conversation.give_floor(words_judged=False)
             self._note_reply_end()
             # Task 8 CONFIRM effect: the assistant context describes only the words she audibly
             # played before the floor was taken (report 76:76).
@@ -3480,12 +3484,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                                          played_words=self.own_speech.played_words())
             if kept is not None:
                 self._conversation_history.truncate_last_assistant(kept)
-            if self.conversation is not None:
-                # The microphone opens now: the user must never have to repeat themselves, and
-                # the words still being spoken into it are the same utterance the pinned span
-                # began (the promotion itself waits for the transcript).
-                self.conversation.unmute()
-                self.conversation.arm_prompt()
             # Issue #143: the yield used to leave the face in its old state with no visible
             # "Interrupted"; land it in the INTERRUPTED state so the caption says so.
             self._land_interrupted()
@@ -3502,6 +3500,13 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.own_speech.finished()
         self.speech.stop()
         self._live_reset()
+        if self.conversation is not None:
+            # The words of the interruption BECOME the request, and the microphone that opens next continues the
+            # same utterance: the user must never have to repeat themselves (handoff 5.1/6.4). Handed over before
+            # the reply is closed, because closing it lets go of the stored sound (#231).
+            promoted = self.conversation.give_floor(words_judged=True)
+            self._barge_trace("promote", frames=promoted,
+                              span_seconds=self.conversation.capture.span_seconds)
         # Issue #72, task v11b: an interrupted reply is still a reply whose audio ended. Its
         # turn must close and its render tap must report (the live gate counts these lines);
         # without this the barge-in path left the turn open and wrote no render-tap line.
@@ -3512,21 +3517,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                                      played_words=self.own_speech.played_words())
         if kept is not None:
             self._conversation_history.truncate_last_assistant(kept)
-        if self.conversation is not None:
-            # The words of the interruption BECOME the request: the pinned span is handed to
-            # the user turn once, and the microphone that opens next continues the same
-            # utterance (handoff 5.1/6.4 - the user must never have to repeat themselves).
-            # f181: this is the ACCEPTED interruption - the decision is made, so the
-            # promote_wait does not hold it (the f176 contract: the accepted span becomes
-            # the turn's beginning now). The wait applies to the never-completed span.
-            promoted = self.conversation.promote_pinned(force=True)
-            self._barge_trace("promote", frames=len(promoted),
-                              span_seconds=self.conversation.capture.span_seconds)
-            # Issue #72, task v11 step 4: the interruption's words are now the request; the
-            # held span is spent and must not carry on into the reply that follows.
-            self.conversation.close_span()
-            self.conversation.unmute()
-        self.conversation.arm_prompt()
         self.assistant.barge_in(self.assistant.token())
         # Issue #143: barge_in lands on LISTENING; also show the visible INTERRUPTED state so the
         # face says "Interrupted" instead of only a transient toast.

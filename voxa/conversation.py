@@ -545,6 +545,8 @@ class ConversationController:
         self._thread_lock = threading.Lock()
         self._hint_thread: threading.Thread | None = None
         self._muted = threading.Event()
+        # Held while a frame is stored and queued, so the microphone can open without losing or repeating one.
+        self._feed_lock = threading.Lock()
         # An utterance currently heard becomes a prompt without requiring the
         # wake word first (set by the caller after a barge-in, so the user can
         # just keep talking after interrupting a spoken reply).
@@ -755,16 +757,17 @@ class ConversationController:
         """
         if self.stop_event.is_set():
             return None
-        frame = self.capture.add(pcm, level, seq=seq, raw=raw)
-        if self._muted.is_set():
+        with self._feed_lock:
+            frame = self.capture.add(pcm, level, seq=seq, raw=raw)
+            if self._muted.is_set():
+                return frame
+            if self.capture.was_consumed(frame.seq):
+                # Already handed to the user turn by promote_pinned(): appending it twice
+                # would make the user's words reach the request twice.
+                return frame
+            self._enqueue(frame.pcm, frame.level)
+            self._last_enqueued_seq = frame.seq
             return frame
-        if self.capture.was_consumed(frame.seq):
-            # Already handed to the user turn by promote_pinned(): appending it twice
-            # would make the user's words reach the request twice.
-            return frame
-        self._enqueue(frame.pcm, frame.level)
-        self._last_enqueued_seq = frame.seq
-        return frame
 
     def _enqueue(self, pcm: bytes, level: float) -> None:
         item = (pcm, level, time.monotonic())
@@ -789,6 +792,23 @@ class ConversationController:
         the audio that proved the interruption is still owed to the user turn.
         """
         self._muted.clear()
+
+    def give_floor(self, *, words_judged: bool) -> int:
+        """The user talked over her: open the microphone, starting with what they already said.
+
+        The words that made her stop were spoken while the microphone was closed (issue #231). They go into the
+        queue first, and the live sound follows without a gap. ``words_judged`` is False when she stopped at the
+        first sound, before any words were recognised: text left from an earlier check is not theirs.
+        Returns how many stored frames were handed over.
+        """
+        with self._feed_lock:
+            if not words_judged:
+                self._candidate_text = ""
+            frames = self.promote_pinned(force=True)
+            self.close_span()
+            self._muted.clear()
+        self.arm_prompt()
+        return len(frames)
 
     def note_onset(self, seq: int | None = None, *, level_floor: float | None = None,
                    onset_audio_ms: float | None = None) -> bool:
@@ -1587,7 +1607,10 @@ class ConversationController:
             # f189: the prompt this utterance will hand to on_prompt rides an accepted overlap only
             # when it began from a promoted span (prefixed). The f184 self-command hold skips it.
             self.turn_from_accepted_overlap = prefixed
-            if prefixed:
+            # She stopped for these words: the sentence is recognised once, as a whole. Joining the words that
+            # stopped her to a second pass over the rest cut a word in two and lost what was said meanwhile (#231).
+            interrupted = prefixed and waiting_for_prompt
+            if prefixed and not interrupted:
                 # The turn began with audio promoted out of the capture ring: its words were
                 # already recognised once, from exactly that audio, at the moment the interruption
                 # was accepted. Only the audio that arrived AFTER the span is transcribed here,
@@ -1604,7 +1627,8 @@ class ConversationController:
                 tail_text = (self._filter_own_speech(tail_raw, confirmed_user=True)
                              or "") if tail_raw else ""
                 text = f"{prefix_text} {tail_text}".strip()
-            elif not self.early_final_pass and self._early_text is not None and not followup_capture:
+            elif (not self.early_final_pass and self._early_text is not None
+                    and not followup_capture and not interrupted):
                 text = self._early_text
             else:
                 # Task vconv1 fix 1: inside an open follow-up window the full transcription
@@ -1629,6 +1653,8 @@ class ConversationController:
                     # outliers were final passes waiting behind the live partials;
                     # the per-segment wall time now lands in barge.log, timings only.
                     _trace_dictation_final(time.perf_counter() - final_started)
+                if interrupted:
+                    text = (self._filter_own_speech(text, confirmed_user=True) if text else "") or prefix_text
             if not text:
                 continue
             self.on_timing("transcribed")

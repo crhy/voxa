@@ -115,6 +115,11 @@ class _Conversation:
     def close_span(self) -> None:
         self.closed += 1
 
+    def give_floor(self, *, words_judged: bool) -> int:
+        self.unmute()
+        self.arm_prompt()
+        return 0
+
     def promote_waiting(self) -> bool:
         return False
 
