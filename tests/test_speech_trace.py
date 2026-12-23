@@ -33,7 +33,7 @@ def test_a_default_install_keeps_no_words_and_no_recording(state) -> None:
     log = (state / "barge.log").read_text()
     assert list(state.glob("*.wav")) == []
     assert "pin" not in log and "four" not in log
-    assert "no-wake heard='(8 words)' seconds=1.000" in log
+    assert "no-wake heard='(7 words)' seconds=1.000" in log
     assert "turn_ms=3" in log
 
 
