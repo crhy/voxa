@@ -3374,8 +3374,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # and records the sample position; a frame the gate MEASURED as echo gives the floor back at
         # the word boundary. A frame it could not measure (None, INDETERMINATE) changes nothing, so
         # the degraded path is unchanged (handoff 6.5:233, brief design rule).
+        self._joint_suspect_now = outcome.joint_suspect is True
         if outcome.joint_suspect is True:
-            self._turn.suspect(self.speech)
+            self._lower_her_voice()
         elif outcome.joint_suspect is False and self._turn.ducked:
             self._turn.reject(self.speech)
         if outcome.action == "own-voice":
