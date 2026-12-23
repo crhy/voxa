@@ -25,6 +25,9 @@ from .refhealth import SILENCE_FLOOR  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.state import AssistantState  # noqa: E402
 
+# How long her voice stays lowered on one unconfirmed suspicion.
+DUCK_REVIEW_MS = 1500
+
 
 class VoicePipelineMixin:
     def _replay_pilot_on_epoch(self) -> None:
@@ -42,6 +45,24 @@ class VoicePipelineMixin:
             return False
         self.audio.note_pilot_playback()
         self.speech.render_pilot()
+        return False
+
+    def _lower_her_voice(self) -> None:
+        """A possible interruption: lower her own voice until it is confirmed or withdrawn."""
+        if self._turn.suspect(self.speech):
+            GLib.timeout_add(DUCK_REVIEW_MS, self._review_duck)
+
+    def _review_duck(self) -> bool:
+        """Give her voice its level back when the suspicion was neither confirmed nor withdrawn (#217).
+
+        A gate that stops measuring says nothing at all, and she would stay quiet for the rest of the reply.
+        """
+        if not self._turn.ducked:
+            return False
+        if self._joint_suspect_now:
+            self._joint_suspect_now = False  # it must be raised again before the next look
+            return True
+        self._turn.reject(self.speech)
         return False
 
     def _paused_own_share(self) -> float:

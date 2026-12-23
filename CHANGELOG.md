@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- She lowers her voice as soon as you start talking over her. This step did nothing before. After a false alarm her level comes back within two seconds, and every reply starts at full level (#217).
+- Reading or summarising a selection, and cleaning up text, no longer empty the clipboard when a step fails (#218).
 - **Privacy:** Voxa no longer records speech that was not meant for her. Since October she kept the last eight clips, and the words, in files on your computer. Nothing was sent anywhere. The files are deleted when this version starts, and the troubleshooting log no longer holds words. If you need them to track down a problem, switch it on under Preferences > Help; it turns itself off after an hour (#215).
 - Her name inside a request is part of the request: "search for Voxa reviews", or "restart my computer" when she is called Computer (#214).
 - "Bye", "Done" or "Turn off" said by somebody else, or by the television, no longer takes Voxa offline. Going offline needs her name, or an answer she is waiting for (#212).

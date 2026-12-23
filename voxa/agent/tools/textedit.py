@@ -37,6 +37,14 @@ def cleanup_text(args: dict[str, str]) -> ToolResult:
     if read_clipboard is None or write_clipboard is None or ask_model is None:
         return ToolResult.failure("I cannot reach the clipboard here.")
     saved = read_clipboard()
+    try:
+        return _cleanup_text(saved)
+    except Exception:
+        write_clipboard(saved)  # a failed step must not cost the user what was on the clipboard (#218)
+        raise
+
+
+def _cleanup_text(saved: str) -> ToolResult:
     write_clipboard("")
     _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
     time.sleep(0.25)
@@ -89,12 +97,13 @@ SUMMARY_PROMPT = "Summarise the user's text in at most three short spoken senten
 
 def _selected_text() -> str:
     saved = read_clipboard()
-    write_clipboard("")
-    _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
-    time.sleep(0.25)
-    text = read_clipboard()
-    write_clipboard(saved)
-    return text.strip()
+    try:
+        write_clipboard("")
+        _run(["xdotool", "key", "--clearmodifiers", "ctrl+c"])
+        time.sleep(0.25)
+        return read_clipboard().strip()
+    finally:
+        write_clipboard(saved)
 
 
 def speakable(text: str, limit: int = 900) -> str:

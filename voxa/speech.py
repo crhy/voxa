@@ -1218,6 +1218,7 @@ class SpeechService:
         self._generation_counter = 0
         # Roadmap task 8: True while this service's OWN stream is ducked for a suspect overlap.
         self._ducked = False
+        self._playbin_volume: Any | None = None
         # Task vxr1 (issue #72): the echo pilot's own pipeline while its chirp is still playing.
         # A reply that starts cancels it (stop() -> _cancel_pilot) so the reply always gets the
         # output; a stuck pilot never outlives the conversation the way rc4's did.
@@ -2458,6 +2459,11 @@ class SpeechService:
             self._emit_error_for("GStreamer playback is unavailable.", cancel_event)
             return False
         pipeline.set_property("uri", Path(path).as_uri())
+        # Her own gain, inside the pipeline: playbin's "volume" is the PulseAudio stream volume, which the
+        # sound server remembers, so a lowered reply could leave every later one quiet (#217).
+        self._playbin_volume = Gst.ElementFactory.make("volume", "voxa_volume")
+        if self._playbin_volume is not None:
+            pipeline.set_property("audio-filter", self._playbin_volume)
         self._tag_stream(pipeline)
         self._open_generation("tts-file")
         self._attach_reference_tap(pipeline, "tts-file")
@@ -2577,30 +2583,34 @@ class SpeechService:
         """Duck ONLY this service's own playback by ``amount_db`` (roadmap task 8).
 
         A suspect overlap lowers Voxa's stream (never the system volume, never another app's audio):
-        the playbin's own ``volume`` is the app's stream, so lowering it is the handoff's "duck her
-        stream, keep the audio pinned", not a global mute. ``resume`` undoes it. Both are no-ops when
-        no GStreamer pipeline is playing; the return says whether the stream was actually lowered.
+        the ``voxa_volume`` element inside her pipeline is lowered, the handoff's "duck her stream,
+        keep the audio pinned", not a global mute. ``resume`` undoes it, and every reply starts at full
+        level because it starts with a new pipeline. Both are no-ops when no GStreamer pipeline is
+        playing; the return says whether the stream was actually lowered.
         """
+        self._ducked = self._set_own_gain(10.0 ** (-abs(amount_db) / 20.0)) or self._ducked
+        return self._ducked
+
+    def _set_own_gain(self, gain: float) -> bool:
         if Gst is None or self.pipeline is None:
             return False
         try:
-            # playbin3 exposes ``volume``; playbin2 too. The property is the app's own stream gain.
-            self.pipeline.set_property("volume", 10.0 ** (-abs(amount_db) / 20.0))
-            self._ducked = True
+            element = self._playbin_volume or self.pipeline.get_by_name("voxa_volume")
+            if element is None:
+                LOGGER.warning("no volume element in this pipeline: her voice cannot be lowered")
+                return False
+            element.set_property("volume", gain)
             return True
-        except Exception:  # noqa: BLE001 - a duck that cannot be set must never break playback
+        except Exception:  # noqa: BLE001 - her level must never break playback
+            LOGGER.warning("could not set her own level", exc_info=True)
             return False
 
     def resume(self) -> bool:
         """Restore the duck applied by :meth:`duck`: this stream back to unity gain."""
-        if Gst is None or self.pipeline is None or not getattr(self, "_ducked", False):
+        if not getattr(self, "_ducked", False) or not self._set_own_gain(1.0):
             return False
-        try:
-            self.pipeline.set_property("volume", 1.0)
-            self._ducked = False
-            return True
-        except Exception:  # noqa: BLE001 - the restore must never break playback
-            return False
+        self._ducked = False
+        return True
 
     @property
     def ducked(self) -> bool:
@@ -2634,6 +2644,8 @@ class SpeechService:
             with contextlib.suppress(Exception):
                 appsrc.emit("end-of-stream")
         pipeline, self.pipeline = self.pipeline, None
+        self._ducked = False
+        self._playbin_volume = None
         if pipeline is not None:
             pipeline.set_state(Gst.State.NULL)
         path, self.temp_path = self.temp_path, None
