@@ -77,6 +77,7 @@ _PARTS_OF_THE_COMPUTER = {
     "airplane mode": r"(?:air|aero)plane mode|flight mode", "do not disturb": r"do not disturb(?: mode)?|don't disturb(?: mode)?|quiet mode|dnd",
     "notifications": r"(?:desktop )?notifications", "screen": r"(?:computer )?(?:screen|monitor|display)",
     "power saving": r"(?:power|battery|energy)[ -]sav(?:ing|er)(?: mode)?|low power mode",
+    "microphone": r"(?:computer )?(?:microphone|mic|mike)", "camera": r"(?:computer |laptop )?(?:camera|webcam)",
 }
 _SWITCHED: tuple[tuple[str, Target], ...] = tuple(
     (pattern, ("computer_switch", {"name": name, "state": state}))
@@ -92,6 +93,13 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"(?:turn|switch) (?:on (?:the |some |my )?music|(?:the |my )?music (?:back )?on)", "play some music"),
     (r"(?:turn|switch) (?:on (?:the )?focus mode|(?:the )?focus mode on)|(?:enable|activate|start) focus mode", ("focus_start", {"duration": "", "what": ""})),
     (r"(?:turn|switch) (?:off (?:the )?focus mode|(?:the )?focus mode off)|(?:disable|deactivate|end|stop) focus mode", "stop the focus session"),
+    # -- microphone, camera and television (#249)
+    (r"mute (?:the |my )?(?:microphone|mic|mike)", ("computer_switch", {"name": "microphone", "state": "off"})),
+    (r"unmute (?:the |my )?(?:microphone|mic|mike)", ("computer_switch", {"name": "microphone", "state": "on"})),
+    (r"(?:is )?(?:the |my )?(?:microphone|mic|mike) (?:is )?(?:muted|unmuted|working)", ("computer_switch", {"name": "microphone", "state": "ask"})),
+    (r"(?:is )?(?:the |my )?(?:camera|webcam) (?:is )?(?:running|active|recording|in use|being used)|(?:is |what(?:'s| is) |who(?:'s| is) |which program is )?(?:(?:something|anything|someone|somebody|anyone|anybody|any program|a program) )?(?:using|watching me (?:through|with|on)) (?:the |my )?(?:camera|webcam)",
+     ("computer_switch", {"name": "camera", "state": "ask"})),
+    (r"(?:(?:turn|switch|shut) (?:off (?:the |my )?(?:tv|television|telly)|(?:the |my )?(?:tv|television|telly) off)|(?:stop|close|quit|end) (?:the )?(?:tv|television|telly|live tv)|(?:stop|quit) (?:watching|playing) (?:the )?(?:tv|television))", ("stop_tv", {})),
     # -- the light of the screen (#249)
     (_light(r"dimmer|darker|less bright", "down", r"dim|lower|reduce|decrease|darken", r"bright") + r"|my eyes hurt", ("screen_brightness", {"action": "down", "how_much": "{m}"})),
     (_light(r"brighter|lighter|less dark|less dim", "up", r"brighten|brighten up|raise|increase|boost", r"dark|dim") + rf"|i (?:can't|cannot|can hardly|can barely) see (?:anything|much|a thing) on {_SCREEN}",

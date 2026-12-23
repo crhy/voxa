@@ -78,6 +78,7 @@ adaptive noise cancellation.
 | “How many wins do they have?” (after a sports question) | Follow-up search using the previous topic | 🧪 |
 | “What's 532 plus 789?” / “15 percent of 80” / “square root of 144” | Answered instantly, exactly, without the AI model | ✅ |
 | “How many miles is 10 kilometers?” / “72 Fahrenheit in Celsius” | Unit conversion, instantly | ✅ |
+| “How many cups are in a liter?” / “what is 5 miles in kilometers?” / “how tall is 180 centimeters in feet?” / “how many ounces per pound?” | Length, weight, volume, time, speed, area, data and temperature, in any combination that makes sense | 🧪 |
 
 ## Apps and windows
 
@@ -112,6 +113,9 @@ adaptive noise cancellation.
 | “Pause the music” / “resume” / “next” | Player control | ✅ |
 | “Volume up” / “volume down” / “mute” / “unmute” | Computer volume | 🧪 |
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
+| “Mute the microphone” / “is my mic on?” | The microphone, off for every program; she says that she can't hear you any more and how to turn it on again | 🧪 |
+| “Is my camera on?” / “turn off the camera” | Which program is using the camera. A camera has no switch that a program may use | 🧪 |
+| “Turn off the TV” | Stops the channel that she plays, otherwise the TV in the room (Home Assistant) | 🧪 |
 | “Dim the screen” / “make the screen a bit brighter” / “set the brightness to 50 percent” / “my eyes hurt” | The light of a laptop's screen; on a computer without one, the picture itself | 🧪 |
 | “Speak slower” / “you're talking too fast” / “speak normally” | Her voice gets slower, faster or normal, from that answer on | 🧪 |
 | “Say that again slower” | Repeats her last answer, more slowly | 🧪 |

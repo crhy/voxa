@@ -5,6 +5,7 @@ from voxa.agent.player import VlcPlayer
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import home
 from voxa.agent.ytdlp import Media
 
 now_watching: livetv.Channel | None = None
@@ -24,9 +25,23 @@ def play_tv(args: dict[str, str]) -> ToolResult:
         return _ask(f"I do not have a channel called {livetv.clean_request(wanted)}. Which one would you like?")
     media = Media(channel.name, "live tv", 0, channel.stream, channel.stream, None, True)
     # Her "Playing …" comes first: a stream that starts at once plays over her own sentence.
-    player.start_after(player.START_DELAY_SECONDS, lambda: VlcPlayer().play(media))
     now_watching = channel
+    player.start_after(player.START_DELAY_SECONDS, lambda: VlcPlayer().play(media) if now_watching is channel else None)
     return ToolResult.success(f"Playing {channel.name}.", detail=channel.stream)
+
+
+def stop_tv(_args: dict[str, str]) -> ToolResult:
+    """The channel that she plays; otherwise the television in the room, if she knows one."""
+    global now_watching
+    watching, now_watching = now_watching, None
+    if watching is None and home._client() is not None:
+        return home.home_turn({"name": "TV", "state": "off"})
+    vlc = VlcPlayer()
+    if vlc.status() in {"Playing", "Paused"}:
+        vlc.stop()
+    elif watching is None:
+        return ToolResult.success("The TV isn't on.")
+    return ToolResult.success("The TV is off.")
 
 
 def list_tv(args: dict[str, str]) -> ToolResult:
@@ -38,6 +53,8 @@ def livetv_tools() -> list[Tool]:
         Tool(name="play_tv", description="Play a live internet television channel by name.",
              parameters={"name": "channel name; empty to be asked which one"},
              risk=RiskLevel.REVERSIBLE, handler=play_tv),
+        Tool(name="stop_tv", description="Turn the television off: the channel that Voxa plays, otherwise the TV in the room.", parameters={},
+             risk=RiskLevel.REVERSIBLE, handler=stop_tv),
         Tool(name="list_tv", description="Show the live television channels Voxa knows.", parameters={},
              risk=RiskLevel.READ_ONLY, handler=list_tv),
     ]

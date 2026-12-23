@@ -94,7 +94,7 @@ def test_spoken_number():
 def test_answer():
     assert calc.answer("532 plus 789") == "532 plus 789 is 1,321."
     assert calc.answer("what's 12 times 12") == "12 times 12 is 144."
-    assert calc.answer("how many miles is 10 kilometers") == "6.21 miles."
+    assert calc.answer("how many miles is 10 kilometers") == "10 kilometers is 6.21 miles."
     assert calc.answer("10 divided by 0") is None
     assert calc.answer("play 1999 by Prince") is None
 

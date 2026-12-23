@@ -85,6 +85,34 @@ def test_play_tv_asks_when_no_channel_is_named(monkeypatch):
     assert played[0].video_url.endswith(".m3u8")
 
 
+@pytest.mark.parametrize("said", ["Turn off the TV", "Turn the television off", "Stop the TV", "Close the TV", "Stop watching TV"])
+def test_the_tv_off_is_the_tv_she_plays(said):
+    assert route(said) == ToolCall("stop_tv", {})
+
+
+def test_the_tv_goes_off(monkeypatch):
+    """It was sent to the lamps of the house, and answered that Home Assistant is not set up (#249)."""
+    done, status = [], ["Playing"]
+    monkeypatch.setattr(livetv_tools.VlcPlayer, "play", lambda _self, media: done.append("play"))
+    monkeypatch.setattr(livetv_tools.VlcPlayer, "stop", lambda _self: done.append("stop"))
+    monkeypatch.setattr(livetv_tools.VlcPlayer, "status", lambda _self: status[0])
+    monkeypatch.setattr(livetv_tools.home, "_client", lambda: None)
+    monkeypatch.setattr(livetv_tools.home, "home_turn", lambda args: done.append(args["name"]))
+    livetv_tools.play_tv({"name": "NASA TV"})
+    assert livetv_tools.stop_tv({}).speech == "The TV is off." and done == ["play", "stop"]
+    status[0] = ""
+    assert livetv_tools.stop_tv({}).speech == "The TV isn't on."
+    waiting = []  # told to stop before the picture came
+    monkeypatch.setattr(livetv_tools.player, "start_after", lambda _seconds, play: waiting.append(play))
+    livetv_tools.play_tv({"name": "NASA TV"})
+    assert livetv_tools.stop_tv({}).speech == "The TV is off."
+    waiting[0]()
+    assert done == ["play", "stop"]
+    monkeypatch.setattr(livetv_tools.home, "_client", lambda: object())  # a television in the room
+    livetv_tools.stop_tv({})
+    assert done == ["play", "stop", "TV"]
+
+
 @pytest.fixture
 def opened(monkeypatch):
     urls = []

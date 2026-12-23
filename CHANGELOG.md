@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "What is 5 miles in kilometers?", "How many cups in a liter?", "How many ounces per pound?" and "How tall is 180 centimeters in feet?" are answered at once and exactly. They went to the AI model. She repeats the question in the answer, so you notice if she misheard a number (#249).
+- "Mute the microphone", "Is my camera on?" and "Turn off the TV" are about this computer and not about lamps in the house. "Turn the volume to twenty-five percent" works, too (#249).
 - "Dim the screen", "Make the screen a bit brighter", "Set the brightness to 50 percent" and "My eyes hurt" change the light of a laptop's screen, without a password and without an extra program. A computer without such a light dims the picture itself. "Dim the lights" works again (#249).
 - "Speak slower", "You're talking too fast", "Slow down a little", "Speak faster" and "Speak normally" change her voice, from that very answer on. "Speak louder" and "Lower your voice" work too (#245).
 - "Say that again" repeats the answer that you just heard. After a longer answer she repeated an older sentence. "Say that again slower" works as well (#246).

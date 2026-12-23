@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from voxa.agent import units
+
 _ONES = {
     "zero": 0,
     "one": 1,
@@ -30,6 +32,9 @@ _ONES = {
 }
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _SCALES = {"hundred": 100, "thousand": 1000, "million": 1_000_000, "billion": 1_000_000_000}
+
+# "fifty", "twenty-five", "a hundred"; not the "one" in "the one percent" (parse_number gives the value)
+NUMBER_WORDS = r"\b((?:a hundred|(?:%s)(?:[ -](?:%s))*))" % (("|".join(sorted((w for w in (*_ONES, *_TENS) if w not in {"a", "an"}), key=len, reverse=True)),) * 2)
 
 _LEAD_INS = (
     "what does",
@@ -374,143 +379,92 @@ def evaluate(text: str) -> float | None:
         return None
 
 
-def _unit_kind(unit: str) -> str | None:
-    kinds = {
-        "length": {"km": "kilometers", "kms": "kilometers", "kilometer": "kilometers", "kilometers": "kilometers", "mi": "miles", "miles": "miles", "mile": "miles", "m": "meters", "meters": "meters", "meter": "meters", "ft": "feet", "foot": "feet", "feet": "feet", "in": "inches", "inch": "inches", "inches": "inches", "cm": "centimeters", "centimeter": "centimeters", "centimeters": "centimeters", "yd": "yards", "yard": "yards", "yards": "yards"},
-        "mass": {"kg": "kilograms", "kgs": "kilograms", "kilo": "kilograms", "kilos": "kilograms", "kilogram": "kilograms", "kilograms": "kilograms", "lb": "pounds", "lbs": "pounds", "pound": "pounds", "pounds": "pounds", "g": "grams", "gram": "grams", "grams": "grams", "oz": "ounces", "ounce": "ounces", "ounces": "ounces"},
-        "volume": {"l": "liters", "liter": "liters", "liters": "liters", "litre": "liters", "litres": "liters", "gal": "gallons", "gallon": "gallons", "gallons": "gallons", "ml": "milliliters", "milliliter": "milliliters", "milliliters": "milliliters", "cup": "cups", "cups": "cups"},
-        "speed": {"mph": "mph", "km/h": "kilometers per hour", "kph": "kilometers per hour"},
-        "temp": {"c": "degrees Celsius", "celsius": "degrees Celsius", "f": "degrees Fahrenheit", "fahrenheit": "degrees Fahrenheit"},
-    }
-    for kind, table in kinds.items():
-        if unit in table:
-            return kind
-    return None
+_AMOUNT_WORD = "(?:" + "|".join(sorted((*_ONES, *_TENS, *_SCALES, "and", "point", "half", "quarter", "third", "quarters", "of"), key=len, reverse=True)) + ")"
+_AMOUNT = rf"(?:(?:(?:minus|negative) |-)?\d[\d,]*(?:\.\d+)?(?:(?: and)? \d/\d| and (?:a |one )?(?:half|quarter))?|\d/\d|(?:(?:minus|negative) )?{_AMOUNT_WORD}(?:[ -]{_AMOUNT_WORD})*)"
+_OF = r"(?: of (?P<of>\w+))?"
+# Every unit in the sentence is written as # first (units.marked), so that these patterns stay small.
+_QUANTITY = rf"(?P<v>{_AMOUNT}) ?#(?: and (?:a |one )?(?P<more>half|quarter))?(?:,?(?: and)? (?P<v2>{_AMOUNT}) ?#)?"
+_FRACTIONS = {"half": 0.5, "quarter": 0.25, "third": 1 / 3, "quarters": 0.25}
+# "How many cups are in a liter", "how many miles is 10 kilometers", "how many days does a year have"
+_HOW_MANY = (
+    rf"how (?:many|much) #{_OF} (?:(?:are|is)(?: there)? |do you get |does it take to |do i need to |would )?"
+    rf"(?:(?:(?:in|to|per|from|make|makes|make up|fill|equals?|equal to|fit in|fit into|go into|be|does|do|is|are) )?(?:(?:each|every) )?{_QUANTITY}"
+    rf"|(?P<each>(?:(?:in|to|make|makes|make up|fill|fit in|fit into|go into|does) (?:the|each|every)|per) #))"
+    rf"(?: of (?P<of2>\w+))?(?: have| has| make| equal| last)?"
+)
+# "What is 5 miles in kilometers", "convert 5 miles to kilometers", "how hot is 30 degrees Celsius in Fahrenheit"
+_IN_UNITS = (
+    rf"(?:(?:what is|what's|what are|what would|how (?:much|many|hot|cold|warm|far|long|tall|high|deep|heavy|fast|big|large) (?:is|are)|convert|change|turn|calculate|tell me|translate) )?"
+    rf"{_QUANTITY}{_OF} (?:be )?(?:converted )?(?:in|to|into|as|(?:is|are|equals?|makes?) how many) #"
+)
+# An ounce of water has a volume, an ounce of flour does not say how many cups it fills.
+_LIQUIDS = frozenset({"water", "milk", "juice", "coffee", "tea", "beer", "wine", "oil", "cream", "liquid", "soup", "broth"})
 
 
-def _unit_name(unit: str) -> str:
-    for table in (
-        {"km": "kilometers", "kms": "kilometers", "kilometer": "kilometers", "kilometers": "kilometers", "mi": "miles", "mile": "miles", "miles": "miles", "m": "meters", "meter": "meters", "meters": "meters", "ft": "feet", "foot": "feet", "feet": "feet", "in": "inches", "inch": "inches", "inches": "inches", "cm": "centimeters", "centimeter": "centimeters", "centimeters": "centimeters", "yd": "yards", "yard": "yards", "yards": "yards"},
-        {"kg": "kilograms", "kgs": "kilograms", "kilo": "kilograms", "kilos": "kilograms", "kilogram": "kilograms", "kilograms": "kilograms", "lb": "pounds", "lbs": "pounds", "pound": "pounds", "pounds": "pounds", "g": "grams", "gram": "grams", "grams": "grams", "oz": "ounces", "ounce": "ounces", "ounces": "ounces"},
-        {"l": "liters", "liter": "liters", "liters": "liters", "litre": "liters", "litres": "liters", "gal": "gallons", "gallon": "gallons", "gallons": "gallons", "ml": "milliliters", "milliliter": "milliliters", "milliliters": "milliliters", "cup": "cups", "cups": "cups"},
-        {"mph": "mph", "km/h": "kilometers per hour", "kph": "kilometers per hour"},
-        {"c": "degrees Celsius", "celsius": "degrees Celsius", "f": "degrees Fahrenheit", "fahrenheit": "degrees Fahrenheit"},
-    ):
-        if unit in table:
-            return table[unit]
-    return unit
+def _amount(text: str) -> float | None:
+    """The number in "5", "fifty", "half a", "one and a half", "2 1/2", "three quarters of a"."""
+    s = re.sub(r"(?:(?<=half)|(?<=quarter)|(?<=third)|(?<=quarters))(?: of)?(?: an?)?$", "", text.strip().replace("negative ", "minus "))
+    slash = re.fullmatch(r"(?:(\d+)(?: and)? )?(\d)/([1-9])", s)
+    if slash:
+        return float(slash[1] or 0) + int(slash[2]) / int(slash[3])
+    part = re.fullmatch(r"(?:(?P<whole>.+?) and )?(?:(?P<count>a|one|two|three) )?(?P<part>half|quarter|third|quarters)", s)
+    if part:
+        whole = parse_number(part["whole"]) if part["whole"] else 0.0
+        return None if whole is None else whole + _ONES[part["count"] or "a"] * _FRACTIONS[part["part"]]
+    return parse_number(s if s.startswith("-") else s.replace("-", " "))
 
 
-_KM_PER_MILE = 1.609344
-_M_PER_FT = 0.3048
-_M_PER_IN = 0.0254
-_CM_PER_IN = 2.54
-_YD_PER_M = 1.093613333
-_KG_PER_LB = 0.45359237
-_G_PER_OZ = 28.349312375
-_L_PER_GAL = 3.78541178
-_ML_PER_CUP = 236.588236588
-_KMPH_PER_MPH = 1.609344
-
-
-def _unit_key(unit: str) -> str | None:
-    """Canonical abbreviation for a unit word, or None when it is not a unit."""
-    table = {
-        "km": "km", "kms": "km", "kilometer": "km", "kilometers": "km",
-        "mi": "mi", "mile": "mi", "miles": "mi",
-        "m": "m", "meter": "m", "meters": "m",
-        "ft": "ft", "foot": "ft", "feet": "ft",
-        "in": "in", "inch": "in", "inches": "in",
-        "cm": "cm", "centimeter": "cm", "centimeters": "cm",
-        "yd": "yd", "yard": "yd", "yards": "yd",
-        "kg": "kg", "kgs": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg", "kilograms": "kg",
-        "lb": "lb", "lbs": "lb", "pound": "lb", "pounds": "lb",
-        "g": "g", "gram": "g", "grams": "g",
-        "oz": "oz", "ounce": "oz", "ounces": "oz",
-        "l": "l", "liter": "l", "liters": "l", "litre": "l", "litres": "l",
-        "gal": "gal", "gallon": "gal", "gallons": "gal",
-        "ml": "ml", "milliliter": "ml", "milliliters": "ml",
-        "cup": "cup", "cups": "cup",
-        "mph": "mph", "kph": "kph",
-        "c": "c", "celsius": "c",
-        "f": "f", "fahrenheit": "f",
-    }
-    return table.get(unit)
-
-
-def _convert_value(value: float, src: str, dst: str) -> float | None:
-    src, dst = _unit_key(src), _unit_key(dst)
-    if src is None or dst is None or _unit_kind(src) != _unit_kind(dst):
+def _conversion(text: str) -> tuple[str, float, units.Unit] | None:
+    """("5 miles", 8.05, kilometers) for a question about units, or None."""
+    s = _POLITE_TRAIL_RE.sub("", _POLITE_LEAD_RE.sub("", " ".join(text.lower().replace("\u2019", "'").replace("\u00b0", " ").split()).strip(" .!?,"))).strip(" .!?,")
+    s = re.sub(r"(\d) ?(?:'|foot|feet) ?(\d{1,2})(?:\"|''|(?= (?:in|to|into) \w))", r"\1 feet \2 inches", s)  # "5'11\"", "5 foot 11 in centimeters"
+    s, names = units.marked(s)
+    if len(names) < 2:
         return None
-    if src == dst:
-        return value
-    if _unit_kind(src) == "temp":
-        if src == "c":
-            return value * 1.8 + 32.0
-        return (value - 32.0) / 1.8
-    pairs = {
-        ("km", "mi"): lambda v: v / _KM_PER_MILE,
-        ("mi", "km"): lambda v: v * _KM_PER_MILE,
-        ("m", "ft"): lambda v: v / _M_PER_FT,
-        ("ft", "m"): lambda v: v * _M_PER_FT,
-        ("in", "m"): lambda v: v * _M_PER_IN,
-        ("m", "in"): lambda v: v / _M_PER_IN,
-        ("cm", "in"): lambda v: v / _CM_PER_IN,
-        ("in", "cm"): lambda v: v * _CM_PER_IN,
-        ("yd", "m"): lambda v: v / _YD_PER_M,
-        ("m", "yd"): lambda v: v * _YD_PER_M,
-        ("kg", "lb"): lambda v: v / _KG_PER_LB,
-        ("lb", "kg"): lambda v: v * _KG_PER_LB,
-        ("g", "oz"): lambda v: v / _G_PER_OZ,
-        ("oz", "g"): lambda v: v * _G_PER_OZ,
-        ("l", "gal"): lambda v: v / _L_PER_GAL,
-        ("gal", "l"): lambda v: v * _L_PER_GAL,
-        ("ml", "cup"): lambda v: v / _ML_PER_CUP,
-        ("cup", "ml"): lambda v: v * _ML_PER_CUP,
-        ("mph", "kph"): lambda v: v * _KMPH_PER_MPH,
-        ("kph", "mph"): lambda v: v / _KMPH_PER_MPH,
-    }
-    return pairs.get((src, dst), lambda v: None)(value)
+    asked = re.fullmatch(_HOW_MANY, s)  # compiled at the first question about units, not when Voxa starts
+    found = asked or re.fullmatch(_IN_UNITS, s)
+    if not found:
+        return None
+    wanted, amount_units = (names[0], names[1:]) if asked else (names[-1], names[:-1])
+    liquid = {word for name, word in found.groupdict().items() if name in {"of", "of2"} and word} <= _LIQUIDS
+    amounts = list(zip(["a"] if asked and asked["each"] else [found["v"], found["v2"]], amount_units, strict=False))
+    said, total = [], 0.0
+    for words, unit in amounts:
+        value, pair = _amount(words), units.same_kind(unit, wanted, liquid)
+        if value is None or pair is None:
+            return None
+        if found["more"] and not said:
+            value += _FRACTIONS[found["more"]]
+        src, wanted = pair
+        total += units.change(value, src, wanted)
+        said.append(_quantity(value, src, alone=len(amounts) == 1))
+    return " ".join(said), total, wanted
 
 
-_CONNECTORS = frozenset({"in", "to", "is", "into", "as", "equal", "equals", "be", "'s"})
-
-
-def _strip_words(s: str, drop: tuple[str, ...]) -> str:
-    for word in drop:
-        s = re.sub(rf"\b{re.escape(word)}\b", " ", s)
-    return " ".join(s.split())
+def _quantity(value: float, unit: units.Unit, alone: bool = True) -> str:
+    """"5 miles", "a mile", "half an hour"."""
+    article = "an" if unit.one[0] in "aeio" or unit.one == "hour" else "a"
+    if alone and unit.kind != "temp" and value in {1, 0.5}:
+        return f"{'half ' if value == 0.5 else ''}{article} {unit.one}"
+    return f"{'minus ' if value < 0 else ''}{spoken_number(abs(value))} {unit.one if value == 1 else unit.many}"
 
 
 def convert(text: str) -> tuple[float, str] | None:
     """(value, spoken target unit) for a spoken conversion, or None."""
-    s = _strip_lead_in(text).replace("km/h", "kph").replace("°", "")
-    s = re.sub(r"^(how many|how much)\s+", "", s)
-    s = re.sub(r"^(convert|change|turn)\s+", "", s)
-    words = s.split()
-    units = [i for i, tok in enumerate(words) if _unit_kind(tok) is not None]
-    if len(units) != 2:
-        return None
-    i, j = units
-    first, second = words[i], words[j]
-    before = " ".join(words[:i])
-    between = _strip_words(" ".join(words[i + 1 : j]), ("is", "in", "to", "be", "'s"))
-    after = " ".join(words[j + 1 :])
-    value = src = dst = None
-    if parse_number(before) is not None and not after:
-        value, src, dst = parse_number(before), first, second
-    elif parse_number(after) is not None and not before:
-        value, src, dst = parse_number(after), second, first
-    elif parse_number(between) is not None:
-        value, src, dst = parse_number(between), second, first
-    if value is None or src is None or dst is None:
-        return None
-    if _unit_kind(src) != _unit_kind(dst):
-        return None
-    converted = _convert_value(value, src, dst)
-    if converted is None:
-        return None
-    return (converted, _unit_name(dst))
+    found = _conversion(text)
+    return (found[1], found[2].many) if found else None
+
+
+def _spoken_conversion(said: str, value: float, unit: units.Unit) -> str:
+    """"5 miles is 8.05 kilometers.": with the question in it, so that a number she heard wrong is noticed."""
+    if unit.one == "foot" and said.endswith(" centimeters") and 3.5 <= value < 8:  # how tall somebody is
+        inches = round(value * 12)
+        result = f"{inches // 12} feet" + (f" {_quantity(inches % 12, units.WORDS['inch'], alone=False)}" if inches % 12 else "")
+    else:
+        digits = 0 if abs(value) >= 1000 else 1 if abs(value) >= 100 or unit.kind == "temp" else 2
+        rounded = round(value, digits) if abs(value) >= 0.01 else value
+        result = _quantity(rounded, unit, alone=False)
+    return f"{said[0].upper()}{said[1:]} is {result}."
 
 
 def spoken_number(value: float) -> str:
@@ -526,10 +480,9 @@ def spoken_number(value: float) -> str:
 
 def answer(text: str) -> str | None:
     """A one-line spoken answer to a sum or conversion, or None when neither applies."""
-    converted = convert(text)
+    converted = _conversion(text)
     if converted is not None:
-        value, unit = converted
-        return f"{spoken_number(value)} {unit}."
+        return _spoken_conversion(*converted)
     text = _written_times(text)
     value = evaluate(text)
     if value is None:

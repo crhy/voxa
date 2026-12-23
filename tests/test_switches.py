@@ -16,6 +16,8 @@ from voxa.agent.tools import switches
     ("Turn off my notifications", "notifications", "off"), ("Turn off the screen", "screen", "off"), ("Turn on power saving mode", "power saving", "on"),
     ("Enable Bluetooth", "bluetooth", "on"), ("Disable notifications", "notifications", "off"), ("Is the wifi on?", "wifi", "ask"),
     ("Is Bluetooth on?", "bluetooth", "ask"), ("Is the internet working?", "internet", "ask"), ("Disconnect from the Wi-Fi", "wifi", "off"),
+    ("Turn off the microphone", "microphone", "off"), ("Mute my mic", "microphone", "off"), ("Unmute the microphone", "microphone", "on"), ("Is my mic muted?", "microphone", "ask"),
+    ("Turn off the camera", "camera", "off"), ("Is my webcam on?", "camera", "ask"), ("Is something using my camera?", "camera", "ask"), ("Who is watching me through my camera?", "camera", "ask"),
 ])
 def test_a_part_of_the_computer(said, name, state) -> None:
     call = route_spoken(said)[0]
@@ -115,3 +117,44 @@ def test_a_program_that_is_missing_is_a_failure_and_not_a_promise(computer) -> N
     assert turn("internet", "ask") == (True, "There is no internet connection right now.")
     says["nmcli networking connectivity"] = ("unknown\n", 0)
     assert turn("internet", "ask") == (False, "I can't tell whether the internet connection is on.")
+
+
+def test_the_microphone_is_off_for_every_program(computer, monkeypatch) -> None:
+    """Every real microphone, but not the "monitor" that hears what the speakers play; and on again only what she switched off (#249)."""
+    ran, says = computer
+    monkeypatch.setattr(switches, "_microphones_off", [])
+    says["pactl list"] = ("1\talsa_output.pci.monitor\tmodule\ts16le\tIDLE\n2\tusb_mic\tmodule\ts16le\tRUNNING\n", 0)
+    ok, speech = turn("microphone", "off")
+    assert ok and speech.startswith("The microphone is off. I can't hear you now.")
+    says["pactl list"] = ("1\talsa_output.pci.monitor\tmodule\n2\tusb_mic\tmodule\n3\theadset\tmodule\n", 0)
+    assert turn("microphone", "on") == (True, "The microphone is on.")
+    assert [line for line in ran if "set-source-mute" in line] == ["pactl set-source-mute usb_mic 1", "pactl set-source-mute usb_mic 0"]
+    says["env LC_ALL=C pactl get-source-mute"] = ("Mute: yes\n", 0)
+    assert turn("microphone", "ask") == (True, "The microphone is off.")
+    says["env LC_ALL=C pactl get-source-mute headset"] = ("Mute: no\n", 0)
+    assert turn("microphone", "ask") == (True, "The microphone is on.")
+    says["pactl list"] = ("1\talsa_output.pci.monitor\tmodule\n", 0)
+    assert turn("microphone", "off") == (False, "This computer has no microphone.")
+
+
+def test_the_camera_cannot_be_switched_but_she_says_who_uses_it(computer) -> None:
+    _ran, says = computer
+    look = "sh -c ls /dev/video"
+    says[look] = ("none\n", 0)
+    assert turn("camera", "ask") == (False, "This computer has no camera.")
+    says[look] = ("", 0)
+    assert turn("camera", "ask") == turn("camera", "off") == (True, "The camera is off, no program is using it.")
+    says[look] = ("firefox-esr\ncheese\nfirefox-esr\n", 0)
+    assert turn("camera", "ask") == (True, "Cheese and Firefox are using the camera.")
+    says[look] = ("cheese\n", 0)
+    assert turn("camera", "off") == (False, 'Cheese is using the camera. Say "close Cheese" to turn it off.')
+
+
+def test_who_holds_a_camera_open(tmp_path, monkeypatch) -> None:
+    """The real look, with a file of this very process in place of a camera."""
+    camera = tmp_path / "video0"
+    camera.write_text("")
+    monkeypatch.setattr(switches, "_CAMERA", switches._CAMERA.replace("/dev/video", str(tmp_path / "video")))
+    assert switches._camera("ask").speech == "The camera is off, no program is using it."
+    with camera.open():
+        assert switches._camera("ask").speech.endswith(" is using the camera.")

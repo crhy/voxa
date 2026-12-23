@@ -450,6 +450,7 @@ def test_registry_lists_all_tools():
             "speaking_speed",
             "statement_compare",
             "statement_report",
+            "stop_tv",
             "subscriptions_list",
             "suggest_next_action",
             "summarize_email",

@@ -732,7 +732,8 @@ _STOP = _LazyPattern(r"stop\s+(?:the\s+)?(?:music|video|playback|radio)", re.IGN
 _SKIP_AHEAD = _LazyPattern(r"skip\s+ahead|forward\s+(?:30\s+)?seconds?", re.IGNORECASE)
 _GO_BACK_30 = _LazyPattern(r"go\s+back\s+(?:30\s+)?seconds", re.IGNORECASE)
 _MUTE = _LazyPattern(r"(?:un)?mute(?:\s+(?:the\s+)?(?:music|video|computer|sound|pc))?", re.IGNORECASE)
-_SET_VOLUME = _LazyPattern(r"set\s+(?:the\s+)?volume\s+(?:to|of|at)\s+(\d{1,3})\s*(?:percent|%)?", re.IGNORECASE)
+_PERCENT_WORDS = _LazyPattern(calc.NUMBER_WORDS + r" percent\b", re.IGNORECASE)
+_SET_VOLUME = _LazyPattern(r"(?:set|turn|put|change|bring|raise|lower)\s+(?:(?:up|down)\s+)?(?:the\s+)?volume\s+(?:(?:up|down)\s+)?(?:to|of|at)\s+(\d{1,3})\s*(?:percent|%)?", re.IGNORECASE)
 _VOLUME_NUM = _LazyPattern(r"volume\s+(\d{1,3})(?:\s*(?:percent|%))?", re.IGNORECASE)
 _MAX_VOLUME = _LazyPattern(r"max(?:imum)?\s+volume", re.IGNORECASE)
 _HALF_VOLUME = _LazyPattern(r"half\s+volume", re.IGNORECASE)
@@ -2017,6 +2018,7 @@ ROUTED_TOOLS = frozenset(
         "list_radio",
         "radio_genre",
         "play_tv",
+        "stop_tv",
         "list_tv",
         "local_weather",
         "where_am_i",
@@ -2341,6 +2343,8 @@ def _route_command(text: str) -> ToolCall | None:
     s = _prepare(normalize(text))
     if not s:
         return None
+    if "percent" in s:  # "fifty percent" is "50 percent" for every rule below (#249)
+        s = _PERCENT_WORDS.sub(lambda found: calc.spoken_number(calc.parse_number(found[1].replace("-", " ")) or 0) + " percent", s)
 
     def call(tool: str, **args: str) -> ToolCall:
         return ToolCall(tool, args)
@@ -3590,6 +3594,8 @@ def _route_command(text: str) -> ToolCall | None:
     if close_file_match:
         return call("file_dialog", action="close")
     close_match = _CLOSE_APP.fullmatch(s)
+    if close_match and plain_request(s) == ("stop_tv", {}):  # not a program of that name (#249)
+        return call("stop_tv")
     if close_match:
         return call("close_app", name=close_match.group(1))
     if is_default_voice_name(s):
