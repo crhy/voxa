@@ -6,12 +6,11 @@ from voxa.agent.intents import ToolCall, route
 from voxa.agent.tools import textedit
 
 
-def install(monkeypatch, saved, ctrl_c_values, model_out):
+def install(monkeypatch, saved, selection, model_out):
     state = [saved]
     writes: list[str] = []
     runs: list[list[str]] = []
     asked: list[list[dict[str, str]]] = []
-    idx = [0]
 
     def read() -> str:
         return state[0]
@@ -21,10 +20,11 @@ def install(monkeypatch, saved, ctrl_c_values, model_out):
         state[0] = text
 
     def fake_run(command, **kwargs):
+        if "getactivewindow" in command:
+            return subprocess.CompletedProcess(command, 0, "77\n", "")
         runs.append(list(command))
         if "ctrl+c" in command:
-            state[0] = ctrl_c_values[idx[0]]
-            idx[0] += 1
+            state[0] = selection
         return subprocess.CompletedProcess(command, 0, "", "")
 
     def ask(messages):
@@ -33,6 +33,7 @@ def install(monkeypatch, saved, ctrl_c_values, model_out):
 
     monkeypatch.setattr(textedit, "_run", fake_run)
     monkeypatch.setattr(textedit.time, "sleep", lambda s: None)
+    monkeypatch.setattr(textedit, "COPY_WAIT_SECONDS", 0)
     monkeypatch.setattr(textedit, "read_clipboard", read)
     monkeypatch.setattr(textedit, "write_clipboard", write)
     monkeypatch.setattr(textedit, "ask_model", ask)
@@ -44,29 +45,29 @@ def keys(runs):
 
 
 def test_selection_present(monkeypatch):
-    state, writes, runs, _asked = install(monkeypatch, "clip", ["helo wrld"], "hello world")
+    state, writes, runs, _asked = install(monkeypatch, "clip", "helo wrld", "hello world")
     result = textedit.cleanup_text({})
     assert result.ok
     assert result.speech == "Selection edited for clarity."
     assert not any("ctrl+a" in argv for argv in runs)
-    assert keys(runs) == ["ctrl+c", "ctrl+v"]
-    assert writes == ["", "hello world", "clip"]
+    assert keys(runs) == ["ctrl+c", "ctrl+c", "ctrl+v"]
+    assert writes == ["", "clip", "", "clip", "hello world", "clip"]
     assert state[0] == "clip"
 
 
-def test_nothing_selected(monkeypatch):
-    state, writes, runs, _asked = install(monkeypatch, "clip", ["", "the whole doc"], "the whole document")
-    result = textedit.cleanup_text({})
+def test_whole_document(monkeypatch):
+    state, writes, runs, _asked = install(monkeypatch, "clip", "the whole doc", "the whole document")
+    result = textedit.cleanup_text({"scope": "document"})
     assert result.ok
     assert result.speech == "Text edited for clarity."
-    assert keys(runs) == ["ctrl+c", "ctrl+a", "ctrl+c", "ctrl+v"]
-    assert writes == ["", "the whole document", "clip"]
+    assert keys(runs) == ["ctrl+a", "ctrl+c", "ctrl+c", "ctrl+v"]
+    assert writes == ["", "clip", "", "clip", "the whole document", "clip"]
     assert state[0] == "clip"
 
 
 def test_selection_nonsense(monkeypatch):
     state, writes, runs, _asked = install(
-        monkeypatch, "clip", ["helo wrld"], "Sure! Here is the corrected text: hello world"
+        monkeypatch, "clip", "helo wrld", "Sure! Here is the corrected text: hello world"
     )
     result = textedit.cleanup_text({})
     assert result.ok
@@ -79,9 +80,9 @@ def test_selection_nonsense(monkeypatch):
 
 def test_whole_nonsense(monkeypatch):
     state, writes, runs, _asked = install(
-        monkeypatch, "clip", ["", "the whole doc"], "Sure! Here is the corrected text: the whole document"
+        monkeypatch, "clip", "the whole doc", "Sure! Here is the corrected text: the whole document"
     )
-    result = textedit.cleanup_text({})
+    result = textedit.cleanup_text({"scope": "document"})
     assert result.ok
     assert result.speech == "I was not sure about my edit, so I left your text as it was."
     assert "Right" in keys(runs)

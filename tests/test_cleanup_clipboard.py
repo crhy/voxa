@@ -26,6 +26,8 @@ def install(monkeypatch, saved: str, window_text: str, edited: str | None = None
     asked: list[list[dict[str, str]]] = []
 
     def fake_run(command, stdin=None, check=True):
+        if "getactivewindow" in command:
+            return subprocess.CompletedProcess(command, 0, "77\n", "")
         runs.append(list(command))
         if "ctrl+c" in command:
             state[0] = window_text
@@ -37,6 +39,7 @@ def install(monkeypatch, saved: str, window_text: str, edited: str | None = None
 
     monkeypatch.setattr(textedit, "_run", fake_run)
     monkeypatch.setattr(textedit.time, "sleep", lambda s: None)
+    monkeypatch.setattr(textedit, "COPY_WAIT_SECONDS", 0)
     monkeypatch.setattr(textedit, "read_clipboard", read)
     monkeypatch.setattr(textedit, "write_clipboard", write)
     if edited is not None:
@@ -55,8 +58,8 @@ def test_happy_path(monkeypatch):
     assert result.ok
     assert result.speech == "Selection edited for clarity."
     assert state[0] == saved
-    assert writes == ["", "Hello world", saved]
-    assert keys(runs) == ["ctrl+c", "ctrl+v"]
+    assert writes == ["", saved, "", saved, "Hello world", saved]
+    assert keys(runs) == ["ctrl+c", "ctrl+c", "ctrl+v"]
     assert all("xclip" not in argv for argv in runs)
     assert len(asked) == 1
 
@@ -66,7 +69,7 @@ def test_empty_window(monkeypatch):
     state, writes, runs, asked = install(monkeypatch, saved, "", "unused")
     result = textedit.cleanup_text({})
     assert not result.ok
-    assert result.speech == "I could not read any text in that window."
+    assert result.speech == textedit.NOTHING_SELECTED
     assert state[0] == saved
     assert writes == ["", saved]
     assert asked == []
