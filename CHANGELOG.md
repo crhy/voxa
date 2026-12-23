@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
+- A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).
+- Starting and stopping her AI server together no longer leaves two engines running or a stale one overwriting the newer's status (vaudit01).
+- Form fill knows your phone number field as well as name, address and email; a number saved in your profile is used (f639).
+- A near-misheard program name in what she heard is corrected to the real name: "space to monitor" becomes "Spaced Monitor", "opendolphin" becomes "open Dolphin" (v18b).
 - With her AI server missing or broken, Voxa says so at once. Every question took thirty seconds of silence before. After a normal restart of the server she answers a little sooner, too (#250).
 - "What is 5 miles in kilometers?", "How many cups in a liter?", "How many ounces per pound?" and "How tall is 180 centimeters in feet?" are answered at once and exactly. They went to the AI model. She repeats the question in the answer, so you notice if she misheard a number (#249).
 - "Mute the microphone", "Is my camera on?" and "Turn off the TV" are about this computer and not about lamps in the house. "Turn the volume to twenty-five percent" works, too (#249).
