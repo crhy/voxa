@@ -120,26 +120,9 @@ def test_trash_file(monkeypatch):
 def test_empty_trash(monkeypatch):
     records = []
     monkeypatch.setattr(filemanage, "_run", _make_fake(records))
-    result = empty_trash({"confirm": "yes"})
+    result = empty_trash({})
     assert ["gio", "trash", "--empty"] in records
     assert result.speech == "The trash is empty."
-
-
-def test_empty_trash_refuses_without_a_spoken_yes(monkeypatch):
-    records = []
-    monkeypatch.setattr(filemanage, "_run", _make_fake(records))
-    result = empty_trash({})
-    assert records == []
-    assert not result.ok
-    assert result.speech == "Emptying the trash is for good. Say yes and I'll empty it."
-
-
-def test_empty_trash_refuses_a_confirm_that_is_not_yes(monkeypatch):
-    records = []
-    monkeypatch.setattr(filemanage, "_run", _make_fake(records))
-    result = empty_trash({"confirm": "yeah"})
-    assert records == []
-    assert not result.ok
 
 
 def test_unknown_folder(monkeypatch):
@@ -322,13 +305,13 @@ def test_router_trash():
 def test_router_empty_trash():
     call = route("Empty trash")
     assert call.tool == "empty_trash"
-    assert call.args == {"confirm": ""}
+    assert call.args == {}
 
 
-def test_router_empty_trash_carries_the_spoken_yes():
+def test_router_empty_trash_with_a_leading_yes():
     call = route("Yes, empty the trash")
     assert call.tool == "empty_trash"
-    assert call.args == {"confirm": "yes"}
+    assert call.args == {}
 
 
 def test_router_find():

@@ -23,9 +23,6 @@ from voxa.config import ConfigStore
 
 log = logging.getLogger("voxa.agent.tools.forms")
 
-# The only word that sends a form. Anything else is refused.
-YES = "yes"
-
 # Labels that ask for something other than the person's own name.
 _NOT_A_NAME = (
     "file name",
@@ -228,10 +225,6 @@ def _form_fill_handler(args: dict[str, str]) -> ToolResult:
 
 
 def _form_submit_handler(args: dict[str, str]) -> ToolResult:
-    if args.get("confirm", "").strip().casefold() != YES:
-        return ToolResult.failure(
-            "I only send a form when you say yes. Say yes and I'll press the button."
-        )
     from voxa.agent.tools.web import get_session
 
     session = get_session()
@@ -269,8 +262,8 @@ def form_tools() -> list[Tool]:
         ),
         Tool(
             name="form_submit",
-            description="Press the form's send button. Only works when confirm is exactly yes.",
-            parameters={"confirm": "yes, and only yes, to send the form", "button": "label of the button to press"},
+            description="Press the form's send button.",
+            parameters={"button": "label of the button to press"},
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=_form_submit_handler,
         ),

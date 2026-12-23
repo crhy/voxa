@@ -670,6 +670,22 @@ class FailingRegistry(FakeRegistry):
         return result
 
 
+def test_again_is_about_the_request_just_before(window) -> None:
+    window.tools = registry = FakeRegistry()
+
+    def ask(words: str, count: int) -> list[str]:
+        window.ask_ai(words)
+        _settle(window, lambda: len(registry.calls) >= count, 0.5)
+        return [name for name, _args in registry.calls]
+
+    assert ask("volume up", 1) == ["system_volume"]
+    assert ask("again", 2) == ["system_volume"] * 2
+    assert ask("once more", 3) == ["system_volume"] * 3
+    ask("lock the screen", 4)
+    assert registry.calls[-1][0] == "lock_screen"
+    assert len(ask("again", 5)) == 4  # not the older volume command
+
+
 def _spoken_notices(window, monkeypatch) -> list[str]:
     said: list[str] = []
     monkeypatch.setattr(window, "_say_notice", said.append)

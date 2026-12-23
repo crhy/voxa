@@ -68,7 +68,12 @@ def test_window_bookkeeping():
     assert "repeat.is_repeat_action(prompt)" in src
     assert src.index("repeat.is_repeat_action(prompt)") > src.index("if self._external_dictation:")
     run_src = inspect.getsource(MainWindow._run_tool)
-    assert "self._last_tool_call = call" in run_src
+    assert "self._last_tool_call = call if" in run_src
+
+
+@pytest.mark.parametrize("tool", ["send_gmail", "form_submit", "bitcoin_buy", "grocery_order"])
+def test_nothing_is_sent_or_bought_twice(tool):
+    assert not repeat.repeatable(tool)
 
 
 def test_dictation_wins_over_starting_an_issue_or_an_email():

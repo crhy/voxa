@@ -1,28 +1,4 @@
-"""Never-tested reminder duration / store helpers in voxa/agent/reminders.py.
-
-tests/test_agent_reminders.py, tests/test_agent_tools_reminders.py and
-tests/test_reminders_bare_duration.py drive the *spoken* helpers of this module
-(``parse_when``, ``reminder_phrase``, ``timer_phrase`` and the add/remove/due/
-upcoming methods) and never name these six internals. At this tip
-(``strata/f599-voxa-suggest-coaching-helpers-guard``, the guard-chain tip this
-task resets onto) every ``git grep -cw <name> -- tests`` is EMPTY for
-``_duration_seconds``, ``focus_phrase``, ``ReminderStore._mtime``, ``_refresh``,
-``_load`` and ``_save``. reminders.py is pure stdlib + voxa.agent.actionlog: no
-GTK, no audio, no network, no host - so it imports offline and the store is fed
-an explicit tmp_path (``default_path()`` is never touched).
-
-Observed behaviour is the contract: every assert below was re-probed at this tip
-and is pinned as-is, including the measured quirks - ``_UNIT.finditer`` matching
-the "an hour" inside "half an hour" and "an hour and a half" so "a half" is never
-a unit (both -> 3600), ``_load`` silently skipping bad entries (KeyError on a
-missing "id", TypeError on a bare int, ValueError on a bad "due"), a missing
-"kind" defaulting to "reminder", ``_save`` writing due with
-``isoformat(timespec="seconds")`` and ``ensure_ascii=False`` (non-ASCII text kept
-literal), ``_refresh`` reloading only when the file's mtime CHANGED (a rewrite
-with the same mtime keeps stale items), and ``_save`` swallowing the OSError of a
-read-only parent dir (logs "could not write reminders", creates nothing, and
-still updates ``_seen_mtime``). These are not new expectations.
-"""
+"""The reminder store on its own: loading, saving and noticing what another store wrote."""
 
 from __future__ import annotations
 
@@ -33,37 +9,7 @@ from datetime import datetime
 
 import pytest
 
-from voxa.agent.reminders import Reminder, ReminderStore, _duration_seconds, focus_phrase
-
-# --- _duration_seconds ------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "text,expected",
-    [
-        ("10 minutes", 600),
-        ("an hour", 3600),
-        ("2 hours and 15 minutes", 8100),
-        ("20 minutes and two hours", 8400),
-        ("two days", 172800),
-        ("30 minutes", 1800),
-        ("one minute", 60),
-        ("fifteen minutes", 900),
-        ("junk", None),
-    ],
-)
-def test_duration_seconds_normal_rows(text, expected):
-    assert _duration_seconds(text) == expected
-
-
-@pytest.mark.parametrize(
-    "text", ["half an hour", "an hour and a half"]
-)
-def test_duration_seconds_half_an_hour_quirks(text):
-    # _UNIT matches the "an hour" inside; "a half" is not a unit, so both land
-    # on exactly one hour. Pinned as measured, not corrected.
-    assert _duration_seconds(text) == 3600
-
+from voxa.agent.reminders import Reminder, ReminderStore, focus_phrase
 
 # --- focus_phrase -----------------------------------------------------------
 

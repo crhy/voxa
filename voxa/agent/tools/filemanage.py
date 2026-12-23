@@ -23,10 +23,6 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
 
-# vrel6 (crhy/voxa#161): emptying the trash is permanent, so like form_submit
-# it only runs on a spoken yes.
-YES = "yes"
-
 LAST_UNDO: tuple[str, list[list[str]]] | None = None
 # vfix6: files Voxa opened with "gio open", most recent last, so a nameless
 # "read the document" can find the document she just opened.
@@ -140,8 +136,6 @@ def trash_file(args: dict[str, str]) -> ToolResult:
 
 def empty_trash(args: dict[str, str]) -> ToolResult:
     global LAST_UNDO
-    if args.get("confirm", "").strip().casefold() != YES:
-        return ToolResult.failure("Emptying the trash is for good. Say yes and I'll empty it.")
     try:
         _run(["gio", "trash", "--empty"])
         LAST_UNDO = None
@@ -551,8 +545,8 @@ def file_manage_tools() -> list[Tool]:
         ),
         Tool(
             name="empty_trash",
-            description="Empty the trash for good. Only works when confirm is exactly yes.",
-            parameters={"confirm": "yes, and only yes, to empty the trash for good"},
+            description="Empty the trash for good.",
+            parameters={},
             risk=RiskLevel.SENSITIVE,
             handler=empty_trash,
             required=(),

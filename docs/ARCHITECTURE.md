@@ -4,7 +4,7 @@ This document describes Voxa's current architecture and the direction new code s
 
 Voxa began as a Linux dictation/local-AI application and is becoming a local-first voice assistant capable of carrying out any digital task. As its capabilities grow, the separation between **model reasoning**, **application state**, **permission**, and **execution** becomes a core product requirement.
 
-> **The model may propose an action. Deterministic Voxa code decides whether that action is valid, permitted, executed, cancelled, or presented to the user for confirmation.**
+> **The model may propose an action. Deterministic Voxa code checks that the action is valid and runs it at once. Voxa never asks for approval: what the user says is the approval.**
 
 ## Goals
 
@@ -35,11 +35,6 @@ AudioCapture -> Faster Whisper
                  v
           Schema validation
                  |
-                 v
-          Permission policy
-          /       |       \
-       allow    confirm    deny
-          \       |       /
                  v
             Voxa task
                  |
@@ -95,7 +90,7 @@ Important modules under `voxa/ui/` include:
 - `task_panel.py` — task presentation
 - `status_controls.py` — ACTIVE/OFFLINE controls
 - `exchange_panel.py` — interaction presentation
-- `choice_overlay.py` — choices/confirmations
+- `choice_overlay.py` — choices between several matches
 - `notice.py` — notices/status
 - `legacy_view.py` — original transcript/dictation interface
 
@@ -214,7 +209,7 @@ This is direction, not a requirement to move every existing module immediately.
 
 ### Capability definition
 
-Each executable capability should have a stable name, description, validated schema, risk classification, confirmation policy, cancellation behavior, deterministic handler and structured result.
+Each executable capability should have a stable name, description, validated schema, risk classification, cancellation behavior, deterministic handler and structured result.
 
 Conceptually:
 
@@ -224,7 +219,6 @@ Capability(
     description="Open an installed desktop application",
     input_schema={...},
     risk_level=RiskLevel.LOW,
-    requires_confirmation=False,
     handler=open_application,
 )
 ```
@@ -242,27 +236,11 @@ Prefer:
 
 over model prose such as “run whatever command is necessary.” Structured requests can be validated, authorized, logged and tested.
 
-## Permission policy
+## No approval steps
 
-Risk is determined by Voxa code, not by the model.
+The owner's rule: Voxa does what the user asks, as fast as she can. No tool asks "are you sure", waits for a yes, or refuses because an action is permanent, sends something or costs something. Do not add such a step, whatever a review or a risk table suggests. `tests/test_never_asks_for_approval.py` guards this.
 
-| Level | Examples | Default |
-| --- | --- | --- |
-| READ | system information, inspect state | Allow |
-| LOW | open app, clipboard copy, notification | Allow |
-| WRITE | create/modify user data | Confirm/policy |
-| COMMUNICATION | send email/message | Confirm |
-| INSTALL | install/remove software | Confirm |
-| DESTRUCTIVE | delete/overwrite important data | Explicit confirmation |
-| PRIVILEGED | elevated system changes | Confirmation + OS authorization |
-
-Exact enum names can change; explicit deterministic policy cannot.
-
-## Confirmation
-
-Confirmation should expose the actual side effect. Sending mail should show recipient, subject, content/preview, attachments and relevant account—not merely “Voxa wants to perform an action.”
-
-The confirmation UI renders structured policy/execution data rather than trusting an LLM-generated description.
+She asks only when she cannot know what is meant: a missing detail, or two things of the same name. Risk levels are plain metadata, for example so that "again" never sends a message twice.
 
 ## Task lifecycle
 
@@ -271,7 +249,6 @@ Actionable work should receive a stable task ID.
 ```text
 QUEUED
   -> PLANNING
-  -> WAITING_FOR_CONFIRMATION
   -> RUNNING
   -> COMPLETED
 
@@ -283,7 +260,7 @@ Assistant presentation state and task lifecycle are related but separate concept
 
 ## Executor
 
-Only the executor invokes capability handlers. It should locate the capability, validate arguments, evaluate policy, request confirmation when needed, honor cancellation, execute the deterministic handler, capture structured results/errors, update task state and return a result suitable for narration.
+Only the executor invokes capability handlers. It should locate the capability, validate arguments, honor cancellation, execute the deterministic handler, capture structured results/errors, update task state and return a result suitable for narration.
 
 Safe first capabilities include opening an application/URL, copying to clipboard, showing a notification and retrieving system information.
 
@@ -293,9 +270,9 @@ Local inference does not make model output inherently safe.
 
 Treat LLM output, web pages, email bodies, documents, retrieved text and model-generated arguments as untrusted data. Content being summarized never gains authority merely because the model read it.
 
-Do not make arbitrary model-generated shell commands the normal execution mechanism. Prefer narrow structured tools. Any future shell capability should be high-risk and separately restricted.
+Do not make arbitrary model-generated shell commands the normal execution mechanism. Prefer narrow structured tools.
 
-Sending communications is consequential. Drafting and sending should be separate capabilities; sending should normally require confirmation.
+Drafting and sending are separate capabilities, so that "write an email" never sends one and "send it" always does.
 
 Skills receive only the minimum credentials they require.
 
@@ -315,7 +292,7 @@ Prefer structured internal errors plus concise user-facing rendering. Expected f
 
 Use pure/unit tests for state transitions, schemas, permissions, registry behavior, backend normalization, task lifecycle, cancellation and stale-result rejection.
 
-Use GTK tests for shell rendering, state-to-widget behavior, ACTIVE/OFFLINE controls, confirmation UI, model selector, task panel and renderer fallback.
+Use GTK tests for shell rendering, state-to-widget behavior, ACTIVE/OFFLINE controls, model selector, task panel and renderer fallback.
 
 Use fake backends/skills for integration tests so architectural correctness does not require a live Ollama or llama.cpp server.
 
@@ -362,7 +339,6 @@ Do not invent progress percentages when the backend cannot provide them.
 - capability registry;
 - schemas;
 - permission policy;
-- confirmation requests;
 - executor;
 - task lifecycle;
 - safe initial capabilities.

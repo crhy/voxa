@@ -10,16 +10,16 @@ def test_form_phrases_route_to_the_form_tools():
         ("list the form fields", "form_read", None),
         ("fill the form", "form_fill", None),
         ("fill in this form", "form_fill", None),
-        ("submit the form", "form_submit", ""),
-        ("send the form", "form_submit", ""),
-        ("yes, submit the form", "form_submit", "yes"),
-        ("yes, send the form", "form_submit", "yes"),
+        ("submit the form", "form_submit", {}),
+        ("send the form", "form_submit", {}),
+        ("yes, submit the form", "form_submit", {}),
+        ("yes, send the form", "form_submit", {}),
     ]
-    for phrase, tool, confirm in cases:
+    for phrase, tool, args in cases:
         r = route(phrase)
         assert r is not None and r.tool == tool, f"{phrase!r} -> {r}"
-        if confirm is not None:
-            assert r.args["confirm"] == confirm, f"{phrase!r} -> {r}"
+        if args is not None:
+            assert r.args == args, f"{phrase!r} -> {r}"
 
 
 def test_email_file_type_and_button_phrases_keep_their_tools():

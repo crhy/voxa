@@ -299,6 +299,7 @@ def _miss_app(tmp_path, monkeypatch, *, ollama_model="", brain_answer=VALID, bra
         _issue_flow=None,
         _external_dictation=False,
         routine_store=SimpleNamespace(match=lambda prompt: None),
+        _last_tool_call=None,
         interpreter_session=SimpleNamespace(active=interpreter_active),
         _interpreter_turn=lambda: None,
         _begin_query=lambda: (7, threading.Event()),

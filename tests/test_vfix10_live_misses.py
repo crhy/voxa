@@ -74,9 +74,9 @@ def test_for_you_counts_only_as_the_whole_utterance():
 # --- item 2: the four no-action requests already route; the live miss was capture timing ---
 
 
-def test_cancel_my_timer_routes_to_cancel_reminders():
+def test_cancel_my_timer_routes_to_cancel_timer():
     call = intents.route("Voxa, cancel my timer")
-    assert call is not None and call.tool == "cancel_reminders"
+    assert call is not None and call.tool == "cancel_timer"
 
 
 def test_bare_destination_routes_to_directions():

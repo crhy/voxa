@@ -3,7 +3,7 @@
 NEVER_REPEAT = frozenset({
     "trash_file", "empty_trash", "send_gmail", "compose_gmail", "lock_screen", "type_text",
     "set_youtube_channel", "make_folder", "rename_file", "move_file", "cleanup_text",
-    "close_app", "repeat_last",
+    "close_app", "repeat_last", "form_submit", "fill_and_submit", "bitcoin_buy", "grocery_order",
 })
 
 REPEAT_PHRASES = frozenset({

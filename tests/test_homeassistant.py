@@ -343,30 +343,13 @@ def test_home_lock_posts_lock() -> None:
 def test_home_lock_posts_unlock() -> None:
     with configured(), patch("voxa.config.ConfigStore") as store:
         store.return_value.load.return_value = FakeSettings
-        result = home_lock({"name": "front door", "action": "unlock", "confirm": "yes"})
+        result = home_lock({"name": "front door", "action": "unlock"})
     assert result.ok
     assert result.speech == "Unlocking Front Door."
     assert posts() == [("lock/unlock", {"entity_id": "lock.front_door"})]
 
 
-def test_home_lock_refuses_to_unlock_without_a_spoken_yes() -> None:
-    with configured(), patch("voxa.config.ConfigStore") as store:
-        store.return_value.load.return_value = FakeSettings
-        result = home_lock({"name": "front door", "action": "unlock", "confirm": ""})
-    assert not result.ok
-    assert result.speech == "I only unlock when you say yes. Say yes and I'll unlock it."
-    assert posts() == []
-
-
-def test_home_lock_refuses_to_unlock_on_a_say_yes_that_is_not_yes() -> None:
-    with configured(), patch("voxa.config.ConfigStore") as store:
-        store.return_value.load.return_value = FakeSettings
-        result = home_lock({"name": "front door", "action": "unlock", "confirm": "yeah"})
-    assert not result.ok
-    assert posts() == []
-
-
-def test_home_turn_off_a_lock_still_unlocks_without_confirm() -> None:
+def test_home_turn_off_a_lock_also_unlocks() -> None:
     with configured(), patch("voxa.config.ConfigStore") as store:
         store.return_value.load.return_value = FakeSettings
         result = home_turn({"name": "front door", "state": "off"})
@@ -532,16 +515,16 @@ def test_router_close_cover() -> None:
 
 def test_router_lock_and_unlock() -> None:
     assert route("lock the front door") == ToolCall(
-        "home_lock", {"name": "front door", "action": "lock", "confirm": ""}
+        "home_lock", {"name": "front door", "action": "lock"}
     )
     assert route("unlock the door") == ToolCall(
-        "home_lock", {"name": "door", "action": "unlock", "confirm": ""}
+        "home_lock", {"name": "door", "action": "unlock"}
     )
 
 
-def test_router_unlock_carries_the_spoken_yes() -> None:
+def test_router_unlock_with_a_leading_yes() -> None:
     assert route("Yes, unlock the door") == ToolCall(
-        "home_lock", {"name": "door", "action": "unlock", "confirm": "yes"}
+        "home_lock", {"name": "door", "action": "unlock"}
     )
 
 

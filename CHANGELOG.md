@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Voxa no longer asks for a "yes" before she empties the trash, sends a web form or unlocks a door. She does it as soon as you say it.
+- Timers and reminders last as long as you say. "Forty five minutes" was 5 minutes, "half an hour" was an hour and "1.5 hours" was 5 hours; seconds were not understood at all.
+- Timers have names: "set a pasta timer for eight minutes", "how long is left on the pasta timer", "give the bread another five minutes", "cancel the pasta timer", "snooze". Cancelling a timer no longer removes your reminders and your focus session as well (#193).
+- "Again" repeats the request just before it, never an older one, and never sends or buys something twice (#191).
 - "Clean this up" only ever edits the text you selected, and only pastes if that window and text are still the same when the edit is ready. Otherwise the edit goes to the clipboard. For everything, say "clean up the whole document". Long texts now get three minutes instead of 15 seconds (#189).
 - Two reminders, timers or appointments at the same moment are both kept; the second used to replace the first. If a reminder cannot be saved she says so, and a damaged reminders file is kept instead of overwritten (#190).
 - A scheduled routine runs once, also when Voxa restarts at that moment. If she was off or the computer slept, she tells you once which routine was missed and how to run it now. "List my routines" shows what went wrong last time (#194).

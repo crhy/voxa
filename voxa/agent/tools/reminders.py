@@ -1,12 +1,26 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 
+from voxa.agent import durations
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore, new_id, parse_when, timer_phrase
+from voxa.agent.reminders import Reminder, ReminderStore, new_id, parse_when, timer_name
 from voxa.agent.result import ToolResult
+from voxa.agent.timertalk import ALL
+
+SNOOZE_DEFAULT = "5 minutes"
+SNOOZE_WITHIN = timedelta(minutes=15)
+
+#: The alert the window delivered last, and when: what "snooze" is about.
+last_fired: tuple[Reminder, datetime] | None = None
+
+
+def note_fired(item: Reminder, now: datetime) -> None:
+    global last_fired
+    last_fired = (item, now)
 
 
 def _fmt_time(due: datetime) -> str:
@@ -17,17 +31,146 @@ def _save_failed(what: str) -> ToolResult:
     return ToolResult.failure(f"I couldn't save {what}. Please try again.")
 
 
+def _and(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _left(item: Reminder, now: datetime) -> str:
+    return durations.spoken((item.due - now).total_seconds())
+
+
+def _called(item: Reminder) -> str:
+    return timer_name(item.text, item.label) if item.kind == "timer" else f"reminder to {item.text}"
+
+
+def _pick(items: list[Reminder], name: str, what: str) -> tuple[Reminder | None, str]:
+    """(the one that is meant, "") or (None, what to say instead). Never a guess between two."""
+    if not items:
+        return None, f"You have no {what}s."
+    wanted = name.casefold().strip()
+    if wanted:
+        names = {item.id: (item.label or item.text).casefold() for item in items}
+        found = [item for item in items if names[item.id] == wanted or _called(item).casefold() == f"{wanted} {what}"]
+        found = found or [item for item in items if wanted in names[item.id]]
+        if not found:
+            return None, f"You have no {name} {what}." if what == "timer" else f"You have no reminder about {name}."
+        items = found
+    if len(items) == 1:
+        return items[0], ""
+    now = datetime.now()
+    if what == "timer":
+        listed = _and([f"the {_called(item)} with {_left(item, now)} left" for item in items])
+    else:
+        listed = _and([f"{item.text} at {_fmt_time(item.due)}" for item in items])
+    return None, f"Which {what}? You have {listed}."
+
+
+def _timers(store: ReminderStore) -> list[Reminder]:
+    return [item for item in store.upcoming() if item.kind == "timer"]
+
+
 def _set_timer_handler(args: dict[str, str]) -> ToolResult:
     duration = args["duration"].strip()
+    label = args.get("name", "").strip()
     now = datetime.now()
     due = parse_when(f"in {duration}", now)
     if due is None:
         return ToolResult.failure("I couldn't understand that duration.")
+    store = ReminderStore()
+    if label:
+        # Two timers of one name could not be told apart later.
+        taken = {item.label.casefold() for item in _timers(store)}
+        base, number = label, 2
+        while label.casefold() in taken:
+            label, number = f"{base} {number}", number + 1
     try:
-        ReminderStore().add(Reminder(id=new_id("t"), due=due, text=duration, kind="timer"))
+        store.add(Reminder(id=new_id("t"), due=due, text=duration, kind="timer", label=label))
     except OSError:
         return _save_failed("that timer")
-    return ToolResult.success(f"Timer set for {duration}.", detail=due.isoformat(timespec="seconds"))
+    speech = f"{label[0].upper()}{label[1:]} timer set for {duration}." if label else f"Timer set for {duration}."
+    return ToolResult.success(speech, detail=due.isoformat(timespec="seconds"))
+
+
+def _timer_left_handler(args: dict[str, str]) -> ToolResult:
+    timers = _timers(ReminderStore())
+    now = datetime.now()
+    if len(timers) > 1 and not args.get("name", "").strip():
+        listed = _and([f"{_left(item, now)} on the {_called(item)}" for item in timers])
+        return ToolResult.success(f"You have {listed}.")
+    item, problem = _pick(timers, args.get("name", ""), "timer")
+    if item is None:
+        return ToolResult.failure(problem)
+    return ToolResult.success(f"{_left(item, now)} left on the {_called(item)}.")
+
+
+def _timer_add_handler(args: dict[str, str]) -> ToolResult:
+    extra = durations.seconds(args["duration"])
+    if extra is None:
+        return ToolResult.failure("I couldn't understand that duration.")
+    store = ReminderStore()
+    item, problem = _pick(_timers(store), args.get("name", ""), "timer")
+    if item is None:
+        return ToolResult.failure(problem)
+    item = replace(item, due=item.due + timedelta(seconds=extra))
+    try:
+        store.add(item)
+    except OSError:
+        return _save_failed("that change")
+    return ToolResult.success(f"The {_called(item)} now has {_left(item, datetime.now())} left.")
+
+
+def _cancel_timer_handler(args: dict[str, str]) -> ToolResult:
+    store = ReminderStore()
+    timers = _timers(store)
+    name = args.get("name", "")
+    if name.casefold() == ALL:
+        if not timers:
+            return ToolResult.success("You have no timers.")
+        doomed = timers
+        speech = f"Cancelled {len(timers)} timers." if len(timers) > 1 else f"Cancelled the {_called(timers[0])}."
+    else:
+        item, problem = _pick(timers, name, "timer")
+        if item is None:
+            return ToolResult.failure(problem)
+        doomed = [item]
+        speech = f"Cancelled the {_called(item)}."
+    try:
+        for item in doomed:
+            store.remove(item.id)
+    except OSError:
+        return _save_failed("that change")
+    return ToolResult.success(speech)
+
+
+def _cancel_reminder_handler(args: dict[str, str]) -> ToolResult:
+    store = ReminderStore()
+    reminders = [item for item in store.upcoming() if item.kind not in ("timer", "focus")]
+    item, problem = _pick(reminders, args.get("name", ""), "reminder")
+    if item is None:
+        return ToolResult.failure(problem)
+    try:
+        store.remove(item.id)
+    except OSError:
+        return _save_failed("that change")
+    return ToolResult.success(f"Cancelled the reminder: {item.text}.")
+
+
+def _snooze_handler(args: dict[str, str]) -> ToolResult:
+    global last_fired
+    duration = args.get("duration", "").strip() or SNOOZE_DEFAULT
+    length = durations.seconds(duration)
+    if length is None:
+        return ToolResult.failure("I couldn't understand that duration.")
+    now = datetime.now()
+    if last_fired is None or now - last_fired[1] > SNOOZE_WITHIN:
+        return ToolResult.failure("Nothing has gone off just now.")
+    due = now + timedelta(seconds=length)
+    try:
+        ReminderStore().add(replace(last_fired[0], id=new_id("s"), due=due))
+    except OSError:
+        return _save_failed("that")
+    last_fired = None
+    return ToolResult.success(f"Okay, again in {durations.spoken(length)}.", detail=due.isoformat(timespec="seconds"))
 
 
 def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
@@ -50,17 +193,27 @@ def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure("I can't read your saved reminders: the file is damaged. I kept it as it is.")
     if not items:
         return ToolResult.success("You have no reminders.")
-    parts = [
-        (timer_phrase(r.text) if r.kind == "timer" else f"{r.text} at {_fmt_time(r.due)}")
-        for r in items
-    ]
-    word = "reminders" if len(items) > 1 else "reminder"
-    return ToolResult.success(f"You have {len(items)} {word}: {', '.join(parts)}.")
+    now = datetime.now()
+    parts = []
+    for r in items:
+        if r.kind == "timer":
+            parts.append(f"{_called(r)} with {_left(r, now)} left")
+        elif r.kind == "focus":
+            parts.append(f"focus time until {_fmt_time(r.due)}")
+        else:
+            parts.append(f"{r.text} at {_fmt_time(r.due)}")
+    if all(r.kind == "timer" for r in items):
+        word = "timer"
+    else:
+        word = "reminder"
+    return ToolResult.success(f"You have {len(items)} {word}{'s' if len(items) > 1 else ''}: {', '.join(parts)}.")
 
 
 def _cancel_reminders_handler(args: dict[str, str]) -> ToolResult:
+    """Every reminder; timers only when asked for too. A focus session has its own command."""
+    kinds_kept = ("focus",) if args.get("which", "").casefold() == ALL else ("timer", "focus")
     store = ReminderStore()
-    items = store.upcoming()
+    items = [item for item in store.upcoming() if item.kind not in kinds_kept]
     if not items:
         return ToolResult.success("There was nothing to cancel.")
     try:
@@ -68,7 +221,7 @@ def _cancel_reminders_handler(args: dict[str, str]) -> ToolResult:
             store.remove(item.id)
     except OSError:
         return _save_failed("that change")
-    return ToolResult.success(f"Cancelled {len(items)} reminders.")
+    return ToolResult.success(f"Cancelled {len(items)} reminder{'s' if len(items) > 1 else ''}.")
 
 
 def _focus_start_handler(args: dict[str, str]) -> ToolResult:
@@ -121,8 +274,11 @@ def reminders_tools() -> list[Tool]:
     return [
         Tool(
             name="set_timer",
-            description="Set a countdown timer, e.g. for 10 minutes.",
-            parameters={"duration": "the duration, e.g. '10 minutes' or '2 hours'"},
+            description="Set a countdown timer, e.g. for 10 minutes, optionally with a name.",
+            parameters={
+                "duration": "the duration, e.g. '10 minutes' or '2 hours'",
+                "name": "what it is called, e.g. 'pasta', optional",
+            },
             risk=RiskLevel.REVERSIBLE,
             handler=_set_timer_handler,
             required=("duration",),
@@ -144,10 +300,46 @@ def reminders_tools() -> list[Tool]:
         ),
         Tool(
             name="cancel_reminders",
-            description="Cancel every timer and reminder.",
-            parameters={},
+            description="Cancel every reminder.",
+            parameters={"which": "'all' to cancel the timers too, optional"},
             risk=RiskLevel.REVERSIBLE,
             handler=_cancel_reminders_handler,
+        ),
+        Tool(
+            name="cancel_reminder",
+            description="Cancel one reminder.",
+            parameters={"name": "words from the reminder, optional when there is only one"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_cancel_reminder_handler,
+        ),
+        Tool(
+            name="cancel_timer",
+            description="Cancel one timer, or all of them.",
+            parameters={"name": "the timer's name, 'all', or empty when there is only one"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_cancel_timer_handler,
+        ),
+        Tool(
+            name="timer_left",
+            description="Say how much time is left on a timer.",
+            parameters={"name": "the timer's name, optional"},
+            risk=RiskLevel.READ_ONLY,
+            handler=_timer_left_handler,
+        ),
+        Tool(
+            name="timer_add",
+            description="Give a running timer more time.",
+            parameters={"duration": "how much longer, e.g. '5 minutes'", "name": "the timer's name, optional"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_timer_add_handler,
+            required=("duration",),
+        ),
+        Tool(
+            name="snooze",
+            description="Bring back the timer or reminder that just went off a little later.",
+            parameters={"duration": "how much later, e.g. '5 minutes', optional"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_snooze_handler,
         ),
         Tool(
             name="focus_start",

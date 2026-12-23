@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radio, worldtime
+from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radio, timertalk, worldtime
 from voxa.agent.calendar_local import parse_time, split_when, spoken_time
 from voxa.agent.convert import target_extension
 from voxa.agent.deals import parse_request
@@ -664,7 +664,7 @@ _TRASH_FILE = _LazyPattern(
 # vrel6 (crhy/voxa#161): emptying the trash is permanent, so "yes, empty the
 # trash" carries the confirm word through to the tool, like form_submit (#63).
 _EMPTY_TRASH = _LazyPattern(
-    r"(?P<confirm>yes,?\s+)?empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE
+    r"(?:yes,?\s+)?empty (?:the |my )?(?:trash|rubbish|recycle bin)(?: can)?", re.IGNORECASE
 )
 _LARGE_FILES = _LazyPattern(
     r"(?:find|locate|show)(?: me)?(?: all)?(?: the)? files (?:bigger|larger) than (\d+) ?"
@@ -752,7 +752,7 @@ _HOME_COVER_NOUNS = frozenset(
 # vrel6 (crhy/voxa#161): "yes, unlock the door" carries the confirm word to
 # the tool, like form_submit (#63). Named groups keep the capture stable.
 _HOME_LOCK = _LazyPattern(
-    r"(?P<confirm>yes,?\s+)?(?P<action>lock|unlock)\s+(?:the\s+)?(?P<name>.+)", re.IGNORECASE
+    r"(?:yes,?\s+)?(?P<action>lock|unlock)\s+(?:the\s+)?(?P<name>.+)", re.IGNORECASE
 )
 _HOME_LOCK_NOUNS = frozenset(
     {"door", "doors", "lock", "locks", "gate", "gates", "garage", "deadbolt", "latch", "padlock"}
@@ -977,8 +977,13 @@ _LIST_REMINDERS = _LazyPattern(
     r"(?:reminders?|timers?)\s*(?:do\s+i\s+have|are\s+(?:set|running))?",
     re.IGNORECASE,
 )
+_CANCEL_TIMERS_TOO = _LazyPattern(
+    r"cancel\s+(?:(?:my|all|the)\s+)*(?:timers\s+and\s+(?:(?:my|all|the)\s+)*reminders"
+    r"|reminders\s+and\s+(?:(?:my|all|the)\s+)*timers)(?:\s+now)?",
+    re.IGNORECASE,
+)
 _CANCEL_REMINDERS = _LazyPattern(
-    r"cancel\s+(?:(?:my|all|the)\s+)?(?:timers?|reminders?)(?:\s+now)?",
+    r"cancel\s+(?:(?:my|all|the)\s+)*reminders?(?:\s+now)?",
     re.IGNORECASE,
 )
 _TAKE_NOTE = _LazyPattern(
@@ -1644,8 +1649,6 @@ _BROWSE = _LazyPattern(
 _READ_PAGE = _LazyPattern(
     r"read (?:this|the) page|read this to me|what does (?:this|the) page say", re.IGNORECASE
 )
-# crhy/voxa#63: bare "submit the form" sends an empty confirm (the tool's refusal then asks for
-# the yes); "yes, submit the form" sends confirm="yes" through the same pattern's confirm group.
 _FORM_READ = _LazyPattern(
     r"read\s+(?:my|this|the)?\s*form"
     r"|what fields does (?:my|this|the)?\s*form have"
@@ -1657,7 +1660,7 @@ _FORM_FILL = _LazyPattern(
     re.IGNORECASE,
 )
 _FORM_SUBMIT = _LazyPattern(
-    r"(?P<confirm>yes,?\s+)?(?:submit|send)\s+(?:the|this)?\s*form",
+    r"(?:yes,?\s+)?(?:submit|send)\s+(?:the|this)?\s*form",
     re.IGNORECASE,
 )
 # crhy/voxa#63 (f672): naming a single field types into it with the browser fill_field tool
@@ -1855,6 +1858,11 @@ ROUTED_TOOLS = frozenset(
         "set_reminder",
         "list_reminders",
         "cancel_reminders",
+        "cancel_reminder",
+        "cancel_timer",
+        "timer_left",
+        "timer_add",
+        "snooze",
         "take_note",
         "read_notes",
         "delete_last_note",
@@ -2288,15 +2296,14 @@ def _route_command(text: str) -> ToolCall | None:
         return call("identity")
     if _BRIEFING.fullmatch(s):
         return call("daily_briefing")
-    # Before is_compound: "yes, send the form" chains a confirm word and a command verb, so the
+    # Before is_compound: "yes, send the form" chains a yes and a command verb, so the
     # compound guard would drop it before the form tools are ever reached (crhy/voxa#63).
     if _FORM_READ.fullmatch(s):
         return call("form_read")
     if _FORM_FILL.fullmatch(s):
         return call("form_fill")
-    form_submit_match = _FORM_SUBMIT.fullmatch(s)
-    if form_submit_match:
-        return call("form_submit", confirm="yes" if form_submit_match.group("confirm") else "")
+    if _FORM_SUBMIT.fullmatch(s):
+        return call("form_submit")
     # Before _FIELD_FILL: "fill and submit the name field with rhY" would otherwise be caught by the
     # looser fill pattern with the field name swallowing "and submit" (crhy/voxa#63, f672).
     field_fill_and_submit = _FIELD_FILL_AND_SUBMIT.fullmatch(s)
@@ -2351,6 +2358,9 @@ def _route_command(text: str) -> ToolCall | None:
     if say_match and normalize(text).strip().casefold().startswith("say "):
         return call("say_text", text=say_match.group(1))
 
+    timer_call = timertalk.parse(s)
+    if timer_call is not None:
+        return call(timer_call[0], **timer_call[1])
     timer_match = _TIMER_SET.fullmatch(s)
     if timer_match:
         return call("set_timer", duration=(timer_match.group("dur") or timer_match.group("dur2") or "").strip())
@@ -2362,6 +2372,8 @@ def _route_command(text: str) -> ToolCall | None:
         return call("set_reminder", when=f"{remind_when.group(1)} {remind_when.group(2)}", text=remind_when.group(3))
     if _LIST_REMINDERS.fullmatch(s):
         return call("list_reminders")
+    if _CANCEL_TIMERS_TOO.fullmatch(s):
+        return call("cancel_reminders", which=timertalk.ALL)
     if _CANCEL_REMINDERS.fullmatch(s):
         return call("cancel_reminders")
     if _BILLS_DUE.fullmatch(s):
@@ -3481,12 +3493,7 @@ def _route_command(text: str) -> ToolCall | None:
         name = lock_match.group("name").strip()
         words = name.split()
         if words and words[-1] in _HOME_LOCK_NOUNS:
-            return call(
-                "home_lock",
-                name=name,
-                action=lock_match.group("action").casefold(),
-                confirm="yes" if lock_match.group("confirm") else "",
-            )
+            return call("home_lock", name=name, action=lock_match.group("action").casefold())
     toggle_match = _HOME_TOGGLE.fullmatch(s)
     if toggle_match:
         return call("home_toggle", name=toggle_match.group(1).strip())
@@ -3574,9 +3581,8 @@ def _route_command(text: str) -> ToolCall | None:
     trash_match = _TRASH_FILE.fullmatch(s)
     if trash_match and folder_key(trash_match.group(2)) is not None:
         return call("trash_file", name=trash_match.group(1), folder=trash_match.group(2))
-    empty_trash_match = _EMPTY_TRASH.fullmatch(s)
-    if empty_trash_match:
-        return call("empty_trash", confirm="yes" if empty_trash_match.group("confirm") else "")
+    if _EMPTY_TRASH.fullmatch(s):
+        return call("empty_trash")
     contents_match = _FILE_CONTENTS.fullmatch(s)
     if contents_match:
         words = next((group for group in contents_match.groups()[1:] if group), "")

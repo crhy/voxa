@@ -104,6 +104,7 @@ from .agent.tools import (  # noqa: E402
 from .agent.tools import briefing as briefing_tool  # noqa: E402
 from .agent.tools import interpreter as interpreter_tools  # noqa: E402
 from .agent.tools import mailread as mailread_tools  # noqa: E402
+from .agent.tools import reminders as reminder_tools  # noqa: E402
 from .agent.turnlog import TurnLog  # noqa: E402
 from .anc import Aec3Canceller, aec3_available  # noqa: E402
 from .anc import EchoCanceller as AncCanceller  # noqa: E402
@@ -1734,8 +1735,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         """Deliver reminders whose time has come and run routines whose schedule says now."""
         now = datetime.now()
         for item in self.reminder_store.due(now):
+            reminder_tools.note_fired(item, now)
             if item.kind == "timer":
-                phrase = timer_phrase(item.text)
+                phrase = timer_phrase(item.text, item.label)
             elif item.kind == "focus":
                 phrase = focus_phrase(item.text)
             else:
@@ -2745,8 +2747,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if call.args.get("action") != "spin":
             compiz.stop_spin()  # any new command ends a spinning cube (it turns back home)
         self._last_tool_started = call.tool
-        if repeat.repeatable(call.tool):
-            self._last_tool_call = call
+        self._last_tool_call = call if on_step is None and repeat.repeatable(call.tool) else None
         self._tool_ran_for_request = True
         self.query_cancel.set()
         self._query_generation += 1
@@ -4082,6 +4083,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._last_request = prompt
         original = prompt
         prompt = hearing.normalize(prompt) or prompt
+        # "Again" is about the request just before it, never about an older one (#191).
+        again, self._last_tool_call = self._last_tool_call, None
         if self._radio_reply(prompt):
             return
         if self._save_flow is not None:
@@ -4121,10 +4124,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._start_mail_flow(reply_request.who, original, target.address, target.subject)
             return
         if repeat.is_repeat_action(prompt):
-            if self._last_tool_call is None:
-                self._on_tool_finished(ToolResult.failure("There is nothing to do again yet."))
+            if again is None:
+                self._on_tool_finished(ToolResult.failure("I can't do that one again. Say the whole command."))
             else:
-                self._run_tool(self._last_tool_call, original)
+                self._run_tool(again, original)
             return
         if intents.is_start_dictation(prompt):
             self._start_external_dictation(prompt)

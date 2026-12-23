@@ -50,10 +50,6 @@ _DEVICE_CAP = 12
 # margin of each other mean "which one?", not "guess".
 _LOCK_MARGIN = 0.05
 
-# The spoken yes a lock unlock demands, like form_submit's (#63) and
-# empty_trash's (#161).
-YES = "yes"
-
 
 def _settings():
     from voxa.config import ConfigStore
@@ -183,8 +179,6 @@ def home_cover(args: dict[str, str]) -> ToolResult:
 
 def home_lock(args: dict[str, str]) -> ToolResult:
     action = args["action"].casefold()
-    if action == "unlock" and args.get("confirm", "").strip().casefold() != YES:
-        return ToolResult.failure("I only unlock when you say yes. Say yes and I'll unlock it.")
     client = _client()
     if client is None:
         return ToolResult.failure(NOT_CONFIGURED)
@@ -289,11 +283,10 @@ def home_tools() -> list[Tool]:
         ),
         Tool(
             name="home_lock",
-            description="Lock, unlock or toggle a door lock. Unlocking only works when confirm is exactly yes.",
+            description="Lock, unlock or toggle a door lock.",
             parameters={
                 "name": "the entity name",
                 "action": "lock, unlock or toggle",
-                "confirm": "yes, and only yes, to unlock",
             },
             risk=RiskLevel.REVERSIBLE,
             handler=home_lock,

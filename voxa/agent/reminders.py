@@ -20,11 +20,12 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
+from voxa.agent import durations
 from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_when", "reminder_phrase", "timer_phrase"]
+__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -33,50 +34,8 @@ def default_path() -> Path:
 
 
 _IN_DURATION = re.compile(r"^in\s+(.+)$", re.IGNORECASE)
-_BARE_DURATION = re.compile(
-    r"(?:(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*"
-    r"(?:minutes?|hours?|days?)(?:\s*(?:and|,)?\s*)?)+",
-    re.IGNORECASE,
-)
 _AT_TIME = re.compile(r"^(?:(tomorrow|tonight)\s+)?at\s+(.+)$", re.IGNORECASE)
-_UNIT = re.compile(r"(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\s*(minutes?|hours?|days?)", re.IGNORECASE)
-_NUM = {
-    "a": 1,
-    "an": 1,
-    "one": 1,
-    "two": 2,
-    "three": 3,
-    "four": 4,
-    "five": 5,
-    "six": 6,
-    "seven": 7,
-    "eight": 8,
-    "nine": 9,
-    "ten": 10,
-    "fifteen": 15,
-    "twenty": 20,
-    "thirty": 30,
-}
 _CLOCK = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$")
-
-
-def _duration_seconds(text: str) -> int | None:
-    """Seconds for "10 minutes", "an hour", "2 hours and 15 minutes"; None if junk."""
-    total = 0
-    found = False
-    for match in _UNIT.finditer(text):
-        raw, unit = match.group(1).lower(), match.group(2).lower()
-        count = int(raw) if raw.isdigit() else _NUM.get(raw)
-        if count is None:
-            return None
-        if unit.startswith("min"):
-            total += count * 60
-        elif unit.startswith("hour"):
-            total += count * 3600
-        else:
-            total += count * 86400
-        found = True
-    return total if found else None
 
 
 def parse_when(text: str, now: datetime) -> datetime | None:
@@ -87,15 +46,12 @@ def parse_when(text: str, now: datetime) -> datetime | None:
 
     duration = _IN_DURATION.match(s)
     if duration:
-        seconds = _duration_seconds(duration.group(1))
-        if seconds is None:
-            return None
-        return now + timedelta(seconds=seconds)
+        length = durations.seconds(duration.group(1))
+        return None if length is None else now + timedelta(seconds=length)
     # The router hands over "two hours" with the "in" already taken off.
-    if _BARE_DURATION.fullmatch(s):
-        seconds = _duration_seconds(s)
-        if seconds:
-            return now + timedelta(seconds=seconds)
+    length = durations.seconds(s)
+    if length:
+        return now + timedelta(seconds=length)
 
     at_match = _AT_TIME.match(s)
     if at_match:
@@ -135,6 +91,7 @@ class Reminder:
     due: datetime
     text: str
     kind: str = "reminder"
+    label: str = ""  # what a timer was called: "pasta"
 
 
 def new_id(prefix: str) -> str:
@@ -147,10 +104,17 @@ def reminder_phrase(text: str) -> str:
     return f"Reminder: {text}."
 
 
-def timer_phrase(duration: str) -> str:
-    """What Voxa says when a timer set for ``duration`` comes due."""
-    label = duration.replace(" minutes", " minute").replace(" hours", " hour").replace(" days", " day")
-    return f"Your {label} timer is done."
+def timer_name(duration: str, label: str = "") -> str:
+    """What to call a timer: "pasta timer", or "10 minute timer" when it has no name."""
+    if label:
+        return f"{label} timer"
+    label = duration.replace(" seconds", " second").replace(" minutes", " minute").replace(" hours", " hour").replace(" days", " day")
+    return f"{label} timer"
+
+
+def timer_phrase(duration: str, label: str = "") -> str:
+    """What Voxa says when a timer comes due."""
+    return f"Your {timer_name(duration, label)} is done."
 
 
 def focus_phrase(text: str) -> str:
@@ -220,6 +184,7 @@ class ReminderStore:
                     due=datetime.fromisoformat(str(entry["due"])),
                     text=str(entry["text"]),
                     kind=str(entry.get("kind", "reminder")),
+                    label=str(entry.get("label", "")),
                 )
             except (AttributeError, KeyError, TypeError, ValueError):
                 self._unknown.append(entry)
@@ -235,6 +200,7 @@ class ReminderStore:
                 "text": r.text,
                 "kind": r.kind,
             }
+            | ({"label": r.label} if r.label else {})
             for r in self._items.values()
         ]
         temp_path = self.path.with_name(self.path.name + ".tmp")

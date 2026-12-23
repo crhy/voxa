@@ -2382,8 +2382,10 @@
       "id": "reminders-12",
       "category": "reminders",
       "say": "cancel all timers",
-      "tool": "cancel_reminders",
-      "args": {}
+      "tool": "cancel_timer",
+      "args": {
+        "name": "all"
+      }
     },
     {
       "id": "reminders-13",
@@ -2777,36 +2779,28 @@
       "category": "files",
       "say": "empty trash",
       "tool": "empty_trash",
-      "args": {
-        "confirm": ""
-      }
+      "args": {}
     },
     {
       "id": "file-empty-2",
       "category": "files",
       "say": "Empty the trash.",
       "tool": "empty_trash",
-      "args": {
-        "confirm": ""
-      }
+      "args": {}
     },
     {
       "id": "file-empty-3",
       "category": "files",
       "say": "empty the trash can",
       "tool": "empty_trash",
-      "args": {
-        "confirm": ""
-      }
+      "args": {}
     },
     {
       "id": "file-empty-4",
       "category": "files",
       "say": "empty my recycle bin",
       "tool": "empty_trash",
-      "args": {
-        "confirm": ""
-      }
+      "args": {}
     },
     {
       "id": "file-find-1",

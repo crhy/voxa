@@ -43,10 +43,13 @@ def test_list_then_cancel() -> None:
     listed = _list_reminders_handler({})
     assert listed.ok and "2 reminders" in listed.speech
     cancelled = _cancel_reminders_handler({})
-    assert cancelled.ok and "Cancelled 2 reminders." == cancelled.speech
+    assert cancelled.ok and "Cancelled 1 reminder." == cancelled.speech
+    assert _list_reminders_handler({}).speech.startswith("You have 1 timer: 10 minute timer with")
+    assert _cancel_reminders_handler({"which": "all"}).ok
     assert _list_reminders_handler({}).speech == "You have no reminders."
 
 
 def test_reminders_tools_registered() -> None:
     names = {t.name for t in reminders_tools()}
-    assert names == {"set_timer", "set_reminder", "list_reminders", "cancel_reminders", "focus_start", "focus_status", "focus_stop"}
+    assert names == {"set_timer", "set_reminder", "list_reminders", "cancel_reminders", "cancel_reminder",
+                     "cancel_timer", "timer_left", "timer_add", "snooze", "focus_start", "focus_status", "focus_stop"}

@@ -170,28 +170,10 @@ def test_form_fill_tool_asks_when_the_profile_knows_nothing(monkeypatch):
     assert session.typed == []
 
 
-def test_form_submit_refuses_without_the_yes(monkeypatch):
-    session = FakeSession()
-    monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: session)
-    for spoken in ("", "yeah", "sure", "yes please", "no", "YES PLEASE"):
-        result = default_registry().call("form_submit", {"confirm": spoken})
-        assert not result.ok
-        assert result.speech == "I only send a form when you say yes. Say yes and I'll press the button."
-    assert session.clicked == []
-
-
-def test_form_submit_refuses_without_the_parameter(monkeypatch):
+def test_form_submit_presses_the_button_at_once(monkeypatch):
     session = FakeSession()
     monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: session)
     result = default_registry().call("form_submit", {})
-    assert not result.ok
-    assert session.clicked == []
-
-
-def test_form_submit_presses_the_button_after_yes(monkeypatch):
-    session = FakeSession()
-    monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: session)
-    result = default_registry().call("form_submit", {"confirm": "yes"})
     assert result.ok
     assert result.speech == "Pressed Submit."
     assert session.clicked == ["Submit"]
@@ -201,7 +183,7 @@ def test_form_submit_presses_the_button_after_yes(monkeypatch):
 def test_form_submit_presses_the_button_the_user_names(monkeypatch):
     session = FakeSession()
     monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: session)
-    result = default_registry().call("form_submit", {"confirm": "yes", "button": "Send"})
+    result = default_registry().call("form_submit", {"button": "Send"})
     assert result.ok
     assert session.clicked == ["Send"]
 
@@ -209,7 +191,7 @@ def test_form_submit_presses_the_button_the_user_names(monkeypatch):
 def test_form_submit_without_a_button_to_press(monkeypatch):
     session = FakeSession(outline=[{"n": 1, "kind": "field", "text": "Your name", "placeholder": "", "href": ""}])
     monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: session)
-    result = default_registry().call("form_submit", {"confirm": "yes"})
+    result = default_registry().call("form_submit", {})
     assert not result.ok
     assert result.speech == "I can't find a button to press on this page."
     assert session.clicked == []

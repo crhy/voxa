@@ -430,7 +430,7 @@ REMINDER_CASES: list[tuple[str, ToolCall | None]] = [
     ("what reminders do I have", ToolCall("list_reminders", {})),
     ("list my reminders", ToolCall("list_reminders", {})),
     ("cancel my reminders", ToolCall("cancel_reminders", {})),
-    ("cancel all timers", ToolCall("cancel_reminders", {})),
+    ("cancel all timers", ToolCall("cancel_timer", {"name": "all"})),
 ]
 
 
