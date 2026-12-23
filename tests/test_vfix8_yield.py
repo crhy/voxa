@@ -77,6 +77,10 @@ class _Hearing:
         self.controller.note_turn(text)
         self.controller.reply_started(text)
 
+    def piece_spoken(self, text: str) -> None:
+        self.controller.note_piece(text)
+        self.controller.reply_started(text)
+
     def reply_ended(self) -> None:
         self.controller.reply_ended()
 
@@ -186,11 +190,6 @@ class _Turn:
         return None
 
 
-class _History:
-    def truncate_last_assistant(self, kept) -> None:
-        return None
-
-
 class _Settings:
     wake_word = "voxa"
 
@@ -216,7 +215,6 @@ def _window():
     win.audio = _Audio(controller.speaking_now)
     win._echo_baseline = _Baseline()
     win._turn = _Turn()
-    win._conversation_history = _History()
     win.settings = _Settings()
     win._latest_level = 636.0  # 0.159 on the 0..1 scale - the rc8 onset frame's level
     win._reply_audible_anchor = None

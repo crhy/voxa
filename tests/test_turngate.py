@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from voxa.bargein import (
     DECISION_CONFIRM,
     DECISION_REJECT,
@@ -162,15 +164,27 @@ def test_degraded_joint_path_never_ducks():
     assert stream.ducks == [] and stream.stops == 0 and stream.resumes == 0
 
 
-def test_truncate_last_assistant_rewrites_only_that_turn():
+def _history(*turns: str) -> ConversationHistory:
+    """Turns of the user and of her, in turn."""
     history = ConversationHistory("system prompt", max_turns=8)
-    history.add_user("open it")
-    history.add_assistant("Opening the pod bay doors for you now")
-    history.add_user("stop")
-    assert history.truncate_last_assistant("Opening the pod bay doors") is True
-    messages = history.messages()
-    assistant = [m for m in messages if m["role"] == "assistant"]
-    assert assistant == [{"role": "assistant", "content": "Opening the pod bay doors"}]
-    # No assistant turn to rewrite -> no-op, returns False.
-    empty = ConversationHistory("system prompt", max_turns=8)
-    assert empty.truncate_last_assistant("anything") is False
+    for index, text in enumerate(turns):
+        (history.add_assistant if index % 2 else history.add_user)(text)
+    return history
+
+
+@pytest.mark.parametrize(("turns", "heard", "answer", "left"), [
+    # She was still writing: what was heard becomes her answer.
+    (["open it", "Which door?", "the bay"], "Opening the bay", None, ["open it", "Which door?", "the bay", "Opening the bay"]),
+    # She had finished writing: her answer shrinks to what was heard.
+    (["open it", "Which door?", "the bay", "Opening the bay doors now."], "Opening the bay", "Opening the bay doors now.",
+     ["open it", "Which door?", "the bay", "Opening the bay"]),
+    # Nothing was heard yet: the question goes too, so no question is left without an answer.
+    (["open it", "Which door?", "the bay"], "", None, ["open it", "Which door?"]),
+    (["open it", "Which door?", "the bay", "Opening."], "", "Opening.", ["open it", "Which door?"]),
+    # What she was saying is not in her memory (a tool's result, a reminder): an older answer stays whole.
+    (["open it", "Which door?"], "Your timer", "Your timer is done.", ["open it", "Which door?"]),
+])
+def test_an_interrupted_answer_keeps_what_was_heard_and_nothing_older_changes(turns, heard, answer, left):
+    history = _history(*turns)
+    history.answer_interrupted(heard, answer)
+    assert [turn["content"] for turn in history.messages()[1:]] == left

@@ -405,19 +405,20 @@ class ConversationHistory:
         if self._turns:
             self._turns.pop()
 
-    def truncate_last_assistant(self, kept: str) -> bool:
-        """Rewrite the last assistant turn to what was actually audibly played (roadmap task 8).
+    def answer_interrupted(self, heard: str, answer: str | None = None) -> None:
+        """The user talked over the newest answer: keep only the part they heard (roadmap task 8).
 
-        On a confirmed interruption the LLM context must describe only the words Voxa actually
-        said out loud, not the whole reply she meant to speak. The caller computes ``kept`` with
-        ``voxa.bargein.truncate_to_heard``; this just rewrites that turn in place. Returns whether
-        an assistant turn was found to rewrite.
+        ``answer`` is the complete text when it was already stored here; without it, the newest question is still
+        waiting for its answer. A question of which no answer was heard goes too. Older turns never change (#228).
         """
-        for turn in reversed(self._turns):
-            if turn.get("role") == "assistant":
-                turn["content"] = kept
-                return True
-        return False
+        if answer is not None:
+            if not self._turns or self._turns[-1] != {"role": "assistant", "content": answer}:
+                return
+            self._turns.pop()
+        if heard:
+            self.add_assistant(heard)
+        elif self._turns and self._turns[-1]["role"] == "user":
+            self._turns.pop()
 
     def clear(self) -> None:
         self._turns.clear()
@@ -547,6 +548,8 @@ class ConversationController:
         self._muted = threading.Event()
         # Held while a frame is stored and queued, so the microphone can open without losing or repeating one.
         self._feed_lock = threading.Lock()
+        self._voice_state: dict = {}
+        self._recognising = False
         # An utterance currently heard becomes a prompt without requiring the
         # wake word first (set by the caller after a barge-in, so the user can
         # just keep talking after interrupting a spoken reply).
@@ -810,6 +813,11 @@ class ConversationController:
         self.arm_prompt()
         return len(frames)
 
+    def hearing_someone(self) -> bool:
+        """True while a voice is coming in, or while its words are still being recognised."""
+        # A few waiting frames are normal. More are stored sound that has not been listened to yet.
+        return self._recognising or bool(self._voice_state.get("speaking")) or self.queue.qsize() > 5
+
     def note_onset(self, seq: int | None = None, *, level_floor: float | None = None,
                    onset_audio_ms: float | None = None) -> bool:
         """Speech onset: pin the span, from the onset back over the run of speech it belongs
@@ -994,7 +1002,7 @@ class ConversationController:
         # Task vfix1c rule A: the segment stream reports when THIS clip's speech began
         # and whether it was a continuation of a clip the max-segment limit cut; the
         # follow-up window only counts onsets inside the open window.
-        voice_state: dict = {}
+        voice_state = self._voice_state = {}
 
         for segment in segment_stream(
             self.queue,
@@ -1575,7 +1583,9 @@ class ConversationController:
             # Dictation mode never times out: the user keeps talking until they
             # say "stop dictating".
             idle_timeout = None if keep else (self.PROMPT_TIMEOUT_SECONDS if self.waiting_for_prompt else None)
+            self._recognising = False
             segment = self._next_segment(idle_timeout)
+            self._recognising = segment is not None
             # Re-read after the segment: a barge-in can arm the prompt state
             # while the user is mid-utterance, and that utterance must be the
             # prompt, not a wake-word candidate.

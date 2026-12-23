@@ -373,6 +373,7 @@ def segment_stream(
     ``voice_state``, when given, receives ``onset`` (when this segment's speech began) and
     ``after_limit`` (whether it continues a clip the max-segment limit cut) at every yield,
     so the follow-up window can tell a fresh follow-up from a continuation (task vfix1c).
+    ``speaking`` follows the live sound: True from the first voice until the segment is complete.
     """
     segmenter = SpeechSegmenter(
         threshold=threshold,
@@ -402,6 +403,8 @@ def segment_stream(
             item[1] if item is not None else 0.0,
             now,
         )
+        if voice_state is not None:
+            voice_state["speaking"] = segmenter.heard_voice
         if completed is not None:
             last_partial = now
             last_partial_size = 0

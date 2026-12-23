@@ -139,6 +139,7 @@ class VoicePipelineMixin:
                 self._barge_trace("pause-reject", heard=heard[:160], why=f"exit {kind}")
                 return False
         self._cancel_routine()
+        self._let_go_of_reply()
         self.query_cancel.set()
         self._query_generation += 1
         if self._query.pending_user_generation is not None:
@@ -204,6 +205,7 @@ class VoicePipelineMixin:
         if getattr(self, "_reply_end_noted", True):
             return
         self._reply_end_noted = True
+        self._speaking = None
         # Issue #69 (task vspeed1): close the turn's stage journal and file the record.
         self._stage_reply_end()
         timeline = getattr(self, "render_timeline", None)

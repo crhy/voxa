@@ -147,6 +147,7 @@ from .hardware import (  # noqa: E402
 from .hearing import HearingDirector, HearingSample  # noqa: E402
 from .hearing_mixin import HearingMixin  # noqa: E402
 from .idle_mixin import IdleMotionMixin  # noqa: E402
+from .interruption_mixin import InterruptionMixin, SpokenPiece  # noqa: E402
 from .jointgate import feed_joint_frames  # noqa: E402
 from .listening_mixin import ScriptedListeningMixin  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
@@ -178,7 +179,7 @@ from .replylang import (  # noqa: E402
     requested_language,
 )
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
-from .speakstream import SentenceFeeder, looks_like_reasoning  # noqa: E402
+from .speakstream import looks_like_reasoning  # noqa: E402
 from .speech import (  # noqa: E402
     SpeechService,
     ensure_local_voice_server,
@@ -366,7 +367,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, VoicePipelineMixin,
-                 HearingMixin, Adw.ApplicationWindow):
+                 InterruptionMixin, HearingMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -982,6 +983,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _pause_now(self) -> None:
         """Pause: drop the answer in progress and stop talking, but keep listening for the wake word."""
         self.query_cancel.set()          # a reply still being written must not be spoken after the pause
+        self._let_go_of_reply()
         self._early = None
         self._follow_up_token = None    # a follow-up window must not survive the pause either
         if self.conversation is not None:
@@ -2530,6 +2532,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if self.conversation is not None:
             # vx07: this request spends its audio, so barge-in never re-reads answered turns.
             self.conversation.consume_request()
+        if self._only_a_sound(heard):
+            return False
         if self.assistant.is_paused:
             allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
                                               self._paused_source())
@@ -3036,6 +3040,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._toast(text)
             return
         typing.LAST_REPLY = text
+        self._let_go_of_reply()
+        self._speaking = SpokenPiece(text)
         self._note_reply_start(text)
         self._turn.note_reply(text)
         self.own_speech.started(text)
@@ -3094,6 +3100,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         idle(self.shell.set_word_timeline, words)
         if not words:
             return
+        if self._speaking is not None:
+            self._speaking.note_words(words)
         anchor = self._reply_audible_anchor
         if anchor is None:
             anchor = time.monotonic()
@@ -3423,12 +3431,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if self.conversation is not None:
                 # Rejected, not deleted: the span stays for its evidence window.
                 self.conversation.note_rejected()
-            # Task 8 REJECT: this was her echo (or a backchannel), not a second source. Give the
-            # ducked floor back at the last word boundary and rewind the assistant context.
-            kept = self._turn.resume_turn(self.speech, spoken_reply=typing.LAST_REPLY,
-                                          played_words=self.own_speech.played_words())
-            if kept is not None:
-                self._conversation_history.truncate_last_assistant(kept)
+            # Task 8 REJECT: this was her echo (or a backchannel), not a second source. Give the ducked
+            # floor back. She never stopped, so what she remembers of the conversation stays as it is (#228).
+            self._turn.resume_turn(self.speech, spoken_reply="", played_words=())
         if outcome.action == HOLD:
             # The evidence did not decide: the pin stays open, nothing is stripped, and no
             # command runs from audio this weak (voxa/attribution.py, handoff 6.5).
@@ -3443,12 +3448,14 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if self.conversation is not None and self.conversation.promote_waiting():
                 self._promote_hold_pending = True
                 self._promote_hold_try()
+        if outcome.action == YIELD and self._stopped_in_vain():
+            self._barge_trace("yield-ignored")  # the words are still collected and judged
+            return False
         if outcome.action == YIELD:
             # The fast half of the decision (task A3): the floor is yielded on the ACOUSTIC
-            # onset, before a single word has been transcribed. Everything the interrupted reply
-            # still had queued is cancelled here - the piece being synthesized ahead, the pieces
-            # not yet spoken, the live-face buffer, and every callback that holds the generation
-            # being invalidated. What happens to her WORDS is decided later, by the transcript.
+            # onset, before a single word has been transcribed. Nothing of the interrupted reply
+            # plays on: not the piece being synthesized ahead, not the pieces after it. What
+            # happens to her WORDS is decided later, by the transcript.
             generation = self._hearing.invalidate()
             # Roadmap task 7 (f175): the word-timed timeline also answers "what was she AUDIBLE
             # READING when the floor was taken?" - so an anaphoric "that one" from the user
@@ -3462,28 +3469,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                               evidence_ms=round(outcome.evidence_ms, 1),
                               margin_db=round(outcome.margin_db, 2),
                               audible_seconds=round(self.speech.position(), 3))
-            # The yield ends the reply's audio exactly like an interrupt does (this file's
-            # INTERRUPT branch): ``SpeechService.stop()`` only sets the cancel event and never
-            # fires the done callback, so nothing else could end the span. Without these two the
-            # own-speech memory and the barge turn stayed open, ``speaking_now()`` never ended and
-            # her echo kept serving as the attribution reference - rc8 2026-12-12 16:21:34.914
-            # yielded to her own echo at 70% and then held every request until the next protected
-            # word: ~100 s of ``self-command-held`` (barge-rc8-run.log:537-551).
-            self.own_speech.finished()
-            self.speech.stop()
-            self._discard_prefetched_reply()
-            self._live_reset()
-            if self.conversation is not None:
-                # What the user said before she stopped goes first, then the open microphone (#231). This
-                # comes before the reply is closed, because closing it lets go of the stored sound.
-                self.conversation.give_floor(words_judged=False)
-            self._note_reply_end()
-            # Task 8 CONFIRM effect: the assistant context describes only the words she audibly
-            # played before the floor was taken (report 76:76).
-            kept = self._turn.yield_turn(self.speech, spoken_reply=typing.LAST_REPLY,
-                                         played_words=self.own_speech.played_words())
-            if kept is not None:
-                self._conversation_history.truncate_last_assistant(kept)
+            # The rest of her answer waits until the transcript says whether anybody spoke (#227).
+            self._stop_for_user(words_judged=False)
             # Issue #143: the yield used to leave the face in its old state with no visible
             # "Interrupted"; land it in the INTERRUPTED state so the caption says so.
             self._land_interrupted()
@@ -3497,26 +3484,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         that_one = self._resolve_that_one()
         if that_one is not None:
             self._barge_trace("that-one", word=that_one.word, path="interrupt")
-        self.own_speech.finished()
-        self.speech.stop()
-        self._live_reset()
+        # The words of the interruption BECOME the request, and the microphone that opens next continues the same
+        # utterance: the user must never have to repeat themselves (handoff 5.1/6.4).
+        promoted = self._stop_for_user(words_judged=True)
+        self._let_go_of_reply()  # these words are proven, so there is nothing to wait for
         if self.conversation is not None:
-            # The words of the interruption BECOME the request, and the microphone that opens next continues the
-            # same utterance: the user must never have to repeat themselves (handoff 5.1/6.4). Handed over before
-            # the reply is closed, because closing it lets go of the stored sound (#231).
-            promoted = self.conversation.give_floor(words_judged=True)
-            self._barge_trace("promote", frames=promoted,
-                              span_seconds=self.conversation.capture.span_seconds)
-        # Issue #72, task v11b: an interrupted reply is still a reply whose audio ended. Its
-        # turn must close and its render tap must report (the live gate counts these lines);
-        # without this the barge-in path left the turn open and wrote no render-tap line.
-        self._note_reply_end()
-        # Task 8 CONFIRM effect: the words of the interruption become the request, and the
-        # assistant turn is truncated to the words she audibly played before she stopped.
-        kept = self._turn.yield_turn(self.speech, spoken_reply=typing.LAST_REPLY,
-                                     played_words=self.own_speech.played_words())
-        if kept is not None:
-            self._conversation_history.truncate_last_assistant(kept)
+            self._barge_trace("promote", frames=promoted, span_seconds=self.conversation.capture.span_seconds)
         self.assistant.barge_in(self.assistant.token())
         # Issue #143: barge_in lands on LISTENING; also show the visible INTERRUPTED state so the
         # face says "Interrupted" instead of only a transient toast.
@@ -3545,23 +3518,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._promote_hold_pending = False
             self._barge_trace("promote-hold", frames=len(promoted),
                               span_seconds=self.conversation.capture.span_seconds)
-
-    def _discard_prefetched_reply(self) -> None:
-        """Cancel the reply pieces that were prepared ahead of playback.
-
-        ``SpeechService.prepare`` synthesizes on its own thread and returns a handle; ``Prepared
-        .discard`` is what stops a piece that will never be played. Without this, a reply yielded
-        at the onset keeps speaking its next piece a moment later - the floor taken, the stream
-        not flushed.
-        """
-        state = getattr(self, "_early", None)
-        if state is None:
-            return
-        item = state.get("next")
-        if item is not None:
-            item.discard()
-        state["queue"].clear()
-        self._early = None
 
     def _barge_candidate(self) -> tuple[str, str]:
         """The words the muted microphone captured, as the barge-in decision read them.
@@ -4472,6 +4428,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def _begin_query(self, cancel_previous: bool = True) -> tuple[int, threading.Event]:
         """Retire the request in flight and open the bookkeeping for the next one."""
+        self._let_go_of_reply()
         if cancel_previous:
             self.query_cancel.set()
         self._clear_search_status()
@@ -4512,28 +4469,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if state is None or state["generation"] != generation:
             if state is not None and state.get("next") is not None:
                 state["next"].discard()  # a piece prepared for an answer that was abandoned
-            state = {
-                "next": None,
-                "generation": generation,
-                "feeder": SentenceFeeder(),
-                "raw": "",
-                "queue": [],
-                "playing": False,
-                "finished": False,
-                "started": False,
-                # Ollama requests are sent with ``think: false``.  Do not
-                # disable streaming speech merely because a capable model has
-                # "qwen3" (or another reasoning-family name) in its tag: that
-                # made Voxa wait for the complete response before speaking.
-                # If a backend nevertheless emits a tagged scratchpad, the
-                # runtime guard below still catches it before speech starts.
-                "disabled": False,
-                "token": None,
-                "reply_id": None,
-                # vx12 (rhY 2026-12-04): ONE reply, ONE voice at ONE rate, captured here.
-                "rate": self.settings.tts_rate,
-                "voice": self._reply_voice(),
-            }
+            state = self._new_reply_state(generation)
             self._early = state
         if state["disabled"]:
             return
@@ -4550,7 +4486,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _early_speech_pump(self) -> None:
         """Play the next piece, or — while one is playing — fetch the one after it so there is no gap."""
         state = getattr(self, "_early", None)
-        if state is None:
+        if state is None or state.get("held"):
             return
         live = self._live_client is not None and self.settings.face_mode == "live"
         rate, voice = state["rate"], state["voice"]  # vx12: the pair captured at the reply's start
@@ -4587,6 +4523,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 self._hearing.piece_spoken(piece)
             self._turn.note_reply(piece)
             self.own_speech.started(piece)
+            self._speaking = SpokenPiece(piece)
             # Roadmap task 7 (f175): each prepared piece is its own edge-tts word-boundary
             # origin (offsets restart at 0), so the word-timed timeline is anchored per piece.
             self._reply_audible_anchor = time.monotonic()
@@ -4611,7 +4548,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             "on_started": lambda: idle(self._for_session(token, self._set_status), "Speaking…", True),
             "on_done": lambda: idle(self._for_session(token, self._early_speech_part_done), generation),
             "on_error": lambda error: idle(self._for_session(token, self._early_speech_part_done), generation),
-            "on_words": lambda words: idle(self.shell.set_word_timeline, words),
+            "on_words": lambda words, piece=self._speaking: self._on_piece_words(words, piece),
         }
         if item is not None:
             self.speech.speak_prepared(item, before_play=self._live_activate if live else None, **callbacks)
@@ -4622,11 +4559,19 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             # More text is already waiting: start fetching it now, while this piece plays.
             self._early_speech_pump()
 
+    def _on_piece_words(self, words, piece: SpokenPiece | None) -> None:
+        idle(self.shell.set_word_timeline, words)
+        if piece is not None:
+            piece.note_words(words)
+
     def _early_speech_part_done(self, generation: int) -> bool:
         state = getattr(self, "_early", None)
-        if state is None or state["generation"] != generation:
+        if state is None or state["generation"] != generation or state["held"]:
             return False
         state["playing"] = False
+        if self._speaking is not None:
+            state["said"].append(self._speaking.text)
+            self._speaking = None
         self._stage_piece_end()  # issue #69: stamp the instant the next transition gap is measured from
         self._barge_trace("speak-end", t=time.monotonic(), queued=len(state["queue"]), next_ready=state.get("next") is not None)
         if state["queue"] or state.get("next") is not None:
@@ -4640,11 +4585,14 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _early_speech_finish(self, spoken: str, generation: int) -> bool:
         """The answer is complete. True when early speech is handling it (the caller must not speak it again)."""
         state = getattr(self, "_early", None)
-        if state is None or state["generation"] != generation or not state["started"]:
+        if state is None or state["generation"] != generation or not (state["started"] or state["held"]):
             self._early = None
             return False
         state["finished"] = True
+        state["answer"] = spoken
         state["queue"].extend(state["feeder"].finish(spoken))
+        if state["held"]:
+            return True
         if state["playing"] or state["queue"] or state.get("next") is not None:
             self._early_speech_pump()
         else:
