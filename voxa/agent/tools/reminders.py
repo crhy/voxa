@@ -5,12 +5,16 @@ from datetime import datetime
 
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore, parse_when, timer_phrase
+from voxa.agent.reminders import Reminder, ReminderStore, new_id, parse_when, timer_phrase
 from voxa.agent.result import ToolResult
 
 
 def _fmt_time(due: datetime) -> str:
     return due.strftime("%I:%M %p").lstrip("0")
+
+
+def _save_failed(what: str) -> ToolResult:
+    return ToolResult.failure(f"I couldn't save {what}. Please try again.")
 
 
 def _set_timer_handler(args: dict[str, str]) -> ToolResult:
@@ -19,7 +23,10 @@ def _set_timer_handler(args: dict[str, str]) -> ToolResult:
     due = parse_when(f"in {duration}", now)
     if due is None:
         return ToolResult.failure("I couldn't understand that duration.")
-    ReminderStore().add(Reminder(id=f"t{int(due.timestamp())}", due=due, text=duration, kind="timer"))
+    try:
+        ReminderStore().add(Reminder(id=new_id("t"), due=due, text=duration, kind="timer"))
+    except OSError:
+        return _save_failed("that timer")
     return ToolResult.success(f"Timer set for {duration}.", detail=due.isoformat(timespec="seconds"))
 
 
@@ -29,12 +36,18 @@ def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     due = parse_when(when, now)
     if due is None:
         return ToolResult.failure("I couldn't understand that time.")
-    ReminderStore().add(Reminder(id=f"r{int(due.timestamp())}", due=due, text=text, kind="reminder"))
+    try:
+        ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="reminder"))
+    except OSError:
+        return _save_failed("that reminder")
     return ToolResult.success(f"I'll remind you at {_fmt_time(due)} to {text}.", detail=due.isoformat(timespec="seconds"))
 
 
 def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
-    items = ReminderStore().upcoming()
+    store = ReminderStore()
+    items = store.upcoming()
+    if store.damaged:
+        return ToolResult.failure("I can't read your saved reminders: the file is damaged. I kept it as it is.")
     if not items:
         return ToolResult.success("You have no reminders.")
     parts = [
@@ -50,8 +63,11 @@ def _cancel_reminders_handler(args: dict[str, str]) -> ToolResult:
     items = store.upcoming()
     if not items:
         return ToolResult.success("There was nothing to cancel.")
-    for item in items:
-        store.remove(item.id)
+    try:
+        for item in items:
+            store.remove(item.id)
+    except OSError:
+        return _save_failed("that change")
     return ToolResult.success(f"Cancelled {len(items)} reminders.")
 
 
@@ -63,10 +79,13 @@ def _focus_start_handler(args: dict[str, str]) -> ToolResult:
     if due is None:
         return ToolResult.failure("I couldn't understand that duration.")
     store = ReminderStore()
-    for item in store.upcoming():
-        if item.kind == "focus":
+    earlier = [item for item in store.upcoming() if item.kind == "focus"]
+    try:
+        store.add(Reminder(id=new_id("f"), due=due, text=what, kind="focus"))
+        for item in earlier:
             store.remove(item.id)
-    store.add(Reminder(id=f"f{int(due.timestamp())}", due=due, text=what, kind="focus"))
+    except OSError:
+        return _save_failed("that focus session")
     suffix = f" for {what}" if what else ""
     return ToolResult.success(
         f"Focus time started: {duration}{suffix}. I'll tell you when it's over.",
@@ -90,8 +109,11 @@ def _focus_stop_handler(args: dict[str, str]) -> ToolResult:
     focus = [r for r in store.upcoming() if r.kind == "focus"]
     if not focus:
         return ToolResult.success("You are not in a focus session.")
-    for item in focus:
-        store.remove(item.id)
+    try:
+        for item in focus:
+            store.remove(item.id)
+    except OSError:
+        return _save_failed("that change")
     return ToolResult.success("Focus time ended.")
 
 

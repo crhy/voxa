@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Two reminders, timers or appointments at the same moment are both kept; the second used to replace the first. If a reminder cannot be saved she says so, and a damaged reminders file is kept instead of overwritten (#190).
 - She lowers her voice as soon as you start talking over her. This step did nothing before. After a false alarm her level comes back within two seconds, and every reply starts at full level (#217).
 - Reading or summarising a selection, and cleaning up text, no longer empty the clipboard when a step fails (#218).
 - On a slow computer, words said while she is still writing down the last ones are no longer lost, and pauses are kept (#216).

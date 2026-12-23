@@ -76,12 +76,12 @@ def test_focus_phrase_with_blank_text():
     assert focus_phrase("  ") == "Your focus time is over. Well done."
 
 
-# --- ReminderStore._mtime ---------------------------------------------------
+# --- ReminderStore._stamp ---------------------------------------------------
 
 
-def test_mtime_missing_file_is_zero(tmp_path):
+def test_stamp_of_a_missing_file_is_none(tmp_path):
     store = ReminderStore(tmp_path / "absent.json")
-    assert store._mtime() == 0.0
+    assert store._stamp() is None
 
 
 # --- ReminderStore._load ----------------------------------------------------
@@ -167,22 +167,18 @@ def test_save_keeps_non_ascii_text_literal(tmp_path):
     assert "\\u" not in raw  # ensure_ascii=False: no \uXXXX escapes
 
 
-def test_save_swallows_oserror_on_read_only_parent(tmp_path, caplog):
+def test_a_read_only_folder_is_reported(tmp_path, caplog):
     parent = tmp_path / "ro"
     parent.mkdir()
     parent.chmod(0o500)  # r-x: creating a new file in it raises PermissionError
     try:
         path = parent / "reminders.json"
         store = ReminderStore(path)
-        store._items["x"] = Reminder(id="x", due=datetime(2026, 1, 1, 10), text="t")
-        store._seen_mtime = 99999.0  # stale sentinel to prove the tail line runs
-        with caplog.at_level(logging.WARNING, logger="voxa.agent.reminders"):
-            store._save()  # must not raise
+        with caplog.at_level(logging.WARNING, logger="voxa.agent.reminders"), pytest.raises(OSError):
+            store.add(Reminder(id="x", due=datetime(2026, 1, 1, 10), text="t"))
         assert any("could not write reminders" in rec.getMessage() for rec in caplog.records)
         assert not path.exists()  # nothing was created
-        # _save's tail still ran: _seen_mtime was reset to the current _mtime() (0.0,
-        # the file is missing) rather than being left at the sentinel.
-        assert store._seen_mtime == 0.0 == store._mtime()
+        assert store.upcoming() == []
     finally:
         parent.chmod(0o700)  # restore so tmp_path cleanup can remove it
 
@@ -192,29 +188,23 @@ def test_save_swallows_oserror_on_read_only_parent(tmp_path, caplog):
 
 def test_refresh_picks_up_a_write_from_another_store(tmp_path):
     path = tmp_path / "cross.json"
-    window = ReminderStore(path)  # seen mtime 0.0: file absent
+    window = ReminderStore(path)  # file absent
     assert window.upcoming() == []
     ReminderStore(path).add(
         Reminder(id="r1", due=datetime(2026, 1, 1, 10), text="stretch", kind="reminder")
     )
-    # The other store wrote the file: its mtime now differs from the window's 0.0.
     assert [r.text for r in window.upcoming()] == ["stretch"]
 
 
-def test_refresh_keeps_stale_items_when_mtime_unchanged(tmp_path):
+def test_refresh_sees_a_write_within_the_same_clock_tick(tmp_path):
     path = tmp_path / "stale.json"
     window = ReminderStore(path)
     window.add(Reminder(id="a", due=datetime(2026, 1, 1, 10), text="a"))
-    # Freeze the mtime the window has already seen.
     os.utime(path, (1000, 1000))
-    window._seen_mtime = 1000.0
-    # Another store rewrites the file with different content ...
-    ReminderStore(path).add(Reminder(id="b", due=datetime(2026, 1, 2, 10), text="b"))
-    # ... but the mtime is put back to the value the window already saw.
-    os.utime(path, (1000, 1000))
-    window._refresh()
-    # _refresh reloads only on a changed mtime, so the stale 'a' is kept and 'b' ignored.
     assert [r.id for r in window.upcoming()] == ["a"]
+    ReminderStore(path).add(Reminder(id="b", due=datetime(2026, 1, 2, 10), text="b"))
+    os.utime(path, (1000, 1000))
+    assert [r.id for r in window.upcoming()] == ["a", "b"]
 
 
 if __name__ == "__main__":  # pragma: no cover

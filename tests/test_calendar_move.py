@@ -84,7 +84,7 @@ def test_move_handler_moves_the_reminder(monkeypatch, tmp_path) -> None:
     _calendar_add_handler({"title": "the dentist", "when": "tomorrow at 3 pm"})
     assert store["content"] == "- 2026-10-11 12:00 | Lunch with Sam\n- 2026-10-11 15:00 | The dentist\n"
     old_due = _dt.datetime(2026, 10, 11, 14, 45)
-    assert f"cal{int(old_due.timestamp())}" in _ids(tmp_path)
+    assert f"cal{int(old_due.timestamp())} the dentist" in _ids(tmp_path)
 
     moved = _calendar_move_handler({"title": "dentist", "when": "thursday at 4 pm"})
     assert moved.ok
@@ -95,8 +95,8 @@ def test_move_handler_moves_the_reminder(monkeypatch, tmp_path) -> None:
     assert store["content"] == "- 2026-10-11 12:00 | Lunch with Sam\n- 2026-10-15 16:00 | The dentist\n"
     new_due = _dt.datetime(2026, 10, 15, 15, 45)
     assert _ids(tmp_path) == {
-        f"cal{int(_dt.datetime(2026, 10, 11, 11, 45).timestamp())}",
-        f"cal{int(new_due.timestamp())}",
+        f"cal{int(_dt.datetime(2026, 10, 11, 11, 45).timestamp())} lunch with sam",
+        f"cal{int(new_due.timestamp())} the dentist",
     }
     assert ReminderStore(tmp_path / "r.json").upcoming()[1].text == "The dentist is in 15 minutes"
 
