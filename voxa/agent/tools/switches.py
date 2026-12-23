@@ -1,0 +1,150 @@
+"""The switches of the computer itself (#241): Wi-Fi, Bluetooth, internet, airplane mode, notifications, the screen, power saving."""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+
+from voxa import simulation
+from voxa.agent.host import run as run_on_host
+from voxa.agent.policy import RiskLevel
+from voxa.agent.registry import Tool
+from voxa.agent.result import ToolResult
+
+log = logging.getLogger(__name__)
+
+SPOKEN = {
+    "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "internet": "the internet connection", "airplane mode": "airplane mode",
+    "do not disturb": "do not disturb", "notifications": "notifications", "screen": "the screen", "power saving": "power saving",
+}
+# MATE first; GNOME turns it round and calls it "show banners".
+_QUIET = ((["org.mate.NotificationDaemon", "do-not-disturb"], True), (["org.gnome.desktop.notifications", "show-banners"], False))
+# A lock in the kernel (rfkill) keeps bluetoothctl from switching it on. Eight bytes to /dev/rfkill undo it for all Bluetooth.
+_UNLOCK_BLUETOOTH = r"[ -w /dev/rfkill ] && printf '\0\0\0\0\2\3\0\0' > /dev/rfkill; sleep 0.2; exec bluetoothctl power on"
+
+
+class _Missing(Exception):
+    """This computer does not have it; the text says so."""
+
+
+def _run(command: list[str]) -> str:
+    """What the command printed; OSError when it cannot be run or says that it failed."""
+    if simulation.actions_simulated():
+        log.info("simulated action: would run %s", command)
+        return ""
+    done = run_on_host(command, timeout=8)
+    if done.returncode:
+        raise OSError((done.stdout + done.stderr).strip() or f"{command[0]} failed")
+    return done.stdout
+
+
+def _wifi(on: bool | None) -> bool:
+    hardware, _, radio = _run(["nmcli", "-t", "-f", "WIFI-HW,WIFI", "radio"]).strip().partition(":")
+    if hardware == "missing":
+        raise _Missing("This computer has no Wi-Fi.")
+    if on is None:
+        return radio == "enabled"
+    _run(["nmcli", "radio", "wifi", "on" if on else "off"])
+    return on
+
+
+def _bluetooth(on: bool | None) -> bool:
+    try:
+        shown = _run(["bluetoothctl", "show"])
+    except OSError as exc:
+        if "No default controller" in str(exc):
+            raise _Missing("This computer has no Bluetooth, or it is not plugged in.") from exc
+        raise
+    if on is None:
+        return "Powered: yes" in shown
+    _run(["sh", "-c", _UNLOCK_BLUETOOTH] if on else ["bluetoothctl", "power", "off"])
+    return on
+
+
+def _internet(on: bool | None) -> bool:
+    if on is None:
+        reach = _run(["nmcli", "networking", "connectivity"]).strip()
+        if reach == "unknown":
+            raise OSError("NetworkManager does not check the connection")
+        return reach == "full"
+    _run(["nmcli", "networking", "on" if on else "off"])
+    return on
+
+
+def _airplane(on: bool | None) -> bool:
+    states = []
+    for radio in (_wifi, _bluetooth):
+        try:
+            states.append(radio(None if on is None else not on))
+        except _Missing:
+            continue
+    if not states:
+        raise _Missing("This computer has no Wi-Fi or Bluetooth to turn off.")
+    return not any(states)
+
+
+def _quiet(on: bool | None) -> bool:
+    for key, value in _QUIET:
+        try:
+            if on is None:
+                return (_run(["gsettings", "get", *key]).strip() == "true") is value
+            _run(["gsettings", "set", *key, "true" if on is value else "false"])
+            return on
+        except OSError as exc:
+            log.info("no %s here: %s", key[0], exc)
+    raise _Missing("I can't quiet the notifications on this desktop.")
+
+
+def _notifications(on: bool | None) -> bool:
+    return not _quiet(None if on is None else not on)
+
+
+def _screen(on: bool | None) -> bool:
+    if on is not None and "DPMS" in _run(["sh", "-c", f"xset dpms force {'on' if on else 'off'} 2>&1 | tr a-z A-Z"]):
+        raise _Missing("This screen can't be turned off from here.")
+    return on is not False
+
+
+def _power_saving(on: bool | None) -> bool:
+    if on is None:
+        return _run(["powerprofilesctl", "get"]).strip() == "power-saver"
+    _run(["powerprofilesctl", "set", "power-saver" if on else "balanced"])
+    return on
+
+
+_SWITCHES = {
+    "wifi": _wifi, "bluetooth": _bluetooth, "internet": _internet, "airplane mode": _airplane,
+    "do not disturb": _quiet, "notifications": _notifications, "screen": _screen, "power saving": _power_saving,
+}
+
+
+def computer_switch(args: dict[str, str]) -> ToolResult:
+    name, state = args["name"].strip().casefold(), args["state"].strip().casefold()
+    if name not in _SWITCHES or state not in {"on", "off", "ask"}:
+        return ToolResult.failure("I can't switch that on this computer.")
+    said, verb = SPOKEN[name], "are" if name == "notifications" else "is"
+    try:
+        is_on = _SWITCHES[name]({"on": True, "off": False, "ask": None}[state])
+    except _Missing as exc:
+        return ToolResult.failure(str(exc))
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("%s %s: %s", name, state, exc)
+        if state == "ask":
+            return ToolResult.failure(f"I can't tell whether {said} {verb} on.")
+        return ToolResult.failure(f"I couldn't turn {said} {state}.")
+    if name == "internet" and state == "ask":
+        return ToolResult.success("The internet is working." if is_on else "There is no internet connection right now.")
+    return ToolResult.success(f"{said[0].upper()}{said[1:]} {verb} {'on' if is_on else 'off'}.")
+
+
+def switch_tools() -> list[Tool]:
+    return [
+        Tool(
+            name="computer_switch",
+            description="Turn a part of this computer on or off, or say whether it is on: Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen, power saving.",
+            parameters={"name": "one of " + ", ".join(SPOKEN), "state": "on, off or ask"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=computer_switch,
+            required=("name", "state"),
+        ),
+    ]

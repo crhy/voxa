@@ -248,6 +248,7 @@ def test_registry_lists_all_tools():
             "compare_prices",
             "compiz_control",
             "compose_gmail",
+            "computer_switch",
             "conversation_summary",
             "convert_file",
             "copy_file",

@@ -37,7 +37,39 @@ _FOOD = r"(?:pasta|spaghetti|noodles|rice|eggs?|potatoes|pizza|cake|cookies|brea
 _WEAR = r"(?:an? )?(?:umbrella|coat|jacket|raincoat|scarf|sweater|jumper|hat|gloves|sunglasses|sun ?cream|sunscreen)"
 
 Target = str | tuple[str, dict[str, str]]
+
+
+def _switch(names: str) -> tuple[str, str, str, str]:
+    """The ways to turn something on, to turn it off, to say either, and to ask whether it is on."""
+    it = rf"(?:the |my |your |all )*(?:{names})"
+    return (
+        rf"(?:enable|activate|start) {it}", rf"(?:disable|deactivate) {it}",
+        rf"(?:turn|switch|put) (?:back )?(?P<s>on|off) {it}|(?:turn|switch|put) {it} (?:back )?(?P<s>on|off)(?: again)?",
+        rf"(?:is|are) {it} (?:turned |switched )?(?:on|off|enabled|disabled|working|down|connected)",
+    )
+
+
+# Parts of the computer (tools/switches.py). Without these lines "turn on Bluetooth" looks for a lamp of that name (#241).
+_PARTS_OF_THE_COMPUTER = {
+    "wifi": r"wi-?fi|wi fi|wireless(?: network)?", "bluetooth": r"blue ?tooth", "internet": r"internet(?: connection)?|network(?: connection)?",
+    "airplane mode": r"(?:air|aero)plane mode|flight mode", "do not disturb": r"do not disturb(?: mode)?|don't disturb(?: mode)?|quiet mode|dnd",
+    "notifications": r"(?:desktop )?notifications", "screen": r"(?:computer )?(?:screen|monitor|display)",
+    "power saving": r"(?:power|battery|energy)[ -]sav(?:ing|er)(?: mode)?|low power mode",
+}
+_SWITCHED: tuple[tuple[str, Target], ...] = tuple(
+    (pattern, ("computer_switch", {"name": name, "state": state}))
+    for name, spoken in _PARTS_OF_THE_COMPUTER.items() for pattern, state in zip(_switch(spoken), ("on", "off", "{s}", "ask"), strict=True)
+)
 _ASKS: tuple[tuple[str, Target], ...] = (
+    *_SWITCHED,
+    (r"(?:connect|reconnect) (?:me )?to (?:the )?(?P<q>internet|wi-?fi)", "turn on the {q}"),
+    (r"disconnect (?:me )?from (?:the )?(?P<q>internet|wi-?fi)", "turn off the {q}"),
+    (r"(?:turn|switch) (?:off (?:the |my )?(?:sound|volume|audio)|(?:the |my )?(?:sound|volume|audio) off)", "mute the computer"),
+    (r"(?:turn|switch) (?:(?:back )?on (?:the |my )?(?:sound|volume|audio)|(?:the |my )?(?:sound|volume|audio) (?:back )?on)", "unmute the computer"),
+    (r"(?:turn|switch) (?:off (?:the |this |that |my )?(?:music|radio|song)|(?:the |this |that |my )?(?:music|radio|song) off)", "stop the music"),
+    (r"(?:turn|switch) (?:on (?:the |some |my )?music|(?:the |my )?music (?:back )?on)", "play some music"),
+    (r"(?:turn|switch) (?:on (?:the )?focus mode|(?:the )?focus mode on)|(?:enable|activate|start) focus mode", ("focus_start", {"duration": "", "what": ""})),
+    (r"(?:turn|switch) (?:off (?:the )?focus mode|(?:the )?focus mode off)|(?:disable|deactivate|end|stop) focus mode", "stop the focus session"),
     # -- sound and music
     (rf"{_SOUND}(?:'s| is) {_TOO} loud(?: in here)?|(?:turn|put|bring) {_SOUND} down(?: a (?:bit|little))?|not so loud", "turn it down"),
     (rf"{_SOUND}(?:'s| is) {_TOO} (?:quiet|low|soft)|i (?:can't|cannot|can barely|can hardly|can't really) hear (?:you|{_SOUND})(?: (?:very )?well)?"
@@ -110,9 +142,9 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"lock (?:up )?(?:my|the|this) (?:computer|laptop|pc)|lock (?:it|everything) up", "lock the screen"),
     (r"(?:i need|take|get|make|grab|give me) (?:me )?an? (?:photo|picture|image|snapshot|screen ?grab) of (?:my|the|this) (?:screen|desktop)|screenshot(?: this)?", "take a screenshot"),
     (r"shut (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal) down|shut down (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal)", "close {q}"),
-    (r"(?:my eyes hurt|(?:the|this|my) screen is (?:way |so |too |really |much too )*bright|(?:turn on|switch on|use|enable|i want|switch to|go to|give me) (?:the )?dark (?:mode|theme)|dark (?:mode|theme)"
+    (r"(?:my eyes hurt|(?:the|this|my) screen is (?:way |so |too |really |much too )*bright|(?:turn on|switch on|use|enable|i want|switch to|go to|give me) (?:the )?dark (?:mode|theme)|dark (?:mode|theme)(?: on)?|(?:turn|switch) (?:the )?dark (?:mode|theme) on"
      r"|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)|my (?:screen|desktop)) (?:to )?dark(?:er)?|i want it easier on my eyes)", "switch to the dark theme"),
-    (r"(?:turn on|switch on|use|enable|switch to|go to) (?:the )?light (?:mode|theme)|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)) (?:to )?light", "switch to the light theme"),
+    (r"(?:turn on|switch on|use|enable|switch to|go to) (?:the )?light (?:mode|theme)|(?:turn|switch) (?:off (?:the )?dark (?:mode|theme)|(?:the )?dark (?:mode|theme) off)|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)) (?:to )?light", "switch to the light theme"),
     (r"(?:turn|switch) on (?:the )?noise cancell?(?:ation|ing)", "turn noise cancellation on"),
     (r"(?:turn|switch) off (?:the )?noise cancell?(?:ation|ing)", "turn noise cancellation off"),
     (r"(?:tell me |what(?:'s| is) (?:that|the) thing i |what (?:was that thing |did )i )(?:what(?:'s| is) on my clipboard|(?:just |last )?(?:copied|copy)(?: earlier| last| before)?)|what was (?:that|the last) thing i copied(?: earlier)?",
@@ -124,7 +156,7 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     # -- home
     (r"it(?:'s| is) (?:too |so |really |very |getting )*dark in (?:the |my )?(?P<q>(?!here\b)[\w ]{3,20})", "turn on the {q} lights"),
     (r"(?:the |my )?(?P<q>[\w ]{3,20}?) lights? (?:is|are) (?:way |much |a bit |far )*too bright|dim (?:the |my )?(?P<q>[\w ]{3,20}?) lights?(?: a (?:bit|little))?", "set the {q} lights to 30 percent"),
-    (r"(?:switch|turn) (?:the |my )?(?P<q>[\w ]{3,25}? (?:light|lights|lamp|fan)) (?P<s>on|off)", "turn {s} the {q}"),
+    (r"(?:switch|turn) (?:the |my )?(?P<q>(?!the |my )[\w ]{3,25}? (?:light|lights|lamp|fan)) (?P<s>on|off)", "turn {s} the {q}"),
     # -- the world
     (r"what(?:'s| is) the time (?:over |right now )?in (?P<q>[\w .-]+)|what time (?:is it|do they have) (?:over |right now )?in (?P<q>[\w .-]+?)", "what time is it in {q}"),
     (r"(?:where(?:'s| is) (?:the|a)|find me (?:the|a)|i need (?:the|a)|is there an?|how far is the) (?:nearest|closest|nearby|good)? ?(?P<q>pizza|coffee|petrol|gas|pharmacy|atm|supermarket|hospital|restaurant|cafe|bank|bakery|hotel|parking|toilet|bus|train)"

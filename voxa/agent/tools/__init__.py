@@ -71,6 +71,7 @@ from voxa.agent.tools.screenshot import screenshot_tools
 from voxa.agent.tools.secrets import secret_tools
 from voxa.agent.tools.slides import slides_tools
 from voxa.agent.tools.statement import statement_tools
+from voxa.agent.tools.switches import switch_tools
 from voxa.agent.tools.system import system_tools
 from voxa.agent.tools.sysupdate import sysupdate_tools
 from voxa.agent.tools.textedit import textedit_tools
@@ -165,6 +166,7 @@ def default_registry() -> ToolRegistry:
         *recite_tools(),
         *file_manage_tools(),
         *hidden_files_tools(),
+        *switch_tools(),
         *system_tools(),
         *sysupdate_tools(),
         *iso_tools(),

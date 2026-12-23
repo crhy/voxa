@@ -112,6 +112,7 @@ adaptive noise cancellation.
 | “Pause the music” / “resume” / “next” | Player control | ✅ |
 | “Volume up” / “volume down” / “mute” / “unmute” | Computer volume | 🧪 |
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
+| “Turn on Bluetooth” / “turn off the Wi-Fi” / “is the internet working?” | Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen and power saving, if this computer has them | 🧪 |
 | “My YouTube channel is …” | Remembers your channel | 🧪 |
 | “Play the latest video from my channel” | Plays your newest upload in VLC | 🧪 |
 | “Play Groove Salad” / “play some ska radio” / “put on the radio” | Internet radio in VLC: SomaFM's ten most listened stations, Bob's Ska Radio, Cowpoke Radio | ✅ |

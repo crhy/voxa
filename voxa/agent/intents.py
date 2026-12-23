@@ -751,7 +751,7 @@ _HOME_THERMOSTAT = _LazyPattern(r"set\s+the\s+thermostat\s+to\s+(\d+)", re.IGNOR
 _HOME_SET = _LazyPattern(r"set\s+(.+?)\s+to\s+(\d+)\s*(?:percent|%|degrees?|\u00b0)?", re.IGNORECASE)
 _HOME_SCENE = _LazyPattern(r"(?:run|start|activate)\s+(?:the\s+)?(.+?)\s+scene", re.IGNORECASE)
 _HOME_STATUS = _LazyPattern(r"is\s+(?:the\s+)?(.+?)\s+(on|off|open|closed|locked)", re.IGNORECASE)
-_HOME_APP_NOUNS = frozenset({"computer", "pc", "laptop", "it", "the computer"})
+_HOME_APP_NOUNS = frozenset({"computer", "pc", "laptop", "it", "the computer", "my computer", "my pc", "my laptop"})
 _HOME_COVER = _LazyPattern(r"(open|close)\s+(?:the\s+)?(.+)", re.IGNORECASE)
 # "open the door" is a home command only when the words name something a cover
 # moves, so "open the browser" and "close the text editor" still mean apps.
@@ -1832,6 +1832,7 @@ ROUTED_TOOLS = frozenset(
         "make_folder",
         "undo_file_action",
         "hidden_files",
+        "computer_switch",
         "type_text",
         "file_dialog",
         "send_gmail",
@@ -3490,6 +3491,11 @@ def _route_command(text: str) -> ToolCall | None:
     home_on = _HOME_TURN_ON.fullmatch(s)
     home_off = _HOME_TURN_OFF.fullmatch(s)
     home_suffix = _HOME_TURN_SUFFIX.fullmatch(s)
+    asked = plain_request(s) if home_on or home_off or home_suffix or _HOME_STATUS.fullmatch(s) else None
+    if isinstance(asked, tuple):  # a part of the computer, not a lamp of that name (#241)
+        return ToolCall(*asked)
+    if asked is not None and (other := _route_command(asked)) is not None:
+        return other
     if home_on or home_off or home_suffix:
         if home_on:
             name, state = home_on.group(1), "on"
