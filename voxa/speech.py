@@ -123,6 +123,28 @@ def duck_envelope(n_frames: int, frame_ms: float, *, duck_gain: float = DUCK_GAI
     return gains
 
 
+def _forget_stored_duck(pipeline: Any) -> bool:
+    """Undo the volume that versions up to 0.1.14 left in the sound server (issue #187).
+
+    Only a stream at exactly the ducked volume is put back to full. The user's own setting in a
+    mixer is something else: even 63 % there, the nearest step, is a different number.
+    """
+    try:
+        sinks = pipeline.iterate_recurse()
+        while True:
+            step, element = sinks.next()
+            if step != Gst.IteratorResult.OK:
+                break
+            if element.get_factory() is None or element.get_factory().get_name() != "pulsesink":
+                continue
+            if abs(element.get_property("volume") - DUCK_GAIN) < 0.0002:
+                element.set_property("volume", 1.0)
+                LOGGER.info("restored the stream volume an interrupted reply had left lowered")
+    except Exception:  # noqa: BLE001 - playback matters more than its volume
+        LOGGER.debug("could not check the stored stream volume", exc_info=True)
+    return False
+
+
 FEMALE_VOICES = frozenset({
     "ar-SA-ZariyahNeural", "de-DE-KatjaNeural", "en-GB-SoniaNeural", "en-IE-EmilyNeural", "en-IN-NeerjaNeural",
     "en-NG-EzinneNeural", "en-US-AriaNeural", "en-US-JennyNeural", "es-MX-DaliaNeural", "fr-FR-DeniseNeural",
@@ -2476,6 +2498,9 @@ class SpeechService:
         bus.connect("message::error", self._on_error_message, cancel_event)
         self.pipeline = pipeline
         pipeline.set_state(Gst.State.PLAYING)
+        if GLib is not None:
+            # The sound server has the stream, and the volume it remembers, a moment after the start (#187).
+            GLib.timeout_add(400, _forget_stored_duck, pipeline)
         self._emit_started_for(cancel_event)
         return False
 

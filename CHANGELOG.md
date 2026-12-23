@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A Voxa that stayed quiet for good after an interruption gets her full voice back at the next reply (#187).
 - The pop-over face sits one face width to the left of the screen corner (#211).
 - The website has a favicon, and the README shows the microphone icon (#209, #210).
 - With her AI server missing or broken, Voxa says so at once. Every question took thirty seconds of silence before. After a normal restart of the server she answers a little sooner, too (#250).
