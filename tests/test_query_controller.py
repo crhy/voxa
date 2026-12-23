@@ -287,6 +287,14 @@ def test_a_cancelled_request_drops_the_unanswered_turn_and_says_stopped() -> Non
     assert ("status", "AI request stopped.") in hooks.calls
 
 
+def test_a_draft_without_a_reply_says_nothing_and_leaves_the_task_to_the_next_answer() -> None:
+    hooks = FakeHooks(generation=1)
+    hooks.conversation = True
+    controller = make_controller(hooks, ExplodingClient())
+    controller.draft_finished("no plan", 1, threading.Event(), lambda answer: None)
+    assert not [call for call in hooks.calls if call[0] in ("speak", "answer", "toast", "task_end")]
+
+
 def test_a_backend_failure_is_felt_out_loud_with_the_kinds_sentence() -> None:
     hooks = FakeHooks(generation=1)
     hooks.conversation = True

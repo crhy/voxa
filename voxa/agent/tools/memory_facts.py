@@ -10,7 +10,7 @@ from voxa.agent.host import host_command
 from voxa.agent.memory_facts import FILE_NAME, add, echo_fact, facts, forget, search, spoken_all, spoken_recall
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.result import ToolResult
+from voxa.agent.result import ANSWER_IT, ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
@@ -74,6 +74,10 @@ def _recall_fact_handler(args: dict[str, str]) -> ToolResult:
         content = _read()
     except (OSError, subprocess.SubprocessError):
         return ToolResult.failure(REACH_ERROR)
+    if args.get("or_answer"):
+        # A question to her ("what do you know about jazz"): only a note that is really about it answers it.
+        found = search(facts(content), topic, whole=True)
+        return ToolResult.success(spoken_recall(found, topic)) if found else ToolResult.success("", detail=ANSWER_IT)
     return ToolResult.success(spoken_recall(search(facts(content), topic), topic))
 
 
@@ -111,7 +115,7 @@ def memory_facts_tools() -> list[Tool]:
         Tool(
             name="recall_fact",
             description="Recall what Voxa remembers about a topic.",
-            parameters={"topic": "what to recall"},
+            parameters={"topic": "what to recall", "or_answer": "yes when it is a general question"},
             risk=RiskLevel.READ_ONLY,
             handler=_recall_fact_handler,
             required=("topic",),

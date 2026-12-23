@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from voxa.agent.hearing import normalize
 from voxa.agent.intents import ToolCall
 
 VOCABULARY = ["open_site", "compose_gmail", "now_playing"]
@@ -136,6 +137,9 @@ def _miss_app(tmp_path, monkeypatch, *, ollama_model="", brain_answer=VALID, bra
     app._draft_and_act = lambda prompt, system_prompt, user_prompt, label, finish: \
         MainWindow._draft_and_act(app, prompt, system_prompt, user_prompt, label, finish)
     app._plan_and_run = lambda prompt: MainWindow._plan_and_run(app, prompt)
+    app._answer = lambda prompt, interpreter_turn=None: MainWindow._answer(app, prompt, interpreter_turn)
+    app._finish_plan = lambda prompt, answer: MainWindow._finish_plan(app, prompt, answer)
+    app._without_a_plan = lambda prompt: MainWindow._without_a_plan(app, prompt)
     app._browse_and_report = lambda prompt: MainWindow._browse_and_report(app, prompt)
     return SimpleNamespace(app=app, brain=brain, ran=ran, toasts=toasts, refreshed=refreshed,
                            asked=asked, drafted=drafted, browsed=browsed, MainWindow=MainWindow)
@@ -149,6 +153,31 @@ def test_ordinary_talk_goes_straight_to_one_answer_and_runs_no_tool(tmp_path, mo
     assert t.ran == []
     assert [asked["heard"] for asked in t.asked] == [said]
     assert t.brain.prompts == []  # no hidden question before the answer: it kept her silent
+
+
+@pytest.mark.parametrize("said", ["Go on.", "Look, I'm not angry.", "Bring it on!", "Stop, you're making me laugh."])
+def test_talk_that_begins_with_a_verb_is_answered_and_never_planned(tmp_path, monkeypatch, said):
+    """#237: the plan request holds every tool, about 6,000 tokens, and then she could not work out how to do it."""
+    t = _miss_app(tmp_path, monkeypatch, ollama_model="tiny")
+    t.MainWindow.ask_ai(t.app, said)
+    assert t.drafted == [] and t.ran == []
+    assert [asked["heard"] for asked in t.asked] == [normalize(said)]
+
+
+@pytest.mark.parametrize("answer", ["I am not sure what you mean.", '{"steps": []}', VALID])
+def test_without_a_usable_plan_she_answers(tmp_path, monkeypatch, answer):
+    t = _miss_app(tmp_path, monkeypatch, ollama_model="tiny")
+    t.MainWindow.ask_ai(t.app, "find out who did it")
+    assert len(t.drafted) == 1 and t.asked == []
+    assert t.drafted[0]["finish"](answer) is None  # nothing to say: the answer is on its way
+    assert [asked["heard"] for asked in t.asked] == ["find out who did it"]
+
+
+def test_a_chain_of_commands_without_a_plan_is_not_talked_about_as_if_it_was_done(tmp_path, monkeypatch):
+    t = _miss_app(tmp_path, monkeypatch, ollama_model="tiny")
+    t.MainWindow.ask_ai(t.app, "open gmail and start a new message")
+    assert t.drafted[0]["finish"]('{"steps": []}') == "I couldn't work out how to do that."
+    assert t.asked == []
 
 
 def test_without_a_model_she_says_so(tmp_path, monkeypatch):

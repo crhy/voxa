@@ -107,14 +107,15 @@ def _words(text: str) -> set[str]:
     return out
 
 
-def search(items: list[str], question: str) -> list[str]:
+def search(items: list[str], question: str, whole: bool = False) -> list[str]:
+    """The three notes that share most words with the question; ``whole``: only notes with every word of it."""
     q = _words(question)
     if not q:
         return []
     scored: list[tuple[int, int, str]] = []
     for i, item in enumerate(items):
         shared = len(q & _words(item))
-        if shared > 0:
+        if shared > 0 and (shared == len(q) or not whole):
             scored.append((shared, i, item))
     scored.sort(key=lambda t: (-t[0], t[1]))
     return [item for _, _, item in scored[:3]]

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from voxa.agent.intents import ToolCall
 from voxa.agent.registry import ToolError, ToolRegistry
 from voxa.agent.result import ToolResult
+from voxa.agent.talk import is_talk
 from voxa.agent.tools.typing import KEYS
 
 __all__ = [
@@ -79,7 +80,7 @@ def looks_like_command(text: str) -> bool:
             break
         text = text[match.end():]
     text = text.strip().strip("\"'.,!?")
-    if _looks_fragmented(text):
+    if _looks_fragmented(text) or is_talk(text):
         return False
     first = re.match(r"[a-z]+", text.casefold())
     if first is not None and first.group(0) in COMMAND_VERBS:

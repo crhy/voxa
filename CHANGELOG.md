@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Do you know who wrote Hamlet?" gets an answer. She only searched your personal notes and said "I don't have anything about who wrote Hamlet" (#236).
+- "Go on", "Bring it on" or "Look, I'm not angry" no longer starts the command planner. When a single sentence gives no plan she answers you, instead of "I couldn't work out how to do that" or "Done." (#237).
 - Ordinary sentences are no longer taken for commands. "My address is the same as before" replaced your saved address, "Remember when we went to the beach?" was stored as a fact, and "I read a great book" started a table reservation (#235).
 - "Forget it" or "Forget him" no longer deletes saved facts. Every fact that only contained those letters was removed, for example "My kitchen is blue" (#238).
 - Stopping or replacing a question frees the small brain at once. It used to go on reading the old question, and the next answer had to wait for that (#233).

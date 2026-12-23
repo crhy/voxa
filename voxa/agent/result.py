@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+# The tool has nothing to say about this question: the brain answers it (#236).
+ANSWER_IT = "answer it"
+
 
 @dataclass(frozen=True, slots=True)
 class ToolResult:

@@ -287,7 +287,8 @@ _SET_NAME = _LazyPattern(
     re.IGNORECASE,
 )
 _GET_NAME = _LazyPattern(
-    r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the )?name(?: do (?:you|i) have)?",
+    r"(?:please )?(?:what|which)(?:'s| is)? +(?:my |the )?name(?: do (?:you|i) have)?"
+    r"|do you (?:know|remember) (?:my name|what my name is)",
     re.IGNORECASE,
 )
 _FORGET_NAME = _LazyPattern(r"(?:please )?forget (?:my |the )?name", re.IGNORECASE)
@@ -1379,14 +1380,17 @@ _MEMORY_REMEMBER = _LazyPattern(
     re.IGNORECASE,
 )
 _MEMORY_RECALL = _LazyPattern(
-    r"what do you (?:remember|know) about (?P<t1>.+)"
-    r"|do you (?:remember|know) (?:anything about )?(?P<t2>.+)"
-    r"|what did i (?:tell you|say) about (?P<t3>.+)"
-    r"|tell me what you (?:remember|know) about (?P<t4>.+)",
+    r"(?:(?:tell me )?what (?:do )?you (?P<know>know)|do you (?P<know2>know)(?: anything)?) about (?P<t1>.+)"
+    r"|(?:tell me )?what (?:do )?you remember about (?P<t2>.+)"
+    r"|do you remember (?:anything about |what i (?:said|told you) about )?(?!(?:me|my name)$)(?P<t3>.+)"
+    r"|what did i (?:tell you|say) about (?P<t4>.+)"
+    # "Do you know who wrote Hamlet?" is a question to her, not to the user's notes (#236).
+    r"|do you (?P<know3>know) (?!(?:how|why|what|who|where|when|which|if|whether|that|any|some|an?|it|him|her|them|me|my name)\b)(?P<t5>.+)"
+    r"|do you know (?:who|what|where|when) (?P<t6>my .+?)(?: is| are)?",
     re.IGNORECASE,
 )
 _MEMORY_LIST = _LazyPattern(
-    r"what do you remember|what have i told you|show (?:me )?(?:your|my) memory",
+    r"what do you remember|what (?:do )?you (?:know|remember) about me|what have i told you|show (?:me )?(?:your|my) memory",
     re.IGNORECASE,
 )
 _MEMORY_FORGET = _LazyPattern(
@@ -2604,11 +2608,15 @@ def _route_command(text: str) -> ToolCall | None:
     mem_remember = _MEMORY_REMEMBER.fullmatch(s)
     if mem_remember:
         return call("remember_fact", fact=mem_remember.group("fact"))
-    mem_recall = _MEMORY_RECALL.fullmatch(s)
-    if mem_recall:
-        return call("recall_fact", topic=mem_recall.group("t1") or mem_recall.group("t2") or mem_recall.group("t3") or mem_recall.group("t4"))
     if _MEMORY_LIST.fullmatch(s):
         return call("list_facts")
+    mem_recall = _MEMORY_RECALL.fullmatch(s)
+    if mem_recall:
+        topic = next(mem_recall.group(name) for name in ("t1", "t2", "t3", "t4", "t5", "t6") if mem_recall.group(name))
+        asked_her = mem_recall.group("know") or mem_recall.group("know2") or mem_recall.group("know3")
+        if asked_her and not re.search(r"\b(?:my|our|i|me|we)\b", topic, re.IGNORECASE):
+            return call("recall_fact", topic=topic, or_answer="yes")
+        return call("recall_fact", topic=topic)
     mem_forget = _MEMORY_FORGET.fullmatch(s)
     if mem_forget:
         return call("forget_fact", topic=mem_forget.group("t1") or mem_forget.group("t2"))

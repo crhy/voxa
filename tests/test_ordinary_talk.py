@@ -55,7 +55,7 @@ def test_the_real_request_next_to_it_still_works(said, tool, args) -> None:
 
 @pytest.mark.parametrize("said", [
     "open the file that is on my desktop", "check what is on my calendar", "run the program that was open", "start the timer",
-    "look at this and tell me what it is", "stop the music", "save the file", "turn around the image", "go on YouTube",
+    "look at this and tell me what it is", "stop the music", "stop, it's too loud", "look it up", "save the file", "turn around the image", "go on YouTube",
 ])
 def test_a_command_is_not_talk(said) -> None:
     assert not is_talk(said)

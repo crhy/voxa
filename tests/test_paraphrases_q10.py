@@ -48,7 +48,7 @@ def test_cap97_x2_p1():
 
 def test_cap97_x2_p2():
     r = route("do you know anything about window seats")
-    assert r == ToolCall(tool="recall_fact", args={"topic": "window seats"})
+    assert r == ToolCall(tool="recall_fact", args={"topic": "window seats", "or_answer": "yes"})
 
 
 def test_guard_todo_list():

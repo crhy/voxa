@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.memory_facts import add, clean_fact, forget, search, spoken_all, spoken_recall
+from voxa.agent.result import ANSWER_IT
 from voxa.agent.tools import default_registry
 from voxa.agent.tools.memory_facts import (
     _forget_fact_handler,
@@ -123,3 +126,35 @@ def test_registry_has_memory_tools() -> None:
     names = default_registry().names()
     for name in ("remember_fact", "recall_fact", "list_facts", "forget_fact"):
         assert name in names
+
+
+@pytest.mark.parametrize("said", [
+    "Do you know who wrote Hamlet?", "Do you know any good jokes?", "Do you know how to cook rice?", "Do you know what I mean?",
+    "Do you know why the sky is blue?", "Do you remember me?",
+])
+def test_a_question_to_her_is_not_looked_up_in_the_notes(said) -> None:
+    """#236: she said "I don't have anything about who wrote Hamlet"."""
+    assert route(said) is None
+
+
+def test_what_she_knows_comes_from_the_notes_or_else_from_the_brain(monkeypatch) -> None:
+    monkeypatch.setattr("voxa.agent.tools.memory_facts._read", lambda: (
+        "- 2026-10-10 | My black jacket is at the cleaners\n- 2026-10-11 | Jazz night is on Friday\n"))
+    registry = default_registry()
+
+    def ask(said: str):
+        call = route(said)
+        return registry.call(call.tool, call.args)
+
+    assert ask("What do you know about black holes?").detail == ANSWER_IT  # the jacket has nothing to do with it
+    assert ask("Do you know anything about astronomy?").detail == ANSWER_IT
+    assert ask("Tell me what you know about jazz").speech == "You told me: Jazz night is on Friday."
+    # About the user's own things she says honestly that nothing is stored.
+    assert ask("What do you know about my car?").speech == "I don't have anything about my car."
+    assert ask("What did I tell you about the party?").speech == "I don't have anything about the party."
+
+
+def test_what_do_you_know_about_me() -> None:
+    assert route("What do you know about me?") == ToolCall("list_facts", {})
+    assert route("Do you know my name?") == ToolCall("get_name", {})
+    assert route("Do you remember what I said about my brother?") == ToolCall("recall_fact", {"topic": "my brother"})

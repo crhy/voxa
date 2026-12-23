@@ -15,13 +15,16 @@ _STATEMENT = (
 )
 # "Look, I'm not angry" / "Stop, you're making me laugh" / "Look at that, it's snowing"
 _REMARK = (
-    r"(?:look(?: at (?:that|this|him|her|them))?|stop|check|go on|go ahead|say), ?"
+    r"(?:look(?: at (?:that|this|him|her|them))?|check|go on|go ahead|say), ?"
     r"(?:i|you|it|he|she|we|they|that|there|this|what|how|do|did|are|is)\b.*"
+    # The comma is gone once the words are cleaned up. "Stop, it's too loud" stays a request.
+    r"|(?:look(?: at (?:that|this))?|go ahead),? (?:i'm|you're|it's|he's|she's|we're|they're|that's|there's|i) .*"
+    r"|stop,? (?:you're|i'm|you are|i am) .*"
 )
 # "Write what you know, they say."
 _QUOTE = r".+, (?:he|she|they|people|you|we|i|my \w+) (?:say|says|said|told me)"
 _SET_PHRASES = (
-    r"go on|go ahead|keep going|bring it on|watch out|watch (?:your|my|his|her) (?:mouth|back|step|tone|language)|check ?mate"
+    r"go on|go ahead|keep going|say something(?: \w+){0,3}|bring it on|watch out|watch (?:your|my|his|her) (?:mouth|back|step|tone|language)|check ?mate"
     r"|close enough|show off|move over|press on|turn around|set in stone|play dumb|read my lips|save your breath|save the (?:planet|world|whales)"
     r"|run for (?:your|our|my) (?:life|lives)|open up(?: to (?:me|him|her|them|people|others))?|open your (?:heart|mind|eyes)"
     r"|search your (?:heart|soul|feelings)|put yourself in .+ shoes|start with the basics|show me some (?:respect|love)"

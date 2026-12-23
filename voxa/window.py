@@ -57,7 +57,7 @@ from .agent.profile import profile_forget, profile_get, profile_set  # noqa: E40
 from .agent.progress import working_caption  # noqa: E402
 from .agent.registry import ToolError  # noqa: E402
 from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer_phrase  # noqa: E402
-from .agent.result import ToolResult  # noqa: E402
+from .agent.result import ANSWER_IT, ToolResult  # noqa: E402
 from .agent.routines import (  # noqa: E402
     Routine,
     RoutineRuns,
@@ -2789,6 +2789,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 )
                 if on_step is not None:
                     idle(on_step, bool(result.ok))
+                elif result.detail == ANSWER_IT:
+                    idle(guard(self._answer), prompt)
                 else:
                     idle(guard(self._on_tool_finished), result)
             except ToolError as exc:
@@ -4194,6 +4196,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._plan_and_run(prompt)
             return
 
+        self._answer(prompt, interpreter_turn)
+
+    def _answer(self, prompt: str, interpreter_turn=None) -> None:
+        """Her own words: the brain answers, with the conversation so far."""
         if not self.settings.ollama_model:
             self._refresh_ollama_models()
             self._toast("No model is selected yet.")
@@ -4270,7 +4276,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         system_prompt: str,
         user_prompt: str,
         label: str,
-        finish: Callable[[str], str],
+        finish: Callable[[str], str | None],
     ) -> None:
         """One-shot model request whose result is an action, not a chat reply.
 
@@ -4327,16 +4333,19 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             lambda answer: self._finish_plan(prompt, answer),
         )
 
-    def _finish_plan(self, prompt: str, answer: str) -> str:
+    def _finish_plan(self, prompt: str, answer: str) -> str | None:
+        """Run the plan and say what happened. No usable plan for one sentence means it was talk: None, and she
+        answers it (#237). For a chain of commands she says honestly that she could not do it."""
         try:
             plan = planner.parse_plan(answer, self.tools)
         except planner.PlanError as exc:
             self._log_action(prompt, "plan", ok=False, detail=str(exc))
-            return "I couldn't work out how to do that."
+            return self._without_a_plan(prompt)
 
-        if not planner.plan_supported(plan, prompt):
-            self._log_action(prompt, "plan", ok=False, detail="plan not supported by request")
-            return f"I'm not sure what you meant by \u201c{prompt}\u201d."
+        # A plan that does nothing and says nothing used to end in "Done."
+        if not (plan.steps or plan.say.strip()) or not planner.plan_supported(plan, prompt):
+            self._log_action(prompt, "plan", ok=False, detail="plan empty or not supported by request")
+            return self._without_a_plan(prompt)
 
         def on_step(call, result, ms: int) -> None:
             self._log_action(
@@ -4362,6 +4371,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._log_action(prompt, "plan", speech=result, detail="no tool step")
         self._maybe_suggest()
         return result
+
+    def _without_a_plan(self, prompt: str) -> str | None:
+        if intents.is_compound(prompt):
+            return "I couldn't work out how to do that."
+        self._answer(prompt)
+        return None
 
     def _browse_and_report(self, prompt: str) -> None:
         """Run the page-aware planner in one worker thread and speak the result."""

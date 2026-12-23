@@ -638,7 +638,7 @@ class QueryController:
     # ---- one-shot model requests whose result is an action -------------------------
 
     def draft(self, *, cold_check: str, model: str, user_prompt: str, messages: list[dict[str, str]],
-              finish: Callable[[str], str], generation: int, cancel_event: threading.Event) -> None:
+              finish: Callable[[str], str | None], generation: int, cancel_event: threading.Event) -> None:
         def worker() -> None:
             try:
                 client = self._backend()
@@ -661,7 +661,7 @@ class QueryController:
         threading.Thread(target=worker, name=f"draft-{generation}", daemon=True).start()
 
     def draft_finished(self, answer: str, generation: int, cancel_event: threading.Event,
-                           finish: Callable[[str], str]) -> bool:
+                           finish: Callable[[str], str | None]) -> bool:
         if not self._ui.current(generation, cancel_event):
             return False
         self._ui.set_busy(True)
@@ -677,6 +677,8 @@ class QueryController:
             self._ui.toast(f"Could not complete that: {exc}")
             self._ui.status("Draft failed.")
             return False
+        if reply is None:
+            return False  # another answer to the same words is on its way
         self._ui.task_end("done")
         display = f"{reply}\n{self.search_source}" if self.search_source else reply
         self._ui.show_answer(display)
