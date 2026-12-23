@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- While she does several things in a row the window stays alive and "stop" is heard between the steps. She also no longer waits 0.8 seconds after a step that opens nothing, such as a timer or the volume (#242).
 - "Turn on Bluetooth", "Turn off the Wi-Fi", "Do not disturb", "Turn off the screen" and "Is the internet working?" switch the computer itself. She looked for a lamp of that name. "Turn off the sound", "Turn off the music" and "Turn on dark mode" reach the right place too (#241).
 - "Open Firefox" starts about 110 milliseconds sooner: the list of programs is read in 6 milliseconds instead of 120. A program that you installed a moment ago is found without starting Voxa again (#226).
 - In the Flatpak, every program that Voxa calls on the desktop answers about 8 milliseconds sooner: one connection stays open, instead of a new one each time. "Add milk to my list" needs five. Her command rules are also ready before your first sentence (#226).

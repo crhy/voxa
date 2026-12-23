@@ -710,6 +710,17 @@ class QueryController:
         self._ui.status(reply)
         return False
 
+    def carry_out(self, work: Callable[[], str], generation: int, cancel_event: threading.Event) -> None:
+        """Do what a draft decided on in a thread of its own, then say its sentence like any other answer (#242)."""
+        def worker() -> None:
+            try:
+                self._ui.schedule(self.draft_finished, work(), generation, cancel_event, lambda said: said)
+            except Exception as exc:  # noqa: BLE001 - a tool touches the host, and a dead thread must never be silent
+                logging.exception("a plan crashed")
+                self._ui.schedule(self.draft_error, f"{type(exc).__name__}: {exc}", generation, cancel_event)
+
+        threading.Thread(target=worker, name=f"plan-{generation}", daemon=True).start()
+
     def draft_error(self, error: str, generation: int, cancel_event: threading.Event) -> bool:
         if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
             return False

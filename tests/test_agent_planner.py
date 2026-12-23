@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from voxa.agent import planner
 from voxa.agent.intents import ToolCall
 from voxa.agent.planner import (
     BROWSER_TOOLS,
@@ -20,6 +21,7 @@ from voxa.agent.planner import (
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool, ToolRegistry
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import default_registry
 
 
 def make_registry(calls: list[tuple[str, dict[str, str]]], fail_on: str | None = None) -> ToolRegistry:
@@ -196,6 +198,21 @@ def test_run_plan_calls_steps_in_order_with_sleeps_between_only() -> None:
     assert calls == [("open_site", {"name": "gmail"}), ("compose_gmail", {})]
     assert slept == [0.8]
     assert sentence == "Done."
+
+
+def test_it_waits_only_after_a_step_that_may_open_a_window() -> None:
+    class Registry:
+        def call(self, name, args):
+            return ToolResult.success(name)
+
+    slept: list[float] = []
+    plan = Plan(steps=tuple(ToolCall(name, {}) for name in ("system_volume", "set_timer", "open_app", "type_text")), say="")
+    run_plan(plan, Registry(), sleep=slept.append)
+    assert slept == [0.8]  # after open_app
+
+
+def test_every_tool_that_opens_nothing_exists() -> None:
+    assert planner._OPENS_NOTHING <= set(default_registry().names())
 
 
 def test_run_plan_stops_between_steps_once_cancelled() -> None:

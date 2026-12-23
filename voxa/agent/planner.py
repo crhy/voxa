@@ -225,6 +225,15 @@ def parse_plan(reply: str, registry: ToolRegistry, max_steps: int = 6) -> Plan:
     return Plan(tuple(steps), say, cut_steps)
 
 
+# After these the next step can start at once: they open no window that it would have to wait for (#242).
+_OPENS_NOTHING = frozenset({
+    "battery_level", "calculate", "calendar_add", "calendar_day", "cancel_reminder", "cancel_timer", "change_theme", "computer_switch",
+    "disk_space", "expense_add", "home_colour", "home_cover", "home_lock", "home_scene", "home_set", "home_toggle", "home_turn", "list_add",
+    "list_done", "list_read", "list_remove", "local_news", "local_weather", "media_control", "remember_fact", "set_noise_cancellation",
+    "set_reminder", "set_timer", "system_volume", "take_note", "tell_date", "tell_time", "timer_add", "timer_left", "world_time",
+})
+
+
 def run_plan(
     plan: Plan,
     registry: ToolRegistry,
@@ -242,8 +251,10 @@ def run_plan(
     for index, step in enumerate(plan.steps):
         if should_stop is not None and should_stop():
             break
-        if index:
+        if index and plan.steps[index - 1].tool not in _OPENS_NOTHING:
             sleep(pause_seconds)
+            if should_stop is not None and should_stop():
+                break
         started = time.perf_counter()
         result = registry.call(step.tool, step.args)
         ms = int((time.perf_counter() - started) * 1000)

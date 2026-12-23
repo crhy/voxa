@@ -4382,18 +4382,20 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 ms=ms,
             )
 
-        steps: list[str] = []
-        result = planner.run_plan(
-            plan,
-            self.tools,
-            on_step=lambda call, outcome, ms: (steps.append(call.tool), on_step(call, outcome, ms)),
-            should_stop=self.query_cancel.is_set,
-        )
-        if not steps:
-            # A plan that only speaks ran no tool: still record what was heard and answered.
-            self._log_action(prompt, "plan", speech=result, detail="no tool step")
-        self._maybe_suggest()
-        return result
+        if not plan.steps:
+            # A plan that only speaks runs no tool: still record what was heard and answered.
+            self._log_action(prompt, "plan", speech=plan.say, detail="no tool step")
+            return plan.say
+        cancelled = self.query_cancel
+
+        def run() -> str:
+            said = planner.run_plan(plan, self.tools, on_step=on_step, sleep=cancelled.wait, should_stop=cancelled.is_set)
+            if not cancelled.is_set():
+                self._maybe_suggest()
+            return said
+
+        self._query.carry_out(run, self._query_generation, cancelled)
+        return None  # it runs beside the window and speaks when it is done (#242)
 
     def _without_a_plan(self, prompt: str) -> str | None:
         if intents.is_compound(prompt):

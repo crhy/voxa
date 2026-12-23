@@ -383,7 +383,7 @@ def test_unrouted_command_is_planned_and_run_in_order(window, monkeypatch) -> No
     )
     monkeypatch.setattr(MainWindow, "_ai_client", lambda self: client)
     window.ask_ai(request)
-    assert _settle(window, lambda: calls)
+    assert _settle(window, lambda: len(calls) == 2)
     assert calls == [("open_site", {"name": "gmail"}), ("compose_gmail", {})]
     assert _settle(window, lambda: window.status_label.get_text() == "Opening Gmail and starting a message.")
     records = window.action_log.read()
@@ -391,6 +391,38 @@ def test_unrouted_command_is_planned_and_run_in_order(window, monkeypatch) -> No
     assert len(plan_records) == 2
     assert [record["tool"] for record in plan_records] == ["open_site", "compose_gmail"]
     assert all(record["ok"] is True and record["heard"] == request for record in plan_records)
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_the_window_lives_while_a_plan_runs_and_stop_ends_it(window, monkeypatch, stopped) -> None:
+    """The steps ran on the window's thread: nothing was drawn and "stop" was not heard until the last one was done (#242)."""
+    registry, calls = _plan_registry()
+    window.tools = registry
+    in_step, go_on, ran_in = threading.Event(), threading.Event(), []
+    call = registry.call
+
+    def slow_call(name, args):
+        ran_in.append(threading.current_thread())
+        in_step.set()
+        go_on.wait(5)
+        return call(name, args)
+
+    monkeypatch.setattr(registry, "call", slow_call)
+    client = FakePlanClient('{"steps": [{"tool": "open_site", "args": {"name": "gmail"}}, {"tool": "compose_gmail", "args": {}}], "say": "There you go."}')
+    monkeypatch.setattr(MainWindow, "_ai_client", lambda self: client)
+    window.ask_ai("open gmail and start a new message")
+    assert _settle(window, in_step.is_set)
+    assert ran_in[0] is not threading.main_thread() and calls == []
+    if stopped:
+        window.stop_current_work()
+    go_on.set()
+    if stopped:
+        assert _settle(window, lambda: calls)
+        assert not _settle(window, lambda: len(calls) > 1, 1.2)
+        assert window.status_label.get_text() != "There you go."
+    else:
+        assert _settle(window, lambda: window.status_label.get_text() == "There you go.")
+        assert len(calls) == 2
 
 
 def test_a_non_json_plan_reply_fails_cleanly(window, monkeypatch) -> None:
