@@ -35,7 +35,6 @@ from . import (  # noqa: E402
 from .agent import (  # noqa: E402
     hearing,
     host,
-    intent_fallback,
     intents,
     interpreter,
     issueflow,
@@ -4195,8 +4194,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._plan_and_run(prompt)
             return
 
-        if intent_fallback.handle_miss(self, prompt):
-            return
         if not self.settings.ollama_model:
             self._refresh_ollama_models()
             self._toast("No model is selected yet.")
