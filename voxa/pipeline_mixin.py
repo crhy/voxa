@@ -138,6 +138,7 @@ class VoicePipelineMixin:
                                   self._paused_source()) is None:
                 self._barge_trace("pause-reject", heard=heard[:160], why=f"exit {kind}")
                 return False
+        self._cancel_routine()
         self.query_cancel.set()
         self._query_generation += 1
         if self._query.pending_user_generation is not None:

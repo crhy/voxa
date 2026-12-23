@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import gi
@@ -678,6 +679,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.routine_store = RoutineStore(self.action_log.path.parent / "routines.json")
         self._routine_queue: list[str] = []
         self._routine_active = False
+        self._routine_run = 0  # counts starts: a late step of an older run is ignored
+        self._routine_failed: list[str] = []
         # Routines already fired by the 5-second clock this day, so a scheduled run happens
         # once per weekday and time instead of a dozen times in the same minute.
         self._routine_fired: set[tuple[str, int | None, tuple[int, int] | None]] = set()
@@ -2736,8 +2739,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._run_tool(intents.ToolCall(tool, {"name": station.name}), prompt)
         return True
 
-    def _run_tool(self, call: intents.ToolCall, prompt: str) -> None:
-        """A recognised command goes straight to its tool, never to the model."""
+    def _run_tool(self, call: intents.ToolCall, prompt: str, on_step: Callable[[bool], bool] | None = None) -> None:
+        """A recognised command goes straight to its tool, never to the model.
+
+        ``on_step`` is how a routine hears whether its step worked, in place of the spoken answer.
+        """
         marks = getattr(self, "_cmd_marks", None) or {}
         marks["routed"] = time.monotonic()
         self._cmd_marks = marks
@@ -2782,7 +2788,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_finished), result)
+                if on_step is not None:
+                    idle(on_step, bool(result.ok))
+                else:
+                    idle(guard(self._on_tool_finished), result)
             except ToolError as exc:
                 acted = time.monotonic()
                 self._log_action(
@@ -2795,7 +2804,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_failed), str(exc))
+                if on_step is not None:
+                    idle(on_step, False)
+                else:
+                    idle(guard(self._on_tool_failed), str(exc))
             except Exception as exc:  # noqa: BLE001 - tool handlers touch the host
                 acted = time.monotonic()
                 self._log_action(
@@ -2808,36 +2820,60 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_failed), str(exc))
+                if on_step is not None:
+                    idle(on_step, False)
+                else:
+                    idle(guard(self._on_tool_failed), str(exc))
 
         threading.Thread(target=worker, name="run-tool", daemon=True).start()
 
     def _start_routine(self, steps: tuple[str, ...]) -> None:
         """Queue a routine's steps and run the first through the normal router."""
         self._routine_queue = list(steps)
+        self._routine_failed = []
         self._routine_active = True
+        self._routine_run += 1
         self._run_routine_step()
 
     def _run_routine_step(self) -> None:
-        """Run the next queued step, or say Done when the queue is empty."""
-        if not self._routine_queue:
-            self._routine_active = False
-            self._say_notice("Done.")
-            return
-        step = self._routine_queue.pop(0)
-        call = intents.route(step)
-        if call is not None:
-            self._run_tool(call, step)
+        """Run the next step Voxa can route, or say how it went when none is left."""
+        run = self._routine_run
+        token = self.assistant.token() if self.assistant.is_active else None
+        while self._routine_queue:
+            step = self._routine_queue.pop(0)
+            call = intents.route(step)
+            if call is not None:
+                self._run_tool(call, step, on_step=partial(self._on_routine_step, run, token, step))
+                return
+            self._routine_failed.append(step)
+        self._routine_active = False
+        if self._routine_failed:
+            self._say_notice(
+                f"I finished the routine, but these steps did not work: {', '.join(self._routine_failed)}."
+            )
         else:
-            # A step Voxa cannot route: skip it and continue with the next.
-            self._run_routine_step()
+            self._say_notice("Done.")
+
+    def _cancel_routine(self) -> None:
+        """Forget the steps that are left; the one that is running ends on its own, unheard."""
+        self._routine_run += 1
+        self._routine_queue = []
+        self._routine_active = False
+
+    def _on_routine_step(self, run: int, token: int | None, step: str, ok: bool) -> bool:
+        """One step ended, well or badly: go on with the next. Its own answer is not spoken."""
+        if self._closing or run != self._routine_run:
+            return False
+        if token is not None and not self.assistant.accepts(token):
+            # Voxa went offline: the rest of the routine must not wake up with a later command.
+            self._cancel_routine()
+            return False
+        if not ok:
+            self._routine_failed.append(step)
+        self._run_routine_step()
+        return False
 
     def _on_tool_finished(self, result) -> bool:
-        if self._routine_active:
-            # A routine step just finished: run the next one, or say Done when the
-            # queue is empty. The per-step speech is suppressed; only "Done." speaks.
-            self._run_routine_step()
-            return False
         if self._last_tool_started.startswith("interpreter_"):
             # Interpreter mode just turned on, off or flipped: the microphone has to
             # listen in the session's current language from the next breath.
