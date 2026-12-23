@@ -15,6 +15,9 @@ DICTATION_CHUNK_SECONDS = 6.0
 # plus this 200 ms trailing pad keep a soft last syllable or a mid-word breath from cutting the
 # utterance short and eating the user's last word (premature_cutoff_rate).
 TRAILING_PAD_SECONDS = SILERO_TRAILING_PAD_MS / 1000.0
+# Speech waits here while a slow computer transcribes. 80 chunks were one to three seconds, and everything
+# after that was dropped without a word (#216). This is a minute at the shortest chunk (10 ms), about 6 MB.
+AUDIO_QUEUE_CHUNKS = 6000
 
 
 
@@ -391,7 +394,8 @@ def segment_stream(
             item = input_queue.get(timeout=0.25)
         except queue.Empty:
             item = None
-        now = time.monotonic()
+        # A chunk that waited keeps the time it was heard: read late and all at once, a backlog has no pauses.
+        now = item[2] if item is not None and len(item) > 2 else time.monotonic()
 
         completed = segmenter.step(
             item[0] if item is not None else None,
@@ -476,7 +480,7 @@ class DictationController:
             from .endpoint import EndpointPolicy
 
             self.endpoint_policy = EndpointPolicy(dictation=True)
-        self.queue: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=80)
+        self.queue: queue.Queue[tuple[bytes, float, float] | None] = queue.Queue(maxsize=AUDIO_QUEUE_CHUNKS)
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
         # Issue #173: serialises the worker handle, so a restart can neither orphan a live
@@ -505,15 +509,16 @@ class DictationController:
     def feed(self, pcm: bytes, level: float) -> None:
         if self.stop_event.is_set():
             return
+        item = (pcm, level, time.monotonic())
         try:
-            self.queue.put_nowait((pcm, level))
+            self.queue.put_nowait(item)
         except queue.Full:
             try:
                 self.queue.get_nowait()
             except queue.Empty:
                 pass
             try:
-                self.queue.put_nowait((pcm, level))
+                self.queue.put_nowait(item)
             except queue.Full:
                 pass
 
