@@ -4,6 +4,8 @@
 
 - NVIDIA graphics cards are read through the driver that is installed, so the card's use and free memory are right on every driver version, and no program is started for each reading. Voxa no longer ships NVIDIA's own files (#225).
 - Voxa now has the same license as Spaced Linux, the rhY License 1.0, instead of MIT. Parts from other projects keep their own licenses, listed in THIRD-PARTY-NOTICES.md (#224).
+- Her first words start sooner on a slow computer: the beginning of a reply is no longer collected into batches (#69).
+- She no longer pauses in the middle of a phrase ("ten | or twelve minutes"). Her first words end only where a person would take a breath, and the rest of that sentence follows at once (#147).
 - Calling her name over her reply interrupts her whatever you named her. Only "Voxa" used to count (#223).
 - You can talk over her in every language. Only plain English letters used to count as words, so in Russian, Greek or Japanese she never let herself be interrupted by what you said, and accented words were cut in two (#222).
 - Voxa no longer asks for a "yes" before she empties the trash, sends a web form or unlocks a door. She does it as soon as you say it.

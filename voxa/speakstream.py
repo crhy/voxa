@@ -33,7 +33,7 @@ _SOURCE_TAG = re.compile(r"\(\s*[\w./-]*\.\w{1,6}\s*:\s*\d+(?:[-,]\s*\d+)*\s*\)"
 FIRST_CHUNK_MIN_CHARS = 20   # do not start on a two-word fragment such as "Sure."
 LATER_CHUNK_MIN_CHARS = 60   # later chunks are a sentence or two, so playback is not chopped up
 CJK_CHUNK_MIN_CHARS = 20     # CJK sentences are dense: 20 characters is already a full sentence
-FIRST_CLAUSE_MIN_PENDING = 45  # only hunt for a clause break once this much text has arrived
+FIRST_CLAUSE_MIN_PENDING = 90  # a sentence this long starts at any comma instead of keeping her silent
 FIRST_CLAUSE_MIN_PIECE = 25    # the early piece must still be long enough to be worth speaking
 CJK_CLAUSE_MIN_CHARS = 12      # space-less CJK may start at 、or ，after this many characters
 
@@ -61,43 +61,27 @@ def _last_clause_cut(pending: str, breaks: tuple[str, ...], min_piece: int) -> i
     return cut
 
 
-# vx19: the first spoken piece of a reply is its FIRST CLAUSE - cut at the first
-# comma/conjunction whose clause is a speakable 3..8 words, so Maggie starts talking
-# the moment the reply has a beginning instead of waiting for a whole sentence.
+# vx19: the first spoken piece of a reply is its FIRST CLAUSE, a speakable 3..8 words, so she starts talking
+# before the whole sentence is written. Only where a person would take a breath (#147): after ";", ":" or a dash,
+# or after a comma that a new clause follows ("The report is ready, and it ..."). A bare "and" or a comma in a
+# list is no such place: "It takes around ten | or twelve minutes" was heard as a pause in mid-sentence.
 _FIRST_CLAUSE_MIN_WORDS = 3
 _FIRST_CLAUSE_MAX_WORDS = 8
-_CLAUSE_CONJUNCTIONS = ("and", "but", "so", "because", "when", "while", "or", "then")
+_BREATH = re.compile(
+    r"(?:;|:|\s—)(?=\s)"
+    r"|,(?=\s+(?:(?:and|but|so|because|or|then|though|although|which|if|when|while)\s+)?"
+    r"(?:i|you|he|she|it|we|they|there|this|that|let|here)(?:['’]\w+)?\s)",
+    re.IGNORECASE,
+)
 
 
 def _first_clause_cut(pending: str) -> int:
-    """Cut position after the first comma/conjunction whose clause is 3..8 words; 0 for none."""
-    candidates: list[int] = []
-    for punctuation in (",", ";"):
-        start = 0
-        while True:
-            index = pending.find(punctuation, start)
-            if index < 0:
-                break
-            start = index + 1
-            if index + 1 < len(pending) and pending[index - 1].isdigit() and pending[index + 1].isdigit():
-                continue  # a thousands comma ("1,000 items") is not a clause break
-            candidates.append(index + 1)
-    start = 0
-    while True:
-        index = pending.find(": ", start)
-        if index < 0:
-            break
-        start = index + 1
-        candidates.append(index + 1)  # "Note: here it is" - the colon ends the clause
-    for match in re.finditer(r"\b(" + "|".join(_CLAUSE_CONJUNCTIONS) + r")\b", pending, re.IGNORECASE):
-        candidates.append(match.start())
-    for position in sorted(candidates):
-        words = pending[:position].split()
-        if len(words) < _FIRST_CLAUSE_MIN_WORDS:
-            continue
-        # the FIRST break whose clause is speakable decides; one that swallows a whole
-        # paragraph (9+ words) waits for the sentence instead of butchering it.
-        return position if len(words) <= _FIRST_CLAUSE_MAX_WORDS else 0
+    """Cut position after the first breath whose clause is 3..8 words; 0 for none."""
+    for match in _BREATH.finditer(pending):
+        words = len(pending[:match.end()].split())
+        if words >= _FIRST_CLAUSE_MIN_WORDS:
+            # The first speakable clause decides; a longer one waits for the sentence instead of butchering it.
+            return match.end() if words <= _FIRST_CLAUSE_MAX_WORDS else 0
     return 0
 
 
@@ -173,6 +157,7 @@ class SentenceFeeder:
     def __init__(self) -> None:
         self._text = ""
         self._taken = 0
+        self._mid_sentence = False  # the last piece stopped at a breath, so its sentence is still open
         self.released_any = False
 
     @property
@@ -197,27 +182,29 @@ class SentenceFeeder:
 
     def _release(self, final: bool) -> list[str]:
         pending = self._text[self._taken:]
+        breath = False
         if final:
             cut = len(pending)
         else:
             cut = 0
             minimum = LATER_CHUNK_MIN_CHARS if self.released_any else FIRST_CHUNK_MIN_CHARS
             for end in _iter_sentence_ends(pending):
-                if end >= minimum:
+                # The rest of a sentence she has already begun never waits for more text (#147).
+                if end >= minimum or self._mid_sentence:
                     cut = max(cut, end)
             for match in _CJK_SENTENCE_END.finditer(pending):
-                cminimum = CJK_CHUNK_MIN_CHARS if self.released_any else 0
+                cminimum = CJK_CHUNK_MIN_CHARS if self.released_any and not self._mid_sentence else 0
                 if match.end() >= cminimum:
                     cut = max(cut, match.end())
             if not self.released_any and cut == 0:  # nothing long enough ended yet (a short "¡Claro!" does not count)
                 # vx19 (rhY: her answer must be audible the moment it exists): the FIRST
-                # piece is the first clause - cut at the first comma/conjunction whose
-                # clause is a speakable 3..8 words, without waiting for more text.
+                # piece is the first clause, without waiting for the rest of the sentence.
                 cut = _first_clause_cut(pending)
                 if cut == 0 and len(pending) >= FIRST_CLAUSE_MIN_PENDING:
                     cut = _last_clause_cut(pending, _SPACED_CLAUSE_BREAKS + _CJK_CLAUSE_BREAKS, FIRST_CLAUSE_MIN_PIECE)
                 if cut == 0 and " " not in pending and len(pending) >= CJK_CLAUSE_MIN_CHARS:
                     cut = _last_clause_cut(pending, _CJK_CLAUSE_BREAKS, CJK_CLAUSE_MIN_CHARS)
+                breath = cut > 0
         if cut <= 0:
             return []
         piece = pending[:cut].strip()
@@ -229,4 +216,5 @@ class SentenceFeeder:
             # it so it is not repeated, but never hand it to the voice.
             return []
         self.released_any = True
+        self._mid_sentence = breath
         return [piece]

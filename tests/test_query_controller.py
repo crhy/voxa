@@ -251,13 +251,24 @@ def test_a_heard_question_streams_its_answer_and_reports_done_once() -> None:
     controller = make_controller(hooks, FakeClient(chunks=["th", "e answer"]), history=history)
     ask(controller, hooks, generation=3)
     assert _wait_for(lambda: ("task_end", "done") in hooks.calls)
-    assert ("batch", "the answer") in hooks.calls  # 2 chunks, one batch
+    assert [call[1] for call in hooks.calls if call[0] == "batch"] == ["th", "e answer"]  # each at once
     assert ("answer", "the answer") in hooks.calls
     assert sum(call[0] == "task_end" for call in hooks.calls) == 1
     assert any(m["content"] == "the answer" for m in history.messages())  # the turn is kept
     # the pre-call record AND the final record with this request's speech
     logs = [call for call in hooks.calls if call[0] == "log"]
     assert any(call[2].get("speech") == "the answer" for call in logs)
+
+
+def test_the_start_of_a_reply_is_passed_on_at_once_and_the_rest_in_batches() -> None:
+    hooks = FakeHooks(generation=3)
+    words = [f"w{n} " for n in range(60)]
+    ask(make_controller(hooks, FakeClient(chunks=words)), hooks, generation=3)
+    assert _wait_for(lambda: ("task_end", "done") in hooks.calls)
+    batches = [call[1] for call in hooks.calls if call[0] == "batch"]
+    assert batches[:40] == words[:40]  # her first words never wait for a full batch (#69)
+    assert [len(batch.split()) for batch in batches[40:]] == [8, 8, 4]
+    assert "".join(batches) == "".join(words)
 
 
 def test_a_cancelled_request_drops_the_unanswered_turn_and_says_stopped() -> None:

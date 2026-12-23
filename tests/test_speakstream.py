@@ -29,6 +29,24 @@ def test_later_pieces_are_longer_and_nothing_is_lost_or_repeated() -> None:
     assert out[0] == "The first sentence is here."
 
 
+def test_the_rest_of_a_sentence_she_has_begun_does_not_wait_for_more_text() -> None:
+    """The later-piece minimum held it back, so she went silent in mid-sentence (#147)."""
+    feeder = SentenceFeeder()
+    assert feeder.feed("I'm not sure about that, but I ") == ["I'm not sure about that,"]
+    assert feeder.feed("can look it up. ") == ["but I can look it up."]
+    assert feeder.feed("Give me a second. ") == []  # a new short sentence still joins the next one
+    feeder = SentenceFeeder()
+    assert feeder.feed("明日の東京の天気については、") == ["明日の東京の天気については、"]
+    assert feeder.feed("晴れです。") == ["晴れです。"]
+
+
+def test_a_long_sentence_without_a_breath_still_starts_before_it_is_complete() -> None:
+    feeder = SentenceFeeder()
+    text = "For the sauce you will want ripe tomatoes, a large onion, two cloves of garlic, olive oil and plenty of fresh basil leaves"
+    out = [piece for word in text.split() for piece in feeder.feed(word + " ")]
+    assert len(out) == 1 and out[0].endswith(",") and text.startswith(out[0])
+
+
 def test_finish_uses_the_cleaned_answer_and_keeps_what_was_already_spoken() -> None:
     feeder = SentenceFeeder()
     spoken = feeder.feed("Paris is the capital of France. It is")

@@ -54,6 +54,9 @@ FALSE_CLAIM_REPLY = (
 # Batch streamed chunks so the main loop schedules at most one idle callback
 # per batch instead of one per token chunk.
 CHUNK_BATCH_SIZE = 8
+# Not for the start of a reply: her first words wait for this text, and on a slow computer
+# a batch of 8 held them back by up to a second (#69).
+UNBATCHED_CHUNKS = 40
 # How long one heard question may still reuse the last web search.
 SEARCH_REUSE_SECONDS = 180.0
 # "Open the website" after a web search: the site of the last searched URL, remembered this long.
@@ -240,6 +243,7 @@ class QueryController:
         self.search_results = []
 
         pending_chunks: list[str] = []
+        received = 0
         # When the first text of this turn reached the UI (the first chunk) or the
         # bridge line was spoken: the turn log's time-to-first-spoken-word (#116 §6).
         first_batch_at: list[float] = []
@@ -255,10 +259,12 @@ class QueryController:
                 self._ui.schedule(self._ui.append_batch, batch, generation, cancel_event)
 
         def on_chunk(chunk: str) -> None:
+            nonlocal received
             if not first_batch_at:
                 first_batch_at.append(self._clock())
             pending_chunks.append(chunk)
-            if len(pending_chunks) >= CHUNK_BATCH_SIZE:
+            received += 1
+            if received <= UNBATCHED_CHUNKS or len(pending_chunks) >= CHUNK_BATCH_SIZE:
                 flush_chunks()
 
         def worker() -> None:

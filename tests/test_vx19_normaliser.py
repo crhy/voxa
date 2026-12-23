@@ -101,7 +101,14 @@ FIRST_CLAUSE = [
     ("The report is ready, and it is waiting for you", "The report is ready,"),
     ("1,000 items are ready, and they wait", "1,000 items are ready,"),  # 4,096-style commas stay
     ("When the file arrives, she reads it", "When the file arrives,"),
-    ("alpha beta gamma and delta here", "alpha beta gamma "),
+    ("I'm not sure about that, but I can look it up", "I'm not sure about that,"),
+    ("Here is the short answer: it depends on", "Here is the short answer:"),
+    # no breath here: a person says these in one go (#147)
+    ("It takes around ten or twelve minutes to boil", ""),
+    ("I like bread and butter with a little honey", ""),
+    ("The museum opens at nine and closes at five", ""),
+    ("You will need flour, sugar, butter and eggs", ""),
+    ("The best time is when the soil is warm", ""),
     ("Sitting here now, she waits patiently", "Sitting here now,"),
     ("The answer is 4,096 bytes, and it fits", "The answer is 4,096 bytes,"),
     # too few words: not a clause yet
