@@ -109,6 +109,10 @@ modules:
         path: io.github.crhy.voxatest.desktop
       - type: file
         path: io.github.crhy.voxatest.metainfo.xml
+      - type: file
+        path: LICENSE
+      - type: file
+        path: THIRD-PARTY-NOTICES.md
       - type: dir
         path: icons
         dest: icons
@@ -119,4 +123,5 @@ modules:
       - install -Dm755 packaging/flatpak/voxatest /app/bin/voxatest-gui
       - install -Dm644 io.github.crhy.voxatest.desktop /app/share/applications/io.github.crhy.voxatest.desktop
       - install -Dm644 io.github.crhy.voxatest.metainfo.xml /app/share/metainfo/io.github.crhy.voxatest.metainfo.xml
+      - install -Dm644 -t /app/share/licenses/io.github.crhy.voxatest LICENSE THIRD-PARTY-NOTICES.md
       - install -Dm644 icons/io.github.crhy.voxa.png /app/share/icons/hicolor/256x256/apps/io.github.crhy.voxatest.png

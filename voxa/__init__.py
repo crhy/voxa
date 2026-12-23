@@ -19,3 +19,12 @@ APP_ID = "io.github.crhy.voxa"
 APP_NAME = "Voxa"
 APP_VERSION = "0.1.14"  # the one place the version is written; see tools/release_check.py
 __version__ = APP_VERSION
+
+# What the About windows of Voxa and VoxaTest say; the full text is the LICENSE file.
+LICENSE_SUMMARY = (
+    "rhY License 1.0\nCopyright (c) 2026 rhY Thornton and contributors.\n\n"
+    "Use, copy, change and share Voxa for any purpose. If you share it, or anything built from it, "
+    "share your complete source under the same license. The GNU General Public License, version 3 or "
+    "later, is the fallback. Parts from other projects keep their own licenses.\n\n"
+    "Full text: https://github.com/crhy/voxa/blob/main/LICENSE"
+)

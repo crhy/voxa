@@ -35,9 +35,9 @@ address pattern is filtered out (`_PII` in the builder).
 
 ## Licence
 
-MIT (same as the rest of crhy/voxa). The real rows are rhY's own spoken
+rhY License 1.0 (same as the rest of crhy/voxa). The real rows are rhY's own spoken
 utterances and the generated rows are template expansions from this repo, so
-both carry the repo's MIT licence; the base models' own licences (Apache 2.0
+both carry the repo's licence; the base models' own licences (Apache 2.0
 for Qwen3.5) apply to any fine-tune built on this corpus.
 
 Note: the 60 holdout rows are published in this folder. Releasing them outside

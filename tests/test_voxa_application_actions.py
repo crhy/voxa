@@ -83,7 +83,7 @@ def _load_application_with_fake_gi(monkeypatch):
     glib.set_prgname = lambda *_args: None
 
     gtk = types.ModuleType("gi.repository.Gtk")
-    gtk.License = types.SimpleNamespace(MIT_X11=0)
+    gtk.License = types.SimpleNamespace(CUSTOM=0)
 
     repository.Adw = adw
     repository.Gio = gio

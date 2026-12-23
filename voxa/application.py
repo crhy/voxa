@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, APP_NAME, APP_VERSION, p2p  # noqa: E402
+from . import APP_ID, APP_NAME, APP_VERSION, LICENSE_SUMMARY, p2p  # noqa: E402
 from .watchdog import start_watchdog  # noqa: E402
 
 
@@ -130,7 +130,8 @@ class VoxaApplication(Adw.Application):
             version=APP_VERSION,
             website="https://voxaai.me",
             issue_url="https://github.com/crhy/voxa/issues",
-            license_type=Gtk.License.MIT_X11,
+            license_type=Gtk.License.CUSTOM,
+            license=LICENSE_SUMMARY,
             comments="Your personal voice assistant: hands-free dictation, local AI answers, and natural speech.",
         )
         about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Edge TTS", "eSpeak NG"])

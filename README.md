@@ -444,4 +444,6 @@ New code should preserve these principles: state-driven UI, non-blocking GTK beh
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[rhY License 1.0](LICENSE), the same as Spaced Linux: do whatever you want with Voxa, but if you share it, or anything
+built from it, you must share your complete source under the same terms. The GNU GPL, version 3 or later, is the fallback.
+Parts that come from other projects keep their own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

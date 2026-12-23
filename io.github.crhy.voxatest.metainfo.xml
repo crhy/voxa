@@ -4,7 +4,7 @@
   <name>VoxaTest</name>
   <summary>Run end-to-end voice tests against Voxa</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>LicenseRef-rhY-1.0 OR GPL-3.0-or-later</project_license>
   <developer id="io.github.crhy"><name>crhy</name></developer>
   <description>
     <p>VoxaTest speaks test prompts, records Voxa's replies, transcribes them locally, grades the results with a local model, and writes reproducible reports.</p>

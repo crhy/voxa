@@ -249,6 +249,10 @@ modules:
         path: io.github.crhy.voxa.desktop
       - type: file
         path: io.github.crhy.voxa.metainfo.xml
+      - type: file
+        path: LICENSE
+      - type: file
+        path: THIRD-PARTY-NOTICES.md
       - type: dir
         path: icons
         dest: icons
@@ -285,6 +289,7 @@ modules:
       - install -Dm755 packaging/flatpak/voxa-backup /app/bin/voxa-backup
       - install -Dm644 io.github.crhy.voxa.desktop /app/share/applications/io.github.crhy.voxa.desktop
       - install -Dm644 io.github.crhy.voxa.metainfo.xml /app/share/metainfo/io.github.crhy.voxa.metainfo.xml
+      - install -Dm644 -t /app/share/licenses/io.github.crhy.voxa LICENSE THIRD-PARTY-NOTICES.md
       # Issue #146: export every hicolor size the repository ships. Flatpak exports only
       # icons named after the app id, so the .desktop Icon= and the window's
       # set_icon_name both use io.github.crhy.voxa (a "voxa.png" copy was never exported,

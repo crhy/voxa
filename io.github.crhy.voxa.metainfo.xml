@@ -4,7 +4,7 @@
   <name>Voxa</name>
   <summary>Your personal voice assistant: dictation and local AI</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>LicenseRef-rhY-1.0 OR GPL-3.0-or-later</project_license>
   <developer id="io.github.crhy">
     <name>crhy</name>
   </developer>

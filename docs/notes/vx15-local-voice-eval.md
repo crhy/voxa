@@ -68,7 +68,7 @@ in `/media/rhy/data/voxa-tts-eval/samples/` (`edge-en-IE-EmilyNeural-s1.wav`, `k
 | piper voice en-GB-cori | MODEL_CARD: trained from LibriVox (public domain) recordings, ~24 h, single UK female speaker |
 | Emily (en-IE-EmilyNeural) | Microsoft voice; network-only, never cloned or imitated (task tenet) |
 
-Voxa is MIT. A GPL-3.0 runtime (piper1-gpl) is a licensing decision for rhY, not a technical one;
+Voxa was MIT when this was written (rhY License 1.0 since #224). A GPL-3.0 runtime (piper1-gpl) is a licensing decision for rhY, not a technical one;
 Kokoro is clean end-to-end. That, plus the numbers below, drives the recommendation.
 
 ## Recommendation (integration is a follow-up; no speech code changed here)

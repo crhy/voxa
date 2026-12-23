@@ -8,6 +8,8 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, Gtk  # noqa: E402
 
+from voxa import LICENSE_SUMMARY  # noqa: E402
+
 from . import APP_ID, APP_NAME, APP_VERSION  # noqa: E402
 from .window import VoxaTestWindow  # noqa: E402
 
@@ -40,7 +42,8 @@ class VoxaTestApplication(Adw.Application):
             version=APP_VERSION,
             website="https://github.com/crhy/voxa",
             issue_url="https://github.com/crhy/voxa/issues",
-            license_type=Gtk.License.MIT_X11,
+            license_type=Gtk.License.CUSTOM,
+            license=LICENSE_SUMMARY,
             comments="End-to-end test harness for Voxa: speak prompts, capture replies, grade results.",
         )
         about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Edge TTS", "eSpeak NG"])

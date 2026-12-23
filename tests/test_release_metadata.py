@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from tools import release_check
-from voxa import APP_VERSION
+from voxa import APP_VERSION, LICENSE_SUMMARY
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -94,9 +94,30 @@ def test_package_exposes_voxatest_and_includes_its_cases() -> None:
 
 
 def test_license_metadata_matches_license_file() -> None:
-    metainfo = ET.parse(ROOT / "io.github.crhy.voxa.metainfo.xml").getroot()
-    assert metainfo.findtext("project_license") == "MIT"
-    assert (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    for app in ("voxa", "voxatest"):
+        metainfo = ET.parse(ROOT / f"io.github.crhy.{app}.metainfo.xml").getroot()
+        assert metainfo.findtext("project_license") == "LicenseRef-rhY-1.0 OR GPL-3.0-or-later"
+        manifest = (ROOT / f"io.github.crhy.{app}.yml").read_text(encoding="utf-8")
+        assert f"-t /app/share/licenses/io.github.crhy.{app} LICENSE THIRD-PARTY-NOTICES.md" in manifest
+    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert license_text.startswith("rhY License 1.0\n")
+    assert "GNU General Public" in license_text
+
+
+def test_the_about_windows_name_the_license() -> None:
+    assert LICENSE_SUMMARY.startswith((ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[0])
+    for app in ("voxa", "voxatest"):
+        source = (ROOT / app / "application.py").read_text(encoding="utf-8")
+        assert "license=LICENSE_SUMMARY" in source and "MIT_X11" not in source
+
+
+def test_every_bundled_part_keeps_its_notice() -> None:
+    """The parts of other projects that travel with Voxa are named with their own license."""
+    notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
+    for part in ("DTLN-aec", "Smart Turn", "Kokoro", "espeak-ng", "aria2", "llama.cpp", "phonemizer", "edge-tts",
+                 "NVIDIA"):
+        assert part in notices, part
+    assert (ROOT / "voxa/data/dtln/LICENSE.DTLN-aec.txt").is_file()
 
 
 def test_voxa_declares_itself_the_successor_of_voice2textai() -> None:
