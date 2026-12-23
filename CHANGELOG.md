@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Set an alarm for seven", "Wake me up at half past six" and "Remind me tonight to call mum" work. Reminders understand number words, "half past", noon, midnight, parts of the day, weekdays and dates, and she says the day when it is not today (#239).
 - Her first answer comes much sooner. Voxa's own engine now reads her instructions while nobody is waiting, also after a restart. Facts from your notes stand next to your question, so she no longer reads the whole conversation again for each of them, and she says "your notes" instead of a file name (#230).
 - "Do you know who wrote Hamlet?" gets an answer. She only searched your personal notes and said "I don't have anything about who wrote Hamlet" (#236).
 - "Go on", "Bring it on" or "Look, I'm not angry" no longer starts the command planner. When a single sentence gives no plan she answers you, instead of "I couldn't work out how to do that" or "Done." (#237).

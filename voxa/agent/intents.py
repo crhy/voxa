@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
-from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radio, timertalk, worldtime
+from voxa.agent import calc, datemath, dates, interpreter, livetv, lookups, radio, reminders, timertalk, worldtime
 from voxa.agent.calendar_local import parse_time, split_when, spoken_time
 from voxa.agent.convert import target_extension
 from voxa.agent.deals import parse_request
@@ -2384,6 +2384,10 @@ def _route_command(text: str) -> ToolCall | None:
     if timer_match:
         return call("set_timer", duration=(timer_match.group("dur") or timer_match.group("dur2") or "").strip())
     remind_to = _REMIND_TO.fullmatch(s)
+    # "Remind me tonight to call mum", "remind me to meet Ana at the shop at five", "set an alarm for seven" (#239)
+    reminder = reminders.parse_request(s, datetime.now())
+    if reminder is not None and (remind_to is None or reminder[1]["text"] != remind_to.group(1)):
+        return call(reminder[0], **reminder[1])
     if remind_to:
         return call("set_reminder", when=remind_to.group(2), text=remind_to.group(1))
     remind_when = _REMIND_WHEN.fullmatch(s)

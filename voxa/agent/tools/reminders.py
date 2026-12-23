@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
 from voxa.agent import durations
+from voxa.agent.memory_facts import echo_fact
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.reminders import Reminder, ReminderStore, new_id, parse_when, timer_name
@@ -25,6 +27,20 @@ def note_fired(item: Reminder, now: datetime) -> None:
 
 def _fmt_time(due: datetime) -> str:
     return due.strftime("%I:%M %p").lstrip("0")
+
+
+def _spoken_due(due: datetime, now: datetime) -> str:
+    """ "at 7:00 PM", "tomorrow at 9:00 AM", "on Friday at 10:00 AM", "on January 1 at 9:00 AM"."""
+    days = (due.date() - now.date()).days
+    if days == 0:
+        day = ""
+    elif days == 1:
+        day = "tomorrow "
+    elif days < 7:
+        day = f"on {due:%A} "
+    else:
+        day = f"on {due:%B} {due.day} "
+    return f"{day}at {_fmt_time(due)}"
 
 
 def _save_failed(what: str) -> ToolResult:
@@ -176,14 +192,23 @@ def _snooze_handler(args: dict[str, str]) -> ToolResult:
 def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     when, text = args["when"].strip(), args["text"].strip()
     now = datetime.now()
-    due = parse_when(when, now)
+    # "Every day at 8": she can ring once, so she sets the next one and says that it is only one.
+    once = re.sub(r"^(?:(?:every|each) (?:day\b ?)?|daily\b ?)", "", when, flags=re.IGNORECASE)
+    repeats = once != when
+    due = parse_when(once or "tomorrow", now)
     if due is None:
         return ToolResult.failure("I couldn't understand that time.")
     try:
         ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="reminder"))
     except OSError:
         return _save_failed("that reminder")
-    return ToolResult.success(f"I'll remind you at {_fmt_time(due)} to {text}.", detail=due.isoformat(timespec="seconds"))
+    when = _spoken_due(due, now)
+    what = echo_fact(text)
+    link = "about" if re.match(r"(?:the|a|an|your|our|his|her|their|this|that)\b", what, re.IGNORECASE) else "to"
+    said = f"I'll wake you {when}." if text == "wake up" else f"I'll remind you {when} {link} {what}."
+    if repeats:
+        said += " Only this once: I can't repeat a reminder yet."
+    return ToolResult.success(said, detail=due.isoformat(timespec="seconds"))
 
 
 def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
@@ -201,7 +226,7 @@ def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
         elif r.kind == "focus":
             parts.append(f"focus time until {_fmt_time(r.due)}")
         else:
-            parts.append(f"{r.text} at {_fmt_time(r.due)}")
+            parts.append(f"{echo_fact(r.text)} {_spoken_due(r.due, now)}")
     if all(r.kind == "timer" for r in items):
         word = "timer"
     else:

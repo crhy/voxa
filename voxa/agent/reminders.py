@@ -2,7 +2,7 @@
 
 A reminder is a small record (id, due, text, kind) kept in a JSON file next to
 the action log, so it survives a restart. ``parse_when`` turns the spoken
-phrasings ("in 10 minutes", "at 3pm", "tomorrow at 9") into datetimes.
+phrasings ("in 10 minutes", "at half past six", "Friday evening") into datetimes.
 """
 
 from __future__ import annotations
@@ -17,15 +17,15 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from voxa.agent import durations
+from voxa.agent import dates, durations
 from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
+__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -34,53 +34,171 @@ def default_path() -> Path:
 
 
 _IN_DURATION = re.compile(r"^in\s+(.+)$", re.IGNORECASE)
-_AT_TIME = re.compile(r"^(?:(tomorrow|tonight)\s+)?at\s+(.+)$", re.IGNORECASE)
-_CLOCK = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$")
+_WORDS = {word: number for number, word in enumerate(
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), 1)}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_TEN_AND_ONE = re.compile(rf"\b({'|'.join(_TENS)})[ -]({'|'.join(list(_WORDS)[:9])})\b")
+_NUMBER = re.compile(rf"\b({'|'.join([*_TENS, *sorted(_WORDS, key=len, reverse=True)])})\b")
+_WEEKDAY = "(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+_MONTH = "(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+_DAY = re.compile(
+    rf"(?:\b(?:on|this|coming) )*\b(today|tomorrow|(?:next )?{_WEEKDAY}|in (?:a|\w+) (?:weeks?|days?)"
+    rf"|the \w+(?: of {_MONTH})?|{_MONTH} (?:the )?\w+|\d{{1,2}}(?:st|nd|rd|th)? (?:of )?{_MONTH})\b"
+)
+# What a part of the day means without a clock time.
+_PARTS = {"morning": 9, "afternoon": 15, "evening": 19, "night": 21, "tonight": 20}
+_PART = re.compile(r"(?:\b(?:in the|this|at) )?\b(morning|afternoon|evening|night|tonight)\b")
+_CLOCK = re.compile(r"(?:(?:at|by|around|about|for) )*(\d{1,2})(?:[: ](?:oh )?(\d{1,2}))?(?: ?(am|pm))?")
+_PAST = re.compile(r"(?:(?:at|by|around|about|for) )*(half|quarter|\d{1,2})(?: minutes?)? (past|after|to|before) (\d{1,2})(?: ?(am|pm))?")
+_NOON = re.compile(r"(?:(?:at|by|around|about|for) )*(noon|midday|lunch ?time|midnight)")
+
+
+def _digits(text: str) -> str:
+    """ "seven thirty" is "7 30", "twenty five to six" is "25 to 6"."""
+    text = _TEN_AND_ONE.sub(lambda two: str(_TENS[two[1]] + _WORDS[two[2]]), text)
+    return _NUMBER.sub(lambda one: str(_TENS.get(one[1]) or _WORDS[one[1]]), text)
+
+
+def _clock(text: str) -> tuple[int, int, str] | None:
+    """(hour, minute, "am"/"pm"/"24"/"") when the whole text is a clock time."""
+    if (word := _NOON.fullmatch(text)) is not None:
+        return (0, 0, "24") if word[1] == "midnight" else (12, 0, "24")
+    if (past := _PAST.fullmatch(text)) is not None:
+        minutes = {"half": 30, "quarter": 15}.get(past[1]) or int(past[1])
+        hour, half = int(past[3]), past[4] or ""
+        if past[2] in ("to", "before"):
+            hour, minutes = hour - 1 or 12, 60 - minutes
+    elif (clock := _CLOCK.fullmatch(text)) is not None:
+        hour, minutes, half = int(clock[1]), int(clock[2] or 0), clock[3] or ""
+    else:
+        return None
+    if not (0 <= hour <= 23 and 0 <= minutes <= 59) or (half and hour > 12):
+        return None
+    return hour, minutes, half or ("24" if hour == 0 or hour > 12 else "")
 
 
 def parse_when(text: str, now: datetime) -> datetime | None:
-    """Turn a spoken when-phrase into a datetime, or None when it is not one."""
-    s = text.strip().strip(".!?,;").lower()
+    """Turn a spoken when-phrase into a datetime, or None when it is not one.
+
+    "At seven" means the next seven o'clock, morning or evening, but not in the night. With a day, one to six is the afternoon and seven
+    to eleven the morning, unless the words say otherwise.
+    """
+    s = " ".join(re.sub(r"[,;]", " ", text.lower().replace("\u2019", "'")).split()).strip(".!?")
+    s = re.sub(r"\s*o'?clock\b", "", re.sub(r"\b([ap])\.? ?m\b\.?", r"\1m", s))
     if not s:
         return None
 
     duration = _IN_DURATION.match(s)
-    if duration:
-        length = durations.seconds(duration.group(1))
-        return None if length is None else now + timedelta(seconds=length)
     # The router hands over "two hours" with the "in" already taken off.
-    length = durations.seconds(s)
+    length = durations.seconds(duration.group(1) if duration else s)
     if length:
         return now + timedelta(seconds=length)
 
-    at_match = _AT_TIME.match(s)
-    if at_match:
-        dayword, clock_text = at_match.group(1), at_match.group(2)
+    day, part, rest = None, "", s
+    if rest in ("later", "later today", "today"):
+        return now + timedelta(hours=1)
+    if (named := re.search(r"\bthe day after tomorrow\b", rest)) is not None:
+        day = now.date() + timedelta(days=2)
     else:
-        dayword = None
-        clock_text = s  # a bare "3pm" also counts
-    clock = _CLOCK.match(clock_text)
-    if not clock:
+        for named in _DAY.finditer(rest):
+            spoken = re.sub(r"^in a ", "in one ", named[1])
+            if (found := dates.parse_day(re.sub(r"^(\w+) the ", r"\1 ", spoken) if not spoken.startswith("the ") else spoken, now.date())) is not None:
+                year, month, number = found
+                day = date(year or now.year, month, number)
+                if year is None and day < now.date():
+                    day = date(now.year + 1, month, number)
+                break
+    if day is not None:
+        rest = f"{rest[: named.start()]} {rest[named.end():]}"
+    if (named := _PART.search(rest)) is not None:
+        part = named[1]
+        rest = f"{rest[: named.start()]} {rest[named.end():]}"
+    rest = " ".join(_digits(" ".join(rest.split())).split())
+    clock = _clock(rest) if rest else None
+    if (rest and clock is None) or (day is None and not part and clock is None):
         return None
-    hour = int(clock.group(1))
-    minute = int(clock.group(2) or 0)
-    ampm = (clock.group(3) or "").lower()
-    if minute > 59 or hour > 23:
-        return None
-    if ampm == "pm" and hour < 12:
-        hour += 12
-    elif ampm == "am" and hour == 12:
-        hour = 0
-    elif dayword == "tonight" and hour <= 12:
-        hour += 12
 
-    if dayword == "tomorrow":
-        base = now + timedelta(days=1)
-        return datetime.combine(base.date(), time(hour, minute))
-    target = datetime.combine(now.date(), time(hour, minute))
-    while target <= now:
+    hour, minute, half = clock or (_PARTS.get(part, 9), 0, "24")
+    if half == "pm" or (not half and part in ("afternoon", "evening", "tonight")) or (not half and part == "night" and hour > 4):
+        hour = hour % 12 + 12 if not (part in ("night", "tonight") and hour == 12) else 0
+    elif half == "am" or part == "morning":
+        hour %= 12 if half != "24" else 24
+    elif not half and day is not None and day != now.date():
+        hour += 12 if hour < 7 else 0
+    elif not half:
+        # The next seven o'clock, whichever half of the day it is in. Nobody means the middle of the night, except in it.
+        first = datetime.combine(now.date(), time(hour % 12, minute))
+        coming = (first + timedelta(hours=12 * n) for n in range(6))
+        return next(at for at in coming if at > now and (at.hour > 5 or now.hour < 5))
+    after_midnight = hour < 5 and (part in ("night", "tonight") or (day is None and rest == "midnight"))
+    target = datetime.combine(day or now.date(), time(hour, minute))
+    if after_midnight and day is not None:
         target += timedelta(days=1)
+    if day is None or day == now.date():
+        while target <= now:
+            target += timedelta(days=1)
     return target
+
+
+_ASK = re.compile(r"(?:remind me|(?:set|make|create|add|give me) (?:me )?a reminder|don't let me forget) ?(.+)", re.IGNORECASE)
+_ALARM = re.compile(
+    r"(?:(?:set|make|put|give me|create|add) (?:an |the |my )?alarm(?: clock)?(?: (?:for|to|on))?|(?P<up>(?:wake|get) me(?: up)?|i (?:need|have|want) to (?:wake|get) up)) (?P<when>.+?)(?: up)?",
+    re.IGNORECASE,
+)
+_ALARM_OFF = re.compile(r"(?:cancel|delete|remove|stop|turn off|switch off) (?:my |the |that )?alarm", re.IGNORECASE)
+_ALARM_LIST = re.compile(r"(?:what|which) alarms? (?:do i have|are set|have i set)|(?:do i have|is there) an alarm(?: set)?|is (?:my|the) alarm (?:set|on)|when is my alarm", re.IGNORECASE)
+_TIME_BEGINS = re.compile(
+    rf"(?:at|by|in|on|around|today|tomorrow|tonight|this|next|the day after|later|noon|midnight|half past|quarter (?:past|to)|{_WEEKDAY})\b|\d{{1,2}}(?::\d\d)? ?(?:[ap]\.?m)\b", re.IGNORECASE
+)
+_HALF_SAID = re.compile(r"\b(?:[ap]\.?m|noon|midday|midnight|morning|afternoon|evening|night|tonight|minutes?|hours?|seconds?|1[3-9]|2[0-3])\b", re.IGNORECASE)
+
+
+_AGAIN = re.compile(rf"\s*\b(?:every|each) (?:day|morning|afternoon|evening|night|week|month|year|hour|{_WEEKDAY})\b(?: (?:at|in|on) (?:(?!to\b|about\b)\S+ ?){{1,4}})?|\s*\bdaily\b(?: at \S+)?", re.IGNORECASE)
+
+
+def _time_first(words: list[str], now: datetime) -> tuple[str, str] | None:
+    """("friday at ten", "to call mum") from "friday at ten to call mum"."""
+    for cut in range(len(words) - 1, 0, -1):
+        if words[cut].lower() in ("to", "about", "that") and parse_when(" ".join(words[:cut]), now) is not None:
+            return " ".join(words[:cut]), " ".join(words[cut:])
+    return None
+
+
+def _time_last(words: list[str], now: datetime) -> tuple[str, str] | None:
+    """("tomorrow at ten", "to call mum") from "to call mum tomorrow at ten"."""
+    for cut in range(1, len(words)):
+        when = " ".join(words[cut:])
+        if _TIME_BEGINS.match(when) and parse_when(when, now) is not None:
+            return when, " ".join(words[:cut])
+    return None
+
+
+def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None:
+    """The tool and its arguments when somebody asks for a reminder or an alarm at a time she understands."""
+    if (alarm := _ALARM.fullmatch(text)) is not None:
+        when = alarm["when"]
+        if parse_when(when, now) is None:
+            return None
+        # People get up in the morning, and "tomorrow at six" is about getting up too.
+        if (alarm["up"] or _DAY.search(when.lower())) and not _HALF_SAID.search(when):
+            morning = f"{when} in the morning"
+            when = morning if parse_when(morning, now) is not None else when
+        return "set_reminder", {"when": when, "text": "wake up"}
+    if _ALARM_OFF.fullmatch(text) is not None:
+        return "cancel_reminder", {"name": "wake up"}
+    if _ALARM_LIST.fullmatch(text) is not None:
+        return "list_reminders", {}
+    if (asked := _ASK.fullmatch(text)) is None:
+        return None
+    words = asked[1].split()
+    if words[0].lower() == "for":
+        words = words[1:]
+    again = _AGAIN.search(asked[1])  # a reminder rings once: the tool says so, and does not promise "every day"
+    found = (again[0], _AGAIN.sub("", asked[1])) if again is not None else _time_first(words, now) or _time_last(words, now)
+    if found is None:
+        return None
+    what = re.sub(r"^(?:to|that|about)\s+", "", found[1].strip(), flags=re.IGNORECASE)
+    return ("set_reminder", {"when": found[0].strip(), "text": what}) if what else None
 
 
 @dataclass(frozen=True, slots=True)
