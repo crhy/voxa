@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import gi
@@ -60,17 +61,19 @@ from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer
 from .agent.result import ToolResult  # noqa: E402
 from .agent.routines import (  # noqa: E402
     Routine,
+    RoutineRuns,
     RoutineStore,
     create_reply,
     delete_reply,
     list_reply,
+    missed_reply,
     parse_create,
     parse_delete,
     parse_list,
     parse_schedule,
     parse_unschedule,
     schedule_reply,
-    schedule_text,
+    uncertain_reply,
     unschedule_reply,
 )
 from .agent.spoken_text import format_dictation, parse_dictation_control  # noqa: E402
@@ -678,10 +681,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.routine_store = RoutineStore(self.action_log.path.parent / "routines.json")
         self._routine_queue: list[str] = []
         self._routine_active = False
-        # Routines already fired by the 5-second clock this day, so a scheduled run happens
-        # once per weekday and time instead of a dozen times in the same minute.
-        self._routine_fired: set[tuple[str, int | None, tuple[int, int] | None]] = set()
-        self._routine_fired_date = datetime.now().date()
+        self._routine_run = 0  # counts starts: a late step of an older run is ignored
+        self._routine_failed: list[str] = []
+        self._routine_scheduled = ""  # the name, while the clock's routine runs
+        self.routine_runs = RoutineRuns(self.action_log.path.parent / "routine-runs.json")
         # Dictation mode: utterances go straight into the focused window instead
         # of the model, until the user says "stop dictating".
         self._external_dictation = False
@@ -1746,34 +1749,28 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return True
 
     def _run_due_routines(self, now: datetime) -> None:
-        """Run each routine whose weekday and time say now, once, as if it had been triggered.
+        """Run the routine whose weekday and time say now, once, as if it had been triggered.
 
         The steps go through ``_start_routine``, the same path a spoken trigger uses, so they
         run in order and are logged like any other command. Only the routine's name is spoken;
         the steps never go back through ``match``, so a step cannot re-trigger the routine.
         """
-        if self._routine_fired_date != now.date():
-            self._routine_fired.clear()
-            self._routine_fired_date = now.date()
-        for routine in self.routine_store.due(now):
-            fired = (routine.name, routine.weekday, routine.at)
-            if fired in self._routine_fired:
-                continue
-            if self._routine_active or self._routine_queue:
-                # Another routine is still running; try again on the next tick, while the
-                # scheduled minute still counts.
-                return
-            self._routine_fired.add(fired)
-            self._log_action(
-                f"{schedule_text(routine)} {routine.name}",
-                "routine",
-                detail=f"scheduled run {routine.name}",
-            )
-            phrase = f"Running the {routine.name} routine."
-            self._toast(phrase)
-            if self.assistant.is_active:
-                self._conversation_speak(phrase)
-            self._start_routine(routine.steps)
+        cut_off = self.routine_runs.cut_off() if not self._routine_scheduled else []
+        if cut_off:
+            self._announce_routine(uncertain_reply(cut_off), f"cut off {', '.join(cut_off)}")
+        start, missed = self.routine_runs.check(self.routine_store.all(), now, busy=self._routine_active)
+        if missed:
+            self._announce_routine(missed_reply(missed), f"missed {', '.join(due.routine.name for due in missed)}")
+        if start is not None:
+            routine = start.routine
+            self._announce_routine(f"Running the {routine.name} routine.", f"scheduled run {routine.name}")
+            self._start_routine(routine.steps, scheduled=routine.name)
+
+    def _announce_routine(self, phrase: str, detail: str) -> None:
+        self._log_action("", "routine", detail=detail)
+        self._toast(phrase)
+        if self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak":
+            self._conversation_speak(phrase)
 
     def _start_progress(self) -> None:
         self.progress.set_visible(True)
@@ -2736,8 +2733,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._run_tool(intents.ToolCall(tool, {"name": station.name}), prompt)
         return True
 
-    def _run_tool(self, call: intents.ToolCall, prompt: str) -> None:
-        """A recognised command goes straight to its tool, never to the model."""
+    def _run_tool(self, call: intents.ToolCall, prompt: str, on_step: Callable[[bool], bool] | None = None) -> None:
+        """A recognised command goes straight to its tool, never to the model.
+
+        ``on_step`` is how a routine hears whether its step worked, in place of the spoken answer.
+        """
         marks = getattr(self, "_cmd_marks", None) or {}
         marks["routed"] = time.monotonic()
         self._cmd_marks = marks
@@ -2782,7 +2782,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_finished), result)
+                if on_step is not None:
+                    idle(on_step, bool(result.ok))
+                else:
+                    idle(guard(self._on_tool_finished), result)
             except ToolError as exc:
                 acted = time.monotonic()
                 self._log_action(
@@ -2795,7 +2798,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_failed), str(exc))
+                if on_step is not None:
+                    idle(on_step, False)
+                else:
+                    idle(guard(self._on_tool_failed), str(exc))
             except Exception as exc:  # noqa: BLE001 - tool handlers touch the host
                 acted = time.monotonic()
                 self._log_action(
@@ -2808,36 +2814,69 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                     ms=int((acted - started) * 1000),
                     timings=self._cmd_timings(acted),
                 )
-                idle(guard(self._on_tool_failed), str(exc))
+                if on_step is not None:
+                    idle(on_step, False)
+                else:
+                    idle(guard(self._on_tool_failed), str(exc))
 
         threading.Thread(target=worker, name="run-tool", daemon=True).start()
 
-    def _start_routine(self, steps: tuple[str, ...]) -> None:
+    def _start_routine(self, steps: tuple[str, ...], scheduled: str = "") -> None:
         """Queue a routine's steps and run the first through the normal router."""
+        self._note_scheduled_end("stopped")  # a routine still running makes way for this one
+        self._routine_scheduled = scheduled
         self._routine_queue = list(steps)
+        self._routine_failed = []
         self._routine_active = True
+        self._routine_run += 1
         self._run_routine_step()
 
     def _run_routine_step(self) -> None:
-        """Run the next queued step, or say Done when the queue is empty."""
-        if not self._routine_queue:
-            self._routine_active = False
-            self._say_notice("Done.")
-            return
-        step = self._routine_queue.pop(0)
-        call = intents.route(step)
-        if call is not None:
-            self._run_tool(call, step)
+        """Run the next step Voxa can route, or say how it went when none is left."""
+        run = self._routine_run
+        token = self.assistant.token() if self.assistant.is_active else None
+        while self._routine_queue:
+            step = self._routine_queue.pop(0)
+            call = intents.route(step)
+            if call is not None:
+                self._run_tool(call, step, on_step=partial(self._on_routine_step, run, token, step))
+                return
+            self._routine_failed.append(step)
+        self._routine_active = False
+        self._note_scheduled_end("failed" if self._routine_failed else "done")
+        if self._routine_failed:
+            self._say_notice(
+                f"I finished the routine, but these steps did not work: {', '.join(self._routine_failed)}."
+            )
         else:
-            # A step Voxa cannot route: skip it and continue with the next.
-            self._run_routine_step()
+            self._say_notice("Done.")
+
+    def _cancel_routine(self) -> None:
+        """Forget the steps that are left; the one that is running ends on its own, unheard."""
+        self._routine_run += 1
+        self._routine_queue = []
+        self._routine_active = False
+        self._note_scheduled_end("stopped")
+
+    def _note_scheduled_end(self, state: str) -> None:
+        if self._routine_scheduled:
+            self.routine_runs.finished(self._routine_scheduled, state)
+            self._routine_scheduled = ""
+
+    def _on_routine_step(self, run: int, token: int | None, step: str, ok: bool) -> bool:
+        """One step ended, well or badly: go on with the next. Its own answer is not spoken."""
+        if self._closing or run != self._routine_run:
+            return False
+        if token is not None and not self.assistant.accepts(token):
+            # Voxa went offline: the rest of the routine must not wake up with a later command.
+            self._cancel_routine()
+            return False
+        if not ok:
+            self._routine_failed.append(step)
+        self._run_routine_step()
+        return False
 
     def _on_tool_finished(self, result) -> bool:
-        if self._routine_active:
-            # A routine step just finished: run the next one, or say Done when the
-            # queue is empty. The per-step speech is suppressed; only "Done." speaks.
-            self._run_routine_step()
-            return False
         if self._last_tool_started.startswith("interpreter_"):
             # Interpreter mode just turned on, off or flipped: the microphone has to
             # listen in the session's current language from the next breath.
@@ -4099,7 +4138,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         if parse_list(prompt):
             self._log_action(prompt, "routine", detail="list")
-            self._say_notice(list_reply(self.routine_store.all()))
+            self._say_notice(list_reply(self.routine_store.all(), self.routine_runs.notes()))
             return
         deleted = parse_delete(prompt)
         if deleted is not None:

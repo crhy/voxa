@@ -6,7 +6,7 @@ command string that goes through the normal router/planner, so anything Voxa can
 step. ``parse_create`` turns the spoken phrasings ("when I say <phrase>, <step> and <step>"
 and "create a routine called <name> that <step> and <step>") into a routine; ``match`` finds
 a routine from a phrase or its name. ``parse_schedule`` and ``parse_unschedule`` set and clear
-its schedule ("put the movie time routine on thursday at 4pm"), and ``due`` returns the routines
+its schedule ("put the movie time routine on thursday at 4pm"), and ``RoutineRuns`` picks the routine
 whose weekday and time say now; the window runs those through the same path a spoken trigger
 uses, so the steps run in order and are logged like any other command.
 """
@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from voxa.agent.actionlog import default_path as action_default_path
@@ -29,7 +30,7 @@ from voxa.agent.planner import COMMAND_VERBS
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Routine", "RoutineStore", "create_reply", "default_path", "delete_reply", "list_reply", "parse_create", "parse_delete", "parse_list", "parse_schedule", "parse_unschedule", "schedule_reply", "schedule_text", "unschedule_reply"]
+__all__ = ["Due", "Routine", "RoutineRuns", "RoutineStore", "create_reply", "default_path", "delete_reply", "list_reply", "missed_reply", "parse_create", "parse_delete", "parse_list", "parse_schedule", "parse_unschedule", "schedule_reply", "schedule_text", "uncertain_reply", "unschedule_reply"]
 
 
 def default_path() -> Path:
@@ -195,14 +196,41 @@ def create_reply(name: str, steps: list[str]) -> str:
     return f"Okay. When you say \u201c{name}\u201c I'll {joined}."
 
 
-def list_reply(items: list) -> str:
+def list_reply(items: list, notes: dict[str, str] | None = None) -> str:
     """The spoken reply to "list my routines"; each item is a Routine or a plain name.
 
-    A routine on a schedule says so: "movie time \u2014 every friday 17:00".
+    A routine on a schedule says so: "movie time \u2014 every friday 17:00". ``notes`` adds what
+    went wrong last time, by routine name.
     """
     if not items:
         return "No routines yet."
-    return "Routines: " + ", ".join(_spoken_item(item) for item in items)
+    return "Routines: " + ", ".join(_spoken_item(item) + (notes or {}).get(_name(item), "") for item in items)
+
+
+def _name(item) -> str:
+    return getattr(item, "name", None) or str(item)
+
+
+def _spoken_names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def missed_reply(missed: list[Due]) -> str:
+    """What to say about routines whose time passed while Voxa was off or the computer slept."""
+    if len(missed) == 1:
+        routine = missed[0].routine
+        when = schedule_text(routine).removeprefix("every ")
+        return (
+            f"The {routine.name} routine was due on {when}, but I was off or the computer was asleep. "
+            f"Say \u201c{routine.name}\u201d to run it now."
+        )
+    names = _spoken_names([due.routine.name for due in missed])
+    return f"I was off or the computer was asleep when these routines were due: {names}. Say a name to run it now."
+
+
+def uncertain_reply(names: list[str]) -> str:
+    """What to say after a restart in the middle of a scheduled routine."""
+    return f"I was cut off while running {_spoken_names(names)}, so some steps may not have run."
 
 
 def _spoken_item(item) -> str:
@@ -260,17 +288,142 @@ def _read_at(value: object) -> tuple[int, int] | None:
 _DUE_WINDOW_MINUTES = 1  # the window's clock ticks every 5 s; a minute of drift still counts
 
 
-def _at_is_due(at: tuple[int, int] | None, now: datetime) -> bool:
-    """True when the scheduled minute has arrived (within a minute of drift), or no time was given."""
-    if at is None:
-        return True
-    scheduled = at[0] * 60 + at[1]
-    return 0 <= (now.hour * 60 + now.minute) - scheduled <= _DUE_WINDOW_MINUTES
-
-
 def delete_reply(name: str, ok: bool) -> str:
     """The spoken reply to "delete the <name> routine"."""
     return f"Deleted the {name} routine." if ok else f"There is no {name} routine."
+
+
+def _replace_json(path: Path, data: object) -> None:
+    """Write the whole file beside the old one, then swap: a crash or full disk leaves the old one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_name(path.name + ".tmp")
+    try:
+        with temp_path.open("w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp_path, path)
+    except OSError:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
+@dataclass(frozen=True, slots=True)
+class Due:
+    """One routine at one intended moment: "2026-12-25 17:00", or "2026-12-25" for any time that day."""
+
+    routine: Routine
+    occurrence: str
+
+
+def _last_occurrence(routine: Routine, now: datetime) -> datetime:
+    """The latest moment, not after now, at which this routine was meant to run."""
+    day: date = now.date() - timedelta(days=(now.weekday() - (routine.weekday or 0)) % 7)
+    moment = datetime.combine(day, time(*(routine.at or (0, 0))))
+    return moment if moment <= now else moment - timedelta(days=7)
+
+
+class RoutineRuns:
+    """What the clock already started, kept in routine-runs.json (#194).
+
+    Each scheduled moment is claimed on disk before its first step, so a restart inside the same
+    minute, or on the same day for a routine without a time, cannot run it twice. A moment that
+    passed while Voxa was off is reported once and never replayed by itself.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._waiting: set[Due] = set()  # due while another routine was running: started when that one ends
+        self._runs: dict[str, dict[str, str]] = {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        if isinstance(data, dict):
+            for name, entry in data.items():
+                if isinstance(entry, dict):
+                    self._runs[name] = {str(key): str(value) for key, value in entry.items()}
+
+    def _save(self) -> None:
+        try:
+            _replace_json(self.path, self._runs)
+        except OSError as exc:
+            log.warning("could not write the routine runs: %s", exc)  # still remembered until a restart
+
+    def cut_off(self) -> list[str]:
+        """Routines that were in the middle of a run when Voxa last ended; each is named once."""
+        names = [name for name, entry in self._runs.items() if entry.get("state") == "running"]
+        for name in names:
+            self._runs[name]["state"] = "cut off"
+        if names:
+            self._save()
+        return names
+
+    def check(self, routines: list[Routine], now: datetime, busy: bool) -> tuple[Due | None, list[Due]]:
+        """(the routine to start now, the ones that were missed); both are claimed before returning."""
+        scheduled = [routine for routine in routines if routine.weekday is not None]
+        changed = self._forget_old_schedules(scheduled, now)
+        ready: list[Due] = []
+        missed: list[Due] = []
+        for routine in scheduled:
+            entry = self._runs[routine.name]
+            moment = _last_occurrence(routine, now)
+            due = Due(routine, moment.strftime("%Y-%m-%d %H:%M" if routine.at else "%Y-%m-%d"))
+            claimed = entry.get("occurrence", "")
+            if claimed >= due.occurrence and claimed <= f"{now + timedelta(days=1):%Y-%m-%d %H:%M}":
+                continue  # done already; a claim from the far future is a clock that was wrong
+            if routine.at is None:
+                in_time = moment.date() == now.date()
+            else:
+                in_time = now - moment < timedelta(minutes=_DUE_WINDOW_MINUTES + 1)
+            if in_time or due in self._waiting:
+                ready.append(due)
+            elif moment.isoformat() > entry["since"]:
+                missed.append(due)
+                self._runs[routine.name] = entry | {"occurrence": due.occurrence, "state": "missed"}
+                changed = True
+        start = None
+        if busy:
+            self._waiting.update(ready)
+        elif ready:
+            start = min(ready, key=lambda due: (due.occurrence, due.routine.name))
+            self._waiting.update(ready)
+            self._waiting.discard(start)
+            name = start.routine.name
+            self._runs[name] = self._runs[name] | {"occurrence": start.occurrence, "state": "running"}
+            changed = True
+        if changed:
+            self._save()
+        return start, missed
+
+    def _forget_old_schedules(self, scheduled: list[Routine], now: datetime) -> bool:
+        before = {name: entry.get("schedule") for name, entry in self._runs.items()}
+        wanted = {routine.name: schedule_text(routine) for routine in scheduled}
+        if before == wanted and all("since" in entry for entry in self._runs.values()):
+            return False
+        for name in set(before) - set(wanted):
+            del self._runs[name]
+        for name, schedule in wanted.items():
+            if before.get(name) != schedule or "since" not in self._runs[name]:
+                self._runs[name] = {"schedule": schedule, "since": now.isoformat(timespec="seconds")}
+        self._waiting = {due for due in self._waiting if wanted.get(due.routine.name) == schedule_text(due.routine)}
+        return True
+
+    def finished(self, name: str, state: str) -> None:
+        """How the scheduled run ended: "done", "failed" or "stopped"."""
+        if name in self._runs:
+            self._runs[name]["state"] = state
+            self._save()
+
+    def notes(self) -> dict[str, str]:
+        """For the spoken list: what went wrong the last time, by routine name."""
+        words = {
+            "missed": " (missed last time)",
+            "cut off": " (cut off last time)",
+            "failed": " (some steps failed last time)",
+            "stopped": " (stopped last time)",
+        }
+        return {name: words[entry["state"]] for name, entry in self._runs.items() if entry.get("state") in words}
 
 
 class RoutineStore:
@@ -318,9 +471,7 @@ class RoutineStore:
             for r in self._items.values()
         ]
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("w", encoding="utf-8") as handle:
-                json.dump(data, handle, ensure_ascii=False)
+            _replace_json(self.path, data)
         except OSError as exc:
             log.warning("could not write routines: %s", exc)
 
@@ -380,21 +531,6 @@ class RoutineStore:
             self._items[name] = replace(routine, weekday=None, at=None)
             self._save()
             return True
-
-    def due(self, now: datetime) -> list[Routine]:
-        """Routines whose schedule says now: the weekday matches and the time has come.
-
-        A routine with no schedule is never due, and a weekday with no time is due all day. Unlike
-        reminders these stay in the store, so the routine runs again next week; the window remembers
-        what it already fired so the 5-second clock does not run it a dozen times in one minute.
-        """
-        with self._lock:
-            ready = [
-                routine
-                for routine in self._items.values()
-                if routine.weekday is not None and routine.weekday == now.weekday() and _at_is_due(routine.at, now)
-            ]
-        return sorted(ready, key=lambda routine: (routine.at if routine.at is not None else (0, 0), routine.name))
 
     def match(self, text: str) -> Routine | None:
         """The routine whose name or phrase the text says, optionally after run/start/do."""

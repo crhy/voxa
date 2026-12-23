@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+from datetime import datetime
 
 import pytest
 
@@ -23,6 +24,7 @@ from voxa.agent.actionlog import ActionLog  # noqa: E402
 from voxa.agent.policy import RiskLevel  # noqa: E402
 from voxa.agent.registry import Tool, ToolRegistry  # noqa: E402
 from voxa.agent.result import ToolResult  # noqa: E402
+from voxa.agent.routines import Routine  # noqa: E402
 from voxa.agent.tools import typing as typing_mod  # noqa: E402
 from voxa.agent.tools import windows as windows_mod  # noqa: E402
 from voxa.apps import DesktopApp  # noqa: E402
@@ -625,7 +627,7 @@ def test_a_normal_model_answer_passes_through_unchanged(window, monkeypatch) -> 
 
 
 def test_reminders_tick_delivers_due_items_as_toasts(window, monkeypatch) -> None:
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     from voxa.agent.reminders import Reminder
 
@@ -652,6 +654,122 @@ def test_a_two_step_routine_runs_both_steps_in_order(window) -> None:
     assert registry.calls == [("open_site", {"name": "gmail"}), ("play_music", {"query": "music"})]
     records = window.action_log.read()
     assert any(r["route"] == "routine" for r in records)
+
+
+class FailingRegistry(FakeRegistry):
+    """Runs every tool, except that one of them raises."""
+
+    def __init__(self, broken: str) -> None:
+        super().__init__("It is noon.")
+        self.broken = broken
+
+    def call(self, name: str, args: dict[str, str]) -> ToolResult:
+        result = super().call(name, args)
+        if name == self.broken:
+            raise RuntimeError("no such thing")
+        return result
+
+
+def _spoken_notices(window, monkeypatch) -> list[str]:
+    said: list[str] = []
+    monkeypatch.setattr(window, "_say_notice", said.append)
+    return said
+
+
+def test_a_failing_step_does_not_stop_the_routine_and_is_named(window, monkeypatch) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    window.tools = registry = FailingRegistry("open_site")
+    window._start_routine(("open gmail", "blorp the zindle", "play music"))
+    assert _settle(window, lambda: not window._routine_active)
+    assert [name for name, _args in registry.calls] == ["open_site", "play_music"]
+    assert said == ["I finished the routine, but these steps did not work: open gmail, blorp the zindle."]
+
+
+def test_a_routine_that_works_just_says_done(window, monkeypatch) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    window.tools = FakeRegistry()
+    window._start_routine(("open gmail", "play music"))
+    assert _settle(window, lambda: not window._routine_active)
+    assert said == ["Done."]
+
+
+def test_a_command_during_a_routine_still_gets_its_own_answer(window, monkeypatch) -> None:
+    _spoken_notices(window, monkeypatch)
+    release = threading.Event()
+
+    class Slow(FakeRegistry):
+        def call(self, name: str, args: dict[str, str]) -> ToolResult:
+            if name == "open_site":
+                release.wait(5)
+            return super().call(name, args)
+
+    window.tools = registry = Slow("It is noon.")
+    answers: list[str] = []
+    real = window._on_tool_finished
+    monkeypatch.setattr(window, "_on_tool_finished", lambda result: (answers.append(result.speech), real(result))[1])
+    window._start_routine(("open gmail", "play music"))
+    window.ask_ai("volume up")
+    assert _settle(window, lambda: answers == ["It is noon."])
+    assert "play_music" not in [name for name, _args in registry.calls]
+    release.set()
+    assert _settle(window, lambda: not window._routine_active)
+    assert registry.calls[-1][0] == "play_music"
+
+
+@pytest.mark.parametrize("kind", ["cancel", "stop"])
+def test_stop_ends_the_routine(window, monkeypatch, kind) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    release = threading.Event()
+
+    class Slow(FakeRegistry):
+        def call(self, name: str, args: dict[str, str]) -> ToolResult:
+            release.wait(5)
+            return super().call(name, args)
+
+    window.tools = registry = Slow()
+    window._start_routine(("open gmail", "play music"))
+    window._on_conversation_exit(kind)
+    assert not window._routine_active
+    release.set()
+    assert _settle(window, lambda: len(registry.calls) == 1)
+    assert not _settle(window, lambda: len(registry.calls) > 1, 0.3)
+    assert said == []
+
+
+def test_the_clock_starts_a_routine_once_and_records_the_end(window, monkeypatch) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    now = datetime(2026, 11, 13, 17, 0)
+    window.routine_store.add(
+        Routine("weekly spending", ("weekly spending",), ("open gmail",), weekday=4, at=(17, 0))
+    )
+    window.tools = registry = FakeRegistry()
+    window._run_due_routines(now)
+    window._run_due_routines(now)
+    assert _settle(window, lambda: not window._routine_active)
+    window._run_due_routines(now)
+    assert len(registry.calls) == 1
+    assert said == ["Done."]
+    assert window.routine_runs.cut_off() == []
+
+
+def test_going_offline_ends_the_routine(window, monkeypatch) -> None:
+    said = _spoken_notices(window, monkeypatch)
+    release = threading.Event()
+
+    class Slow(FakeRegistry):
+        def call(self, name: str, args: dict[str, str]) -> ToolResult:
+            release.wait(5)
+            return super().call(name, args)
+
+    monkeypatch.setattr(window.assistant.ports, "start_listening", lambda: None)
+    assert window.assistant.activate()
+    window.tools = registry = Slow()
+    window._start_routine(("open gmail", "play music"))
+    window.assistant.go_offline()
+    release.set()
+    assert _settle(window, lambda: not window._routine_active)
+    assert len(registry.calls) == 1
+    assert said == []
 
 
 def _children(widget):
