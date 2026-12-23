@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from . import spellings
 from .agent.intents import is_start_dictation, route
 from .capture import CaptureRing, Frame
-from .dictation import DICTATION_CHUNK_SECONDS, TRAILING_PAD_SECONDS, segment_stream
+from .dictation import AUDIO_QUEUE_CHUNKS, DICTATION_CHUNK_SECONDS, TRAILING_PAD_SECONDS, segment_stream
 from .endpoint import (
     EndpointPolicy,
     SmartTurn,
@@ -536,7 +536,7 @@ class ConversationController:
         # Optional hook: (model name, audio seconds, processing seconds) after every
         # real prompt transcription, so the UI can watch the true dictation speed.
         self.on_transcribe_timing = on_transcribe_timing
-        self.queue: queue.Queue[tuple[bytes, float] | None] = queue.Queue(maxsize=80)
+        self.queue: queue.Queue[tuple[bytes, float, float] | None] = queue.Queue(maxsize=AUDIO_QUEUE_CHUNKS)
         self.stop_event = threading.Event()
         self.thread: threading.Thread | None = None
         # Issue #173: serialises the worker handle and tracks the prompt-hint thread, so a
@@ -767,15 +767,16 @@ class ConversationController:
         return frame
 
     def _enqueue(self, pcm: bytes, level: float) -> None:
+        item = (pcm, level, time.monotonic())
         try:
-            self.queue.put_nowait((pcm, level))
+            self.queue.put_nowait(item)
         except queue.Full:
             try:
                 self.queue.get_nowait()
             except queue.Empty:
                 pass
             try:
-                self.queue.put_nowait((pcm, level))
+                self.queue.put_nowait(item)
             except queue.Full:
                 pass
 
