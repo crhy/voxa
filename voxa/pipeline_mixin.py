@@ -16,6 +16,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib  # noqa: E402
 
+from . import speechtrace  # noqa: E402
 from .attribution import ECHO  # noqa: E402
 from .onset import power_dbfs  # noqa: E402
 from .pausepolicy import exit_action as paused_exit_action  # noqa: E402
@@ -382,6 +383,8 @@ class VoicePipelineMixin:
         try:
             from .agent.actionlog import default_path
 
+            if not speechtrace.on(getattr(self, "settings", None)):
+                fields = speechtrace.without_words(fields)
             path = default_path().with_name("barge.log")
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists() and path.stat().st_size > 300_000:
@@ -396,7 +399,10 @@ class VoicePipelineMixin:
             pass
 
     def _trace_ignored(self, text: str, segment: bytes = b"") -> None:
-        """Test builds: note speech that had no wake word and keep the last eight clips of it."""
+        """Note speech that had no wake word; keep the last eight clips only while troubleshooting is on (#215)."""
+        if not speechtrace.on(getattr(self, "settings", None)):
+            self._barge_trace("no-wake", heard=text, seconds=len(segment) / 32000.0)
+            return
         try:
             import wave
 

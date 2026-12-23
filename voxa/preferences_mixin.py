@@ -11,7 +11,15 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from . import miclevel, ollama_update, smallbrain, speechfit, voxatest_install, wakelabel  # noqa: E402
+from . import (  # noqa: E402
+    miclevel,
+    ollama_update,
+    smallbrain,
+    speechfit,
+    speechtrace,
+    voxatest_install,
+    wakelabel,
+)
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
@@ -1657,6 +1665,16 @@ class PreferencesMixin:
             download.add_suffix(link)
             download.set_activatable_widget(link)
             help_group.add(download)
+        trouble_group = Adw.PreferencesGroup(title="Troubleshooting")
+        help_page.add(trouble_group)
+        trace_row = Adw.SwitchRow(
+            title="Keep what she hears for one hour",
+            subtitle="Saves the words, and short recordings of speech not meant for her, on this computer. "
+                     "Turns itself off.",
+        )
+        trace_row.set_active(speechtrace.on(self.settings))
+        trace_row.connect("notify::active", self._on_trace_speech_switched)
+        trouble_group.add(trace_row)
         dialog.add(help_page)
 
         dialog.connect(
@@ -1995,6 +2013,10 @@ class PreferencesMixin:
         ui["last_warnings"] = text
         ui["warnings"].set_text(text)
         ui["warnings"].set_visible(bool(text))
+
+    def _on_trace_speech_switched(self, row, _property) -> None:
+        self.settings.trace_speech_until = time.time() + speechtrace.SECONDS if row.get_active() else 0.0
+        self.config_store.save(self.settings)
 
     def _on_mic_gain_changed(self, scale: Gtk.Scale) -> None:
         ui = getattr(self, "_mic_level_ui", None)

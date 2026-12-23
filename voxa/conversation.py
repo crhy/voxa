@@ -63,21 +63,26 @@ def strip_wake_word(text: str, wake_word: str) -> str | None:
     """Return the text after the wake word, or ``None`` when it does not address her.
 
     The utterance must START with the wake word (after an optional polite opener like
-    "hey" or "okay"), and the request is what follows its LAST occurrence: a
-    mid-sentence mention ("…a lot of work on Voxa.") is never an address, and
-    "Voxa can do so many things. Voxa, list them." keeps only the part after the
-    last wake word. The remainder has leading punctuation trimmed; a bare wake word
+    "hey" or "okay"): a mid-sentence mention ("…a lot of work on Voxa.") is never an
+    address. The request is what follows. When a later sentence starts with the wake word
+    again, the request is that one: "Voxa can do so many things. Voxa, list them." The remainder has leading punctuation trimmed; a bare wake word
     gives "". Close misspellings at the start are matched fuzzily as before.
     """
     wake = wake_word.casefold().strip()
     if not wake:
         return None
-    lowered = text.casefold()
-    index = lowered.rfind(wake)
-    if index != -1 and (lowered.startswith(wake)
-                        or _OPENER_PREFIX.sub("", lowered).startswith(wake)):
-        return text[index + len(wake):].strip(" ,.!?—-\t\n")
-    return _fuzzy_strip(text, wake)
+    name = rf"(?:(?:okay|ok|hey)\b[\s,]*)?{re.escape(wake)}"
+    start = re.match(rf"\s*{name}", text, re.IGNORECASE)
+    if start is None:
+        return _fuzzy_strip(text, wake)
+    request = text[start.end():]
+    # A later sentence that starts with her name begins the request anew, and so does her name said twice.
+    # Anywhere else it is part of the request: "search for Voxa reviews", "restart my computer" (#214).
+    for later in list(re.finditer(rf"[.!?]\s+{name}(?!\w)", request, re.IGNORECASE))[-1:]:
+        request = request[later.end():]
+    while again := re.match(rf"[\s,.!?]*{name}(?=\s*(?:[,.!?]|$))", request, re.IGNORECASE):
+        request = request[again.end():]
+    return request.strip(" ,.!?—-\t\n")
 
 
 def _fuzzy_strip(text: str, wake: str) -> str | None:

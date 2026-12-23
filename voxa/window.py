@@ -26,6 +26,7 @@ from . import (  # noqa: E402
     p2p,
     smallbrain,
     speechfit,
+    speechtrace,
     spellings,
     wakelabel,
     welcome,
@@ -45,7 +46,7 @@ from .agent import (  # noqa: E402
     saveflow,
     ui,
 )
-from .agent.actionlog import ActionLog, ActionRecord  # noqa: E402
+from .agent.actionlog import ActionLog, ActionRecord, default_path  # noqa: E402
 from .agent.bigbrain import BigBrain  # noqa: E402
 from .agent.brainreview import ReviewCaseLog, Reviewer  # noqa: E402
 from .agent.host import host_command  # noqa: E402
@@ -669,6 +670,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # survive a restart; a 5-second tick delivers the ones whose time has come.
         self.reminder_store = ReminderStore(self.action_log.path.parent / "reminders.json")
         self._reminders_source = GLib.timeout_add_seconds(5, self._reminders_tick)
+        if not speechtrace.on(self.settings):
+            speechtrace.clean_up(default_path().parent)
         # Routines: one phrase runs several commands, kept in a JSON file next to
         # the action log. A matched routine queues its steps; each runs through the
         # normal router, drained one at a time as the previous step finishes.
@@ -2426,8 +2429,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.conversation.own_speech = self.own_speech
         # An interpreter session already open listens in its current side language.
         self._apply_interpreter_language()
-        # Test builds: what was heard without a wake word goes to barge.log (local only), so a missed
-        # "Voxa, …" can be explained. Remove or make optional before a release.
+        # Speech without a wake word: only its length is noted, unless troubleshooting is on (voxa/speechtrace.py).
         self.conversation.on_ignored = self._trace_ignored
         # Task vdict3 (#188 cause 4, #87): a bare "start dictation" starts dictation with no
         # wake word, logged as its own barge.log event; paused (#136), only the wake word acts.
@@ -2521,7 +2523,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         marks["prompt"] = time.monotonic()
         self._cmd_marks = marks
         heard = self.conversation.last_heard if self.conversation is not None else text
-        # Test builds: every accepted request, as heard and as passed on (see _trace_ignored).
+        # Every accepted request; its words only while troubleshooting is on (see _barge_trace).
         # v11 step 5: turn_ms is endpoint -> request heard (endpoint wait + Whisper base on CPU).
         request_turn_ms = int((marks["prompt"] - marks.get("speech_end", marks["prompt"])) * 1000)
         self._barge_trace("request heard", turn_ms=request_turn_ms,

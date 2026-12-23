@@ -253,6 +253,8 @@ class Settings:
     followup_seconds: float = 10.0
     dictation_hints_given: int = 0
     welcomed: bool = False
+    # Until this moment (Unix time) what she hears may be kept for troubleshooting; see voxa/speechtrace.py.
+    trace_speech_until: float = 0.0
     github_owner: str = ""
     youtube_channel: str = ""
     contacts: dict[str, str] = field(default_factory=dict)
