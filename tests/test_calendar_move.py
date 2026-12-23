@@ -27,8 +27,8 @@ class _NullStore:
     def add(self, reminder) -> None:
         pass
 
-    def remove(self, reminder_id: str) -> None:
-        pass
+    def upcoming(self) -> list:
+        return []
 
 
 def _ids(tmp_path) -> set[str]:
