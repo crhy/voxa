@@ -39,7 +39,7 @@ def test_lock_screen_mate_daemon_stopped():
     assert calls == [
         ["sh", "-c", "command -v mate-screensaver-command"],
         ["sh", "-c", "pgrep -x mate-screensaver"],
-        ["sh", "-c", "mate-screensaver &"],
+        ["sh", "-c", "mate-screensaver >/dev/null 2>&1 &"],
         ["mate-screensaver-command", "--lock"],
     ]
 

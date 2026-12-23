@@ -6,6 +6,7 @@ import re
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -70,6 +71,21 @@ def test_a_shell_that_ended_before_it_came_to_the_command_leaves_it_to_the_old_w
     dead.close()
 
 
+def test_what_a_child_left_behind_says_later_is_not_the_next_answer(shell) -> None:
+    assert run(shell, "sh", "-c", "(sleep 0.2; echo late; echo late >&2) & echo now").stdout == "now\n"
+    time.sleep(0.5)
+    after = run(shell, "sh", "-c", "echo next; echo wrong >&2")
+    assert (after.stdout, after.stderr) == ("next\n", "wrong\n")
+
+
+def test_no_command_leaves_a_child_that_talks_into_the_shell() -> None:
+    """Such a child would speak into the answer of the command after it, and the old way waited until it ended."""
+    for path in Path("voxa").rglob("*.py"):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.search(r"""[^&>]&["']\s*[,\])]""", line) and re.search(r"""["']-c["']""", line):
+                assert re.search(r">\s*/dev/null 2>&1 &", line), f"{path}:{number}"
+
+
 def test_a_second_command_at_the_same_time_goes_the_old_way(shell) -> None:
     slow = threading.Thread(target=run, args=(shell, "sleep", "0.4"))
     slow.start()
@@ -100,12 +116,13 @@ def test_run_uses_it_only_inside_flatpak_and_falls_back(monkeypatch, shell) -> N
     assert asked == [["flatpak-spawn", "--host", "--directory=/", "echo", "a"]]
 
 
-def test_after_reading_ahead_her_first_sentence_waits_for_no_rule(monkeypatch) -> None:
+def test_after_reading_ahead_her_first_sentence_waits_for_no_rule() -> None:
     from voxa.agent import intents
 
+    def waiting() -> set[str]:
+        return {name for name, rule in vars(intents).items() if isinstance(rule, intents._LazyPattern) and rule._compiled is None}
+
     intents.read_ahead()
-    compiled = []
-    real = re._compile
-    monkeypatch.setattr(re, "_compile", lambda pattern, flags: (compiled.append(pattern) if isinstance(pattern, str) and (type(pattern), pattern, int(flags)) not in re._cache else None, real(pattern, flags))[1])
+    before = waiting()
     intents.route_spoken("what a lovely evening it is")
-    assert compiled == []
+    assert waiting() == before

@@ -49,7 +49,7 @@ from .agent import (  # noqa: E402
 from .agent.actionlog import ActionLog, ActionRecord, default_path  # noqa: E402
 from .agent.bigbrain import BigBrain  # noqa: E402
 from .agent.brainreview import ReviewCaseLog, Reviewer  # noqa: E402
-from .agent.host import host_command  # noqa: E402
+from .agent.host import run as run_on_host  # noqa: E402
 from .agent.host import spawn as host_spawn  # noqa: E402
 from .agent.player import active_player  # noqa: E402
 from .agent.player import attach_render_timeline as attach_media_render_timeline  # noqa: E402
@@ -267,7 +267,7 @@ def face_server_command() -> list[str] | None:
     ]
     for path in candidates:
         try:
-            found = subprocess.run(host_command(["test", "-x", path]), check=False, timeout=5).returncode == 0
+            found = run_on_host(["test", "-x", path], timeout=5).returncode == 0
         except (OSError, subprocess.SubprocessError):
             found = False
         if found:
@@ -631,7 +631,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._picker_is_tv = False
         self._media_just_started = False
         self._last_tool_started = ""
-        self._app_cache: list[apps.DesktopApp] | None = None
         # Tools the router can call directly, without ever asking the model.
         self.tools = default_registry()
         windows.ON_LOCK = self._pause_now
@@ -2617,9 +2616,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
         def worker() -> None:
             try:
-                if self._app_cache is None:
-                    self._app_cache = apps.list_apps()
-                app = apps.match_app(app_name, self._app_cache)
+                app = apps.match_app(app_name, apps.list_apps())
                 if app is not None:
                     apps.launch(app)
                 idle(guard(self._on_app_opened), app.name if app else None, app_name)

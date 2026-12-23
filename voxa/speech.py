@@ -581,7 +581,7 @@ def voice_server_command() -> list[str] | None:
     The server picks cuda when a card has room for the voice's measured need (628 MiB peak plus
     headroom) and the CPU otherwise — it never touches Strata's server beyond sharing the machine.
     """
-    from voxa.agent.host import host_command
+    from voxa.agent.host import run
 
     override = os.environ.get("VOXA_VOICE_SERVER_BIN", "").strip()
     home = os.path.expanduser("~")
@@ -590,7 +590,7 @@ def voice_server_command() -> list[str] | None:
     ]
     for path in candidates:
         try:
-            found = subprocess.run(host_command(["test", "-x", path]), check=False, timeout=5).returncode == 0
+            found = run(["test", "-x", path], timeout=5).returncode == 0
         except (OSError, subprocess.SubprocessError):
             found = False
         if found:

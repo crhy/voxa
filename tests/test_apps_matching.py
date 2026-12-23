@@ -125,3 +125,20 @@ def test_fuzzy_match_misheard_app_names():
     assert _media_name("firefox") == "Firefox"
     # No installed app is close enough: say so plainly rather than guessing.
     assert _media_name("off him") is None
+
+
+def test_the_list_is_read_from_the_files_as_they_are_now(tmp_path, monkeypatch) -> None:
+    from voxa.apps import list_apps
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = tmp_path / ".local/share/applications"
+    folder.mkdir(parents=True)
+    (folder / "a zebra: app.desktop").write_bytes(
+        b"[Desktop Entry]\nType=Application\nName=Zebra Painter\nName[de]=Zebramaler\nGenericName = Stripes\nComment=caf\xe9\nExec=zebra-9 %U\n[Desktop Action new]\nName=New Zebra\n")
+    (folder / "hidden.desktop").write_text("[Desktop Entry]\nType=Application\nName=Zebra Settings\nNoDisplay=true\n")
+    (folder / "gone.desktop").symlink_to(tmp_path / "nowhere")
+    found = [app for app in list_apps() if "ebra" in app.name]
+    assert [(app.name, app.path) for app in found] == [("Zebra Painter", str(folder / "a zebra: app.desktop"))]
+    assert {"stripes", "zebra", "painter"} <= set(found[0].aliases)
+    (folder / "later.desktop").write_text("[Desktop Entry]\nType=Application\nName=Zebra Later\n")
+    assert "Zebra Later" in [app.name for app in list_apps()]

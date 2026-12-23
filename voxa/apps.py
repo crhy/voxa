@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from .agent.host import run as run_on_host
 from .simulation import actions_simulated
 
 log = logging.getLogger(__name__)
@@ -22,14 +23,10 @@ _OPEN_VERB = re.compile(
 )
 _SKIP_IDS = {"io.github.crhy.voxa.desktop"}
 
-_LIST_SCRIPT = r'''
-for d in "$HOME/.local/share/applications" "$HOME/.local/share/flatpak/exports/share/applications" \
-         /var/lib/flatpak/exports/share/applications /usr/local/share/applications /usr/share/applications; do
-  for f in "$d"/*.desktop; do
-    [ -f "$f" ] && { echo "@@@$f"; cat "$f"; }
-  done
-done
-'''
+# One grep for all files and only the lines that are used: a "cat" for each of 100 files took 120 ms, this takes 4 (#226).
+_LIST_SCRIPT = r'''exec grep -asZHE '^(\[|(Type|Name|GenericName|NoDisplay|Hidden|Keywords|Exec|StartupWMClass) *=)' \
+  "$HOME/.local/share/applications"/*.desktop "$HOME/.local/share/flatpak/exports/share/applications"/*.desktop \
+  /var/lib/flatpak/exports/share/applications/*.desktop /usr/local/share/applications/*.desktop /usr/share/applications/*.desktop'''
 
 
 _SKIP_EXEC = {"flatpak", "env", "sh", "bash", "python", "python3", "gio", "/usr/bin/flatpak"}
@@ -99,15 +96,20 @@ def plausible_app_name(name: str) -> bool:
 
 
 def parse_desktop_dump(dump: str) -> list[DesktopApp]:
+    """The programs in several desktop files, one after the other: "@@@path", then the text of the file."""
+    files = [chunk.partition("\n") for chunk in dump.split("@@@")[1:]]
+    return desktop_apps({path.strip(): body.splitlines() for path, _, body in files})
+
+
+def desktop_apps(files: dict[str, list[str]]) -> list[DesktopApp]:
+    """The programs that a menu would show; ``files`` holds the lines of each desktop file by its path."""
     apps: dict[str, DesktopApp] = {}
-    for chunk in dump.split("@@@")[1:]:
-        path, _, body = chunk.partition("\n")
-        path = path.strip()
+    for path, lines in files.items():
         if os.path.basename(path) in _SKIP_IDS:
             continue
         entry: dict[str, str] = {}
         in_entry = False
-        for line in body.splitlines():
+        for line in lines:
             if line.startswith("["):
                 in_entry = line.strip() == "[Desktop Entry]"
             elif in_entry and "=" in line:
@@ -261,8 +263,15 @@ def _host(command: list[str]) -> list[str]:
 
 
 def list_apps() -> list[DesktopApp]:
-    result = subprocess.run(_host(["sh", "-c", _LIST_SCRIPT]), capture_output=True, text=True, timeout=15, check=True)
-    return parse_desktop_dump(result.stdout)
+    """The programs that are installed right now."""
+    found = run_on_host(["sh", "-c", _LIST_SCRIPT], timeout=15)
+    if not found.stdout:  # grep's exit code only tells that one of the folders does not exist
+        raise OSError(found.stderr.strip() or "no programs found")
+    files: dict[str, list[str]] = {}
+    for line in found.stdout.splitlines():
+        path, _, text = line.partition("\0")
+        files.setdefault(path, []).append(text)
+    return desktop_apps(files)
 
 
 def launch(app: DesktopApp, files: Sequence[str] = ()) -> bool:

@@ -601,7 +601,7 @@ def lock_screen(args: dict[str, str]) -> ToolResult:
         if name == "mate-screensaver-command":
             daemon = _run(["sh", "-c", "pgrep -x mate-screensaver"], check=False)
             if daemon.returncode != 0:
-                _run(["sh", "-c", "mate-screensaver &"], check=False)
+                _run(["sh", "-c", "mate-screensaver >/dev/null 2>&1 &"], check=False)
         result = _run([name, flag], check=False)
         if result.returncode == 0:
             return ToolResult.success("Locking the screen.")

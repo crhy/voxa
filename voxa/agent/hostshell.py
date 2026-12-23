@@ -64,13 +64,14 @@ class HostShell:
             pipe.close()
 
     def _hand_over(self, proc: subprocess.Popen[bytes], command: list[str], stdin: str | None, timeout: float) -> subprocess.CompletedProcess[str] | None:
-        end = f"end-{uuid.uuid4().hex}"
+        mark = uuid.uuid4().hex
+        begin, end = f"begin-{mark}\n", f"\nend-{mark}"
         # exec: always the program itself, never a word of the shell with the same name.
         feed, no_input = ("", " </dev/null") if stdin is None else (f"printf %s {shlex.quote(stdin)} | ", "")
-        script = f"printf '{end}\\n'\n{feed}( exec {shlex.join(command)} ){no_input}\nprintf '\\n{end} %d\\n' $?\nprintf '\\n{end}\\n' >&2\n"
+        script = f"printf '{begin}'; printf '{begin}' >&2\n{feed}( exec {shlex.join(command)} ){no_input}\nprintf '{end} %d\n' $?\nprintf '{end}\n' >&2\n"
         deadline = time.monotonic() + timeout
         try:
-            out, err = self._talk(proc, script.encode(), end.encode(), deadline)
+            out, err = self._talk(proc, script.encode(), begin.encode(), end.encode(), deadline)
         except TimeoutError:
             self.close()
             raise subprocess.TimeoutExpired(command, timeout) from None
@@ -80,18 +81,18 @@ class HostShell:
         except OSError as exc:
             self.close()
             raise HostGone(f"the shell on the host ended during {command[0]}") from exc
-        output, _, code = out.partition(end.encode() + b"\n")[2].rpartition(b"\n" + end.encode() + b" ")
-        return subprocess.CompletedProcess(command, int(code), _text(output), _text(err.rpartition(b"\n" + end.encode())[0]))
+        output, _, code = out.partition(begin.encode())[2].rpartition(end.encode())
+        return subprocess.CompletedProcess(command, int(code), _text(output), _text(err.partition(begin.encode())[2].rpartition(end.encode())[0]))
 
     @staticmethod
-    def _talk(proc: subprocess.Popen[bytes], script: bytes, end: bytes, deadline: float) -> tuple[bytes, bytes]:
+    def _talk(proc: subprocess.Popen[bytes], script: bytes, begin: bytes, end: bytes, deadline: float) -> tuple[bytes, bytes]:
         """Write the script and read both answers up to their last line, whichever is ready first.
 
-        The script first prints ``end`` alone: without that line the shell never came to the command.
+        The script first prints ``begin``. Without that line the shell never came to the command, and what stands
+        before it was said by a child that an earlier command left behind.
         """
         out, err = proc.stdout.fileno(), proc.stderr.fileno()
         got = {out: bytearray(), err: bytearray()}
-        last = {out: b"\n" + end + b" ", err: b"\n" + end + b"\n"}
         waiting = memoryview(script)
         os.set_blocking(proc.stdin.fileno(), False)
         with selectors.DefaultSelector() as ready:
@@ -116,11 +117,11 @@ class HostShell:
                     if not piece:
                         ready.unregister(key.fd)
                         if key.fd == out or out not in open_ends:  # all it ever said has been read
-                            raise BrokenPipeError if end + b"\n" in got[out] else _NotStarted
+                            raise BrokenPipeError if begin in got[out] else _NotStarted
                         continue
                     data = got[key.fd]
                     data += piece
-                    if data.endswith(b"\n") and last[key.fd] in data[-(len(end) + 16):]:
+                    if data.endswith(b"\n") and end in data[-(len(end) + 16):]:
                         open_ends.discard(key.fd)
         return bytes(got[out]), bytes(got[err])
 

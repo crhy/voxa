@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Open Firefox" starts about 110 milliseconds sooner: the list of programs is read in 6 milliseconds instead of 120. A program that you installed a moment ago is found without starting Voxa again (#226).
 - In the Flatpak, every program that Voxa calls on the desktop answers about 8 milliseconds sooner: one connection stays open, instead of a new one each time. "Add milk to my list" needs five. Her command rules are also ready before your first sentence (#226).
 - About 200 everyday ways to ask work without the planner: "It's way too loud in here", "We're out of milk", "Do I need an umbrella?", "Did anyone email me?", "Why is my computer so slow?" (#234).
 - An alarm rings: three soft notes, louder each time, until you say "stop", speak to her or click, for five minutes at most. "I'm awake" gets a good morning, "snooze" rings again later (#240).
