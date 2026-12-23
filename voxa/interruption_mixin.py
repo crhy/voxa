@@ -4,7 +4,7 @@ The first loud sound stops her, before any word is recognised. It can be the use
 
 - The user says something: the rest is dropped, the model stops writing, and she remembers of that answer only
   what was really heard. Earlier answers stay as they are.
-- Nobody says anything: she carries on, from the start of the clause she was cut off in.
+- Nobody says anything, or only "mm-hm" (#229): she carries on, from the start of the clause she was cut off in.
 
 MainWindow inherits this; it uses only MainWindow state.
 """
@@ -19,7 +19,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib  # noqa: E402
 
-from .bargectl import _has_interrupt_words  # noqa: E402
+from .bargectl import _has_interrupt_words, is_acknowledgement  # noqa: E402
 from .conversation import strip_wake_word  # noqa: E402
 from .speakstream import SentenceFeeder  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
@@ -90,6 +90,8 @@ class InterruptionMixin:
     _speaking: SpokenPiece | None = None
     # The answer being spoken while the model still writes it, or the answer being held.
     _early: dict | None = None
+    # She was stopped at a question of her own, so "yeah" is the answer to it.
+    _cut_question = False
 
     def _new_reply_state(self, generation: int) -> dict:
         """The bookkeeping of one answer spoken in pieces."""
@@ -159,6 +161,7 @@ class InterruptionMixin:
             state = self._early = self._new_reply_state(self._query_generation)
             state["finished"], state["answer"] = True, piece.text
         left = []
+        self._cut_question = "?" in " ".join([*state["said"][-1:], piece.text if piece is not None else ""])
         if piece is not None:
             stopped, again = piece.split(seconds, state["rate"])
             state["said"].append(piece.text[:again])
@@ -196,6 +199,7 @@ class InterruptionMixin:
         self._barge_trace("carry-on", pieces=len(state["queue"]))
         state["held"], state["cut_off"] = False, ""
         state["false_stops"] += 1
+        self._cut_question = False
         self.conversation.waiting_for_prompt = False
         if state["finished"] and not any(text.strip() for text in state["queue"]):
             self._early = None
@@ -228,6 +232,9 @@ class InterruptionMixin:
         state = self._early
         if state is None or not state.get("held"):
             return False
+        if is_acknowledgement(heard) and not self._cut_question:
+            self._resume_reply(state)
+            return True
         wake_word = self.settings.wake_word
         if strip_wake_word(heard, wake_word) is None and not _has_interrupt_words(heard, "", wake_word):
             self.conversation.arm_prompt()

@@ -16,8 +16,8 @@ import pytest
 
 from tests.test_vfix8_yield import _window, _yield_outcome
 from voxa import interruption_mixin, pipeline_mixin, window
-from voxa.attribution import USER
-from voxa.bargectl import INTERRUPT, BargeOutcome
+from voxa.attribution import USER, SourceEvidence
+from voxa.bargectl import HOLD, INTERRUPT, BargeInController, BargeOutcome, is_acknowledgement
 from voxa.controller import AssistantController, ControllerPorts
 from voxa.conversation import ConversationController, ConversationHistory
 from voxa.interruption_mixin import HESITATION_SECONDS, RESUME_AFTER_SECONDS, SpokenPiece
@@ -400,3 +400,59 @@ def test_where_she_stopped_and_where_she_picks_up_again(text, words, seconds, he
     piece.note_words([(word, start, 0.2) for word, start in words])
     stopped, start = piece.split(seconds, 220)
     assert (text[:stopped], text[start:]) == (heard, again)
+
+
+# --- "yeah", "mm-hm": somebody is listening (#229) -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("heard", ["Yeah.", "Okay.", "Mm-hm.", "Uh-huh", "Mhm.", "I see.", "Right, right.", "Oh, okay, I see.",
+                                   "Sure.", "That makes sense.", "Genau.", "Sí, sí.", "D'accord.", "なるほど。", "嗯。"])
+def test_showing_that_you_listen_is_not_an_interruption(talk, heard) -> None:
+    assert is_acknowledgement(heard)
+    _interrupt_in_the_second_sentence(talk)  # its first sound still stops her for a moment
+    talk.hears(heard)
+    assert talk.speech.said[2:] == ["and it is 330 metres tall with its antennas."]
+    assert talk.asked == []
+
+
+@pytest.mark.parametrize("heard", ["Yeah, but why?", "Okay stop.", "No.", "Wait.", "Stop.", "Thanks.", "Really?", "Yes or no?",
+                                   "Right side", "Okay Voxa, what time is it?", "What?", ""])
+def test_anything_more_than_that_still_is(heard) -> None:
+    assert not is_acknowledgement(heard)
+
+
+@pytest.mark.parametrize("stopped_by", ["first sound", "words"])
+def test_after_her_own_question_yes_is_the_answer(talk, stopped_by) -> None:
+    talk.write("The film starts at eight. Shall I book two seats for you and Sam? ")
+    if stopped_by == "words":
+        talk._apply_barge_decision(BargeOutcome(action=INTERRUPT, generation=0, heard="Yes.", raw="Yes.", source=USER))
+    else:
+        talk._apply_barge_decision(_yield_outcome())
+    talk.hears("Yes.")
+    assert talk.asked == ["Yes."]
+
+
+@pytest.mark.parametrize(("saying", "heard", "stops"), [
+    ("The Eiffel Tower is in Paris.", "Yeah.", False),
+    ("The Eiffel Tower is in Paris.", "Mm-hm.", False),
+    ("The Eiffel Tower is in Paris.", "Yeah, but why?", True),
+    ("Shall I book two seats?", "Yeah.", True),
+])
+def test_the_word_check_lets_her_go_on_too(saying, heard, stops) -> None:
+    now = [0.0]
+    control = BargeInController(clock=lambda: now[0], listen_ms=100.0)
+    control.note_turn(saying)
+    control.reply_started(saying)
+    # Measured: a voice that her own playback does not explain.
+    user = SourceEvidence(reference_active=True, speaking=True, joint_suspect=True, vad_prob=0.95,
+                          echo_explained_db=0.5, residual_db=-20.0, residual_margin_db=15.0)
+    decided = []
+    for tick in range(200):
+        now[0] += 0.02
+        outcome = control.observe(0.02 if tick < 100 else 0.9, speaking=True, muted=True,
+                                  candidate=lambda: (heard, heard), evidence=user)
+        if outcome.action in (HOLD, INTERRUPT):
+            decided.append((outcome.action, outcome.reason))
+    assert decided
+    assert (decided[0][0] == INTERRUPT) is stops
+    assert stops or set(decided) == {(HOLD, "backchannel")}

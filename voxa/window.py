@@ -2534,6 +2534,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self.conversation.consume_request()
         if self._only_a_sound(heard):
             return False
+        answers_her, self._cut_question = self._cut_question, False
         if self.assistant.is_paused:
             allowed, rest, why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
                                               self._paused_source())
@@ -2556,7 +2557,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if call is not None:
                 self._run_tool(call, cmd)
             return False
-        if hearing.should_drop_noise(heard, self._follow_up_token is not None):
+        if hearing.should_drop_noise(heard, answers_her or self._follow_up_token is not None):
             self._set_status("Ready")
             return False
         if is_pause_request(heard, media_playing=active_player() is not None):

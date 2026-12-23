@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Yeah", "okay", "I see" or "mm-hm" while Voxa talks no longer cuts her off. Right after she asks you something, it is your answer (#229).
 - When you interrupt Voxa she really stops: the rest of her old answer never comes back, and she no longer starts it again from the beginning. If it was only a cough or a door, she carries on from where she was (#227).
 - Interrupting her no longer wipes an earlier answer from her memory. She remembers all earlier answers, and of the interrupted one the part you heard (#228).
 - When you talk over her, the words you say before she stops are kept. She used to hear only what came after, so "No, the other one" became "other one" (#231).

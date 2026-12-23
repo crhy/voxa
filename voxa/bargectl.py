@@ -188,6 +188,23 @@ _FILLER_TRANSCRIPT = {
 }
 
 
+# What people say to show that they are listening, in the languages she speaks most. "Thanks", "no" and "really?"
+# are not here: they ask her to stop, or to say something else.
+_ACKNOWLEDGEMENT = re.compile(
+    r"(?:(?:yeah|yea|yep|yup|yes|ok|okay|right|sure|cool|nice|great|wow|true|exactly|absolutely|alright|all right"
+    r"|good|got it|i see|i know|of course|makes sense|that makes sense|interesting|ah|aha|oh|mhm|mhmm|mmhm|mmhmm|mm|mmm"
+    r"|hm|hmm|mm hm|mm hmm|uh huh"
+    r"|ja|genau|klar|achso|stimmt|si|sí|vale|claro|ajá|ya|oui|ouais|d accord|bien sûr|certo|va bene|sim|tá|tá bom|isso"
+    r"|tak|jasne|no tak|да|ага|угу|ясно|понятно|ναι|εντάξει|evet|tamam"
+    r"|はい|うん|うんうん|ええ|そう|そうですね|なるほど|へえ|嗯|嗯嗯|对|對|是的|好|好的|네|응|그래|맞아)(?:\s+|$)){1,4}"
+)
+
+
+def is_acknowledgement(text: str) -> bool:
+    """True when all that was said is "yeah", "mm-hm", "okay, I see": somebody listening, not interrupting (#229)."""
+    return _ACKNOWLEDGEMENT.fullmatch(" ".join(re.findall(r"[^\W_]+", text.casefold()))) is not None
+
+
 def _has_interrupt_words(heard: str, raw: str, wake_word: str = "voxa") -> bool:
     """Does the transcript hold a real word to interrupt Voxa with?
 
@@ -818,6 +835,13 @@ class BargeInController:
             self.gate.reset()
             self._clear_candidate()
             return BargeOutcome(HOLD, reason="no-words", heard=heard, raw=raw, level=level01,
+                                source=decision.source, confidence=decision.confidence,
+                                degraded=decision.degraded, joint_suspect=joint)
+        if is_acknowledgement(heard) and "?" not in self.speaking_text:
+            # "Yeah", "mm-hm": the user is listening. After her own question it is the answer, and she stops.
+            self.gate.reset()
+            self._clear_candidate()
+            return BargeOutcome(HOLD, reason="backchannel", heard=heard, raw=raw, level=level01,
                                 source=decision.source, confidence=decision.confidence,
                                 degraded=decision.degraded, joint_suspect=joint)
         self.gate.reset()
