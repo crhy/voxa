@@ -29,10 +29,9 @@ def _patch(monkeypatch, windows, runs, active_id="42"):
     )
 
 
-def test_minimize_named():
+def test_minimize_named(monkeypatch):
     runs: list[list[str]] = []
     windows = [Window("0x1", "pluma.Pluma", "Notes - Pluma")]
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, windows, runs)
     result = minimize_app({"name": "pluma"})
     assert runs == [["xdotool", "windowminimize", "0x1"]]
@@ -40,9 +39,8 @@ def test_minimize_named():
     assert result.speech == "Minimized pluma."
 
 
-def test_minimize_active_window():
+def test_minimize_active_window(monkeypatch):
     runs: list[list[str]] = []
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, [], runs)
     result = minimize_app({"name": ""})
     assert runs == [["xdotool", "getactivewindow"], ["xdotool", "windowminimize", "42"]]
@@ -50,9 +48,8 @@ def test_minimize_active_window():
     assert result.speech == "Minimized."
 
 
-def test_minimize_not_open():
+def test_minimize_not_open(monkeypatch):
     runs: list[list[str]] = []
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, [], runs)
     result = minimize_app({"name": "ghost"})
     assert runs == []
@@ -60,10 +57,9 @@ def test_minimize_not_open():
     assert result.speech == "ghost does not seem to be open."
 
 
-def test_maximize_named():
+def test_maximize_named(monkeypatch):
     runs: list[list[str]] = []
     windows = [Window("0x2", "gimp.Gimp", "Gimp")]
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, windows, runs)
     result = maximize_app({"name": "gimp"})
     assert runs == [["wmctrl", "-i", "-r", "0x2", "-b", "add,maximized_vert,maximized_horz"]]
@@ -71,10 +67,9 @@ def test_maximize_named():
     assert result.speech == "Maximized gimp."
 
 
-def test_restore_named():
+def test_restore_named(monkeypatch):
     runs: list[list[str]] = []
     windows = [Window("0x3", "pluma.Pluma", "Notes")]
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, windows, runs)
     result = restore_app({"name": "pluma"})
     assert runs == [
@@ -85,9 +80,8 @@ def test_restore_named():
     assert result.speech == "Restored pluma."
 
 
-def test_minimize_all():
+def test_minimize_all(monkeypatch):
     runs: list[list[str]] = []
-    monkeypatch = pytest.MonkeyPatch()
     _patch(monkeypatch, [], runs)
     result = minimize_all({})
     assert runs == []

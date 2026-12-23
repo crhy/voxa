@@ -197,9 +197,10 @@ def _echo_path_is_free_between_tests():
             anc.release_aec_owner(owner)
 
 
-# Every attribute MainWindow wires on a tool module when it is built.
+# Every attribute MainWindow wires on a tool module when it is built, and those that tests assign to directly.
 _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT", "ON_CHARACTER")),
+    ("voxa.agent.tools.windows", ("ON_LOCK", "QUIT", "ON_CHARACTER", "_run")),
+    ("voxa.agent.tools.appstore", ("ui", "spawn", "search", "_run", "_sleep", "_clock")),
     ("voxa.agent.tools.textedit", ("ask_model", "read_clipboard", "write_clipboard")),
     ("voxa.agent.tools.browser", ("ask_model",)),
     ("voxa.agent.tools.media", ("get_my_channel", "set_my_channel")),
@@ -244,6 +245,17 @@ def _window_hooks_are_restored():
     yield
     for module, attr, value in reversed(saved):
         setattr(module, attr, value)
+
+
+@pytest.fixture(autouse=True)
+def _hearing_threads_end():
+    """A test window is destroyed without the normal closing, so its hearing thread would run until the last test."""
+    import threading
+
+    yield
+    for thread in threading.enumerate():
+        if thread.name == "voxa-hearing" and (drain := getattr(thread, "_target", None)) is not None:
+            drain.__self__.stop(join=False)
 
 
 def make_test_application(application_id: str):

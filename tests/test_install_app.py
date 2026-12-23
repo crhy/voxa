@@ -5,6 +5,7 @@ import json
 
 from voxa.agent.appstore import choose, clean_query, parse_hits, spoken_choice, valid_app_id
 from voxa.agent.intents import route
+from voxa.agent.tools import appstore as _loaded  # noqa: F401  before conftest notes which functions to put back
 
 
 def test_clean_query():

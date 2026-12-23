@@ -106,7 +106,7 @@ def _load_application_with_fake_gi(monkeypatch):
     try:
         return importlib.import_module("voxa.application")
     finally:
-        monkeypatch.delitem(sys.modules, "voxa.application", raising=False)
+        sys.modules.pop("voxa.application", None)  # not monkeypatch.delitem: that would bring this copy back afterwards
 
 
 def test_the_scripted_listening_actions_drive_the_window(monkeypatch):
