@@ -720,12 +720,26 @@ class BargeInController:
         started = self.clock()
         heard, raw = (candidate() if candidate is not None else ("", ""))
         # A spoken OFFLINE command is a kill switch even over Voxa's reply, and short
-        # phrases such as "go offline" otherwise read as her own audio.
-        if detect_addressed_exit_phrase(heard, wake_word) == "goodbye":
+        # phrases such as "go offline" otherwise read as her own audio. An addressed
+        # "stop"/"cancel" is too (task f630): the wake word is the only guard against her
+        # own echo, so the command interrupts before the audio attribution is consulted -
+        # waiting for it let her keep talking over an explicit, wake-worded stop.
+        addressed_exit = detect_addressed_exit_phrase(heard, wake_word)
+        if addressed_exit == "goodbye":
             self._trace("offline-interrupt", heard=heard, raw=raw)
             self.gate.reset()
             self._clear_candidate()
             return BargeOutcome(OFFLINE, heard=heard, raw=raw, level=level01)
+        if addressed_exit in ("stop", "cancel"):
+            self._trace("addressed-stop", kind=addressed_exit, heard=heard, raw=raw)
+            self.gate.reset()
+            self._clear_candidate()
+            self.speaking_since = 0.0
+            if self.turn_started_at > 0.0 and self.turn_ended_at <= 0.0:
+                # Her playback stops now; its echo is still in the microphone for the tail.
+                self.turn_ended_at = self.clock()
+            return BargeOutcome(INTERRUPT, heard=heard, raw=raw, level=level01,
+                                reason="addressed-stop")
         # Issue #72, task v11d item 2: a Whisper hallucination on the echo path's residual
         # ("Thanks for watching.", "subscribe", ...) is not a second source. A real user turn
         # with VAD speech is never dropped here (and with the delay PARKED unproven, VAD alone
