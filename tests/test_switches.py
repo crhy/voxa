@@ -104,8 +104,11 @@ def test_notifications_are_do_not_disturb_the_other_way_round(computer) -> None:
 
 def test_a_program_that_is_missing_is_a_failure_and_not_a_promise(computer) -> None:
     _ran, says = computer
-    says["powerprofilesctl"] = ("not found", 127)
-    assert turn("power saving", "on") == (False, "I couldn't turn power saving on.")
+    says["sh -c if command -v powerprofilesctl"] = ("missing\n", 0)
+    assert turn("power saving", "on") == (False, "This computer has no power saving switch that I can use.")
+    says["nmcli radio"] = ("not found", 127)
+    says["nmcli -t"] = ("enabled:enabled\n", 0)
+    assert turn("wifi", "off") == (False, "I couldn't turn Wi-Fi off.")
     says["sh -c xset"] = ("SERVER DOES NOT HAVE EXTENSION FOR DPMS OPTION", 0)
     assert turn("screen", "off") == (False, "This screen can't be turned off from here.")
     says["nmcli networking connectivity"] = ("none\n", 0)

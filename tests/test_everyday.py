@@ -22,7 +22,7 @@ from voxa.agent.tools import default_registry
     ("What's going on in the world today?", "local_news"), ("Read me the news", "local_news"),
     ("Do I have anything on tomorrow?", "calendar_day"), ("Did anyone email me?", "mail_summary"),
     ("Is my battery okay?", "battery_level"), ("Why is my computer so slow?", "top_cpu"), ("Am I running out of space?", "disk_space"),
-    ("My eyes hurt, the screen is so bright", "change_theme"), ("I'm hungry, where's the closest pizza place?", "find_nearby"),
+    ("My eyes hurt, the screen is so bright", "screen_brightness"), ("I'm hungry, where's the closest pizza place?", "find_nearby"),
     ("Could you maybe put some music on please?", "play_music"), ("There are too many windows open", "minimize_all"),
 ])
 def test_an_everyday_way_to_ask(said, tool) -> None:

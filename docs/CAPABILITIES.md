@@ -112,6 +112,7 @@ adaptive noise cancellation.
 | “Pause the music” / “resume” / “next” | Player control | ✅ |
 | “Volume up” / “volume down” / “mute” / “unmute” | Computer volume | 🧪 |
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
+| “Dim the screen” / “make the screen a bit brighter” / “set the brightness to 50 percent” / “my eyes hurt” | The light of a laptop's screen; on a computer without one, the picture itself | 🧪 |
 | “Speak slower” / “you're talking too fast” / “speak normally” | Her voice gets slower, faster or normal, from that answer on | 🧪 |
 | “Say that again slower” | Repeats her last answer, more slowly | 🧪 |
 | “Turn on Bluetooth” / “turn off the Wi-Fi” / “is the internet working?” | Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen and power saving, if this computer has them | 🧪 |

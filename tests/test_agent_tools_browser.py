@@ -427,6 +427,7 @@ def test_registry_lists_all_tools():
             "say_again",
             "say_in_language",
             "say_text",
+            "screen_brightness",
             "scroll",
             "search_file_contents",
             "search_site",

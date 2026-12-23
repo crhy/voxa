@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Dim the screen", "Make the screen a bit brighter", "Set the brightness to 50 percent" and "My eyes hurt" change the light of a laptop's screen, without a password and without an extra program. A computer without such a light dims the picture itself. "Dim the lights" works again (#249).
 - "Speak slower", "You're talking too fast", "Slow down a little", "Speak faster" and "Speak normally" change her voice, from that very answer on. "Speak louder" and "Lower your voice" work too (#245).
 - "Say that again" repeats the answer that you just heard. After a longer answer she repeated an older sentence. "Say that again slower" works as well (#246).
 - "Write that down", "Remember that" and "Type that" mean what you just told her, or otherwise her last answer. She wrote the words "that down" (#247).

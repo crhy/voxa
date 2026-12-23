@@ -1856,6 +1856,7 @@ ROUTED_TOOLS = frozenset(
         "undo_file_action",
         "hidden_files",
         "computer_switch",
+        "screen_brightness",
         "speaking_speed",
         "say_again",
         "use_that",
@@ -3527,7 +3528,7 @@ def _route_command(text: str) -> ToolCall | None:
     home_on = _HOME_TURN_ON.fullmatch(s)
     home_off = _HOME_TURN_OFF.fullmatch(s)
     home_suffix = _HOME_TURN_SUFFIX.fullmatch(s)
-    asked = plain_request(s) if home_on or home_off or home_suffix or _HOME_STATUS.fullmatch(s) else None
+    asked = plain_request(s) if home_on or home_off or home_suffix or any(rule.fullmatch(s) for rule in (_HOME_STATUS, _HOME_DIM, _HOME_SET)) else None
     if isinstance(asked, tuple):  # a part of the computer, not a lamp of that name (#241)
         return ToolCall(*asked)
     if asked is not None and (other := _route_command(asked)) is not None:

@@ -105,11 +105,22 @@ def _screen(on: bool | None) -> bool:
     return on is not False
 
 
+# Without powerprofilesctl the firmware may offer the same choice itself, if this user may write it.
+_PROFILE = r"""if command -v powerprofilesctl >/dev/null; then
+  if [ "$1" = ask ]; then exec powerprofilesctl get; else exec powerprofilesctl set "$1"; fi
+fi
+cd /sys/firmware/acpi 2>/dev/null && [ -r platform_profile ] || { echo missing; exit; }
+if [ "$1" = ask ]; then exec cat platform_profile; fi
+[ -w platform_profile ] || { echo missing; exit; }
+[ "$1" = power-saver ] && set -- low-power
+echo "$1" > platform_profile"""
+
+
 def _power_saving(on: bool | None) -> bool:
-    if on is None:
-        return _run(["powerprofilesctl", "get"]).strip() == "power-saver"
-    _run(["powerprofilesctl", "set", "power-saver" if on else "balanced"])
-    return on
+    said = _run(["sh", "-c", _PROFILE, "sh", "ask" if on is None else "power-saver" if on else "balanced"]).strip()
+    if said == "missing":
+        raise _Missing("This computer has no power saving switch that I can use.")
+    return said in {"power-saver", "low-power"} if on is None else on
 
 
 _SWITCHES = {

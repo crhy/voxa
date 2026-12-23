@@ -230,7 +230,7 @@ _OPENS_NOTHING = frozenset({
     "battery_level", "calculate", "calendar_add", "calendar_day", "cancel_reminder", "cancel_timer", "change_theme", "computer_switch",
     "disk_space", "expense_add", "home_colour", "home_cover", "home_lock", "home_scene", "home_set", "home_toggle", "home_turn", "list_add",
     "list_done", "list_read", "list_remove", "local_news", "local_weather", "media_control", "remember_fact", "set_noise_cancellation",
-    "say_again", "set_reminder", "set_timer", "speaking_speed", "system_volume", "take_note", "tell_date", "tell_time", "timer_add", "timer_left", "world_time",
+    "say_again", "screen_brightness", "set_reminder", "set_timer", "speaking_speed", "system_volume", "take_note", "tell_date", "tell_time", "timer_add", "timer_left", "world_time",
 })
 
 

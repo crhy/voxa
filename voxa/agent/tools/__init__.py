@@ -7,6 +7,7 @@ from voxa.agent.tools.applications import application_tools
 from voxa.agent.tools.appstore import appstore_tools
 from voxa.agent.tools.bills import bills_tools
 from voxa.agent.tools.briefing import briefing_tools
+from voxa.agent.tools.brightness import brightness_tools
 from voxa.agent.tools.browser import browser_tools
 from voxa.agent.tools.calc import calc_tools
 from voxa.agent.tools.calendar_local import calendar_local_tools
@@ -168,6 +169,7 @@ def default_registry() -> ToolRegistry:
         *file_manage_tools(),
         *hidden_files_tools(),
         *switch_tools(),
+        *brightness_tools(),
         *talking_tools(),
         *system_tools(),
         *sysupdate_tools(),

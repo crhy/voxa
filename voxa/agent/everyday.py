@@ -49,9 +49,22 @@ def _switch(names: str) -> tuple[str, str, str, str]:
     )
 
 
+_MUCH = r"(?P<m>(?:just )?a (?:bit|little|tad|little bit)|much|a lot|way|far)"
+_SCREEN = r"(?:(?:the|my|this) )?(?:(?:computer|laptop|pc)(?:'s)? )?(?:screen|display|monitor)"
+_BRIGHTNESS = rf"(?:(?:the|my) )?(?:(?:screen|display|monitor|laptop|computer)(?:'s)? )?brightness(?: of {_SCREEN})?"
+
+
+def _light(brighter: str, up: str, more: str, too: str) -> str:
+    """"Dim the screen", "make it a bit brighter" with the word screen in it, "turn the brightness up", "the screen is too dark" (#249)."""
+    return (
+        rf"(?:{more}) (?:{_SCREEN}|{_BRIGHTNESS})(?: {_MUCH})?|(?:make|turn) {_SCREEN} (?:{_MUCH} )?(?:{brighter})(?: {_MUCH})?"
+        rf"|(?:turn|bring|put) (?:{up} {_BRIGHTNESS}|{_BRIGHTNESS} {up})(?: {_MUCH})?|brightness {up}(?: {_MUCH})?|{_SCREEN} is (?:{_MUCH} |so |really |very )*(?:too |so )(?:{too})(?: for me)?"
+    )
+
+
 def _pace(how: str, also: str, too: str) -> str:
     """"Speak a bit slower", "slow down a little", "you're talking way too fast"."""
-    much = r"(?P<m>(?:just )?a (?:bit|little|tad|little bit)|much|a lot|way|far)"
+    much = _MUCH
     return (
         rf"(?:(?:speak|talk|go|read)(?: to me)? )?(?:{much} )?(?:{how})(?: {much})?(?: from now on)?|(?:{also})(?: {much})?"
         rf"|(?:you|(?:you're|you are|you were|that's|that was|it's)(?: talking| speaking| going| reading)?)(?: talk| speak| go| read)? (?:{much} )?too (?:{too})(?: for me)?|not so (?:{too})"
@@ -79,6 +92,16 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"(?:turn|switch) (?:on (?:the |some |my )?music|(?:the |my )?music (?:back )?on)", "play some music"),
     (r"(?:turn|switch) (?:on (?:the )?focus mode|(?:the )?focus mode on)|(?:enable|activate|start) focus mode", ("focus_start", {"duration": "", "what": ""})),
     (r"(?:turn|switch) (?:off (?:the )?focus mode|(?:the )?focus mode off)|(?:disable|deactivate|end|stop) focus mode", "stop the focus session"),
+    # -- the light of the screen (#249)
+    (_light(r"dimmer|darker|less bright", "down", r"dim|lower|reduce|decrease|darken", r"bright") + r"|my eyes hurt", ("screen_brightness", {"action": "down", "how_much": "{m}"})),
+    (_light(r"brighter|lighter|less dark|less dim", "up", r"brighten|brighten up|raise|increase|boost", r"dark|dim") + rf"|i (?:can't|cannot|can hardly|can barely) see (?:anything|much|a thing) on {_SCREEN}",
+     ("screen_brightness", {"action": "up", "how_much": "{m}"})),
+    (rf"(?:(?:set|turn|put|change|bring|dim|brighten|make|lower|raise|reduce|increase) )?(?:{_SCREEN}|{_BRIGHTNESS}) (?:up |down )?(?:(?:to|at) )?(?P<p>\d{{1,3}})(?: ?percent| ?%)(?: brightness)?"
+     rf"|(?:set|turn|put|change|bring|lower|raise) {_BRIGHTNESS} (?:up |down )?(?:to|at) (?P<p>\d{{1,3}})", ("screen_brightness", {"action": "set", "percent": "{p}"})),
+    *((rf"(?:{words}) {_BRIGHTNESS}|(?:(?:set|turn|put|change|bring|dim|brighten) )?(?:{_SCREEN}|{_BRIGHTNESS}) (?:up |down )?(?:to|at) (?:the )?(?:{words})(?: brightness)?|(?:turn|put|bring|set) (?:{_SCREEN}|{_BRIGHTNESS}) {all_the_way}",
+       ("screen_brightness", {"action": "set", "percent": percent}))
+      for words, all_the_way, percent in ((r"full|max|maximum|highest", "all the way up", "100"), (r"half|halfway", "halfway(?: up| down)?", "50"), (r"min|minimum|lowest", "all the way down", "0"))),
+    (rf"how bright is {_SCREEN}|(?:what(?:'s| is)|tell me) {_BRIGHTNESS}(?: level| set to| at)?", ("screen_brightness", {"action": "ask"})),
     # -- how she speaks (#245)
     (_pace(r"slower|more slowly|slowly|less quickly", r"slow down", r"fast|quick|quickly"), ("speaking_speed", {"change": "slower", "how_much": "{m}"})),
     (_pace(r"faster|more quickly|quicker", r"speed up", r"slow|slowly"), ("speaking_speed", {"change": "faster", "how_much": "{m}"})),
@@ -158,7 +181,7 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"lock (?:up )?(?:my|the|this) (?:computer|laptop|pc)|lock (?:it|everything) up", "lock the screen"),
     (r"(?:i need|take|get|make|grab|give me) (?:me )?an? (?:photo|picture|image|snapshot|screen ?grab) of (?:my|the|this) (?:screen|desktop)|screenshot(?: this)?", "take a screenshot"),
     (r"shut (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal) down|shut down (?:the |my )?(?P<q>browser|firefox|chrome|editor|terminal)", "close {q}"),
-    (r"(?:my eyes hurt|(?:the|this|my) screen is (?:way |so |too |really |much too )*bright|(?:turn on|switch on|use|enable|i want|switch to|go to|give me) (?:the )?dark (?:mode|theme)|dark (?:mode|theme)(?: on)?|(?:turn|switch) (?:the )?dark (?:mode|theme) on"
+    (r"(?:(?:turn on|switch on|use|enable|i want|switch to|go to|give me) (?:the )?dark (?:mode|theme)|dark (?:mode|theme)(?: on)?|(?:turn|switch) (?:the )?dark (?:mode|theme) on"
      r"|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)|my (?:screen|desktop)) (?:to )?dark(?:er)?|i want it easier on my eyes)", "switch to the dark theme"),
     (r"(?:turn on|switch on|use|enable|switch to|go to) (?:the )?light (?:mode|theme)|(?:turn|switch) (?:off (?:the )?dark (?:mode|theme)|(?:the )?dark (?:mode|theme) off)|(?:make|switch|turn) (?:it|everything|the (?:screen|desktop)) (?:to )?light", "switch to the light theme"),
     (r"(?:turn|switch) on (?:the )?noise cancell?(?:ation|ing)", "turn noise cancellation on"),
@@ -171,7 +194,8 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"(?:tidy|clean|fix) up (?:the text|what|the words|the sentence|the paragraph) i(?:'ve| have)? (?:selected|highlighted|marked)|(?:tidy|clean) up (?:the|my) (?:selected|highlighted) text", "clean up the selection"),
     # -- home
     (r"it(?:'s| is) (?:too |so |really |very |getting )*dark in (?:the |my )?(?P<q>(?!here\b)[\w ]{3,20})", "turn on the {q} lights"),
-    (r"(?:the |my )?(?P<q>[\w ]{3,20}?) lights? (?:is|are) (?:way |much |a bit |far )*too bright|dim (?:the |my )?(?P<q>[\w ]{3,20}?) lights?(?: a (?:bit|little))?", "set the {q} lights to 30 percent"),
+    (r"(?:the |my )?(?P<q>(?!the |my )[\w ]{3,20}?) lights? (?:is|are) (?:way |much |a bit |far )*too bright|dim (?:the |my )?(?P<q>(?!the |my )[\w ]{3,20}?) lights?(?: a (?:bit|little))?", "set the {q} lights to 30 percent"),
+    (r"dim (?:the |my |all the )?lights?(?: a (?:bit|little))?|(?:the |my )?lights? (?:is|are) (?:way |much |a bit |far )*too bright", "set the lights to 30 percent"),
     (r"(?:switch|turn) (?:the |my )?(?P<q>(?!the |my )[\w ]{3,25}? (?:light|lights|lamp|fan)) (?P<s>on|off)", "turn {s} the {q}"),
     # -- the world
     (r"what(?:'s| is) the time (?:over |right now )?in (?P<q>[\w .-]+)|what time (?:is it|do they have) (?:over |right now )?in (?P<q>[\w .-]+?)", "what time is it in {q}"),
