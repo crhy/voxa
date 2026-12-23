@@ -5,7 +5,6 @@ import html
 import logging
 import re
 import socket
-import subprocess
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -182,12 +181,7 @@ def _host_run(command: list[str]) -> tuple[int, str]:
     if voxa.simulation.actions_simulated():
         return (0, "")
     try:
-        completed = subprocess.run(  # noqa: S603 - argv is fixed, host-wrapped queries
-            host.host_command(command),
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
+        completed = host.run(command, timeout=5)
     except OSError:
         return (1, "")
     return (completed.returncode, completed.stdout)

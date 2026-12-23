@@ -15,7 +15,7 @@ def argv(monkeypatch) -> list[list[str]]:
         calls.append(list(command))
         return None
 
-    monkeypatch.setattr(typing_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(typing_mod, "run_on_host", fake_run)
     # The build machines have no xdotool; these tests are about the commands Voxa would send.
     monkeypatch.setattr(typing_mod.shutil, "which", lambda name: f"/usr/bin/{name}")
     return calls

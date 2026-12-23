@@ -152,7 +152,7 @@ class FakeSubprocess:
 
 def test_gdbus_bus_reads_the_value_gdbus_prints(monkeypatch):
     fake = FakeSubprocess("(<true>,)\n")
-    monkeypatch.setattr("voxa.agent.a11y_scope.subprocess", fake)
+    monkeypatch.setattr("voxa.agent.host.subprocess", fake)
     bus = GdbusBus()
     assert bus.is_enabled() is True
     assert fake.argv[0][:2] == ["gdbus", "call"]
@@ -167,7 +167,7 @@ def test_gdbus_bus_reads_the_value_gdbus_prints(monkeypatch):
 
 def test_gdbus_bus_says_no_when_the_bus_refuses(monkeypatch):
     fake = FakeSubprocess("Error executing rpc: object org.a11y.Bus not found\n")
-    monkeypatch.setattr("voxa.agent.a11y_scope.subprocess", fake)
+    monkeypatch.setattr("voxa.agent.host.subprocess", fake)
     bus = GdbusBus()
     assert bus.is_enabled() is False
     assert bus.set_enabled(True) is False
@@ -175,7 +175,7 @@ def test_gdbus_bus_says_no_when_the_bus_refuses(monkeypatch):
 
 def test_gdbus_bus_runs_nothing_while_actions_are_simulated(monkeypatch):
     fake = FakeSubprocess("(<false>,)\n")
-    monkeypatch.setattr("voxa.agent.a11y_scope.subprocess", fake)
+    monkeypatch.setattr("voxa.agent.host.subprocess", fake)
     monkeypatch.setattr("voxa.simulation.actions_simulated", lambda: True)
     bus = GdbusBus()
     assert bus.is_enabled() is False

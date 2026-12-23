@@ -12,7 +12,8 @@ import time
 from typing import Any
 from urllib import parse
 
-from .host import host_command, spawn
+from .host import run as run_on_host
+from .host import spawn
 from .ytdlp import Media
 
 Gst: Any = None  # Initialized lazily so importing this module needs no GStreamer or PyGObject.
@@ -47,7 +48,7 @@ def mpris_bus_names(prefix: str) -> list[str]:
         "org.freedesktop.DBus.ListNames",
     ]
     try:
-        proc = subprocess.run(host_command(argv), capture_output=True, text=True, check=False, timeout=5)
+        proc = run_on_host(argv, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return []
     base = f"org.mpris.MediaPlayer2.{prefix}"
@@ -121,7 +122,7 @@ class MprisPlayer:
 
     def _run(self, argv: list[str]) -> str:
         try:
-            proc = subprocess.run(host_command(argv), capture_output=True, text=True, check=False, timeout=5)
+            proc = run_on_host(argv, timeout=5)
         except (OSError, subprocess.SubprocessError):
             return ""
         return proc.stdout
@@ -156,7 +157,7 @@ class MprisPlayer:
 
     def _run_ok(self, argv: list[str]) -> bool:
         try:
-            proc = subprocess.run(host_command(argv), capture_output=True, text=True, check=False, timeout=5)
+            proc = run_on_host(argv, timeout=5)
         except (OSError, subprocess.SubprocessError):
             return False
         return proc.returncode == 0
@@ -411,13 +412,7 @@ def _installed(app_id: str, binary: str) -> bool:
         return True
     found = False
     try:
-        proc = subprocess.run(
-            host_command(["sh", "-c", f"command -v {binary} >/dev/null 2>&1 || flatpak info {app_id} >/dev/null 2>&1"]),
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=8,
-        )
+        proc = run_on_host(["sh", "-c", f"command -v {binary} >/dev/null 2>&1 || flatpak info {app_id} >/dev/null 2>&1"], timeout=8)
         found = proc.returncode == 0
     except (OSError, subprocess.SubprocessError):
         found = shutil.which(binary) is not None

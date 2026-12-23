@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from voxa import apps, simulation
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -205,13 +205,7 @@ def _run(command: list[str], check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        capture_output=True,
-        text=True,
-        timeout=5,
-        check=check,
-    )
+    return run_on_host(command, timeout=5, check=check)
 
 
 _GENERIC_BROWSER = {"browser", "web browser", "internet browser", "your browser", "voxa's browser", "voxa browser"}

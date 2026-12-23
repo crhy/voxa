@@ -6,6 +6,7 @@ import shlex
 import subprocess
 
 import voxa.simulation
+from voxa.agent.hostshell import HostShell
 
 log = logging.getLogger("voxa.agent.host")
 
@@ -20,6 +21,23 @@ def host_command(command: list[str]) -> list[str]:
     if IN_FLATPAK:
         return ["flatpak-spawn", "--host", "--directory=/", *command]
     return list(command)
+
+
+_shell = HostShell()
+
+
+def run(command: list[str], *, stdin: str | None = None, timeout: float = 6, check: bool = False) -> subprocess.CompletedProcess[str]:
+    """Run a program on the host, wait for it and read what it printed.
+
+    Inside Flatpak one shell on the host stays open for this: a new way out for every program cost 10 ms (#226).
+    """
+    done = _shell.run(command, stdin, timeout) if IN_FLATPAK else None
+    if done is None:
+        done = subprocess.run(  # noqa: S603 - argv is built by Voxa's own tools
+            host_command(command), input=stdin, capture_output=True, text=True, timeout=timeout, check=False)
+    if check and done.returncode != 0:
+        raise subprocess.CalledProcessError(done.returncode, command, done.stdout, done.stderr)
+    return done
 
 
 def spawn(command: list[str]) -> bool:

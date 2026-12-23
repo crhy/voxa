@@ -5,7 +5,7 @@ import os
 import subprocess
 
 from voxa import simulation
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -27,14 +27,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=10,
-        check=check,
-    )
+    return run_on_host(command, stdin=stdin, timeout=10, check=check)
 
 
 def screenshot_name(stamp: str) -> str:

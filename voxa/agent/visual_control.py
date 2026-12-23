@@ -24,6 +24,7 @@ from typing import Protocol
 
 from voxa import simulation
 from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 
 log = logging.getLogger("voxa.agent.visual_control")
 
@@ -207,17 +208,11 @@ def capture_screen() -> str:
     handle, path = tempfile.mkstemp(prefix="voxa-screen-", suffix=".png")
     os.close(handle)
     for program, template in GRABBERS:
-        probe = subprocess.run(
-            host_command(["sh", "-c", 'command -v "$1"', "sh", program]),
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        probe = run_on_host(["sh", "-c", 'command -v "$1"', "sh", program], timeout=5)
         if probe.returncode != 0:
             continue
         command = [part.replace("{path}", path) for part in template]
-        subprocess.run(host_command(command), capture_output=True, timeout=10, check=False)
+        run_on_host(command, timeout=10)
         try:
             if os.path.getsize(path) > 0:
                 return path
@@ -235,13 +230,7 @@ def ocr_words(path: str) -> list[Word]:
     if not path or simulation.actions_simulated():
         return []
     try:
-        proc = subprocess.run(
-            host_command(["tesseract", path, "-", "tsv"]),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
+        proc = run_on_host(["tesseract", path, "-", "tsv"], timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []
     return parse_words(proc.stdout or "")

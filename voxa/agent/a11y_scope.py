@@ -18,7 +18,7 @@ import subprocess
 from typing import Protocol
 
 from voxa import simulation
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 
 log = logging.getLogger("voxa.agent.a11y_scope")
 
@@ -61,7 +61,7 @@ class GdbusBus:
             log.info("simulated action: would run %s", argv)
             return True, ""
         try:
-            proc = subprocess.run(host_command(argv), capture_output=True, text=True, timeout=5, check=False)
+            proc = run_on_host(argv, timeout=5)
         except (OSError, subprocess.SubprocessError):
             return False, ""
         output = proc.stdout or ""

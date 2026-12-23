@@ -839,6 +839,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._live_client: LiveFaceClient | None = None
         GLib.timeout_add(250, self._sync_listening_caption)
         GLib.timeout_add(500, self._sync_window_focus)
+        GLib.timeout_add_seconds(2, lambda: threading.Thread(target=intents.read_ahead, name="rules", daemon=True).start())
         # High is offered only when the face server answers; the check runs off the GTK thread.
         self._refresh_live_available()
         toolbar.add_top_bar(build_header(menu, self.shell.character_picker))

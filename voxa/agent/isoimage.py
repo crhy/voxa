@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from voxa.agent.filematch import STANDARD_NAMES, folder_key, resolve_folder
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -267,15 +267,7 @@ def free_bytes(path: str | Path) -> int | None:
     even when actions are simulated.
     """
     try:
-        result = subprocess.run(
-            host_command(
-                ["sh", "-c", f"df --output=avail -B1 {shlex.quote(str(path))} | tail -n 1"]
-            ),
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=True,
-        )
+        result = run_on_host(["sh", "-c", f"df --output=avail -B1 {shlex.quote(str(path))} | tail -n 1"], timeout=10, check=True)
         return int(result.stdout.strip())
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
@@ -299,13 +291,7 @@ def folder_path(spoken: str) -> str:
         return home
     reported = ""
     try:
-        reported = subprocess.run(
-            host_command(["xdg-user-dir", key]),
-            capture_output=True,
-            text=True,
-            timeout=6,
-            check=False,
-        ).stdout.strip()
+        reported = run_on_host(["xdg-user-dir", key]).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         reported = ""
     return resolve_folder(key, home, reported)

@@ -3,11 +3,11 @@ from __future__ import annotations
 import logging
 import re
 import shutil
-import subprocess
 from collections.abc import Callable
 
 import voxa.simulation
-from voxa.agent.host import IN_FLATPAK, host_command
+from voxa.agent.host import IN_FLATPAK
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -101,11 +101,7 @@ def type_text(text: str) -> None:
     if voxa.simulation.actions_simulated():
         log.info("simulated action: would type %r", text)
         return
-    subprocess.run(
-        host_command(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text]),
-        timeout=_type_timeout(len(text)),
-        check=True,
-    )
+    run_on_host(["xdotool", "type", "--clearmodifiers", "--delay", "12", "--", text], timeout=_type_timeout(len(text)), check=True)
 
 
 def erase(count: int) -> None:
@@ -115,11 +111,7 @@ def erase(count: int) -> None:
     if voxa.simulation.actions_simulated():
         log.info("simulated action: would erase %d characters", count)
         return
-    subprocess.run(
-        host_command(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"]),
-        timeout=30,
-        check=True,
-    )
+    run_on_host(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"], timeout=30, check=True)
 
 
 class PasteError(RuntimeError):
@@ -161,11 +153,7 @@ def press_keys(combo: str) -> None:
         return
     if not _KEY_COMBO.fullmatch(combo):
         raise ValueError(f"invalid key combo: {combo}")
-    subprocess.run(
-        host_command(["xdotool", "key", "--clearmodifiers", combo]),
-        timeout=30,
-        check=True,
-    )
+    run_on_host(["xdotool", "key", "--clearmodifiers", combo], timeout=30, check=True)
 
 
 def _type_text_handler(args: dict[str, str]) -> ToolResult:

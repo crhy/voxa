@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from voxa import simulation
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -86,7 +86,7 @@ def _host_read(path) -> str:
     if simulation.actions_simulated():
         return ""
     try:
-        done = subprocess.run(host_command(["cat", str(path)]), capture_output=True, text=True, timeout=5, check=False)
+        done = run_on_host(["cat", str(path)], timeout=5)
     except (OSError, subprocess.SubprocessError):
         return ""
     return done.stdout if done.returncode == 0 else ""
@@ -97,7 +97,7 @@ def _run(command: list[str]) -> bool:
         log.info("simulated action: would run %s", command)
         return True
     try:
-        done = subprocess.run(host_command(command), capture_output=True, text=True, timeout=5, check=False)
+        done = run_on_host(command, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return False
     return done.returncode == 0
@@ -195,13 +195,7 @@ def _mouse_position() -> tuple[int, int] | None:
     if simulation.actions_simulated():
         return None
     try:
-        done = subprocess.run(
-            host_command(["xdotool", "getmouselocation", "--shell"]),
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
+        done = run_on_host(["xdotool", "getmouselocation", "--shell"], timeout=5)
     except (OSError, subprocess.SubprocessError):
         return None
     return mouse_position_from_output(done.stdout) if done.returncode == 0 else None
@@ -253,9 +247,7 @@ def start_spin(direction: str = "left") -> ToolResult:
         return ToolResult.success("Already spinning. Say stop to finish.")
     keys = bindings()
     try:
-        listing = subprocess.run(
-            host_command(["wmctrl", "-d"]), capture_output=True, text=True, timeout=5, check=False
-        ).stdout
+        listing = run_on_host(["wmctrl", "-d"], timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         listing = ""
     _spin_stop.clear()

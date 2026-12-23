@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In the Flatpak, every program that Voxa calls on the desktop answers about 8 milliseconds sooner: one connection stays open, instead of a new one each time. "Add milk to my list" needs five. Her command rules are also ready before your first sentence (#226).
 - About 200 everyday ways to ask work without the planner: "It's way too loud in here", "We're out of milk", "Do I need an umbrella?", "Did anyone email me?", "Why is my computer so slow?" (#234).
 - An alarm rings: three soft notes, louder each time, until you say "stop", speak to her or click, for five minutes at most. "I'm awake" gets a good morning, "snooze" rings again later (#240).
 - "Set an alarm for seven", "Wake me up at half past six" and "Remind me tonight to call mum" work. Reminders understand number words, "half past", noon, midnight, parts of the day, weekdays and dates, and she says the day when it is not today (#239).

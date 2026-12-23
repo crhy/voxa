@@ -18,6 +18,7 @@ from voxa import simulation
 from voxa.agent import meeting_notes
 from voxa.agent.filematch import best_match
 from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.meeting_notes import FILE_NAME, _count_word, _day_phrase
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
@@ -69,14 +70,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=6,
-        check=check,
-    )
+    return run_on_host(command, stdin=stdin, check=check)
 
 
 def _run_bytes(command: list[str], timeout: float = 120) -> subprocess.CompletedProcess:

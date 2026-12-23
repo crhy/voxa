@@ -20,7 +20,7 @@ from voxa import simulation
 from voxa.agent import mailread
 from voxa.agent.expenses import add, category_for
 from voxa.agent.filematch import best_match
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.receipts import parse_receipt, receipt_date, receipt_what, spoken_receipt
 from voxa.agent.receiptsmail import RECEIPT_TAG, file_receipts, spoken_filed, spoken_none
@@ -56,14 +56,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command[:2])
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=OCR_TIMEOUT_SECONDS,
-        check=check,
-    )
+    return run_on_host(command, stdin=stdin, timeout=OCR_TIMEOUT_SECONDS, check=check)
 
 
 def _ocr_available() -> bool:

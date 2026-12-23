@@ -7,7 +7,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.convert import command, output_path, spoken_done, target_extension
 from voxa.agent.filematch import best_match
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -20,14 +20,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True, timeo
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=check,
-    )
+    return run_on_host(command, stdin=stdin, timeout=timeout, check=check)
 
 
 def _locate(name: str, folder: str) -> str | None:

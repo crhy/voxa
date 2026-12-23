@@ -8,7 +8,8 @@ import urllib.request
 
 from voxa import simulation
 from voxa.agent import ui
-from voxa.agent.host import host_command, spawn
+from voxa.agent.host import run as run_on_host
+from voxa.agent.host import spawn
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -48,13 +49,7 @@ def _run(command: list[str], timeout: float, check: bool = False) -> subprocess.
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return subprocess.run(
-        host_command(command),
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=check,
-    )
+    return run_on_host(command, timeout=timeout, check=check)
 
 
 def _read_versions() -> tuple[str, str]:

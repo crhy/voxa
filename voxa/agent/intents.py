@@ -3722,6 +3722,11 @@ def _route_command(text: str) -> ToolCall | None:
     return None
 
 
+def read_ahead() -> None:
+    """Compile every rule while nobody waits: the first sentence took 150 ms on the window's thread, the next one 4 (#226)."""
+    route_spoken("hello there how was your day")
+
+
 def route_spoken(text: str) -> tuple[ToolCall | None, str]:
     """route(), forgiving of someone else talking in the room.
 

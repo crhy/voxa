@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from voxa import hardware, nvml, simulation
 from voxa.agent import worldtime
-from voxa.agent.host import host_command
+from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
@@ -77,14 +77,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
         else:
             canned = _SIMULATED.get(tuple(command), _SIMULATED.get(tuple(command[:3]), ""))
         return subprocess.CompletedProcess(command, 0, canned, "")
-    return subprocess.run(
-        host_command(command),
-        input=stdin,
-        capture_output=True,
-        text=True,
-        timeout=6,
-        check=check,
-    )
+    return run_on_host(command, stdin=stdin, check=check)
 
 
 def tell_time(args: dict[str, str]) -> ToolResult:
