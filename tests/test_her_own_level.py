@@ -11,7 +11,6 @@ from voxa.pipeline_mixin import VoicePipelineMixin
 from voxa.turngate import LiveTurnDirector
 
 
-
 @pytest.fixture
 def service():
     speech_module._ensure_gstreamer()  # Voxa loads GStreamer when she first speaks
