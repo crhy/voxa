@@ -17,7 +17,7 @@ from .backend import (
     BackendStatus,
     classify_error_text,
 )
-from .ollama import OllamaError, open_url
+from .ollama import OllamaError, hang_up_when, open_url
 
 
 class LlamaCppError(OllamaError):
@@ -163,7 +163,7 @@ class LlamaCppClient:
         chunks: list[str] = []
         stream_error: str | None = None
         try:
-            with open_url(request, timeout=GENERATE_TIMEOUT_SECONDS) as response:
+            with hang_up_when(cancel_event), open_url(request, timeout=GENERATE_TIMEOUT_SECONDS) as response:
                 for raw_line in response:
                     if cancel_event.is_set():
                         break
@@ -206,6 +206,8 @@ class LlamaCppClient:
                 kind = SERVER_ERROR
             raise LlamaCppError(f"llama.cpp server returned HTTP {exc.code}: {detail}", kind=kind) from exc
         except (OSError, http.client.HTTPException, ValueError) as exc:
+            if cancel_event.is_set():
+                return "".join(chunks).strip()  # hung up on purpose
             # OSError covers URLError/TimeoutError/connection resets; the
             # http.client errors surface when the server drops the response
             # status line (RemoteDisconnected) mid-request.

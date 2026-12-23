@@ -5,12 +5,14 @@ import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,9 +41,54 @@ class OllamaError(BackendError):
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
+_this_thread = threading.local()
+
+
+class _Connection(http.client.HTTPConnection):
+    """A connection that ``hang_up_when`` can end from outside."""
+
+    def connect(self) -> None:
+        super().connect()
+        sockets = getattr(_this_thread, "sockets", None)
+        if sockets is not None:
+            sockets.append(self.sock)
+
+
+class _LocalHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_Connection, request)
+
+
 # Local servers must never be reachable through an HTTP proxy: urlopen would
 # happily route a request for 127.0.0.1 to whatever http_proxy is set.
-_local_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+_local_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _LocalHandler())
+
+
+@contextmanager
+def hang_up_when(cancel_event: threading.Event):
+    """End a connection to a local brain, opened inside this block, as soon as ``cancel_event`` is set.
+
+    The brain sends nothing while it reads the question. Looking at the event only when a line arrives let a
+    cancelled question keep the brain busy until its first word, and the next answer had to wait for that.
+    """
+    sockets: list[socket.socket] = []
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(0.05):
+            if cancel_event.is_set() and sockets:
+                for sock in list(sockets):
+                    with suppress(OSError):
+                        sock.shutdown(socket.SHUT_RDWR)
+                return
+
+    _this_thread.sockets = sockets
+    threading.Thread(target=watch, name="voxa-hang-up", daemon=True).start()
+    try:
+        yield
+    finally:
+        done.set()
+        _this_thread.sockets = None
 
 
 def open_url(request: urllib.request.Request, timeout: float):
@@ -713,7 +760,7 @@ class OllamaClient:
                 method="POST",
             )
             try:
-                with open_url(request, timeout=stream_timeout) as response:
+                with hang_up_when(cancel_event), open_url(request, timeout=stream_timeout) as response:
                     for raw_line in response:
                         if cancel_event.is_set():
                             break
@@ -796,18 +843,22 @@ class OllamaClient:
                     kind = DOWN
                 raise OllamaError(f"Ollama returned HTTP {exc.code}: {detail[:300]}", kind=kind) from exc
             except (http.client.HTTPException, ConnectionResetError, BrokenPipeError) as exc:
+                if cancel_event.is_set():
+                    break  # hung up on purpose
                 # A local backend can drop a streaming request without a clean
                 # close: an ``ollama serve`` that was cold-started for this
                 # question (vf01's restart path), a backend restarted mid-run, or
                 # Ollama closing the socket on a slow first token. That is transient:
                 # if nothing has been spoken yet, retry the whole request; once
                 # speech has started a retry would double-speak, so fail instead.
-                if chunks or cancel_event.is_set() or transient_retries >= 2:
+                if chunks or transient_retries >= 2:
                     raise OllamaError(f"Ollama request failed: {exc}", kind=DOWN) from exc
                 transient_retries += 1
                 time.sleep(min(2.0, 0.6 * transient_retries))
                 continue
             except (OSError, ValueError) as exc:
+                if cancel_event.is_set():
+                    break
                 # OSError covers URLError, TimeoutError and connection resets;
                 # ValueError covers malformed JSON in a streamed line.
                 kind = MALFORMED if isinstance(exc, ValueError) else DOWN

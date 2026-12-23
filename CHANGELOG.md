@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stopping or replacing a question frees the small brain at once. It used to go on reading the old question, and the next answer had to wait for that (#233).
 - Ordinary talk no longer sets off a tool. "I had a rough day at work" could cancel your reminders, because the small brain had to choose one of 282 tools. Voxa's own rules decide now (#232).
 - With Voxa's own engine she no longer asks the small brain a hidden question before every answer. It froze the window for up to 2.5 seconds and kept her silent much longer on a slow computer (#233).
 - "Yeah", "okay", "I see" or "mm-hm" while Voxa talks no longer cuts her off. Right after she asks you something, it is your answer (#229).
