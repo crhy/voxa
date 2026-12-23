@@ -626,6 +626,12 @@ _FIX_SELECTION = _LazyPattern(
     r"fix\s+(?:this|the|my|that)\s+(?:selection|paragraph|sentence)", re.IGNORECASE
 )
 _CLEAN_IT_UP = _LazyPattern(r"clean\s+(?:this|it|that)\s+up", re.IGNORECASE)
+_CLEANUP_DOCUMENT = _LazyPattern(
+    r"(?:clean\s+up|fix|proofread)\s+(?:"
+    r"(?:the|this|that|my)\s+document|(?:the\s+|this\s+|my\s+)?(?:whole|entire)\s+(?:document|text|thing|page|email)"
+    r"|all\s+(?:of\s+)?(?:the|this|my)\s+text|everything\s+in\s+(?:the|this)\s+(?:window|document))",
+    re.IGNORECASE,
+)
 _READ_SELECTION = _LazyPattern(
     r"read (?:that|this|it|the selection|the selected text|what i selected)(?: to me| out loud| aloud)?",
     re.IGNORECASE,
@@ -3602,6 +3608,8 @@ def _route_command(text: str) -> ToolCall | None:
     if _MAIL_CLEAN.fullmatch(s):
         return call("mail_clean")
 
+    if _CLEANUP_DOCUMENT.fullmatch(s):
+        return call("cleanup_text", scope="document")
     if (
         _CLEANUP_TEXT.fullmatch(s)
         or _FIX_TEXT.fullmatch(s)

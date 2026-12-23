@@ -1,5 +1,7 @@
 """A failed step never costs the user what was on the clipboard (#218)."""
 
+import subprocess
+
 import pytest
 
 from voxa.agent.tools import textedit
@@ -28,6 +30,8 @@ def test_a_missing_tool_leaves_the_clipboard_alone(clipboard, monkeypatch, tool)
 
 def test_a_paste_that_times_out_leaves_the_clipboard_alone(clipboard, monkeypatch) -> None:
     def run(command, **_kwargs):
+        if command[-1] == "getactivewindow":
+            return subprocess.CompletedProcess(command, 0, "77", "")
         if command[-1] == "ctrl+c":
             clipboard[0] = "selected paragraph"
         if command[-1] == "ctrl+v":
