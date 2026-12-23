@@ -98,6 +98,7 @@ def _miss_app(tmp_path, monkeypatch, *, ollama_model="", brain_answer=VALID, bra
         _toast=lambda text: toasts.append(text),
         _log_action=lambda *args, **kwargs: None,
         _restore_reply_language=lambda: None,
+        _ringer=SimpleNamespace(answered=lambda: False),
         _stop_dictation_for_action=lambda: None,
         conversation_active=False,
         transcript_view=object(),

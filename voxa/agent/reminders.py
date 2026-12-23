@@ -25,7 +25,7 @@ from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
+__all__ = ["ALARM", "Reminder", "ReminderStore", "answers_alarm", "default_path", "focus_phrase", "new_id", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -140,6 +140,10 @@ def parse_when(text: str, now: datetime) -> datetime | None:
     return target
 
 
+ALARM = "wake up"  # the text of a reminder that rings (#240)
+_ANSWERS_ALARM = re.compile(
+    r"(?:(?:okay|ok|yes|yeah|alright|all right|thanks|thank you|i'm (?:up|awake)|i am (?:up|awake)|stop(?: it| ringing)?|enough|good morning|quiet"
+    r"|(?:stop|turn off|switch off|cancel) (?:the |my |that )?alarm)[ ,.!]*)+", re.IGNORECASE)
 _ASK = re.compile(r"(?:remind me|(?:set|make|create|add|give me) (?:me )?a reminder|don't let me forget) ?(.+)", re.IGNORECASE)
 _ALARM = re.compile(
     r"(?:(?:set|make|put|give me|create|add) (?:an |the |my )?alarm(?: clock)?(?: (?:for|to|on))?|(?P<up>(?:wake|get) me(?: up)?|i (?:need|have|want) to (?:wake|get) up)) (?P<when>.+?)(?: up)?",
@@ -154,6 +158,11 @@ _HALF_SAID = re.compile(r"\b(?:[ap]\.?m|noon|midday|midnight|morning|afternoon|e
 
 
 _AGAIN = re.compile(rf"\s*\b(?:every|each) (?:day|morning|afternoon|evening|night|week|month|year|hour|{_WEEKDAY})\b(?: (?:at|in|on) (?:(?!to\b|about\b)\S+ ?){{1,4}})?|\s*\bdaily\b(?: at \S+)?", re.IGNORECASE)
+
+
+def answers_alarm(text: str) -> bool:
+    """While it rings: these words only end it."""
+    return _ANSWERS_ALARM.fullmatch(text.replace("\u2019", "'").strip()) is not None
 
 
 def _time_first(words: list[str], now: datetime) -> tuple[str, str] | None:
@@ -183,9 +192,9 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
         if (alarm["up"] or _DAY.search(when.lower())) and not _HALF_SAID.search(when):
             morning = f"{when} in the morning"
             when = morning if parse_when(morning, now) is not None else when
-        return "set_reminder", {"when": when, "text": "wake up"}
+        return "set_reminder", {"when": when, "text": ALARM}
     if _ALARM_OFF.fullmatch(text) is not None:
-        return "cancel_reminder", {"name": "wake up"}
+        return "cancel_reminder", {"name": ALARM}
     if _ALARM_LIST.fullmatch(text) is not None:
         return "list_reminders", {}
     if (asked := _ASK.fullmatch(text)) is None:

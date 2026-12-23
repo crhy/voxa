@@ -56,7 +56,7 @@ from .agent.player import attach_render_timeline as attach_media_render_timeline
 from .agent.profile import profile_forget, profile_get, profile_set  # noqa: E402
 from .agent.progress import working_caption  # noqa: E402
 from .agent.registry import ToolError  # noqa: E402
-from .agent.reminders import ReminderStore, focus_phrase, reminder_phrase, timer_phrase  # noqa: E402
+from .agent.reminders import ReminderStore, answers_alarm, focus_phrase, reminder_phrase, timer_phrase  # noqa: E402
 from .agent.result import ANSWER_IT, ToolResult  # noqa: E402
 from .agent.routines import (  # noqa: E402
     Routine,
@@ -177,6 +177,7 @@ from .replylang import (  # noqa: E402
     note_reply_language,
     requested_language,
 )
+from .ringing import STILL_FRESH, Ringer, alarm_phrase  # noqa: E402
 from .server import SERVER_FAILED, SERVER_READY, SERVER_STARTING, SERVER_UNAVAILABLE, AiServerManager  # noqa: E402
 from .speakstream import looks_like_reasoning  # noqa: E402
 from .speech import (  # noqa: E402
@@ -184,6 +185,7 @@ from .speech import (  # noqa: E402
     ensure_local_voice_server,
     local_voice_installed,
     log_voice_switch,
+    play_wav,
     pop_next_speakable,
     set_gpu_env_provider,
 )
@@ -675,6 +677,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # survive a restart; a 5-second tick delivers the ones whose time has come.
         self.reminder_store = ReminderStore(self.action_log.path.parent / "reminders.json")
         self._reminders_source = GLib.timeout_add_seconds(5, self._reminders_tick)
+        self._ringer = Ringer(play_wav, GLib.timeout_add_seconds, GLib.source_remove, self._may_make_a_sound)
         if not speechtrace.on(self.settings):
             speechtrace.clean_up(default_path().parent)
         # Routines: one phrase runs several commands, kept in a JSON file next to
@@ -1742,15 +1745,29 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 phrase = timer_phrase(item.text, item.label)
             elif item.kind == "focus":
                 phrase = focus_phrase(item.text)
+            elif item.kind == "alarm":
+                self._ring_alarm(item.due, now)
+                continue
             else:
                 phrase = reminder_phrase(item.text)
             self._toast(phrase)
-            if self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak":
+            if self._may_make_a_sound():
                 # A timer that goes off while paused must not make a sound (issue 136):
                 # the toast shows it, speaking would take the floor from the pause.
                 self._conversation_speak(phrase)
         self._run_due_routines(now)
         return True
+
+    def _ring_alarm(self, due: datetime, now: datetime) -> None:
+        """Ring until she is spoken to, somebody says "stop" or clicks (#240). Paused or offline she stays silent (#136)."""
+        fresh = now - due < STILL_FRESH
+        toast = Adw.Toast.new(f"{'Alarm' if fresh else 'You missed an alarm'}: {due.strftime('%I:%M %p').lstrip('0')}")
+        toast.set_timeout(0)
+        self.toast_overlay.add_toast(toast)
+        if fresh and self._may_make_a_sound():
+            toast.set_button_label("Stop")
+            toast.connect("dismissed", lambda *_: self._ringer.stop())
+            self._ringer.start(ended=toast.dismiss)
 
     def _run_due_routines(self, now: datetime) -> None:
         """Run the routine whose weekday and time say now, once, as if it had been triggered.
@@ -1773,8 +1790,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _announce_routine(self, phrase: str, detail: str) -> None:
         self._log_action("", "routine", detail=detail)
         self._toast(phrase)
-        if self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak":
+        if self._may_make_a_sound():
             self._conversation_speak(phrase)
+
+    def _may_make_a_sound(self) -> bool:
+        return self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak"
 
     def _start_progress(self) -> None:
         self.progress.set_visible(True)
@@ -4016,6 +4036,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if not prompt:
             self._toast("Speak or type something first.")
             return
+        if self._ringer.answered() and answers_alarm(prompt):
+            self._say_notice(alarm_phrase(datetime.now()))
+            return
         # "Rhy is spelled R-H-Y" corrects the previous request and runs it again; "... spelled
         # R-H-Y" inside a request corrects that request. Learned names are fixed in every request.
         heard = prompt
@@ -4656,6 +4679,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # The OFFLINE kill switch: stops the microphone, wake-word monitoring, dictation,
         # speech and the running request, cancels tasks, and makes late callbacks stale.
         compiz.stop_spin()
+        self._ringer.stop()
         self.assistant.go_offline()
         if self.listening:
             self.stop_recording()

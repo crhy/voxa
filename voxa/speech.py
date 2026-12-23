@@ -454,8 +454,11 @@ def play_sample_file(path: str | Path, rate: int = DEFAULT_TTS_RATE) -> bool:
     redirects it like every other speech path, which is how the tests hear it. False
     when the clip is missing or GStreamer is unavailable - the caller toasts."""
     path = Path(path)
-    if not path.is_file():
-        return False
+    return path.is_file() and play_wav(path.read_bytes(), rate)
+
+
+def play_wav(wav: bytes, rate: int = DEFAULT_TTS_RATE) -> bool:
+    """Play a WAV file from memory, in the place of the one before."""
     try:
         _ensure_gstreamer()
     except Exception:  # noqa: BLE001 - no GStreamer here means no sample playback
@@ -464,7 +467,7 @@ def play_sample_file(path: str | Path, rate: int = DEFAULT_TTS_RATE) -> bool:
         for old in _SAMPLE_PIPELINES:
             old.set_state(Gst.State.NULL)
         _SAMPLE_PIPELINES.clear()
-        audio = speechrate.paced_wav(path.read_bytes(), rate)
+        audio = speechrate.paced_wav(wav, rate)
         pipeline = Gst.parse_launch(
             f"appsrc name=sample ! wavparse ! audioconvert ! {_audio_sink_tail()}"
         )

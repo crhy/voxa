@@ -644,6 +644,28 @@ def test_reminders_tick_delivers_due_items_as_toasts(window, monkeypatch) -> Non
     assert window.reminder_store.upcoming() == []
 
 
+@pytest.mark.parametrize(("state", "late", "rings"), [("ready", 1, True), ("paused", 1, False), ("offline", 1, False), ("ready", 3600, False)])
+def test_an_alarm_rings_only_when_she_may_make_a_sound_and_not_hours_later(window, monkeypatch, state, late, rings) -> None:
+    from datetime import timedelta
+
+    from voxa.agent.reminders import ALARM, Reminder
+
+    played, said, notes = [], [], []
+    monkeypatch.setattr(window._ringer, "_play", played.append)
+    monkeypatch.setattr(window, "_say_notice", said.append)
+    monkeypatch.setattr(window.toast_overlay, "add_toast", lambda toast: notes.append(toast.get_title()))
+    monkeypatch.setattr(window, "_may_make_a_sound", lambda: state == "ready")
+    monkeypatch.setattr(window._ringer, "_allowed", lambda: state == "ready")
+    window.reminder_store.add(Reminder(id="a1", due=datetime.now() - timedelta(seconds=late), text=ALARM, kind="alarm"))
+    window._reminders_tick()
+    assert (window._ringer.ringing, len(played)) == (rings, int(rings))
+    assert len(notes) == 1 and notes[0].startswith("You missed an alarm: " if late > 600 else "Alarm: ")
+    if rings:
+        window.ask_ai("I'm awake")
+        assert not window._ringer.ringing
+        assert len(said) == 1 and said[0].startswith("Good ")
+
+
 def test_a_two_step_routine_runs_both_steps_in_order(window) -> None:
     registry = FakeRegistry()
     window.tools = registry

@@ -9,7 +9,7 @@ from voxa.agent import durations
 from voxa.agent.memory_facts import echo_fact
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import Reminder, ReminderStore, new_id, parse_when, timer_name
+from voxa.agent.reminders import ALARM, Reminder, ReminderStore, new_id, parse_when, timer_name
 from voxa.agent.result import ToolResult
 from voxa.agent.timertalk import ALL
 
@@ -168,6 +168,8 @@ def _cancel_reminder_handler(args: dict[str, str]) -> ToolResult:
         store.remove(item.id)
     except OSError:
         return _save_failed("that change")
+    if item.kind == "alarm":
+        return ToolResult.success(f"Your alarm {_spoken_due(item.due, datetime.now())} is off.")
     return ToolResult.success(f"Cancelled the reminder: {item.text}.")
 
 
@@ -199,13 +201,13 @@ def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     if due is None:
         return ToolResult.failure("I couldn't understand that time.")
     try:
-        ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="reminder"))
+        ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="alarm" if text == ALARM else "reminder"))
     except OSError:
         return _save_failed("that reminder")
     when = _spoken_due(due, now)
     what = echo_fact(text)
     link = "about" if re.match(r"(?:the|a|an|your|our|his|her|their|this|that)\b", what, re.IGNORECASE) else "to"
-    said = f"I'll wake you {when}." if text == "wake up" else f"I'll remind you {when} {link} {what}."
+    said = f"I'll wake you {when}." if text == ALARM else f"I'll remind you {when} {link} {what}."
     if repeats:
         said += " Only this once: I can't repeat a reminder yet."
     return ToolResult.success(said, detail=due.isoformat(timespec="seconds"))
@@ -225,6 +227,8 @@ def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
             parts.append(f"{_called(r)} with {_left(r, now)} left")
         elif r.kind == "focus":
             parts.append(f"focus time until {_fmt_time(r.due)}")
+        elif r.kind == "alarm":
+            parts.append(f"an alarm {_spoken_due(r.due, now)}")
         else:
             parts.append(f"{echo_fact(r.text)} {_spoken_due(r.due, now)}")
     if all(r.kind == "timer" for r in items):

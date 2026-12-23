@@ -97,6 +97,7 @@ class VoicePipelineMixin:
             # wake word, so a request spoken in the same breath is captured normally.
             self.assistant.resume()
             self._toast("I'm back.")
+        self._ringer.stop()
         self.assistant.wake(self.assistant.token())
         self._toast(f"Heard “{self.settings.wake_word}” — listening…")
         self._set_status("Listening for your request…", busy=True)
@@ -138,6 +139,7 @@ class VoicePipelineMixin:
                                   self._paused_source()) is None:
                 self._barge_trace("pause-reject", heard=heard[:160], why=f"exit {kind}")
                 return False
+        self._ringer.stop()
         self._cancel_routine()
         self._let_go_of_reply()
         self.query_cancel.set()
