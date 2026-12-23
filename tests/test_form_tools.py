@@ -58,7 +58,7 @@ def jane(monkeypatch):
     monkeypatch.setattr(forms.contact_store, "get_contacts", lambda: {"jane doe": "jane.doe@example.com"})
     monkeypatch.setattr(forms, "_home_location", lambda: "Portland, Oregon")
     monkeypatch.setattr("voxa.agent.tools.web.get_session", lambda: FakeSession())
-    return {"name": "Jane Doe", "address": "Portland, Oregon", "email": "jane.doe@example.com"}
+    return {"name": "Jane Doe", "address": "Portland, Oregon", "email": "jane.doe@example.com", "phone": ""}
 
 
 def test_form_fields_reads_labels_from_the_outline():
@@ -71,7 +71,7 @@ def test_field_key_maps_labels_to_profile_values():
     assert field_key("Street address") == "address"
     assert field_key("Email") == "email"
     assert field_key("E-mail address") == "email"
-    assert field_key("Phone") == ""
+    assert field_key("Phone") == "phone"
     assert field_key("File name") == ""
 
 
@@ -83,7 +83,7 @@ def test_profile_values_are_empty_when_nothing_is_known(monkeypatch):
     monkeypatch.setattr(forms, "_read_memory", lambda: "")
     monkeypatch.setattr(forms.contact_store, "get_contacts", None)
     monkeypatch.setattr(forms, "_home_location", lambda: "")
-    assert profile_values() == {"name": "", "address": "", "email": ""}
+    assert profile_values() == {"name": "", "address": "", "email": "", "phone": ""}
 
 
 def test_profile_values_read_the_email_saved_for_the_person_themselves(monkeypatch):
@@ -94,7 +94,7 @@ def test_profile_values_read_the_email_saved_for_the_person_themselves(monkeypat
         lambda: {"jane doe": "jane.doe@example.com", "bob": "bob@example.com"},
     )
     monkeypatch.setattr(forms, "_home_location", lambda: "")
-    assert profile_values() == {"name": "Jane Doe", "address": "", "email": "jane.doe@example.com"}
+    assert profile_values() == {"name": "Jane Doe", "address": "", "email": "jane.doe@example.com", "phone": ""}
 
 
 def test_fill_form_types_only_the_fields_it_knows(jane):
