@@ -427,6 +427,7 @@ class WhisperService:
             model = None
             backend = ""
             for device, index, compute_type in attempts:
+                candidate = None
                 try:
                     candidate = WhisperModel(
                         model_name,
@@ -443,6 +444,10 @@ class WhisperService:
                     break
                 except Exception as exc:  # noqa: BLE001 - backend fallback is intentional
                     last_error = exc
+                    if device.startswith("cuda") and candidate is not None:
+                        # Clean up failed CUDA model immediately: leaving it for GC
+                        # can trigger a destructor throw (vx34: std::terminate on OOM).
+                        del candidate
                     if device.startswith("cuda"):
                         # Issue #188: a CUDA load that fails used to end in a
                         # silent CPU run. The log now names the card tried and
