@@ -251,7 +251,7 @@ def test_open_gmail_is_logged_as_a_tool_call(window) -> None:
     registry = FakeRegistry()
     window.tools = registry
     window.ask_ai("open gmail")
-    assert _settle(window, lambda: registry.calls)
+    assert _settle(window, window.action_log.read)  # written just after the call, on the tool's own thread
     records = window.action_log.read()
     assert len(records) == 1
     assert records[0]["route"] == "tool"
