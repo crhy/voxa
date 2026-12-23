@@ -36,19 +36,39 @@ def test_accents_do_not_cut_a_word_in_two() -> None:
     assert (hers, foreign) == (0, 3)
 
 
-def test_a_russian_sentence_interrupts_her_reply() -> None:
+def _talk_over(spoken: str, heard: str, wake_word: str = "voxa") -> bool:
+    """Whether ``heard``, said loudly over her reply, takes the floor. No echo reference."""
     now = [0.0]
     control = BargeInController(clock=lambda: now[0], listen_ms=100.0)
-    control.reply_started("Сегодня хорошая погода в Москве")
-    heard = "подожди минуту пожалуйста"
-    actions = []
-    for tick in range(400):
+    control.reply_started(spoken)
+    control.note_turn(spoken)
+    for tick in range(300):
         now[0] += 0.02
         level = 0.02 if tick < 100 else 0.9
-        actions.append(control.observe(level, speaking=True, muted=True, candidate=lambda: (heard, heard)).action)
-        if actions[-1] == INTERRUPT:
-            break
-    assert INTERRUPT in actions
+        outcome = control.observe(
+            level, speaking=True, muted=True, wake_word=wake_word, candidate=lambda: (heard, heard)
+        )
+        if outcome.action == INTERRUPT:
+            return True
+    return False
+
+
+WEATHER = "The weather in Moscow is nice today"
+
+
+def test_a_russian_sentence_interrupts_her_reply() -> None:
+    assert _talk_over("Сегодня хорошая погода", "Voxa, подожди минуту")
+
+
+@pytest.mark.parametrize("name", ["voxa", "computer", "marvin", "hey computer"])
+def test_calling_her_by_any_name_interrupts_her(name: str) -> None:
+    assert _talk_over(WEATHER, f"{name.title()}, what about Paris", name)
+
+
+@pytest.mark.parametrize("name", ["computer", "hey computer"])
+def test_her_own_reply_saying_her_name_does_not(name: str) -> None:
+    spoken = f"Just say {name} and ask me about the weather in Moscow"
+    assert not _talk_over(spoken, f"{name} and ask me about the weather", name)
 
 
 def test_no_word_in_the_code_mixes_alphabets() -> None:

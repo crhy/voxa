@@ -188,7 +188,8 @@ def misheard_echo(heard: str, speaking_around: str) -> bool:
     return not any(_perfect_word(word, spoken_words) for word in re.findall(r"[a-z]+", heard.casefold()))
 
 
-def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw: str = "") -> dict:
+def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw: str = "",
+                  wake_word: str = "voxa") -> dict:
     """The WORDS as features: how much they look like her own sentence, plus the cues.
 
     These are inputs to a weighted score, never a decision on their own, and the NUMBER of words
@@ -212,7 +213,10 @@ def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw:
 
     stop = [w for w in words if w in STOP_WORDS and not hers(w)]
     rest = [w for w in words if w not in STOP_WORDS]
-    wake = [w for w in words if w.startswith("voxa") and not hers(w)]
+    # Her name is whatever the user calls her, and it may be more than one word.
+    names = _words(wake_word)
+    called = bool(names) and all(any(w.startswith(name) for w in words) for name in names)
+    wake = called and not all(hers(name) for name in names)
     rest_overlap = overlap(" ".join(rest), spoken_text) if rest else 0.0
     rest_sound = sounds_like(" ".join(rest), spoken_text) if len(_letters(" ".join(rest))) >= LETTER_FEATURE_MIN else 0.0
     sentence_echo = bool(len(rest) >= 2 and rest_overlap >= ECHO_REST_OVERLAP and
@@ -224,7 +228,7 @@ def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw:
             text_letters_measurable=bool(len(letters) >= LETTER_FEATURE_MIN),
             word_count=len(words),
             stop_word=bool(stop),
-            wake_word=bool(wake),
+            wake_word=wake,
         ),
         # "her own sentence with an interrupt word inside it" (traced 14 October): a text feature
         # with a heavier weight, still not a decision by itself.
@@ -235,7 +239,8 @@ def text_features(heard: str, speaking_now: str, recently_spoken: str = "", raw:
 
 
 def source_decision(heard: str, speaking_now: str, recently_spoken: str = "", raw: str = "",
-                    evidence=None, level_ratio: float | None = None) -> SourceDecision:
+                    evidence=None, level_ratio: float | None = None,
+                    wake_word: str = "voxa") -> SourceDecision:
     """The three-way answer for one candidate: user, echo, or undecided.
 
     ``bargectl`` uses this directly, because "uncertain" is an outcome of its own: the audio and
@@ -243,7 +248,7 @@ def source_decision(heard: str, speaking_now: str, recently_spoken: str = "", ra
     """
     from .attribution import attribute
 
-    features = text_features(heard, speaking_now, recently_spoken, raw=raw)
+    features = text_features(heard, speaking_now, recently_spoken, raw=raw, wake_word=wake_word)
     ev = features["evidence"]
     if features["sentence_echo"]:
         ev.text_overlap = max(ev.text_overlap, ECHO_REST_OVERLAP)

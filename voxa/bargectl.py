@@ -718,7 +718,7 @@ class BargeInController:
         # an empty span held by the guard without a decision made that check vacuous).
         # A real user turn with VAD speech is never dropped here.
         decision = source_decision(heard, self.speaking_text, self.recent_spoken, raw=raw,
-                                   evidence=audio,
+                                   evidence=audio, wake_word=wake_word,
                                    level_ratio=(self.pending_ratio
                                                if self.pending_ratio is not None else
                                                self.gate.peak / max(self.gate.baseline,
@@ -734,8 +734,10 @@ class BargeInController:
                 avg_logprob=getattr(audio, "avg_logprob", None),
                 compression_ratio=getattr(audio, "compression_ratio", None),
                 delay_proven=getattr(audio, "delay_proven", True),
+                # Her name keeps its own letters in every language: it says nothing here.
                 script_mismatch=scripts_disagree(
-                    heard or raw or "", self.speaking_text)):
+                    re.sub(re.escape(wake_word), "", heard or raw or "", flags=re.IGNORECASE),
+                    self.speaking_text)):
             self._trace("hallucination", heard=heard, raw=raw,
                         vad_prob=getattr(audio, "vad_prob", None),
                         no_speech_prob=getattr(audio, "no_speech_prob", None),
