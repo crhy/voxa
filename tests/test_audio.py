@@ -673,13 +673,14 @@ def test_ten_seconds_of_idle_capture_costs_a_fraction_of_the_old_chain_cpu(monke
     cap_old._echo_chain_needed = lambda: True
     sink_old = _CannedSink([_mic_chunk(0)])
     cpu_old = 0.0
-    t0 = time.process_time()
+    # This thread only: threads left by earlier tests must not count as capture work.
+    t0 = time.thread_time()
     for i in range(n_chunks):
         if i % 20 == 0:
             _render_speech(cap_old.timeline, clock, seconds=0.5)
         clock.now += 0.02
         assert cap_old._on_sample(sink_old, None) is gst.FlowReturn.OK
-    cpu_old = time.process_time() - t0
+    cpu_old = time.thread_time() - t0
     assert old_canceller.calls == n_chunks  # the old path really cleaned every chunk
 
     # The gated idle path: the same 10 s of audio, the chain asleep.
@@ -687,9 +688,9 @@ def test_ten_seconds_of_idle_capture_costs_a_fraction_of_the_old_chain_cpu(monke
     sink_idle = _CannedSink([_mic_chunk(0)])
     clock.now = 200.0
     cpu_idle = 0.0
-    t0 = time.process_time()
+    t0 = time.thread_time()
     _feed(cap_idle, clock, n_chunks, sink_idle, gst)
-    cpu_idle = time.process_time() - t0
+    cpu_idle = time.thread_time() - t0
     assert idle_canceller.calls == 0
 
     # The idle path is a small fraction of the old figure - and a rounding error against the
