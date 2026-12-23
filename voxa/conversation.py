@@ -1520,6 +1520,27 @@ class ConversationController:
         return prefix
 
     def _run(self) -> None:
+        """Keep :meth:`_listen` going until she is stopped or told goodbye.
+
+        Issue #213: an error in one utterance used to end this thread, and with it her hearing,
+        without a word to the user. The utterance is lost, the listening is not.
+        """
+        told = False
+        while not self.stop_event.is_set():
+            try:
+                self._listen()
+                return
+            except Exception:  # noqa: BLE001 - one bad utterance must never end her hearing
+                logging.exception("the listening loop failed on one utterance; listening again")
+                self.waiting_for_prompt = self.keep_prompt
+                self.take_turn_prefix()
+                if not told:
+                    told = True
+                    with contextlib.suppress(Exception):
+                        self.on_status("Something went wrong with that one - please say it again.")
+                self.stop_event.wait(0.25)  # a lasting fault must not spin
+
+    def _listen(self) -> None:
         while not self.stop_event.is_set():
             # Task vdict2 (issue #188 step 2): the previous segment's final pass is
             # done - the next utterance's live partial passes may run again.
@@ -1618,6 +1639,12 @@ class ConversationController:
 
             if not self.keep_prompt:
                 exit_kind = detect_exit_phrase(text, self.wake_word)
+                if (exit_kind == "goodbye" and not (waiting_for_prompt or followup_capture or prefixed)
+                        and detect_addressed_exit_phrase(text, self.wake_word) is None):
+                    # Issue #212: "Bye." from the room, the television or Whisper's own imagination
+                    # is not said to her. Without her name it goes on as ordinary speech; the wake
+                    # check below still finds a name that only the accurate model hears.
+                    exit_kind = None
                 if exit_kind is not None:
                     # The user is ending things: abandon any in-flight prompt and
                     # either go back to waiting for the wake word (cancel) or
@@ -1665,6 +1692,9 @@ class ConversationController:
                 if not already_full and (remainder is None or (remainder and not is_start_dictation(remainder))):
                     text, remainder = self._refine_wake_utterance(segment, text, remainder)
                     self.last_heard = text
+                    if remainder and detect_exit_phrase(remainder) == "goodbye":
+                        self.on_exit("goodbye")
+                        break
                 if remainder is None:
                     # Issue #72, task v11e: a pause must never cut the wake word off its
                     # request. When a previous utterance that HELD the wake word was
