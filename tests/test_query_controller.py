@@ -384,3 +384,16 @@ def test_a_server_that_is_busy_with_a_agent_says_so_before_the_answer() -> None:
     ask(controller, hooks)
     assert _wait_for(lambda: ("answer", "the answer") in hooks.calls)
     assert any("busy with another request" in str(call) for call in hooks.calls)
+
+
+def test_a_server_that_cannot_come_is_not_waited_for() -> None:
+    """Without Ollama on the computer every question took thirty seconds to fail (#250)."""
+    hooks = FakeHooks(generation=1)
+    hooks.managed = True
+    hooks.conversation = True
+    hooks.backend_gave_up = lambda: hooks.restarted > 0
+    client = ExplodingClient(loaded=None)
+    controller = make_controller(hooks, client)  # its clock stands still: without the look at the server this never ends
+    ask(controller, hooks)
+    assert _wait_for(lambda: any(call[0] == "speak" and "Sorry" in call[1] for call in hooks.calls))
+    assert hooks.restarted == 1

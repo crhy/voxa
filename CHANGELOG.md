@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With her AI server missing or broken, Voxa says so at once. Every question took thirty seconds of silence before. After a normal restart of the server she answers a little sooner, too (#250).
 - "What is 5 miles in kilometers?", "How many cups in a liter?", "How many ounces per pound?" and "How tall is 180 centimeters in feet?" are answered at once and exactly. They went to the AI model. She repeats the question in the answer, so you notice if she misheard a number (#249).
 - "Mute the microphone", "Is my camera on?" and "Turn off the TV" are about this computer and not about lamps in the house. "Turn the volume to twenty-five percent" works, too (#249).
 - "Dim the screen", "Make the screen a bit brighter", "Set the brightness to 50 percent" and "My eyes hurt" change the light of a laptop's screen, without a password and without an extra program. A computer without such a light dims the picture itself. "Dim the lights" works again (#249).

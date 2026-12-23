@@ -247,6 +247,22 @@ def test_start_does_not_spawn_twice_while_own_process_is_running() -> None:
     assert manager._process is process
 
 
+def test_a_server_that_will_not_come_says_so() -> None:
+    """A question waits for a server that is starting, but not for one that is not there (#250)."""
+    manager, fake_popen = _manager(Settings(ai_backend="ollama"))
+    assert not manager.gave_up()  # nothing was tried yet
+    manager.start()
+    assert not manager.gave_up()
+    fake_popen.process.running = False  # "ollama: command not found"
+    assert manager.gave_up()
+    manager._popen = lambda *_args, **_kwargs: (_ for _ in ()).throw(FileNotFoundError("ollama"))
+    manager.start()
+    assert manager.gave_up()
+    there, _ = _manager(Settings(ai_backend="ollama"), reachable=True)
+    there.start()
+    assert not there.gave_up()
+
+
 def test_start_replaces_dead_process() -> None:
     old_process = FakeProcess(running=False)
     fake = FakePopen()

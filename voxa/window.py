@@ -571,6 +571,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 ticker_start=lambda callback: GLib.timeout_add(1000, callback),
                 ticker_stop=lambda source: GLib.source_remove(source),
                 restart_backend=lambda: self.ai_server.restart(),
+                backend_gave_up=lambda: self.ai_server.gave_up(),
                 managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp"),
                 # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the
                 # full card to the one chosen, and the question asked again.

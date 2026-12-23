@@ -386,6 +386,13 @@ class AiServerManager:
         self.start()
         return self._memory_message(old, self._preferred_card())
 
+    def gave_up(self) -> bool:
+        """Whether the last start failed for good: nothing to run, or the program has ended again."""
+        with self._lock:
+            if self._process is not None:
+                return self._process.poll() is not None
+            return self._health.status in {SERVER_FAILED, SERVER_UNAVAILABLE}
+
     def health(self) -> BackendHealth:
         with self._lock:
             return replace(self._health)

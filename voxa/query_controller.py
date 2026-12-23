@@ -37,7 +37,7 @@ from .ui.state import AssistantState
 # A heard question is worth waiting briefly for a stopped managed backend
 # (ollama serve / llama-server) to come back before the request fails.
 AI_SERVER_WAIT_SECONDS = 30.0
-AI_SERVER_WAIT_DELAY = 0.5
+AI_SERVER_WAIT_DELAY = 0.1  # she answers this much later than she could, at most
 # Task vdict10 (crhy/voxa#188): the ceiling on a request that has said NOTHING. The
 # field run's brain sat on "Thinking" for the whole three-minute read timeout before
 # anything was heard, and nothing told the user a stuck model from a slow one. A turn
@@ -167,6 +167,8 @@ class QueryHooks:
     # blamed. Returns the plain sentence to say and show, or "" when there is
     # nothing to move; a fake without the hook never moves anything.
     recover_memory_error: Callable[[], str] = lambda: ""
+    # True when the managed server cannot come: not installed, or it ended right after its start.
+    backend_gave_up: Callable[[], bool] = lambda: False
     # What every request begins with: her instructions and the conversation so far (#230).
     conversation_messages: Callable[[], list[dict[str, str]]] = lambda: []
 
@@ -357,17 +359,7 @@ class QueryController:
                     # heard question is worth restarting it and waiting briefly for
                     # it instead of silently answering with nothing.
                     self._ui.schedule(self._on_ai_server_starting, generation, cancel_event)
-                    self._ui.restart_backend()
-                    deadline = self._clock() + AI_SERVER_WAIT_SECONDS
-                    while (
-                        self._clock() < deadline
-                        and self._ui.current(generation, cancel_event)
-                        and not cancel_event.is_set()
-                    ):
-                        loaded = client.is_model_loaded(model)
-                        if loaded is not None:
-                            break
-                        time.sleep(AI_SERVER_WAIT_DELAY)
+                    loaded = self._restarted(client, model, generation, cancel_event)
                     if loaded is not None:
                         # The restarted backend is reachable again: fill the picker with
                         # the real model list so it stops saying "not running".
@@ -978,18 +970,22 @@ class QueryController:
         if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
             return False
         self._ui.schedule(self._on_brain_restarting, generation, cancel_event)
+        return self._restarted(client, model, generation, cancel_event) is not None
+
+    def _restarted(self, client: object, model: str, generation: int, cancel_event: threading.Event) -> bool | None:
+        """Restart the engine and wait until it answers: whether the model is loaded, or None if the engine does not come.
+
+        An engine that is not installed, or that ends at once, is not waited for (#250).
+        """
+        gave_up = getattr(self._ui, "backend_gave_up", lambda: False)
         self._ui.restart_backend()
         deadline = self._clock() + AI_SERVER_WAIT_SECONDS
-        while (
-            self._clock() < deadline
-            and self._ui.current(generation, cancel_event)
-            and not cancel_event.is_set()
-        ):
+        while self._clock() < deadline and self._ui.current(generation, cancel_event) and not cancel_event.is_set():
             loaded = client.is_model_loaded(model) if hasattr(client, "is_model_loaded") else None
-            if loaded is not None:
-                return True
+            if loaded is not None or gave_up():
+                return loaded
             time.sleep(AI_SERVER_WAIT_DELAY)
-        return False
+        return None
 
     def _on_brain_restarting(self, generation: int, cancel_event: threading.Event) -> bool:
         if not self._ui.current(generation, cancel_event) or cancel_event.is_set():
