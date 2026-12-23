@@ -164,7 +164,7 @@ _CHITCHAT = re.compile(
     r"|\bwhat about (?:that|this|it|these|those|anything|everything|nothing)\b"
     r"|\bgo on\b|\bkeep (?:going|on)\b|\bcontinue\b|\bcarry on\b|\bnever mind\b"
     r"|\bgood (?:morning|evening|night)\b|\bgood ?bye\b|\bsee (?:you|ya)\b"
-    r"|\bthanks?\b|\bthank you\b|\bno thanks\b|\bno problem\b|\bcheers\b|\bciaо\b"
+    r"|\bthanks?\b|\bthank you\b|\bno thanks\b|\bno problem\b|\bcheers\b|\bciao\b"
     r"|\byou'?re welcome\b|\bhaha\b|\blol\b|\bk\b|\bokay\b|\bsure\b|\bgreat\b"
     r"|\bwell done\b|\bnot now\b|\bdon'?t bother\b|\bstop\b"
     r")",

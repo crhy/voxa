@@ -111,7 +111,7 @@ def _heard_tokens(text: str) -> list[str]:
     ``voxa.bargein._words`` drops digits (it scores letter features), which would make a maths
     prompt look like a handful of her own function words.
     """
-    return re.findall(r"[a-z0-9][a-z0-9'-]*", text.lower())
+    return re.findall(r"[^\W_](?:[^\W_]|['-])*", text.lower())
 
 
 def _foreign_core(heard: str, turn_text: str, wake_word: str) -> tuple[int, int]:
@@ -201,8 +201,10 @@ def _has_interrupt_words(heard: str, raw: str, wake_word: str = "voxa") -> bool:
     # A bracketed noise/silence marker ("[noise]", "(inaudible)") carries no word.
     stripped = re.sub(r"[\[\(\{][^\]\)\}]*[\]\)\}]", " ", combined)
     wake = wake_word.casefold().strip()
-    # The wake word alone is a cue, not an interruption.
-    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", stripped) if w.casefold() != wake]
+    # The wake word alone is a cue, not an interruption. Letters of any alphabet make a word:
+    # she is talked over in every language she speaks.
+    names = {wake, *wake.split()}
+    words = [w for w in re.findall(r"[^\W\d_](?:[^\W\d_]|['-])*", stripped) if w.casefold() not in names]
     return any(w.lower() not in _FILLER_TRANSCRIPT for w in words)
 
 

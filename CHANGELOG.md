@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- You can talk over her in every language. Only plain English letters used to count as words, so in Russian, Greek or Japanese she never let herself be interrupted by what you said, and accented words were cut in two (#222).
 - Voxa no longer asks for a "yes" before she empties the trash, sends a web form or unlocks a door. She does it as soon as you say it.
 - Timers and reminders last as long as you say. "Forty five minutes" was 5 minutes, "half an hour" was an hour and "1.5 hours" was 5 hours; seconds were not understood at all.
 - Timers have names: "set a pasta timer for eight minutes", "how long is left on the pasta timer", "give the bread another five minutes", "cancel the pasta timer", "snooze". Cancelling a timer no longer removes your reminders and your focus session as well (#193).
