@@ -147,6 +147,7 @@ class VoicePipelineMixin:
         if self._query.pending_user_generation is not None:
             self._conversation_history.drop_last()
         self._query.pending_user_generation = None
+        self.ask_button.set_sensitive(True)
         if self.conversation is not None:
             self.conversation.unmute()
         self.speech.stop()

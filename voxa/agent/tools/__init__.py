@@ -74,6 +74,7 @@ from voxa.agent.tools.statement import statement_tools
 from voxa.agent.tools.switches import switch_tools
 from voxa.agent.tools.system import system_tools
 from voxa.agent.tools.sysupdate import sysupdate_tools
+from voxa.agent.tools.talking import talking_tools
 from voxa.agent.tools.textedit import textedit_tools
 from voxa.agent.tools.transcribe_file import transcribe_file_tools
 from voxa.agent.tools.translate import translate_tools
@@ -167,6 +168,7 @@ def default_registry() -> ToolRegistry:
         *file_manage_tools(),
         *hidden_files_tools(),
         *switch_tools(),
+        *talking_tools(),
         *system_tools(),
         *sysupdate_tools(),
         *iso_tools(),

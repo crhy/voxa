@@ -799,9 +799,25 @@ _BARE_KEYS = {
     "new tab",
     "close tab",
 }
+_THAT = r"(?:that|this|it|what (?:you|i) (?:just )?said|your (?:last )?answer)"
 _TYPE = _LazyPattern(r"(?:type|write|dictate|enter)\s+(.+)", re.IGNORECASE)
 _SAY_TEXT = _LazyPattern(r"say\s+(.+)", re.IGNORECASE)
 _REPEAT_AFTER_ME = _LazyPattern(r"repeat\s+after\s+me\s+(.+)", re.IGNORECASE)
+# "Say that again slower" (#245). Without this it said the words "that again slower".
+_REPEAT_SLOWER = _LazyPattern(
+    r"(?:say|repeat) (?:that|it)(?: again| once more| one more time)?(?:,? but)?(?: a (?:bit|little)| more| much)? (?P<how>slower|slowly|faster|quicker)(?: this time)?"
+    r"|(?P<how2>slower|slowly) (?:this time|once more|again)",
+    re.IGNORECASE,
+)
+# "That" alone is what was just said, not the word "that" (#247).
+_WRITE_THAT_DOWN = _LazyPattern(
+    rf"(?:write|note|jot|take) (?:(?P<a>{_THAT}) down|down (?P<e>{_THAT}))|(?:make|take|write|add|leave) (?:me )?a note (?:of|about|with) (?P<b>{_THAT})|note (?P<c>{_THAT})"
+    rf"|(?:add|save|put) (?P<d>{_THAT}) (?:to|in|into|as) (?:my notes|a note)",
+    re.IGNORECASE,
+)
+_TYPE_THAT = _LazyPattern(rf"(?:type|write|enter|dictate) (?P<a>{_THAT})(?: (?:here|in here|out|for me|in this window))?", re.IGNORECASE)
+_REMEMBER_THAT = _LazyPattern(r"(?:remember|don't forget|memorize) (?P<a>that|this|what (?:you|i) (?:just )?said)(?: for (?:me|later))?|keep (?P<b>that|this) in mind", re.IGNORECASE)
+_REMEMBERS = _LazyPattern(r"\s*remember (?:that|this)\s*\?", re.IGNORECASE)  # a question about the past, not a wish
 _REPEAT_LAST = _LazyPattern(
     r"(?:say|repeat)\s+(?:that|(?:that|it)\s+(?:again|one\s+more\s+time|once\s+more))|what\s+did\s+you\s+say",
     re.IGNORECASE,
@@ -1383,8 +1399,8 @@ _SECRET_FORGET = _LazyPattern(
 )
 _MEMORY_REMEMBER = _LazyPattern(
     # "Remember when we went to the beach?" and "Remember me?" talk about the past; nothing is stored (#235).
-    r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b|(?:when|how) (?:we|you|i|he|she|they)\b|(?:me|us|him|her|them|it)$"
-    r"|(?:the|that) (?:time|day|night|summer|year) (?:when |that )?(?:we|you|i|he|she|they)\b)(?P<fact>.+)",
+    r"(?:remember|don't forget|keep in mind) (?:that )?(?!to\b|(?:when|how) (?:we|you|i|he|she|they)\b|(?:me|us|him|her|them|it|that|this)$"
+    r"|(?:(?:the|that) )?(?:time|day|night|summer|year) (?:when |that )?(?:we|you|i|he|she|they)\b)(?P<fact>.+)",
     re.IGNORECASE,
 )
 _MEMORY_RECALL = _LazyPattern(
@@ -1840,6 +1856,9 @@ ROUTED_TOOLS = frozenset(
         "undo_file_action",
         "hidden_files",
         "computer_switch",
+        "speaking_speed",
+        "say_again",
+        "use_that",
         "type_text",
         "file_dialog",
         "send_gmail",
@@ -2361,6 +2380,14 @@ def _route_command(text: str) -> ToolCall | None:
             return ToolCall("type_text", {"text": type_match.group(1)})
         return None
 
+    slower = _REPEAT_SLOWER.fullmatch(s)
+    if slower:
+        return call("say_again", change="faster" if slower["how"] in {"faster", "quicker"} else "slower")
+    for rule, how in ((_WRITE_THAT_DOWN, "note"), (_TYPE_THAT, "type"), (_REMEMBER_THAT, "remember")):
+        that = rule.fullmatch(s)
+        if that and not (how == "remember" and _REMEMBERS.match(text)):
+            words = next(filter(None, that.groups())).casefold()
+            return call("use_that", how=how, whose="hers" if "you" in words else "mine" if " i " in words else "")
     if _REPEAT_LAST.fullmatch(s):
         return call("repeat_last")
     if _READ_BACK.fullmatch(s):

@@ -94,6 +94,7 @@ from .agent.tools import (  # noqa: E402
     projectsteps,
     rebook,
     slides,
+    talking,
     textedit,
     translate,
     trips,
@@ -633,9 +634,11 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._last_tool_started = ""
         # Tools the router can call directly, without ever asking the model.
         self.tools = default_registry()
-        windows.ON_LOCK = self._pause_now
-        windows.QUIT = lambda: self.get_application().quit()
-        windows.ON_CHARACTER = self._on_shell_character_selected
+        windows.ON_LOCK = lambda: idle(self._pause_now)  # tools run beside the window's thread
+        windows.QUIT = lambda: idle(self.get_application().quit)
+        windows.ON_CHARACTER = lambda character: idle(self._on_shell_character_selected, character)
+        talking.get_rate = lambda: self.settings.tts_rate
+        talking.set_rate = self._save_speaking_rate
         textedit.ask_model = lambda messages: self._ai_client().generate_stream(model=self._chat_model(), prompt=messages[-1]["content"], cancel_event=threading.Event(), on_chunk=lambda chunk: None, messages=messages)
         media.get_my_channel = lambda: self.settings.youtube_channel
         media.set_my_channel = self._save_youtube_channel
@@ -738,6 +741,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def _save_youtube_channel(self, handle: str) -> None:
         self.settings.youtube_channel = handle
+        self.config_store.save(self.settings)
+
+    def _save_speaking_rate(self, rate: int) -> None:
+        self.settings.tts_rate = rate
         self.config_store.save(self.settings)
 
     def _save_github_owner(self, owner: str) -> None:
@@ -4051,7 +4058,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             shown = self._get_text(self.transcript_view)
             head, sep, last = shown.rpartition("\n")
             self._set_text(self.transcript_view, f"{head}{sep}{prompt}" if last == heard else prompt)
-        self._last_request = prompt
+        talking.before, self._last_request = getattr(self, "_last_request", None) or "", prompt
         original = prompt
         prompt = hearing.normalize(prompt) or prompt
         # "Again" is about the request just before it, never about an older one (#191).
@@ -4560,6 +4567,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             else:
                 self._hearing.piece_spoken(piece)
             self._turn.note_reply(piece)
+            typing.LAST_REPLY = " ".join([*state["said"], piece])  # "say that again" means this answer (#246)
             self.own_speech.started(piece)
             self._speaking = SpokenPiece(piece)
             # Roadmap task 7 (f175): each prepared piece is its own edge-tts word-boundary

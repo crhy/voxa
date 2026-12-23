@@ -25,6 +25,7 @@ from voxa.agent.policy import RiskLevel  # noqa: E402
 from voxa.agent.registry import Tool, ToolRegistry  # noqa: E402
 from voxa.agent.result import ToolResult  # noqa: E402
 from voxa.agent.routines import Routine  # noqa: E402
+from voxa.agent.tools import talking  # noqa: E402
 from voxa.agent.tools import typing as typing_mod  # noqa: E402
 from voxa.agent.tools import windows as windows_mod  # noqa: E402
 from voxa.apps import DesktopApp  # noqa: E402
@@ -423,6 +424,37 @@ def test_the_window_lives_while_a_plan_runs_and_stop_ends_it(window, monkeypatch
     else:
         assert _settle(window, lambda: window.status_label.get_text() == "There you go.")
         assert len(calls) == 2
+
+
+def test_say_that_again_means_the_answer_that_was_just_spoken(window, monkeypatch) -> None:
+    """An answer spoken while the model still wrote it was forgotten: she repeated the one before it (#246)."""
+    monkeypatch.setattr(window, "conversation_active", True)
+    monkeypatch.setattr(typing_mod, "LAST_REPLY", "It is four o'clock.")
+    monkeypatch.setattr(window.speech, "prepare", lambda text, *_args, **_kwargs: text, raising=False)
+    monkeypatch.setattr(window.speech, "speak_prepared", lambda *_args, **_kwargs: None, raising=False)
+    window._early = None
+    window._early_speech_feed("Whales are mammals, not fish. ", 42)
+    assert typing_mod.LAST_REPLY == "Whales are mammals, not fish."
+    window._early_speech_feed("They breathe air, just like we do. ", 42)
+    window._early_speech_finish("Whales are mammals, not fish. They breathe air, just like we do.", 42)
+    window._early_speech_part_done(42)  # the first sentence was heard to its end
+    assert typing_mod.LAST_REPLY == "Whales are mammals, not fish. They breathe air, just like we do."
+    window._early = None
+
+
+def test_a_spoken_cancel_gives_the_ask_button_back(window) -> None:
+    window.ask_button.set_sensitive(False)
+    window._on_conversation_exit("cancel")
+    assert window.ask_button.get_sensitive()
+
+
+def test_speak_slower_is_kept_and_the_sentence_before_is_known(window, monkeypatch) -> None:
+    monkeypatch.setattr(window.config_store, "save", lambda settings: None)
+    monkeypatch.setattr(window.settings, "tts_rate", 220)
+    window._last_request = "My car is on level three."
+    window.ask_ai("Speak slower")
+    assert _settle(window, lambda: window.settings.tts_rate == 190)
+    assert talking.before == "My car is on level three."
 
 
 def test_a_non_json_plan_reply_fails_cleanly(window, monkeypatch) -> None:

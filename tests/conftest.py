@@ -222,6 +222,7 @@ _WINDOW_HOOKS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("voxa.agent.tools.anc", ("get_echo_mode", "set_echo_mode")),
     ("voxa.agent.tools.transcribe_file", ("transcriber",)),
     ("voxa.agent.tools.typing", ("LAST_REPLY", "LAST_DICTATED")),
+    ("voxa.agent.tools.talking", ("get_rate", "set_rate", "before")),
 )
 
 

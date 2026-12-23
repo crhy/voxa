@@ -112,6 +112,8 @@ adaptive noise cancellation.
 | “Pause the music” / “resume” / “next” | Player control | ✅ |
 | “Volume up” / “volume down” / “mute” / “unmute” | Computer volume | 🧪 |
 | “Set the volume to 40 percent” | Computer volume set exactly | 🧪 |
+| “Speak slower” / “you're talking too fast” / “speak normally” | Her voice gets slower, faster or normal, from that answer on | 🧪 |
+| “Say that again slower” | Repeats her last answer, more slowly | 🧪 |
 | “Turn on Bluetooth” / “turn off the Wi-Fi” / “is the internet working?” | Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen and power saving, if this computer has them | 🧪 |
 | “My YouTube channel is …” | Remembers your channel | 🧪 |
 | “Play the latest video from my channel” | Plays your newest upload in VLC | 🧪 |
@@ -249,6 +251,7 @@ these commands use no network at all.
 | “What subscriptions do I pay for” | The charges that repeat month after month, with the amount and how often | 🧪 |
 | “Remind me about my bills” | One reminder per recurring charge, spoken on the day it comes due | 🧪 |
 | “Take a note: call the vet on Friday” | Appends to a plain text file, Voxa Notes.md in Documents | 🧪 |
+| “Write that down” / “remember that” / “type that” | Notes, remembers or types what you just told her, or otherwise her last answer | 🧪 |
 | “Read my notes” | Speaks the notes back, newest first | 🧪 |
 | “Delete my last note” | Removes the last note from the file | 🧪 |
 | “Open my notes” | Opens the notes text file in Documents | 🧪 |

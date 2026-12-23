@@ -49,6 +49,15 @@ def _switch(names: str) -> tuple[str, str, str, str]:
     )
 
 
+def _pace(how: str, also: str, too: str) -> str:
+    """"Speak a bit slower", "slow down a little", "you're talking way too fast"."""
+    much = r"(?P<m>(?:just )?a (?:bit|little|tad|little bit)|much|a lot|way|far)"
+    return (
+        rf"(?:(?:speak|talk|go|read)(?: to me)? )?(?:{much} )?(?:{how})(?: {much})?(?: from now on)?|(?:{also})(?: {much})?"
+        rf"|(?:you|(?:you're|you are|you were|that's|that was|it's)(?: talking| speaking| going| reading)?)(?: talk| speak| go| read)? (?:{much} )?too (?:{too})(?: for me)?|not so (?:{too})"
+    )
+
+
 # Parts of the computer (tools/switches.py). Without these lines "turn on Bluetooth" looks for a lamp of that name (#241).
 _PARTS_OF_THE_COMPUTER = {
     "wifi": r"wi-?fi|wi fi|wireless(?: network)?", "bluetooth": r"blue ?tooth", "internet": r"internet(?: connection)?|network(?: connection)?",
@@ -70,6 +79,13 @@ _ASKS: tuple[tuple[str, Target], ...] = (
     (r"(?:turn|switch) (?:on (?:the |some |my )?music|(?:the |my )?music (?:back )?on)", "play some music"),
     (r"(?:turn|switch) (?:on (?:the )?focus mode|(?:the )?focus mode on)|(?:enable|activate|start) focus mode", ("focus_start", {"duration": "", "what": ""})),
     (r"(?:turn|switch) (?:off (?:the )?focus mode|(?:the )?focus mode off)|(?:disable|deactivate|end|stop) focus mode", "stop the focus session"),
+    # -- how she speaks (#245)
+    (_pace(r"slower|more slowly|slowly|less quickly", r"slow down", r"fast|quick|quickly"), ("speaking_speed", {"change": "slower", "how_much": "{m}"})),
+    (_pace(r"faster|more quickly|quicker", r"speed up", r"slow|slowly"), ("speaking_speed", {"change": "faster", "how_much": "{m}"})),
+    (r"(?:speak|talk|go back to|back to|use)(?: at| with| in)?(?: your| the)? (?:normal|usual|regular)(?: speaking)?(?: speed| pace)(?: again)?|(?:speak|talk) normally(?: again)?|(?:normal|usual) speed(?: again)?(?: please)?",
+     ("speaking_speed", {"change": "normal", "how_much": ""})),
+    (r"(?:speak|talk) (?:up|(?:a (?:bit|little) |much )?(?:louder|more loudly))(?: a (?:bit|little))?|raise your voice(?: a (?:bit|little))?|(?:you're|you are) (?:talking |speaking )?(?:way |much |a bit |a little )?too (?:quiet|soft|quietly|softly)", "turn it up"),
+    (r"(?:speak|talk) (?:a (?:bit|little) |much )?(?:quieter|softer|more quietly|more softly|quietly|softly)(?: a (?:bit|little))?|(?:lower your voice|keep your voice down)(?: a (?:bit|little))?|(?:you're|you are) (?:talking |speaking )?(?:way |much |a bit |a little )?too (?:loud|loudly)|not so loud", "turn it down"),
     # -- sound and music
     (rf"{_SOUND}(?:'s| is) {_TOO} loud(?: in here)?|(?:turn|put|bring) {_SOUND} down(?: a (?:bit|little))?|not so loud", "turn it down"),
     (rf"{_SOUND}(?:'s| is) {_TOO} (?:quiet|low|soft)|i (?:can't|cannot|can barely|can hardly|can't really) hear (?:you|{_SOUND})(?: (?:very )?well)?"
