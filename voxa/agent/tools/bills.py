@@ -71,14 +71,17 @@ def _bills_remind_handler(args: dict[str, str]) -> ToolResult:
         if reminder_id in waiting:
             continue  # already waiting for this bill
         due = datetime.combine(sub.next_due, time(BILL_HOUR, 0))
-        store.add(
-            Reminder(
-                id=reminder_id,
-                due=due,
-                text=f"your {sub.label.lower()} bill is due",
-                kind=BILL_KIND,
+        try:
+            store.add(
+                Reminder(
+                    id=reminder_id,
+                    due=due,
+                    text=f"your {sub.label.lower()} bill is due",
+                    kind=BILL_KIND,
+                )
             )
-        )
+        except OSError:
+            return ToolResult.failure("I couldn't save those reminders. Please try again.")
         waiting.add(reminder_id)
         added += 1
     if not added:

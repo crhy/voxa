@@ -7,10 +7,15 @@ phrasings ("in 10 minutes", "at 3pm", "tomorrow at 9") into datetimes.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
+import os
 import re
 import threading
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -19,7 +24,7 @@ from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "parse_when", "reminder_phrase", "timer_phrase"]
+__all__ = ["Reminder", "ReminderStore", "default_path", "focus_phrase", "new_id", "parse_when", "reminder_phrase", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -132,6 +137,11 @@ class Reminder:
     kind: str = "reminder"
 
 
+def new_id(prefix: str) -> str:
+    """An id of its own for every entry: two reminders may share a moment (#190)."""
+    return f"{prefix}{uuid.uuid4().hex}"
+
+
 def reminder_phrase(text: str) -> str:
     """What Voxa says when a reminder comes due."""
     return f"Reminder: {text}."
@@ -151,54 +161,74 @@ def focus_phrase(text: str) -> str:
 
 
 class ReminderStore:
-    """The reminders.json file: survives a restart, never raises on save."""
+    """The reminders.json file: survives a restart.
+
+    The window keeps one store for delivering reminders while each voice command opens its
+    own, so every change locks the file, reads it again and replaces it in one step (#190).
+    A change that cannot be saved raises OSError and leaves the old file as it was.
+    """
 
     def __init__(self, path: Path | None = None) -> None:
         self.path = Path(path) if path is not None else default_path()
         self._lock = threading.Lock()
         self._items: dict[str, Reminder] = {}
-        self._seen_mtime = 0.0
+        self._unknown: list[object] = []  # entries this version cannot read: written back unchanged
+        self._delivered: set[Reminder] = set()  # said out loud, but the file could not be updated
+        self._read_error: OSError | None = None
+        self._damaged = False
+        self._seen: tuple[int, int, int] | None = None
         self._load()
 
-    def _mtime(self) -> float:
+    @property
+    def damaged(self) -> bool:
+        """True when the file is there but its contents make no sense."""
+        return self._damaged
+
+    def _stamp(self) -> tuple[int, int, int] | None:
         try:
-            return self.path.stat().st_mtime
+            stat = self.path.stat()
         except OSError:
-            return 0.0
+            return None
+        return stat.st_mtime_ns, stat.st_size, stat.st_ino
 
     def _refresh(self) -> None:
-        """Pick up what another store wrote to the same file.
-
-        The window keeps one store for delivering reminders while each voice command opens
-        its own to add or cancel one; without this the window never saw a new reminder and
-        nothing was said when it came due.
-        """
-        if self._mtime() != self._seen_mtime:
-            self._items = {}
+        """Pick up what another store wrote to the same file."""
+        if self._stamp() != self._seen:
             self._load()
 
     def _load(self) -> None:
-        self._seen_mtime = self._mtime()
+        self._seen = self._stamp()
+        self._items, self._unknown, self._read_error, self._damaged = {}, [], None, False
         try:
-            with self.path.open("r", encoding="utf-8") as handle:
-                data = json.load(handle)
-        except (OSError, ValueError):
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
             return
+        except OSError as exc:
+            log.warning("could not read reminders: %s", exc)
+            self._read_error = exc
+            return
+        except ValueError:
+            data = None
         if not isinstance(data, list):
+            log.warning("the reminders file is damaged: %s", self.path)
+            self._damaged = True
             return
         for entry in data:
             try:
-                self._items[str(entry["id"])] = Reminder(
+                reminder = Reminder(
                     id=str(entry["id"]),
                     due=datetime.fromisoformat(str(entry["due"])),
                     text=str(entry["text"]),
                     kind=str(entry.get("kind", "reminder")),
                 )
-            except (KeyError, TypeError, ValueError):
+            except (AttributeError, KeyError, TypeError, ValueError):
+                self._unknown.append(entry)
                 continue
+            if reminder not in self._delivered:
+                self._items[reminder.id] = reminder
 
     def _save(self) -> None:
-        data = [
+        data: list[object] = [
             {
                 "id": r.id,
                 "due": r.due.isoformat(timespec="seconds"),
@@ -207,40 +237,77 @@ class ReminderStore:
             }
             for r in self._items.values()
         ]
+        temp_path = self.path.with_name(self.path.name + ".tmp")
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("w", encoding="utf-8") as handle:
-                json.dump(data, handle, ensure_ascii=False)
-        except OSError as exc:
-            log.warning("could not write reminders: %s", exc)
-        self._seen_mtime = self._mtime()
+            with temp_path.open("w", encoding="utf-8") as handle:
+                json.dump(data + self._unknown, handle, ensure_ascii=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+            if self._damaged:
+                kept = self.path.with_name(f"{self.path.stem}.damaged-{datetime.now():%Y%m%d-%H%M%S-%f}.json")
+                os.replace(self.path, kept)
+                log.warning("kept the damaged reminders file as %s", kept)
+            os.replace(temp_path, self.path)
+        except OSError:
+            temp_path.unlink(missing_ok=True)
+            raise
+        self._damaged = False
+        self._seen = self._stamp()
+
+    @contextmanager
+    def _change(self) -> Iterator[None]:
+        """Read, change and save as one step, across every store on this file."""
+        with self._lock:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with self.path.with_name(self.path.name + ".lock").open("a") as lock_file:
+                    fcntl.flock(lock_file, fcntl.LOCK_EX)
+                    self._load()
+                    if self._read_error is not None:
+                        raise self._read_error
+                    before = dict(self._items)
+                    try:
+                        yield
+                        if self._items != before:
+                            self._save()
+                    except OSError:
+                        self._items = before
+                        raise
+            except OSError as exc:
+                log.warning("could not write reminders: %s", exc)
+                raise
 
     def add(self, reminder: Reminder) -> None:
-        with self._lock:
-            self._refresh()
+        with self._change():
             self._items[reminder.id] = reminder
-            self._save()
 
     def remove(self, reminder_id: str) -> bool:
-        with self._lock:
-            self._refresh()
-            if reminder_id not in self._items:
-                return False
-            del self._items[reminder_id]
-            self._save()
-            return True
+        with self._change():
+            return self._items.pop(reminder_id, None) is not None
 
     def due(self, now: datetime) -> list[Reminder]:
         """Reminders whose time has come; they are removed from the store."""
+
+        def ready() -> list[Reminder]:
+            return sorted((r for r in self._items.values() if r.due <= now), key=lambda r: r.due)
+
         with self._lock:
             self._refresh()
-            ready = sorted((r for r in self._items.values() if r.due <= now), key=lambda r: r.due)
-            if not ready:
-                return []
-            for r in ready:
-                del self._items[r.id]
-            self._save()
-            return ready
+            waiting = ready()
+        if not waiting:
+            return []
+        try:
+            with self._change():
+                waiting = ready()
+                for r in waiting:
+                    del self._items[r.id]
+        except OSError:
+            # Still say them, once: a full disk must not silence a reminder or repeat it every second.
+            with self._lock:
+                self._delivered.update(waiting)
+                for r in waiting:
+                    self._items.pop(r.id, None)
+        return waiting
 
     def upcoming(self) -> list[Reminder]:
         with self._lock:

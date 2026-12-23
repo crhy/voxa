@@ -102,7 +102,7 @@ def test_add_reminder_and_cancel_removes_it(monkeypatch, tmp_path) -> None:
     added = _calendar_add_handler({"title": "lunch with Sam", "when": "tomorrow at noon"})
     assert added.ok and "I'll remind you 15 minutes before." in added.speech
     due = _dt.datetime(2026, 10, 11, 11, 45)
-    reminder_id = f"cal{int(due.timestamp())}"
+    reminder_id = f"cal{int(due.timestamp())} lunch with sam"
     assert ReminderStore(tmp_path / "r.json").upcoming() == [
         Reminder(id=reminder_id, due=due, text="lunch with Sam is in 15 minutes", kind="reminder")
     ]

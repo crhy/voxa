@@ -136,6 +136,34 @@ def _when_phrase(day: date, time: tuple[int, int] | None, today: date) -> str:
     return word
 
 
+def _remind_before(title: str, due: datetime) -> str:
+    """Save the reminder for an appointment; what to say about it."""
+    try:
+        ReminderStore().add(
+            Reminder(
+                id=f"cal{int(due.timestamp())} {title.lower()}",
+                due=due,
+                text=f"{title} is in 15 minutes",
+                kind="reminder",
+            )
+        )
+    except OSError:
+        return " But I couldn't save a reminder for it."
+    return " I'll remind you 15 minutes before."
+
+
+def _forget_reminder(title: str, due: datetime) -> None:
+    """Drop this appointment's reminder and no other one at the same time (#190)."""
+    store = ReminderStore()
+    text = f"{title} is in 15 minutes".lower()
+    try:
+        for item in store.upcoming():
+            if item.id.startswith("cal") and item.due == due and item.text.lower() == text:
+                store.remove(item.id)
+    except OSError:
+        log.warning("could not remove the reminder of a changed appointment")
+
+
 def _calendar_add_handler(args: dict[str, str]) -> ToolResult:
     title = args["title"].strip()
     if not title:
@@ -162,10 +190,7 @@ def _calendar_add_handler(args: dict[str, str]) -> ToolResult:
     if time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
         if due > datetime.now():
-            ReminderStore().add(
-                Reminder(id=f"cal{int(due.timestamp())}", due=due, text=f"{title} is in 15 minutes", kind="reminder")
-            )
-            speech += " I'll remind you 15 minutes before."
+            speech += _remind_before(title, due)
     return ToolResult.success(speech)
 
 
@@ -245,7 +270,7 @@ def _calendar_cancel_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(REACH_ERROR)
     if day and time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
-        ReminderStore().remove(f"cal{int(due.timestamp())}")
+        _forget_reminder(removed, due)
     return ToolResult.success(f"I took {removed} off your calendar.")
 
 
@@ -270,7 +295,7 @@ def _calendar_move_handler(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(REACH_ERROR)
     if old_day and old_time:
         old_due = datetime(old_day.year, old_day.month, old_day.day, old_time[0], old_time[1]) - timedelta(minutes=15)
-        ReminderStore().remove(f"cal{int(old_due.timestamp())}")
+        _forget_reminder(moved, old_due)
     if old_day:
         speech = f"I moved {moved} from {_when_phrase(old_day, old_time, today)} to {_when_phrase(day, time, today)}."
     else:
@@ -285,10 +310,7 @@ def _calendar_move_handler(args: dict[str, str]) -> ToolResult:
     if time:
         due = datetime(day.year, day.month, day.day, time[0], time[1]) - timedelta(minutes=15)
         if due > datetime.now():
-            ReminderStore().add(
-                Reminder(id=f"cal{int(due.timestamp())}", due=due, text=f"{moved} is in 15 minutes", kind="reminder")
-            )
-            speech += " I'll remind you 15 minutes before."
+            speech += _remind_before(moved, due)
     return ToolResult.success(speech)
 
 
