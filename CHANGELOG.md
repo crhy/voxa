@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
 - A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).
 - Starting and stopping her AI server together no longer leaves two engines running or a stale one overwriting the newer's status (vaudit01).

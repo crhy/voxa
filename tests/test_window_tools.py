@@ -58,6 +58,7 @@ class FakeAudio:
     def __init__(self) -> None:
         self.calls: list[str] = []
         self._active = False
+        self.recovering = False  # the prompt path's recovery-window gate reads this
 
     @property
     def is_active(self) -> bool:
@@ -708,8 +709,10 @@ def test_reminders_tick_delivers_due_items_as_toasts(window, monkeypatch) -> Non
     assert window.reminder_store.upcoming() == []
 
 
-@pytest.mark.parametrize(("state", "late", "rings"), [("ready", 1, True), ("paused", 1, False), ("offline", 1, False), ("ready", 3600, False)])
-def test_an_alarm_rings_only_when_she_may_make_a_sound_and_not_hours_later(window, monkeypatch, state, late, rings) -> None:
+@pytest.mark.parametrize(("state", "late", "rings"), [("ready", 1, True), ("paused", 1, True), ("offline", 1, False), ("ready", 3600, False)])
+def test_an_alarm_rings_when_she_is_active_even_paused_and_not_hours_later(window, monkeypatch, state, late, rings) -> None:
+    """rhY 2026-12-24 (#136): a fresh alarm rings while paused exactly as when active -
+    same sound, volume, limit and Stop button - and she speaks nothing. Offline stays silent."""
     from datetime import timedelta
 
     from voxa.agent.reminders import ALARM, Reminder
@@ -718,8 +721,12 @@ def test_an_alarm_rings_only_when_she_may_make_a_sound_and_not_hours_later(windo
     monkeypatch.setattr(window._ringer, "_play", played.append)
     monkeypatch.setattr(window, "_say_notice", said.append)
     monkeypatch.setattr(window.toast_overlay, "add_toast", lambda toast: notes.append(toast.get_title()))
-    monkeypatch.setattr(window, "_may_make_a_sound", lambda: state == "ready")
-    monkeypatch.setattr(window._ringer, "_allowed", lambda: state == "ready")
+    monkeypatch.setattr(window.assistant.ports, "start_listening", lambda: None)
+    if state in ("ready", "paused"):
+        assert window.assistant.activate()
+    if state == "paused":
+        assert window.assistant.pause()
+    monkeypatch.setattr(window._ringer, "_allowed", lambda: window.assistant.is_active)
     window.reminder_store.add(Reminder(id="a1", due=datetime.now() - timedelta(seconds=late), text=ALARM, kind="alarm"))
     window._reminders_tick()
     assert (window._ringer.ringing, len(played)) == (rings, int(rings))
@@ -727,7 +734,90 @@ def test_an_alarm_rings_only_when_she_may_make_a_sound_and_not_hours_later(windo
     if rings:
         window.ask_ai("I'm awake")
         assert not window._ringer.ringing
-        assert len(said) == 1 and said[0].startswith("Good ")
+        if state == "paused":
+            # Answering an alarm while paused ends the ring silently and leaves her paused.
+            assert window.assistant.is_paused
+            assert said == []
+        else:
+            assert len(said) == 1 and said[0].startswith("Good ")
+
+
+def _paused_with_ring(window, monkeypatch) -> list:
+    """Pause her and let a fresh alarm ring; returns the list of played chimes."""
+    from datetime import timedelta
+
+    from voxa.agent.reminders import ALARM, Reminder
+
+    played: list = []
+    monkeypatch.setattr(window._ringer, "_play", played.append)
+    monkeypatch.setattr(window.toast_overlay, "add_toast", lambda toast: None)
+    monkeypatch.setattr(window.assistant.ports, "start_listening", lambda: None)
+    assert window.assistant.activate()
+    assert window.assistant.pause()
+    monkeypatch.setattr(window._ringer, "_allowed", lambda: window.assistant.is_active)
+    window.reminder_store.add(
+        Reminder(id="a1", due=datetime.now() - timedelta(seconds=1), text=ALARM, kind="alarm")
+    )
+    window._reminders_tick()
+    assert window._ringer.ringing
+    return played
+
+
+def test_an_alarm_while_paused_rings_and_speaks_nothing(window, monkeypatch) -> None:
+    """rhY 2026-12-24 (#136): a fresh alarm rings while paused exactly as when active; she speaks nothing."""
+    said: list = []
+    monkeypatch.setattr(window, "_say_notice", said.append)
+    played = _paused_with_ring(window, monkeypatch)
+    assert played, "the alarm did not ring while paused"
+    assert said == [], "she spoke while paused"
+    assert window.assistant.is_paused
+
+
+def test_a_timer_and_a_reminder_stay_silent_while_paused(window, monkeypatch) -> None:
+    """Timers, reminders and focus keep the silent toast while paused (issue 136)."""
+    from datetime import timedelta
+
+    from voxa.agent.reminders import Reminder
+
+    toasts: list = []
+    spoken: list = []
+    monkeypatch.setattr(window.shell, "show_notice", lambda text: toasts.append(text))
+    monkeypatch.setattr(window, "_conversation_speak", lambda text: spoken.append(text))
+    monkeypatch.setattr(window.assistant.ports, "start_listening", lambda: None)
+    assert window.assistant.activate()
+    assert window.assistant.pause()
+    now = datetime.now()
+    window.reminder_store.add(Reminder(id="t1", due=now - timedelta(seconds=1), text="10 minutes", kind="timer"))
+    window.reminder_store.add(Reminder(id="r1", due=now - timedelta(seconds=1), text="stretch", kind="reminder"))
+    window._reminders_tick()
+    assert len(toasts) == 2
+    assert spoken == [], "a timed action spoke while paused"
+
+
+def test_stop_without_her_name_is_ignored_while_the_alarm_rings(window, monkeypatch) -> None:
+    """The same words without "Voxa" are background speech: the ring keeps going, she stays paused."""
+    _paused_with_ring(window, monkeypatch)
+    window._on_conversation_prompt("stop")
+    assert window._ringer.ringing, "a bare 'stop' ended the ring while paused"
+    assert window.assistant.is_paused
+
+
+def test_voxa_stop_while_paused_stops_the_ring_and_leaves_her_paused(window, monkeypatch) -> None:
+    """'Voxa, stop' ends the ring and leaves her paused (rhY 2026-12-24, #136)."""
+    _paused_with_ring(window, monkeypatch)
+    window._on_conversation_prompt("Voxa, stop")
+    assert not window._ringer.ringing
+    assert window.assistant.is_paused
+
+
+def test_voxa_snooze_while_paused_rings_again_later_and_stays_paused(window, monkeypatch) -> None:
+    """'Voxa, snooze' re-arms the alarm, ends the ring and leaves her paused."""
+    _paused_with_ring(window, monkeypatch)
+    window._on_conversation_prompt("Voxa, snooze")
+    assert not window._ringer.ringing
+    assert window.assistant.is_paused
+    assert _settle(window, lambda: len(window.reminder_store.upcoming()) == 1)
+    assert window.reminder_store.upcoming()[0].kind == "alarm"
 
 
 def test_a_two_step_routine_runs_both_steps_in_order(window) -> None:

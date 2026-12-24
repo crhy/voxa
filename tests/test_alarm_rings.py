@@ -76,16 +76,19 @@ def test_after_the_wake_word_ended_it_the_answer_still_belongs_to_it() -> None:
     assert ring.answered()
 
 
-def test_it_does_not_ring_for_ever_and_not_once_she_is_paused() -> None:
+def test_the_ring_ends_after_RINGS_and_when_allowed_turns_false() -> None:
+    """Ringer mechanics: it stops on its own after RINGS, and the product's ``allowed``
+    callback (``MainWindow._alarm_may_ring``) can still end a ring early - offline, for
+    instance. While paused it stays True, so an alarm rings while paused (#136)."""
     ring, clock, played = ringer()
     ring.start()
     for _ in range(2 * RINGS):
         clock.tick()
     assert len(played) == RINGS and not ring.ringing
-    paused = []
-    ring, clock, played = ringer(lambda: not paused)
+    allowed = []
+    ring, clock, played = ringer(lambda: not allowed)
     ring.start()
-    paused.append(1)
+    allowed.append(1)
     clock.tick()
     assert len(played) == 1 and not ring.ringing and clock.waiting == {}
 

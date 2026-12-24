@@ -9,7 +9,7 @@ pipeline, so a rule that passes here and fails there cannot happen.
 from __future__ import annotations
 
 from voxa.conversation import detect_exit_phrase, strip_wake_word
-from voxa.pausepolicy import exit_action, may_speak, reminder_action, wake_allowed
+from voxa.pausepolicy import exit_action, may_speak, reminder_action, ringing_answer, wake_allowed
 
 
 def test_fuzzy_near_misses_do_not_end_a_pause():
@@ -108,3 +108,26 @@ def test_decision_order_pause_hear_resume_route():
     assert allowed and rest == "what time is it"
     assistant.resume()
     assert not assistant.paused
+
+
+def test_an_alarm_ring_while_paused_accepts_only_addressed_stop_and_snooze():
+    # rhY 2026-12-24 (#136): an alarm rings while paused, and the ring does not end the
+    # pause. While it rings she listens for her name only: an addressed "stop"/"snooze" ends
+    # the ring and leaves her paused; the same words without her name, the television and her
+    # own alarm sound do nothing.
+    assert ringing_answer("Voxa, stop", "voxa") == "stop"
+    assert ringing_answer("Voxa, stop it", "voxa") == "stop"
+    assert ringing_answer("vaxa, turn off the alarm", "voxa") == "stop"
+    assert ringing_answer("Voxa, snooze", "voxa") == "snooze"
+    assert ringing_answer("Voxa, snooze for ten minutes", "voxa") == "snooze"
+    # The same words without her name are background speech:
+    for heard in ("stop", "stop it", "snooze", "turn off the alarm", "quiet", "okay"):
+        assert ringing_answer(heard, "voxa") is None, heard
+    # Another addressed request does not act on the ring either:
+    assert ringing_answer("Voxa, what time is it", "voxa") is None
+    # Her own voice coming back (echo by share or by attribution) never acts:
+    assert ringing_answer("Voxa, stop", "voxa", own_share=0.8) is None
+    assert ringing_answer("Voxa, stop", "voxa", source="echo") is None
+    # The fuzzy near-misses that woke a paused Voxa are not an address:
+    assert ringing_answer("voxel stop", "voxa") is None
+    assert ringing_answer("Voxa training stops", "voxa") is None
