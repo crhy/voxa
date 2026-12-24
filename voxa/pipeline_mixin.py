@@ -111,6 +111,29 @@ class VoicePipelineMixin:
         self._set_status("Listening for your request…", busy=True)
         return False
 
+    def _alarm_may_ring(self) -> bool:
+        """An alarm rings while she is active - paused or not (rhY 2026-12-24, #136); offline she stays silent.
+
+        A due timer/reminder/focus is silent while paused (``MainWindow._may_make_a_sound``); an alarm is
+        the exception: it rings exactly as when active, and the ring does not end the pause.
+        """
+        return self.assistant.is_active
+
+    def _end_ring(self, answer: str, heard: str) -> None:
+        """End an alarm's ring on an addressed word while paused (#136): she stays paused and says nothing.
+
+        "stop" only ends the ring; "snooze" re-arms the alarm through the same tool the spoken command
+        uses, so it rings again later. While paused the tool's reply is a toast, not speech.
+        """
+        from .agent import intents
+
+        self._ringer.stop()
+        if answer == "snooze":
+            call = intents.route("snooze")
+            if call is not None:
+                self._run_tool(call, heard)
+        self._barge_trace("ring-ended", heard=heard[:160], answer=answer)
+
     def _prompt_is_self_echo(self, text: str) -> bool:
         """f184: is this prompt candidate Voxa's OWN echo at playback time (unqualified)?
 
