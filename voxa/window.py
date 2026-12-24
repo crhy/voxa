@@ -2574,17 +2574,16 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 return False
             if self._ringer.ringing:
                 # An alarm rings while paused (rhY 2026-12-24, #136): the ring does not end the
-                # pause. She listens for her name only - an addressed "stop"/"snooze" ends the ring
-                # and leaves her paused; everything else (the same words without her name, the
-                # television, her own alarm sound) does nothing.
+                # pause. She listens for her name only: "Voxa, stop"/"snooze" ends the ring and leaves
+                # her paused. The words without her name, the television and her own alarm sound were
+                # rejected above.
                 answer = ringing_answer(heard, self.settings.wake_word, self._paused_own_share(),
                                         self._paused_source())
-                if answer is None:
-                    self._barge_trace("ring-reject", heard=heard[:160],
-                                      why="alarm ring: not addressed stop or snooze")
+                if answer is not None:
+                    self._end_ring(answer, heard)
                     return False
-                self._end_ring(answer, heard)
-                return False
+                # Her name with anything else: she is spoken to, so she answers as at any other time.
+                self._ringer.stop()
             self.assistant.resume()
             self._toast("I'm back.")
             if rest:

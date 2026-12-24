@@ -810,6 +810,17 @@ def test_voxa_stop_while_paused_stops_the_ring_and_leaves_her_paused(window, mon
     assert window.assistant.is_paused
 
 
+def test_a_question_with_her_name_ends_the_ring_and_is_answered(window, monkeypatch) -> None:
+    """"She should not respond unless she hears Voxa" (rhY 2026-12-24): she hears it, so she answers."""
+    _paused_with_ring(window, monkeypatch)
+    asked: list = []
+    monkeypatch.setattr(window, "ask_ai", lambda text, *a, **k: asked.append(text))
+    window._on_conversation_prompt("Voxa, what time is it")
+    assert not window._ringer.ringing
+    assert not window.assistant.is_paused
+    assert asked and "what time is it" in asked[0].lower()
+
+
 def test_voxa_snooze_while_paused_rings_again_later_and_stays_paused(window, monkeypatch) -> None:
     """'Voxa, snooze' re-arms the alarm, ends the ring and leaves her paused."""
     _paused_with_ring(window, monkeypatch)
