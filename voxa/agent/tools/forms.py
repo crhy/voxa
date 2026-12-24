@@ -62,7 +62,7 @@ _PHONE_PATTERNS = (
 )
 
 # Words that mark a field label as asking for the phone number.
-_PHONE_WORDS = ("phone", "telephone", "landline", "mobile", "cell")
+_PHONE_WORDS = re.compile(r"\b(?:tele)?phone\b|\blandline\b|\bmobile\b|\bcell\b")  # not the "cell" in "cancellation"
 
 # The settings profile field each form key reads when the window wired get_profile.
 _FORM_PROFILE_FIELDS = {"name": NAME_FIELD, "address": ADDRESS_FIELD, "phone": PHONE_FIELD}
@@ -100,7 +100,7 @@ def field_key(label: str) -> str:
         return "email"
     if "address" in text or "where you live" in text:
         return "address"
-    if any(word in text for word in _PHONE_WORDS):
+    if _PHONE_WORDS.search(text):
         return "phone"
     if "name" in text and not any(bad in text for bad in _NOT_A_NAME):
         return "name"

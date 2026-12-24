@@ -184,3 +184,10 @@ def test_fill_form_never_submits_the_phone(jane):
     fill_form(session, profile_values(), form_fields(OUTLINE))
     assert [submit for _field, _value, submit in session.typed] == [False] * 4
     assert session.clicked == []
+
+
+def test_a_cancellation_is_not_a_cell_phone():
+    from voxa.agent.tools.forms import field_key
+
+    assert field_key("Cancellation reason") == ""
+    assert field_key("Cell") == field_key("Mobile number") == field_key("Your telephone") == "phone"

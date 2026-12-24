@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
+- A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).
+- Starting and stopping her AI server together no longer leaves two engines running or a stale one overwriting the newer's status (vaudit01).
+- Form fill knows your phone number field as well as name, address and email; a number saved in your profile is used (f639).
 - A Voxa that stayed quiet for good after an interruption gets her full voice back at the next reply (#187).
 - The pop-over face sits one face width to the left of the screen corner (#211).
 - The website has a favicon, and the README shows the microphone icon (#209, #210).
