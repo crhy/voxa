@@ -162,7 +162,7 @@ from .ollama import (  # noqa: E402
 )
 from .onset import level_dbfs, power_dbfs  # noqa: E402
 from .ownspeech import OwnSpeech  # noqa: E402
-from .pausepolicy import may_speak, reminder_action, wake_allowed  # noqa: E402
+from .pausepolicy import may_speak, reminder_action, ringing_answer, wake_allowed  # noqa: E402
 from .pausewords import is_pause_request  # noqa: E402
 from .pipeline_mixin import VoicePipelineMixin  # noqa: E402
 from .preferences_mixin import PreferencesMixin  # noqa: E402
@@ -680,7 +680,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # survive a restart; a 5-second tick delivers the ones whose time has come.
         self.reminder_store = ReminderStore(self.action_log.path.parent / "reminders.json")
         self._reminders_source = GLib.timeout_add_seconds(5, self._reminders_tick)
-        self._ringer = Ringer(play_wav, GLib.timeout_add_seconds, GLib.source_remove, self._may_make_a_sound)
+        self._ringer = Ringer(play_wav, GLib.timeout_add_seconds, GLib.source_remove, self._alarm_may_ring)
         if not speechtrace.on(self.settings):
             speechtrace.clean_up(default_path().parent)
         # Routines: one phrase runs several commands, kept in a JSON file next to
@@ -1767,15 +1767,33 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return True
 
     def _ring_alarm(self, due: datetime, now: datetime) -> None:
-        """Ring until she is spoken to, somebody says "stop" or clicks (#240). Paused or offline she stays silent (#136)."""
+        """Ring until she is spoken to, somebody says "stop" or clicks (#240).
+
+        A fresh alarm rings while paused exactly as when active (rhY 2026-12-24, #136): same
+        sound, volume, limit and Stop button, and she speaks nothing. Offline she stays silent.
+        While the ring is up she listens for her name only - see :func:`voxa.pausepolicy.ringing_answer`.
+        """
         fresh = now - due < STILL_FRESH
         toast = Adw.Toast.new(f"{'Alarm' if fresh else 'You missed an alarm'}: {due.strftime('%I:%M %p').lstrip('0')}")
         toast.set_timeout(0)
         self.toast_overlay.add_toast(toast)
-        if fresh and self._may_make_a_sound():
+        if fresh and self._alarm_may_ring():
             toast.set_button_label("Stop")
             toast.connect("dismissed", lambda *_: self._ringer.stop())
             self._ringer.start(ended=toast.dismiss)
+
+    def _end_ring(self, answer: str, heard: str) -> None:
+        """End an alarm's ring on an addressed word while paused (#136): she stays paused and says nothing.
+
+        "stop" only ends the ring; "snooze" re-arms the alarm through the same tool the spoken
+        command uses, so it rings again later. While paused the tool's reply is a toast, not speech.
+        """
+        self._ringer.stop()
+        if answer == "snooze":
+            call = intents.route("snooze")
+            if call is not None:
+                self._run_tool(call, heard)
+        self._barge_trace("ring-ended", heard=heard[:160], answer=answer)
 
     def _run_due_routines(self, now: datetime) -> None:
         """Run the routine whose weekday and time say now, once, as if it had been triggered.
@@ -1803,6 +1821,14 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def _may_make_a_sound(self) -> bool:
         return self.assistant.is_active and reminder_action(self.assistant.is_paused) == "speak"
+
+    def _alarm_may_ring(self) -> bool:
+        """An alarm rings while she is active - paused or not (rhY 2026-12-24, #136); offline she stays silent.
+
+        A due timer/reminder/focus is silent while paused (:func:`_may_make_a_sound`); an alarm is
+        the exception: it rings exactly as when active, and the ring does not end the pause.
+        """
+        return self.assistant.is_active
 
     def _start_progress(self) -> None:
         self.progress.set_visible(True)
@@ -2570,6 +2596,19 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if not allowed:
                 # Stay paused: the sentence is neither a resume nor a request.
                 self._barge_trace("pause-reject", heard=heard[:160], why=why)
+                return False
+            if self._ringer.ringing:
+                # An alarm rings while paused (rhY 2026-12-24, #136): the ring does not end the
+                # pause. She listens for her name only - an addressed "stop"/"snooze" ends the ring
+                # and leaves her paused; everything else (the same words without her name, the
+                # television, her own alarm sound) does nothing.
+                answer = ringing_answer(heard, self.settings.wake_word, self._paused_own_share(),
+                                        self._paused_source())
+                if answer is None:
+                    self._barge_trace("ring-reject", heard=heard[:160],
+                                      why="alarm ring: not addressed stop or snooze")
+                    return False
+                self._end_ring(answer, heard)
                 return False
             self.assistant.resume()
             self._toast("I'm back.")
@@ -4043,6 +4082,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             self._toast("Speak or type something first.")
             return
         if self._ringer.answered() and answers_alarm(prompt):
+            if self.assistant.is_paused:
+                # An alarm answered while paused ends the ring silently and leaves her paused
+                # (rhY 2026-12-24, #136): she says nothing.
+                return
             self._say_notice(alarm_phrase(datetime.now()))
             return
         # "Rhy is spelled R-H-Y" corrects the previous request and runs it again; "... spelled

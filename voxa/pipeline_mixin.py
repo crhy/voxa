@@ -82,12 +82,20 @@ class VoicePipelineMixin:
 
     def _on_conversation_woken(self) -> bool:
         if self.assistant.is_paused:
+            heard = self.conversation.last_heard if self.conversation is not None else ""
+            if self._ringer.ringing:
+                # An alarm rings while paused (rhY 2026-12-24, #136): the ring does not end the
+                # pause, so the wake word here does not resume her either. The prompt path makes the
+                # one decision - an addressed "stop"/"snooze" ends the ring and leaves her paused,
+                # everything else (the same words without her name, the television, her own alarm
+                # sound) does nothing.
+                self._barge_trace("ring-wait", heard=heard[:160], why="alarm ring: prompt path decides")
+                return False
             # Paused, the wake word is the ONLY thing that ends a pause. The conversation
             # controller's own matcher accepts anything within 0.65 of "voxa" so a one-breath
             # command survives Whisper ("voxel", "Roxa"); that fuzzy match must not wake a
             # paused assistant (issue 136), and neither may an echo of her last reply, which
             # keeps its protected "Voxa" even after the echo filter strips her words.
-            heard = self.conversation.last_heard if self.conversation is not None else ""
             allowed, _rest, _why = wake_allowed(heard, self.settings.wake_word, self._paused_own_share(),
                                                 self._paused_source())
             if not allowed:

@@ -2,9 +2,11 @@
 
 Paused means "switched on but ignoring everything except the wake word" (issue 136).
 Every action path that runs while paused - the wake-word resume, the prompt gate, the
-exit phrases, spoken replies and timed reminders - decides here, in one place, so the
-product (voxa/window.py) and the VoxaTest paused suite (voxatest/paused.py) measure the
-SAME decision instead of two copies of it.
+exit phrases, spoken replies, timed reminders and an alarm's ring - decides here, in one
+place, so the product (voxa/window.py) and the VoxaTest paused suite (voxatest/paused.py)
+measure the SAME decision instead of two copies of it. A due timer/reminder/focus stays a
+silent toast while paused; an ALARM is the exception (rhY 2026-12-24, #136): it rings while
+paused, and :func:`ringing_answer` decides what the ring accepts.
 
 The three rules that keep the false positives out:
 
@@ -117,6 +119,30 @@ def reminder_action(is_paused: bool) -> str:
     """What a due reminder/timer/focus does: a toast while paused, speech when active.
 
     Timed actions must not wake her or take the floor while paused; the toast keeps the
-    information (it is shown either way) without making a sound.
+    information (it is shown either way) without making a sound. An ALARM is the one
+    exception (rhY 2026-12-24, #136): it rings while paused exactly as when active, and
+    :func:`ringing_answer` decides what the ring accepts.
     """
     return "toast" if is_paused else "speak"
+
+
+def ringing_answer(heard: str, wake_word: str, own_share: float = 0.0,
+                   source: str | None = None) -> str | None:
+    """What an alarm's ring accepts while she is PAUSED: "stop", "snooze" or None (#136).
+
+    rhY 2026-12-24: an alarm rings while paused, and the ring does not end the pause. While
+    it rings she listens for her name only - the same addressed-wake decision as every other
+    paused path - and of the addressed words only "stop" (and its alarm answers) and "snooze"
+    act: they end the ring and leave her paused. The same words without her name, the
+    television and her own alarm sound do nothing.
+    """
+    allowed, rest, _why = wake_allowed(heard, wake_word, own_share=own_share, source=source)
+    if not allowed or not rest:
+        return None
+    from .agent import timertalk
+    from .agent.reminders import answers_alarm
+
+    if answers_alarm(rest):
+        return "stop"
+    tool, _args = timertalk.parse(rest) or (None, {})
+    return "snooze" if tool == "snooze" else None
