@@ -10,11 +10,12 @@ in use answers with — never an exit code.
 from __future__ import annotations
 
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from voxa import ollama_update
+from voxa import installer, ollama_update
 from voxa.config import Settings
 
 
@@ -185,6 +186,9 @@ def test_choose_dialog_offers_only_voxa_own_ollama_and_a_copyable_manual_line(
 
     from voxa import preferences_mixin
 
+    copied: list[str] = []
+    monkeypatch.setattr(preferences_mixin.clipboard, "write_text", lambda text: copied.append(text))
+
     class Generation:
         def is_current(self, generation: int) -> bool:
             return True
@@ -216,7 +220,7 @@ def test_choose_dialog_offers_only_voxa_own_ollama_and_a_copyable_manual_line(
         if isinstance(widget, Gtk.Button) and widget.get_label()
     ]
     button_labels = sorted({button.get_label() for button in buttons})
-    assert button_labels == ["Cancel", "Use Voxa's own Ollama"]
+    assert button_labels == ["Cancel", "Copy", "Use Voxa's own Ollama"]
     assert not any("Update the system Ollama" in label for label in button_labels)
 
     labels = [widget.get_label() for widget in widgets if isinstance(widget, Gtk.Label)]
@@ -230,8 +234,154 @@ def test_choose_dialog_offers_only_voxa_own_ollama_and_a_copyable_manual_line(
         buffer = line_view.get_buffer()
         line = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True).strip()
         assert "curl" in line and "ollama.com/download" in line and "sudo tar" in line
+        assert "--zstd" in line
+        assert f"ollama-linux-{installer.host_arch()}.tar.zst" in line
         assert "| sh" not in line
+
+    copy_button = next(button for button in buttons if button.get_label() == "Copy")
+    copy_button.emit("clicked")
+    assert copied == [line]
 
     own_button = next(button for button in buttons if button.get_label() == "Use Voxa's own Ollama")
     own_button.emit("clicked")
     assert prefs.picked == ["b"]
+
+
+def test_choose_dialog_manual_line_is_mapped_one_line_high_and_uses_arm64(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, GLib, Gtk
+
+    if not Gtk.init_check():
+        pytest.skip("no GTK display available")
+    Adw.init()
+
+    from voxa import preferences_mixin
+    monkeypatch.setattr(preferences_mixin, "host_arch", lambda: "arm64")
+
+    class Generation:
+        def is_current(self, generation: int) -> bool:
+            return True
+
+    class FakePrefs(preferences_mixin.PreferencesMixin):
+        def __init__(self) -> None:
+            self._installing = False
+            self._install_generation = Generation()
+
+        def _start_ollama_update_flow(self, choice: str, generation: int) -> None:
+            raise AssertionError("no update flow should start here")
+
+    captured: list[Adw.Dialog] = []
+    original_present = Adw.Dialog.present
+
+    def capture_and_present(dialog, parent=None) -> None:
+        captured.append(dialog)
+        original_present(dialog, None)
+
+    monkeypatch.setattr(Adw.Dialog, "present", capture_and_present)
+
+    prefs = FakePrefs()
+    prefs._on_choose_ollama_update(
+        type("OldDialog", (), {"close": lambda self: None})(), "0.24.0", 1
+    )
+    assert captured, "the too-old dialog did not open"
+    dialog = captured[0]
+
+    context = GLib.MainContext.default()
+    for _ in range(12):
+        while context.pending():
+            context.dispatch()
+        time.sleep(0.02)
+
+    widgets = list({id(widget): widget for widget in _walk(dialog)}.values())
+    line_views = [widget for widget in widgets if isinstance(widget, Gtk.TextView)]
+    assert len(line_views) == 1
+    line_view = line_views[0]
+    buffer = line_view.get_buffer()
+    line = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), True).strip()
+    assert "--zstd" in line
+    assert "ollama-linux-arm64.tar.zst" in line
+    assert "sudo tar --zstd -x -f - -C /usr" in line
+
+    assert line_view.get_mapped()
+    assert line_view.get_width() > 0
+    assert line_view.get_height() >= 20
+
+    copy_buttons = [
+        widget
+        for widget in widgets
+        if isinstance(widget, Gtk.Button) and widget.get_label() == "Copy"
+    ]
+    assert len(copy_buttons) == 1
+    copy_button = copy_buttons[0]
+    assert copy_button.get_mapped()
+    assert copy_button.get_width() > 0 and copy_button.get_height() > 0
+
+    dialog.close()
+
+
+def test_download_progress_words_show_megabytes_and_keep_the_percent() -> None:
+    from voxa import preferences_mixin
+
+    text, fraction = preferences_mixin._download_progress_words(420_000_000, 1_757_000_000)
+    assert text == "Downloading, 420 of 1757 MB (23%)"
+    assert fraction == 420_000_000 / 1_757_000_000
+
+    text, fraction = preferences_mixin._download_progress_words(420_000_000, None)
+    assert text == "Downloading, 420 MB"
+    assert fraction is None
+
+
+def test_progress_timer_pulses_while_waiting_and_is_removed_with_the_dialog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gi = pytest.importorskip("gi")
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, GLib, Gtk
+
+    if not Gtk.init_check():
+        pytest.skip("no GTK display available")
+    Adw.init()
+
+    from voxa import preferences_mixin
+
+    class FakePrefs(preferences_mixin.PreferencesMixin):
+        def __init__(self) -> None:
+            self._install_cancel = None
+
+    scheduled: list[tuple[int, object]] = []
+    removed: list[int] = []
+
+    def fake_timeout_add(milliseconds: int, callback) -> int:
+        scheduled.append((milliseconds, callback))
+        return 77
+
+    monkeypatch.setattr(GLib, "timeout_add", fake_timeout_add)
+    monkeypatch.setattr(GLib, "source_remove", lambda source_id: removed.append(source_id))
+
+    captured: list[Adw.Dialog] = []
+    original_present = Adw.Dialog.present
+
+    def capture_and_present(dialog, parent=None) -> None:
+        captured.append(dialog)
+        original_present(dialog, None)
+
+    monkeypatch.setattr(Adw.Dialog, "present", capture_and_present)
+
+    prefs = FakePrefs()
+    dialog, _append_log, cancel_event, show_progress = prefs._ollama_progress_dialog("Working")
+
+    assert len(scheduled) == 1
+    milliseconds, tick = scheduled[0]
+    assert milliseconds == 150
+    assert tick() is True
+
+    show_progress("Unpacking")
+    dialog.close()
+    assert captured
+    assert cancel_event.is_set()
+    assert removed == [77]

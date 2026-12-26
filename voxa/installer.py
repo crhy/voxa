@@ -262,19 +262,7 @@ def _safe_extract(tar_path: Path, staging: Path, cancel_event: threading.Event) 
             for member in tar.getmembers():
                 if cancel_event.is_set():
                     raise InstallerError("Installation cancelled.")
-                parts = Path(member.name).parts
-                if (
-                    Path(member.name).is_absolute()
-                    or ".." in parts
-                    or member.issym()
-                    or member.islnk()
-                    or member.ischr()
-                    or member.isblk()
-                    or member.isfifo()
-                    or not (member.isreg() or member.isdir())
-                ):
-                    raise tarfile.ExtractError(f"unsafe entry {member.name!r}") from None
-                tar.extract(member, staging)
+                tar.extract(member, staging, filter="data")
     except (tarfile.TarError, OSError) as exc:
         raise InstallerError(f"The Ollama release archive was rejected or unreadable ({exc}). Nothing was installed.") from exc
 
