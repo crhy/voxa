@@ -328,6 +328,118 @@ def test_cancelled_run_installs_nothing(prefix: Path) -> None:
     assert not (prefix / "bin" / "ollama").exists()
 
 
+class _CancelAfterFirstChunkResponse:
+    """One asset response that stops mid-download: the cancel lands after one chunk."""
+
+    def __init__(self, payload: bytes, cancel_event: threading.Event) -> None:
+        self.payload = payload
+        self.cancel_event = cancel_event
+
+    def __enter__(self) -> _CancelAfterFirstChunkResponse:
+        return self
+
+    def __exit__(self, *_exc) -> bool:
+        return False
+
+    def read(self, _size: int) -> bytes:
+        chunk = self.payload[:1]
+        self.cancel_event.set()
+        return chunk
+
+
+def _assert_existing_install_untouched(prefix: Path) -> None:
+    assert installed_version(prefix) == "99.0.0"
+    assert (prefix / "bin" / "ollama").is_symlink()
+    assert (prefix / "bin" / "ollama").read_bytes() == BINARY
+    assert not list((prefix / "lib" / "voxa").glob(".ollama-install-*"))
+    assert not list((prefix / "bin").glob(".ollama-*.tmp"))
+
+
+def test_cancel_in_the_middle_of_the_download_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    payload = replacement[f"/releases/download/{TAG}/ollama-linux-amd64.tgz"]
+    cancel_event = threading.Event()
+    real_fetch = installer._fetch_url
+
+    def fetch(url: str, timeout: float):
+        if url.endswith("/ollama-linux-amd64.tgz"):
+            return _CancelAfterFirstChunkResponse(payload, cancel_event)
+        return real_fetch(url, timeout)
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(installer, "_fetch_url", fetch)
+    try:
+        with _ReleaseServer(TAG, replacement) as server:
+            with pytest.raises(installer.InstallerError) as excinfo:
+                _install(prefix, server, cancel_event=cancel_event)
+    finally:
+        monkeypatch.undo()
+
+    assert "cancel" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_cancel_while_unpacking_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    cancel_event = threading.Event()
+
+    def on_output(line: str) -> None:
+        if line == "Extracting…":
+            cancel_event.set()
+
+    with _ReleaseServer(TAG, replacement) as server:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            installer.install_ollama_release(
+                on_output=on_output,
+                cancel_event=cancel_event,
+                base_url=server.base_url,
+                prefix=prefix,
+                arch="amd64",
+            )
+
+    assert "cancel" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_failure_while_unpacking_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    payload = b"this is not an ollama release archive\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    corrupt = {
+        f"/releases/download/{TAG}/ollama-linux-amd64.tgz": payload,
+        f"/releases/download/{TAG}/sha256sum.txt": f"{digest}  ./ollama-linux-amd64.tgz\n".encode(),
+    }
+    with _ReleaseServer(TAG, corrupt) as server:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            _install(prefix, server)
+
+    assert "archive" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_reinstall_same_tag_replaces_and_points_at_the_new_install(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    with _ReleaseServer(TAG, replacement) as server:
+        assert _install(prefix, server) == 0
+
+    assert (prefix / "bin" / "ollama").read_bytes() == b"ollama-v2\n"
+    assert installed_version(prefix) == "99.0.2"
+    assert not list((prefix / "lib" / "voxa" / "ollama").glob(".*"))
+
+
 def test_host_arch_maps_supported_machines() -> None:
     assert installer.host_arch("x86_64") == "amd64"
     assert installer.host_arch("aarch64") == "arm64"
