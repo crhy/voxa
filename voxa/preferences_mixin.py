@@ -112,8 +112,8 @@ class PreferencesMixin:
         return no_gpu_suggestions(catalog, ram_gb=available_gb)
     def _ollama_progress_dialog(self, info_text: str):
         """The progress dialog every Ollama update path runs in (task vdict11,
-        #185 step 4): a live log of the install or restart, and a Cancel that
-        stops it where it stands."""
+        #185 step 4): live words and a progress bar for the install or restart,
+        a live log, and a Cancel that stops it where it stands."""
         cancel_event = threading.Event()
         self._install_cancel = cancel_event
         dialog = Adw.Dialog(title="Ollama update", content_width=560, content_height=420)
@@ -130,6 +130,11 @@ class PreferencesMixin:
 
         info = Gtk.Label(label=info_text, wrap=True, xalign=0)
         box.append(info)
+
+        progress_bar = Gtk.ProgressBar(show_text=True)
+        progress_bar.set_text("Starting Ollama update…")
+        progress_bar.pulse()
+        box.append(progress_bar)
 
         log_view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
         log_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
@@ -148,6 +153,18 @@ class PreferencesMixin:
             self._scroll_to_end(log_view)
             return False
 
+        def update_progress(text: str, fraction: float | None) -> bool:
+            progress_bar.set_text(text)
+            if fraction is not None:
+                progress_bar.set_fraction(min(1.0, max(0.0, fraction)))
+            else:
+                progress_bar.set_fraction(0.0)
+                progress_bar.pulse()
+            return False
+
+        def show_progress(text: str, fraction: float | None = None) -> None:
+            idle(update_progress, text, fraction)
+
         def on_cancel(*_args) -> None:
             cancel_event.set()
             cancel_button.set_sensitive(False)
@@ -156,7 +173,7 @@ class PreferencesMixin:
         cancel_button.connect("clicked", on_cancel)
         dialog.connect("closed", lambda *_: cancel_event.set())
         dialog.present(self)
-        return dialog, append_log, cancel_event
+        return dialog, append_log, cancel_event, show_progress
 
     def _start_ollama_install(self) -> None:
         if self._installing:
@@ -165,7 +182,7 @@ class PreferencesMixin:
         self._installing = True
         generation = self._install_generation.bump()
 
-        dialog, append_log, cancel_event = self._ollama_progress_dialog(
+        dialog, append_log, cancel_event, show_progress = self._ollama_progress_dialog(
             "Checking which Ollama is actually serving, then updating the one Voxa needs."
         )
 
@@ -190,7 +207,7 @@ class PreferencesMixin:
                 return
             # STATE_NO_SERVER / STATE_UPDATE_OWN: the verified release install,
             # then the restart and the re-check (#185 step 3).
-            self._run_update_flow(dialog, append_log, cancel_event, generation, "")
+            self._run_update_flow(dialog, append_log, cancel_event, generation, "", show_progress)
 
         threading.Thread(target=worker, name="ollama-install", daemon=True).start()
 
@@ -258,18 +275,48 @@ class PreferencesMixin:
             if choice == "a"
             else "Voxa installs its own Ollama if it is not there yet, switches to it on its own port, and re-checks the version it is serving."
         )
-        dialog, append_log, cancel_event = self._ollama_progress_dialog(info_text)
+        dialog, append_log, cancel_event, show_progress = self._ollama_progress_dialog(info_text)
         threading.Thread(
             target=self._run_update_flow,
-            args=(dialog, append_log, cancel_event, generation, choice),
+            args=(dialog, append_log, cancel_event, generation, choice, show_progress),
             name=f"ollama-update-{choice or 'release'}",
             daemon=True,
         ).start()
 
-    def _run_update_flow(self, dialog: Adw.Dialog, append_log, cancel_event: threading.Event, generation: int, choice: str) -> None:
+    def _run_update_flow(
+        self,
+        dialog: Adw.Dialog,
+        append_log,
+        cancel_event: threading.Event,
+        generation: int,
+        choice: str,
+        show_progress,
+    ) -> None:
         """Run one update path to its re-check in the calling (worker) thread
         (task vdict11, #185 step 3): the version the server in use answers
         with is the verdict — an installer's exit code is never success."""
+
+        def on_output_line(line: str) -> None:
+            idle(append_log, line)
+            stripped = line.strip()
+            if stripped.startswith("Extracting"):
+                show_progress("Unpacking")
+            elif stripped.startswith("Restarting Ollama"):
+                show_progress("Restarting Ollama")
+
+        def download_progress(bytes_read: int, total: int | None) -> None:
+            if total is not None and total > 0:
+                percent = min(100, bytes_read * 100 // total)
+                show_progress(f"Downloading, {percent}%", bytes_read / total)
+            else:
+                show_progress(f"Downloading, {bytes_read} bytes")
+
+        def install_release_with_progress(*, on_output, cancel_event: threading.Event) -> int:
+            return install_ollama_release(
+                on_output=on_output,
+                cancel_event=cancel_event,
+                on_progress=download_progress,
+            )
 
         def probe() -> str:
             return ollama_update.served_version(self.settings.ollama_url)
@@ -280,27 +327,27 @@ class PreferencesMixin:
                     install_privileged=install_ollama,
                     probe=probe,
                     cancel_event=cancel_event,
-                    on_output=lambda line: idle(append_log, line),
+                    on_output=on_output_line,
                 )
             elif choice == "b":
                 ok, served = ollama_update.run_choice_b(
                     settings=self.settings,
                     private_binary=installed_ollama_binary(),
-                    install_release=install_ollama_release,
+                    install_release=install_release_with_progress,
                     save_settings=lambda: self.config_store.save(self.settings),
                     restart_server=self.ai_server.restart,
                     probe=probe,
                     cancel_event=cancel_event,
-                    on_output=lambda line: idle(append_log, line),
+                    on_output=on_output_line,
                     pull_default_brain=lambda: self._pull_default_brain(cancel_event, append_log),
                 )
             else:
                 ok, served = ollama_update.run_release_update(
-                    install_release=install_ollama_release,
+                    install_release=install_release_with_progress,
                     restart_server=self.ai_server.restart,
                     probe=probe,
                     cancel_event=cancel_event,
-                    on_output=lambda line: idle(append_log, line),
+                    on_output=on_output_line,
                 )
         except (InstallerError, OllamaError) as exc:
             idle(self._on_install_finished, dialog, False, str(exc), generation)
