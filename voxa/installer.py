@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -281,9 +282,30 @@ def _select_asset(arch: str, checksums: dict[str, str]) -> tuple[str, str]:
     raise InstallerError(f"Ollama publishes no official build for this machine ('ollama-linux-{arch}.tar.zst' is missing).")
 
 
-def _download_verified(url: str, dest: Path, expected: str, *, cancel_event: threading.Event, timeout: float) -> None:
+def _download_verified(
+    url: str,
+    dest: Path,
+    expected: str,
+    *,
+    cancel_event: threading.Event,
+    timeout: float,
+    on_progress: Callable[[int, int | None], None] | None = None,
+) -> None:
     hasher = hashlib.sha256()
     with _fetch_url(url, timeout) as response, dest.open("wb") as out:
+        headers = getattr(response, "headers", None)
+        raw_total = headers.get("Content-Length") if headers is not None else None
+        total: int | None = None
+        if raw_total is not None:
+            try:
+                parsed = int(raw_total)
+            except (TypeError, ValueError):
+                parsed = 0
+            if parsed > 0:
+                total = parsed
+        bytes_read = 0
+        last_report = time.monotonic()
+        last_reported = 0
         while True:
             if cancel_event.is_set():
                 raise InstallerError("Installation cancelled.")
@@ -292,6 +314,15 @@ def _download_verified(url: str, dest: Path, expected: str, *, cancel_event: thr
                 break
             hasher.update(chunk)
             out.write(chunk)
+            bytes_read += len(chunk)
+            if on_progress is not None:
+                now = time.monotonic()
+                if now - last_report >= 0.1:
+                    last_report = now
+                    last_reported = bytes_read
+                    on_progress(bytes_read, total)
+        if on_progress is not None and bytes_read != last_reported:
+            on_progress(bytes_read, total)
     actual = hasher.hexdigest()
     if actual != expected:
         raise InstallerError(
@@ -350,6 +381,7 @@ def install_ollama_release(
     prefix: Path | None = None,
     arch: str | None = None,
     timeout: float = 30.0,
+    on_progress: Callable[[int, int | None], None] | None = None,
 ) -> int:
     """Install Ollama from its official GitHub release without ever using root.
 
@@ -417,7 +449,14 @@ def install_ollama_release(
     workdir.mkdir(parents=True)
     try:
         on_output(f"Downloading {asset}…")
-        _download_verified(f"{base_url}/releases/download/{tag}/{asset}", workdir / asset, expected_digest, cancel_event=cancel_event, timeout=timeout)
+        _download_verified(
+            f"{base_url}/releases/download/{tag}/{asset}",
+            workdir / asset,
+            expected_digest,
+            cancel_event=cancel_event,
+            timeout=timeout,
+            on_progress=on_progress,
+        )
         on_output(f"SHA-256 verified against the published checksum for {tag}.")
         on_output("Extracting…")
         _safe_extract(_plain_tar(workdir / asset, workdir), workdir / "staging")
