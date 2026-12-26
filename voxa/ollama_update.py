@@ -127,29 +127,6 @@ def run_release_update(
     return verify_update(probe, cancel_event=cancel_event, wait_seconds=wait_seconds, sleep=sleep)
 
 
-def run_choice_a(
-    *,
-    install_privileged: Callable[..., int],
-    probe: Callable[[], str],
-    cancel_event: threading.Event,
-    on_output: Callable[[str], None],
-    wait_seconds: float = VERIFY_WAIT_SECONDS,
-    sleep: Callable[[float], None] = time.sleep,
-) -> tuple[bool, str]:
-    """Choice (a) (#185): update the system Ollama through the privileged
-    path that already exists — the pinned official install script through
-    installer.install_ollama, which restarts the service it manages itself.
-    The exit code is never success: the re-check of the served version is
-    (step 3), and when it still finds an old server the caller tells the
-    user the one command that restarts the service."""
-    exit_code = install_privileged(on_output=on_output, cancel_event=cancel_event)
-    if cancel_event.is_set():
-        return False, ""
-    if exit_code != 0:
-        raise InstallerError(f"Installer exited with status {exit_code}.")
-    return verify_update(probe, cancel_event=cancel_event, wait_seconds=wait_seconds, sleep=sleep)
-
-
 def run_choice_b(
     *,
     settings: Settings,

@@ -1,108 +1,38 @@
+"""#132: Voxa must never start a privileged ``pkexec sh`` root shell.
+
+This scans every Python source in ``voxa/`` for a literal command whose
+arguments begin ``pkexec`` then ``sh`` (or a string spelling it), because a
+downloaded script must not be handed to an elevated shell at all.
+"""
+
 from __future__ import annotations
 
-import io
-import threading
-from unittest.mock import patch
+import ast
+import re
+from pathlib import Path
 
-import pytest
-
-from voxa import installer
+ROOT = Path(__file__).resolve().parents[1]
 
 
-class FakeStdin:
-    def __init__(self) -> None:
-        self.written = ""
-        self.closed = False
-
-    def write(self, data: str) -> None:
-        self.written += data
-
-    def close(self) -> None:
-        self.closed = True
-
-
-class FakeProcess:
-    def __init__(self, output: str, returncode: int = 0) -> None:
-        self.stdin = io.StringIO()
-        self.stdout = io.StringIO(output)
-        self._returncode = returncode
-        self.terminated = False
-
-    def wait(self) -> int:
-        return self._returncode
-
-    def terminate(self) -> None:
-        self.terminated = True
+def _pkexec_sh_sites() -> list[str]:
+    hits: list[str] = []
+    for path in (ROOT / "voxa").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.List):
+                for first, second in zip(node.elts, node.elts[1:], strict=False):
+                    if (
+                        isinstance(first, ast.Constant)
+                        and isinstance(second, ast.Constant)
+                        and first.value == "pkexec"
+                        and second.value == "sh"
+                    ):
+                        hits.append(str(path))
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if re.search(r"\bpkexec\s+sh\b", node.value):
+                    hits.append(str(path))
+    return hits
 
 
-def _pin(script: str = "echo hi") -> dict[str, str]:
-    """install_ollama only runs a script whose digest is pinned, so the fixture's
-    own digest is pinned here rather than the gate being loosened."""
-    return {installer.script_digest(script): "test fixture script"}
-
-
-def test_privileged_shell_command_wraps_with_flatpak_spawn_when_sandboxed() -> None:
-    with patch.object(installer, "is_flatpak", return_value=True):
-        assert installer._privileged_shell_command() == ["flatpak-spawn", "--host", "--directory=/", "pkexec", "sh", "-s"]
-
-
-def test_privileged_shell_command_runs_directly_outside_flatpak() -> None:
-    with patch.object(installer, "is_flatpak", return_value=False):
-        assert installer._privileged_shell_command() == ["pkexec", "sh", "-s"]
-
-
-def test_feed_stdin_writes_script_and_closes() -> None:
-    class Process:
-        pass
-
-    process = Process()
-    process.stdin = FakeStdin()
-
-    installer._feed_stdin(process, "echo hi")
-
-    assert process.stdin.written == "echo hi"
-    assert process.stdin.closed is True
-
-
-def test_install_ollama_streams_output_and_returns_exit_code() -> None:
-    fake_process = FakeProcess("Downloading...\nInstalling...\n", returncode=0)
-    lines: list[str] = []
-    with (
-        patch.object(installer, "_fetch_install_script", return_value="echo hi"),
-        patch.object(installer, "PINNED_SCRIPT_DIGESTS", _pin()),
-        patch("subprocess.Popen", return_value=fake_process),
-    ):
-        exit_code = installer.install_ollama(on_output=lines.append, cancel_event=threading.Event())
-    assert exit_code == 0
-    assert lines == ["Downloading...", "Installing..."]
-
-
-def test_install_ollama_raises_a_clear_error_when_pkexec_is_missing() -> None:
-    with (
-        patch.object(installer, "_fetch_install_script", return_value="echo hi"),
-        patch.object(installer, "PINNED_SCRIPT_DIGESTS", _pin()),
-        patch("subprocess.Popen", side_effect=FileNotFoundError),
-        pytest.raises(installer.InstallerError),
-    ):
-        installer.install_ollama(on_output=lambda _line: None, cancel_event=threading.Event())
-
-
-def test_install_ollama_stops_reading_and_terminates_when_cancelled() -> None:
-    fake_process = FakeProcess("line one\nline two\nline three\n", returncode=-15)
-    cancel_event = threading.Event()
-    lines: list[str] = []
-
-    def capture(line: str) -> None:
-        lines.append(line)
-        if line == "line one":
-            cancel_event.set()
-
-    with (
-        patch.object(installer, "_fetch_install_script", return_value="echo hi"),
-        patch.object(installer, "PINNED_SCRIPT_DIGESTS", _pin()),
-        patch("subprocess.Popen", return_value=fake_process),
-    ):
-        installer.install_ollama(on_output=capture, cancel_event=cancel_event)
-
-    assert lines == ["line one"]
-    assert fake_process.terminated is True
+def test_no_voxa_code_starts_pkexec_sh() -> None:
+    assert _pkexec_sh_sites() == []
