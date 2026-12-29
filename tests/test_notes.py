@@ -1,14 +1,16 @@
+"""Voice commands for the notes file route and work end to end (#226: no host program per read or write)."""
+
 from __future__ import annotations
 
 import subprocess
+from datetime import datetime
+
+import pytest
 
 import voxa.agent.tools.filemanage as filemanage
 import voxa.agent.tools.notes as notes_mod
 from voxa.agent.intents import route
-from voxa.agent.notes import note_line, parse_notes, spoken_notes, without_last
-
-APPEND_SCRIPT = 'printf "%s\\n" "$1" >> "$2"'
-REWRITE_SCRIPT = 'printf "%s" "$1" > "$2"'
+from voxa.agent.notes import FILE_NAME, note_line, parse_notes, spoken_notes, without_last
 
 
 def test_note_line():
@@ -42,34 +44,20 @@ def test_spoken_notes():
     assert spoken_notes(["A.", "B.", "C."]) == "You have 3 notes. The latest are: C. B. A."
 
 
-class FakeHost:
-    def __init__(self) -> None:
-        self.file = ""
-        self.calls: list[list[str]] = []
-
-    def run(self, command, stdin=None, check=True):
-        argv = list(command)
-        self.calls.append(argv)
-        if argv[0] == "cat":
-            return subprocess.CompletedProcess(argv, 0, self.file, "")
-        if argv[0] == "date":
-            return subprocess.CompletedProcess(argv, 0, "2026-10-07 10:45", "")
-        if argv[:3] == ["sh", "-c", APPEND_SCRIPT]:
-            self.file += argv[4] + "\n"
-        elif argv[:3] == ["sh", "-c", REWRITE_SCRIPT]:
-            self.file = argv[4]
-        return subprocess.CompletedProcess(argv, 0, "", "")
+class _FixedClock(datetime):
+    @classmethod
+    def now(cls) -> datetime:
+        return datetime(2026, 10, 7, 10, 45)
 
 
-def _fake_host(monkeypatch):
-    fake = FakeHost()
-    monkeypatch.setattr(notes_mod, "_run", fake.run)
-    monkeypatch.setattr(filemanage, "_folder", lambda spoken: "/home/u/Documents")
-    return fake
+@pytest.fixture
+def docs(monkeypatch, tmp_path):
+    monkeypatch.setattr(notes_mod, "datetime", _FixedClock)
+    monkeypatch.setattr(filemanage, "_folder", lambda spoken: str(tmp_path))
+    return tmp_path
 
 
-def test_take_read_delete(monkeypatch):
-    fake = _fake_host(monkeypatch)
+def test_take_read_delete(docs):
     for text in ("call the vet on Friday", "buy milk", "water the plants"):
         result = notes_mod._take_note_handler({"text": text})
         assert result.ok and result.speech.startswith("I made a note: ")
@@ -79,39 +67,39 @@ def test_take_read_delete(monkeypatch):
     assert deleted.speech == "Deleted the note: Water the plants."
     again = notes_mod._read_notes_handler({})
     assert again.speech == "You have 2 notes. The latest are: Buy milk. Call the vet on Friday."
-    assert fake.file == (
+    assert (docs / FILE_NAME).read_text() == (
         "- 2026-10-07 10:45 — Call the vet on Friday.\n"
         "- 2026-10-07 10:45 — Buy milk.\n"
     )
 
 
-def test_empty_text(monkeypatch):
-    _fake_host(monkeypatch)
+def test_empty_text(docs):
     result = notes_mod._take_note_handler({"text": "   "})
     assert not result.ok and result.speech == "What should the note say?"
 
 
-def test_dangerous_text_is_one_argv_element(monkeypatch):
-    fake = _fake_host(monkeypatch)
+def test_dangerous_text_is_written_whole(docs):
     tricky = 'say "hi" $HOME `whoami`'
     result = notes_mod._take_note_handler({"text": tricky})
     assert result.ok and result.speech.startswith("I made a note: ")
-    append_calls = [argv for argv in fake.calls if argv[:3] == ["sh", "-c", APPEND_SCRIPT]]
-    assert len(append_calls) == 1
-    argv = append_calls[0]
-    assert argv[4] == note_line(tricky, "2026-10-07 10:45")
-    for element in argv[:2] + argv[3:]:
-        assert ">>" not in element
+    # The text is data in the file, never part of a shell command.
+    assert (docs / FILE_NAME).read_text() == note_line(tricky, "2026-10-07 10:45") + "\n"
 
 
-def test_open_notes(monkeypatch):
-    fake = _fake_host(monkeypatch)
+def test_open_notes(docs, monkeypatch):
+    calls: list[list[str]] = []
+
+    def fake_run(command, stdin=None, check=True):
+        calls.append(list(command))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(notes_mod, "_run", fake_run)
     empty = notes_mod._open_notes_handler({})
     assert not empty.ok and empty.speech == "You have no notes yet."
     notes_mod._take_note_handler({"text": "call the vet"})
     opened = notes_mod._open_notes_handler({})
     assert opened.ok and opened.speech == "Opening your notes."
-    assert any(argv[:2] == ["gio", "open"] for argv in fake.calls)
+    assert any(argv[:2] == ["gio", "open"] for argv in calls)
 
 
 def test_router():

@@ -7,7 +7,6 @@ from datetime import date
 
 from voxa import simulation
 from voxa.agent.dates import upcoming
-from voxa.agent.host import run as run_on_host
 from voxa.agent.lists import (
     FILE_NAME,
     add,
@@ -33,13 +32,6 @@ log = logging.getLogger(__name__)
 REACH_ERROR = "I could not reach your lists."
 
 
-def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
-    if simulation.actions_simulated():
-        log.info("simulated action: would run %s", command)
-        return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
-
-
 def _path() -> str | None:
     folder = filemanage._folder("documents")
     if folder is None:
@@ -47,21 +39,32 @@ def _path() -> str | None:
     return os.path.join(folder, FILE_NAME)
 
 
+# The manifest grants the Documents folder to the sandbox, so the list file is read and
+# written directly; a host program per read or write cost 26 ms each (#226).
 def _read() -> str:
     path = _path()
     if path is None:
         raise OSError("no documents folder")
-    done = _run(["cat", path], check=False)
-    if done.returncode != 0:
+    if simulation.actions_simulated():
         return ""
-    return done.stdout
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
 
 
 def _write(content: str) -> None:
     path = _path()
     if path is None:
         raise OSError("no documents folder")
-    _run(["sh", "-c", 'cat > "$1"', "sh", path], stdin=content)
+    if simulation.actions_simulated():
+        return
+    # A temporary name first, then rename: a crash cannot leave half a file.
+    temporary = f"{path}.tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    os.replace(temporary, path)
 
 
 def _list_add_handler(args: dict[str, str]) -> ToolResult:

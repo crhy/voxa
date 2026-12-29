@@ -46,6 +46,12 @@ def _host_run(command: list[str]) -> subprocess.CompletedProcess | None:
 
 def host_read(path: str) -> bytes | None:
     """At most MAX_BYTES + 1 bytes of the file, or None when it cannot be read."""
+    # The sandbox reads the files it is granted itself; a host program cost 26 ms (#226).
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(MAX_BYTES + 1)
+    except OSError:
+        pass
     result = _host_run(["head", "-c", str(MAX_BYTES + 1), "--", path])
     if result is None or result.returncode != 0:
         return None
@@ -53,6 +59,10 @@ def host_read(path: str) -> bytes | None:
 
 
 def host_list(folder: str) -> list[str]:
+    try:
+        return sorted(os.listdir(folder))
+    except OSError:
+        pass
     result = _host_run(["ls", "-1A", "--", folder])
     if result is None or result.returncode != 0:
         return []

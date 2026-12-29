@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import subprocess
+from datetime import datetime
 
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
@@ -31,6 +32,35 @@ def _path() -> str | None:
     return os.path.join(folder, FILE_NAME)
 
 
+# The manifest grants the Documents folder to the sandbox, so its files are read and
+# written directly; a host program per read or write cost 26 ms each (#226).
+def _read_file(path: str) -> str:
+    if simulation.actions_simulated():
+        return ""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def _write_file(path: str, content: str) -> None:
+    if simulation.actions_simulated():
+        return
+    # A temporary name first, then rename: a crash cannot leave half a file.
+    temporary = f"{path}.tmp"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    os.replace(temporary, path)
+
+
+def _append_note(path: str, line: str) -> None:
+    if simulation.actions_simulated():
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(f"{line}\n")
+
+
 def _take_note_handler(args: dict[str, str]) -> ToolResult:
     text = args["text"].strip()
     if not text:
@@ -39,9 +69,9 @@ def _take_note_handler(args: dict[str, str]) -> ToolResult:
         path = _path()
         if path is None:
             return ToolResult.failure(REACH_ERROR)
-        stamp = _run(["date", "+%Y-%m-%d %H:%M"]).stdout.strip()
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
         line = note_line(text, stamp)
-        _run(["sh", "-c", 'printf "%s\\n" "$1" >> "$2"', "sh", line, path])
+        _append_note(path, line)
     except (OSError, subprocess.SubprocessError):
         return ToolResult.failure(REACH_ERROR)
     # Say the note back: a bare "Noted." does not tell the user what was understood.
@@ -53,7 +83,7 @@ def _read_notes_handler(args: dict[str, str]) -> ToolResult:
         path = _path()
         if path is None:
             return ToolResult.failure(REACH_ERROR)
-        content = _run(["cat", path], check=False).stdout
+        content = _read_file(path)
     except (OSError, subprocess.SubprocessError):
         return ToolResult.failure(REACH_ERROR)
     return ToolResult.success(spoken_notes(parse_notes(content)))
@@ -64,11 +94,11 @@ def _delete_last_note_handler(args: dict[str, str]) -> ToolResult:
         path = _path()
         if path is None:
             return ToolResult.failure(REACH_ERROR)
-        content = _run(["cat", path], check=False).stdout
+        content = _read_file(path)
         new_content, text = without_last(content)
         if text is None:
             return ToolResult.failure("You have no notes.")
-        _run(["sh", "-c", 'printf "%s" "$1" > "$2"', "sh", new_content, path])
+        _write_file(path, new_content)
     except (OSError, subprocess.SubprocessError):
         return ToolResult.failure(REACH_ERROR)
     return ToolResult.success(f"Deleted the note: {text}")
@@ -79,7 +109,7 @@ def _open_notes_handler(args: dict[str, str]) -> ToolResult:
         path = _path()
         if path is None:
             return ToolResult.failure(REACH_ERROR)
-        content = _run(["cat", path], check=False).stdout
+        content = _read_file(path)
         if not content.strip():
             return ToolResult.failure("You have no notes yet.")
         _run(["gio", "open", path], check=False)
