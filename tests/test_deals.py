@@ -204,3 +204,53 @@ def test_detect_location_cache() -> None:
         raise OSError("down")
 
     assert detect_location(bad) == "Boise, Idaho"
+
+
+def _seed_flight(what: str = "Hawaii") -> None:
+    deals._last_flight = parse_request(f"cheapest flight to {what}", TODAY)
+    assert deals._last_flight is not None
+
+
+def test_flight_followups_reuse_the_destination() -> None:
+    _seed_flight()
+    for text in (
+        "find me one for December 3",
+        "show me one for December 3",
+        "get me one for December 3",
+        "book one for December 3",
+        "look up one for December 3",
+        "search for one for December 3",
+        "the cheapest one for December 3",
+        "how about December 3",
+        "what about December 3",
+        "one for December 3",
+    ):
+        req = parse_request(text, TODAY)
+        assert req is not None, text
+        assert req.kind == "flight", text
+        assert req.what == "Hawaii", text
+        assert req.depart == date(2026, 12, 3), text
+
+
+def test_flight_followups_do_not_fire_on_other_requests() -> None:
+    _seed_flight()
+    for text, kind, what in (
+        ("find me a hotel in Tokyo for 4 nights", "hotel", "Tokyo"),
+        ("rent a car in Denver next week", "rental_car", "Denver"),
+        ("cheapest used Toyota Tacoma under 20000", "car_for_sale", "used Toyota Tacoma"),
+        ("best price on a PS5", "product", "PS5"),
+        ("find me flights from Portland to Seattle", "flight", "Seattle"),
+        ("book a hotel in Rome tomorrow", "hotel", "Rome"),
+    ):
+        req = parse_request(text, TODAY)
+        assert req is not None and req.kind == kind, text
+        assert req.what == what, text
+    for text in ("read them back", "tell me about Hawaii"):
+        assert parse_request(text, TODAY) is None, text
+
+
+def test_flight_followup_needs_a_previous_flight_question() -> None:
+    deals._last_flight = None
+    assert parse_request("find me one for December 3", TODAY) is None
+    assert parse_request("how about December 3", TODAY) is None
+    assert parse_request("one for December 3", TODAY) is None
