@@ -7,7 +7,7 @@ from voxa.agent.host import spawn
 from voxa.agent.localmusic import STREAMING_APPS, pick_tracks
 from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_player
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import windows
 
@@ -114,7 +114,7 @@ def resume_app(args: dict[str, str]) -> ToolResult:
 
 def local_music_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="play_on_app",
             description="Play music from the user's Music folder in a named desktop app.",
             parameters={"query": "what to play", "app": "the application name"},
@@ -123,7 +123,7 @@ def local_music_tools() -> list[Tool]:
             required=("query", "app"),
             work_seconds=PLAY_ON_APP_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="resume_app",
             description="Resume the playlist already loaded in a named music player.",
             parameters={"app": "the application name"},

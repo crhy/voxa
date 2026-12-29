@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from voxa import apps, simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.applications import open_app
 from voxa.ui.avatars import describe_characters, find_character, is_default_voice_name
@@ -692,7 +692,7 @@ def scroll(args: dict[str, str]) -> ToolResult:
 
 def window_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="close_app",
             description="Close an open application by name.",
             parameters={"name": "the application name"},
@@ -701,7 +701,7 @@ def window_tools() -> list[Tool]:
             required=("name",),
             work_seconds=CLOSE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="close_window",
             description="Close the window that currently has focus.",
             parameters={},
@@ -710,7 +710,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="switch_to",
             description="Focus an already open application by name.",
             parameters={"name": "the application name"},
@@ -719,7 +719,7 @@ def window_tools() -> list[Tool]:
             required=("name",),
             work_seconds=2 * WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="minimize_app",
             description="Minimize an open application by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
@@ -728,7 +728,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=MINIMIZE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="maximize_app",
             description="Maximize an open application by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
@@ -737,7 +737,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=MAXIMIZE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="restore_app",
             description="Restore an application to its normal size by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
@@ -746,7 +746,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=RESTORE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="minimize_all",
             description="Minimize every open window to show the desktop.",
             parameters={},
@@ -755,7 +755,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=MINIMIZE_ALL_WORK,
         ),
-        Tool(
+        work_tool(
             name="restore_all",
             description="Restore every window minimized by minimize_all.",
             parameters={},
@@ -764,7 +764,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=RESTORE_ALL_WORK,
         ),
-        Tool(
+        work_tool(
             name="minimize_self",
             description="Minimize Voxa's own window.",
             parameters={},
@@ -773,7 +773,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=MINIMIZE_SELF_WORK,
         ),
-        Tool(
+        work_tool(
             name="maximize_self",
             description="Maximize Voxa's own window.",
             parameters={},
@@ -806,7 +806,7 @@ def window_tools() -> list[Tool]:
             handler=list_characters,
             required=(),
         ),
-        Tool(
+        work_tool(
             name="list_open_windows",
             description="Say which windows are open.",
             parameters={},
@@ -815,7 +815,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=LIST_OPEN_WINDOWS_WORK,
         ),
-        Tool(
+        work_tool(
             name="active_window_name",
             description="Say which window is in front.",
             parameters={},
@@ -824,7 +824,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="lock_screen",
             description="Lock the screen so it turns off or blanks.",
             parameters={},
@@ -833,7 +833,7 @@ def window_tools() -> list[Tool]:
             required=(),
             work_seconds=LOCK_SCREEN_WORK,
         ),
-        Tool(
+        work_tool(
             name="scroll",
             description="Scroll the window in front up or down, by a page, a little, to the top, or to the bottom.",
             parameters={"direction": "up or down", "amount": "page, little, top, or bottom"},

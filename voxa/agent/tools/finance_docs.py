@@ -17,7 +17,7 @@ from voxa.agent.finance_docs import (
 )
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -134,7 +134,7 @@ def _count_handler(args: dict[str, str]) -> ToolResult:
 
 def finance_docs_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="finance_sort",
             description="Move financial documents from Downloads and Documents into Finance subfolders.",
             parameters={},
@@ -142,7 +142,7 @@ def finance_docs_tools() -> list[Tool]:
             handler=_sort_handler,
             work_seconds=FINANCE_SORT_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="finance_undo",
             description="Move previously filed financial documents back to where they were.",
             parameters={},
@@ -150,7 +150,7 @@ def finance_docs_tools() -> list[Tool]:
             handler=_undo_handler,
             work_seconds=FINANCE_UNDO_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="finance_count",
             description="Count the files in a Finance subfolder.",
             parameters={"kind": "the kind of document, e.g. invoice or receipt"},

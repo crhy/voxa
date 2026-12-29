@@ -11,7 +11,7 @@ from voxa.agent import ui
 from voxa.agent.host import run as run_on_host
 from voxa.agent.host import spawn
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.sysupdate import (
     APP,
@@ -129,7 +129,7 @@ def check_system_version(args: dict[str, str]) -> ToolResult:
 
 def sysupdate_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="update_system",
             description="Open Spaced Update and press its buttons: the OS release update first, then the app updates.",
             parameters={},
@@ -140,7 +140,7 @@ def sysupdate_tools() -> list[Tool]:
             handler=update_system,
             work_seconds=UPDATE_SYSTEM_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="check_system_version",
             description="Report the installed and latest Spaced Linux version.",
             parameters={},

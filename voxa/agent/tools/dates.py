@@ -9,7 +9,7 @@ from voxa import simulation
 from voxa.agent.dates import FILE_NAME, add, find, parse_day, parse_monthly, remove, spoken_upcoming, spoken_when
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -126,7 +126,7 @@ def _date_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def date_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="date_remember",
             description="Remember a birthday, anniversary, deadline, bill, subscription or service date; the date may be monthly.",
             parameters={"kind": "birthday, anniversary, deadline, bill, subscription or service", "name": "who or what it is for", "when": "the date"},
@@ -135,7 +135,7 @@ def date_tools() -> list[Tool]:
             required=("kind", "name", "when"),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_when",
             description="Say when a remembered birthday, anniversary, deadline, bill, subscription or service date falls.",
             parameters={"name": "who or what to look up"},
@@ -144,7 +144,7 @@ def date_tools() -> list[Tool]:
             required=("name",),
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_upcoming",
             description="List the birthdays, anniversaries, deadlines, bills, subscriptions and service dates coming up soon.",
             parameters={"days": "how many days ahead to look", "kind": "optional kind to filter by"},
@@ -152,7 +152,7 @@ def date_tools() -> list[Tool]:
             handler=_date_upcoming_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_forget",
             description="Forget a remembered birthday, anniversary, deadline, bill, subscription or service date.",
             parameters={"name": "who or what to forget"},

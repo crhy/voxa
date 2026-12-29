@@ -12,7 +12,7 @@ from voxa.agent.homeassistant import (
     toggle_services,
 )
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.home")
@@ -246,7 +246,7 @@ def home_devices(args: dict[str, str]) -> ToolResult:
 
 def home_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="home_turn",
             description="Turn a light, switch, fan or plug on or off.",
             parameters={"name": "the entity name", "state": "on or off"},
@@ -255,7 +255,7 @@ def home_tools() -> list[Tool]:
             required=("name", "state"),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_set",
             description="Set a light's brightness or a thermostat's temperature.",
             parameters={"name": "the entity name", "value": "the value"},
@@ -264,7 +264,7 @@ def home_tools() -> list[Tool]:
             required=("name", "value"),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_scene",
             description="Run a named Home Assistant scene.",
             parameters={"name": "the scene name"},
@@ -273,7 +273,7 @@ def home_tools() -> list[Tool]:
             required=("name",),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_status",
             description="Report whether an entity is on, off, open, closed or locked.",
             parameters={"name": "the entity name"},
@@ -282,7 +282,7 @@ def home_tools() -> list[Tool]:
             required=("name",),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_cover",
             description="Open, close or toggle a door, gate or cover.",
             parameters={"name": "the entity name", "action": "open, close or toggle"},
@@ -291,7 +291,7 @@ def home_tools() -> list[Tool]:
             required=("name", "action"),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_lock",
             description="Lock, unlock or toggle a door lock.",
             parameters={
@@ -303,7 +303,7 @@ def home_tools() -> list[Tool]:
             required=("name", "action"),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_toggle",
             description="Toggle a light, switch, fan, plug, door or lock.",
             parameters={"name": "the entity name"},
@@ -312,7 +312,7 @@ def home_tools() -> list[Tool]:
             required=("name",),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_colour",
             description="Set a light's colour by name, warm or cool, or by hue.",
             parameters={"name": "the entity name", "colour": "the colour"},
@@ -321,7 +321,7 @@ def home_tools() -> list[Tool]:
             required=("name", "colour"),
             work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_devices",
             description="List the devices Voxa can see at home, grouped by type.",
             parameters={},

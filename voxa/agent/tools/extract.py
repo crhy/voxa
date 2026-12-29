@@ -9,7 +9,7 @@ from collections.abc import Callable
 from voxa.agent.extract import find_amounts, find_dates, spoken
 from voxa.agent.filematch import STANDARD_NAMES
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -166,7 +166,7 @@ def _doc_extract_handler(args: dict[str, str]) -> ToolResult:
 
 def extract_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="doc_extract",
             description="Read a document and report the dates, money amounts and names it contains.",
             parameters={"name": "the file to read; omit to read the document in front"},

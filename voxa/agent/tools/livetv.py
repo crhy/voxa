@@ -3,7 +3,7 @@ from __future__ import annotations
 from voxa.agent import livetv, player
 from voxa.agent.player import VlcPlayer
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import home
 from voxa.agent.ytdlp import Media
@@ -57,7 +57,7 @@ def livetv_tools() -> list[Tool]:
         Tool(name="play_tv", description="Play a live internet television channel by name.",
              parameters={"name": "channel name; empty to be asked which one"},
              risk=RiskLevel.REVERSIBLE, handler=play_tv),
-        Tool(name="stop_tv", description="Turn the television off: the channel that Voxa plays, otherwise the TV in the room.", parameters={},
+        work_tool(name="stop_tv", description="Turn the television off: the channel that Voxa plays, otherwise the TV in the room.", parameters={},
              risk=RiskLevel.REVERSIBLE, handler=stop_tv, work_seconds=STOP_TV_WORK_SECONDS),
         Tool(name="list_tv", description="Show the live television channels Voxa knows.", parameters={},
              risk=RiskLevel.READ_ONLY, handler=list_tv),

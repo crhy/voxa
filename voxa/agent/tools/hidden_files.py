@@ -6,7 +6,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def set_hidden_files(args: dict[str, str]) -> ToolResult:
 
 def hidden_files_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="hidden_files",
             description="Show or hide hidden files in the file manager.",
             parameters={"show": "on, off or toggle"},

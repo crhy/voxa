@@ -18,7 +18,7 @@ from voxa.agent.filematch import (
 )
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -521,7 +521,7 @@ def sort_folder_preview(args: dict[str, str]) -> ToolResult:
 
 def file_manage_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="copy_file",
             description="Copy a file from one folder to another.",
             parameters={
@@ -534,7 +534,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "source", "destination"),
             work_seconds=TWO_FOLDERS_WORK,
         ),
-        Tool(
+        work_tool(
             name="move_file",
             description="Move a file from one folder to another.",
             parameters={
@@ -547,7 +547,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "source", "destination"),
             work_seconds=TWO_FOLDERS_WORK,
         ),
-        Tool(
+        work_tool(
             name="trash_file",
             description="Move a file to the trash.",
             parameters={"name": "the file to trash", "folder": "the folder it is in"},
@@ -556,7 +556,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "folder"),
             work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="empty_trash",
             description="Empty the trash for good.",
             parameters={},
@@ -565,7 +565,7 @@ def file_manage_tools() -> list[Tool]:
             required=(),
             work_seconds=EMPTY_TRASH_WORK,
         ),
-        Tool(
+        work_tool(
             name="find_file",
             description="Find a file by name anywhere in the home folder.",
             parameters={"name": "the file name to look for"},
@@ -574,7 +574,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name",),
             work_seconds=FIND_WORK,
         ),
-        Tool(
+        work_tool(
             name="search_file_contents",
             description="Find files by the words inside them.",
             parameters={"text": "the words to look for", "folder": "which standard folder to search"},
@@ -583,7 +583,7 @@ def file_manage_tools() -> list[Tool]:
             required=("text",),
             work_seconds=FOLDER_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="find_large_files",
             description="Find files bigger than a given size in the home folder.",
             parameters={"amount": "the size amount", "unit": "the size unit, megabytes or gigabytes"},
@@ -592,7 +592,7 @@ def file_manage_tools() -> list[Tool]:
             required=("amount", "unit"),
             work_seconds=FOLDER_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="open_file",
             description="Open a file by name.",
             parameters={"name": "the file to open", "folder": "the folder it is in"},
@@ -601,7 +601,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "folder"),
             work_seconds=OPEN_FILE_WORK,
         ),
-        Tool(
+        work_tool(
             name="open_folder",
             description="Open a folder.",
             parameters={"folder": "the folder to open"},
@@ -610,7 +610,7 @@ def file_manage_tools() -> list[Tool]:
             required=("folder",),
             work_seconds=OPEN_FOLDER_WORK,
         ),
-        Tool(
+        work_tool(
             name="list_folder",
             description="List the items in a folder.",
             parameters={"folder": "the folder to list"},
@@ -619,7 +619,7 @@ def file_manage_tools() -> list[Tool]:
             required=("folder",),
             work_seconds=FOLDER_LIST_WORK,
         ),
-        Tool(
+        work_tool(
             name="sort_folder_preview",
             description="Preview how a folder's files sort by kind, without moving anything.",
             parameters={"folder": "the folder to preview"},
@@ -628,7 +628,7 @@ def file_manage_tools() -> list[Tool]:
             required=("folder",),
             work_seconds=FOLDER_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="rename_file",
             description="Rename a file in a folder.",
             parameters={
@@ -641,7 +641,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "new_name", "folder"),
             work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="make_folder",
             description="Create a new folder inside a folder.",
             parameters={"name": "the name of the new folder", "folder": "the folder to create it in"},
@@ -650,7 +650,7 @@ def file_manage_tools() -> list[Tool]:
             required=("name", "folder"),
             work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
-        Tool(
+        work_tool(
             name="undo_file_action",
             description="Undo the last file action that was done.",
             parameters={"otherwise": "what to do when there is no file action: key = the ordinary undo"},

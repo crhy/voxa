@@ -9,7 +9,7 @@ from voxa import simulation
 from voxa.agent.cleanup import CLEANUP_PROMPT, clean_in_pieces
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -177,7 +177,7 @@ def summarize_selection(args: dict[str, str]) -> ToolResult:
 
 def textedit_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="cleanup_text",
             description="Clean up the selected text, or the whole document, for clarity, spelling and grammar.",
             parameters={"scope": "\"document\" for the whole document; leave out for the selected text"},

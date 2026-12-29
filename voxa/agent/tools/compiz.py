@@ -16,7 +16,7 @@ from pathlib import Path
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.compiz")
@@ -305,7 +305,7 @@ def compiz_control(args: dict[str, str]) -> ToolResult:
 
 def compiz_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="compiz_control",
             description=(
                 "Compiz desktop effects: rotate the desktop cube left or right, spin it slowly while zoomed out "

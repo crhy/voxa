@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 from voxa.agent.filematch import best_match
 from voxa.agent.host import host_command
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 MAX_BYTES = 20_000
@@ -131,7 +131,7 @@ def read_text_file(args: dict[str, str]) -> ToolResult:
 
 def readfile_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="read_text_file",
             description=(
                 "Read a text file aloud. name is the file's name or path; leave it empty to read the "

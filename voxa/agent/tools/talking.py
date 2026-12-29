@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import memory_facts, notes, typing
 from voxa.config import DEFAULT_TTS_RATE
@@ -84,18 +84,18 @@ def use_that(args: dict[str, str]) -> ToolResult:
 
 def talking_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="speaking_speed", description="Speak slower or faster from now on, or at the normal speed again.",
             parameters={"change": "slower, faster or normal", "how_much": "empty, a little or a lot"},
             risk=RiskLevel.REVERSIBLE, handler=speaking_speed, required=("change",),
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="say_again", description="Repeat the last answer, slower or faster.", parameters={"change": "slower or faster"},
             risk=RiskLevel.REVERSIBLE, handler=say_again, required=("change",),
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="use_that", description="Write down, type or remember what was just said, when the user only calls it \"that\".",
             parameters={"how": "note, type or remember", "whose": "hers for her own answer, mine for what the user said, otherwise empty"},
             risk=RiskLevel.REVERSIBLE, handler=use_that, required=("how",),

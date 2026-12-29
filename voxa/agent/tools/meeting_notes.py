@@ -21,7 +21,7 @@ from voxa.agent.host import host_command
 from voxa.agent.host import run as run_on_host
 from voxa.agent.meeting_notes import FILE_NAME, _count_word, _day_phrase
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import calendar_local as calendar_tools
 from voxa.agent.tools import filemanage
@@ -250,7 +250,7 @@ def _meeting_note_actions_handler(args: dict[str, str]) -> ToolResult:
 
 def meeting_note_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="meeting_note_from_recording",
             description="Transcribe a recording on this machine into a dated meeting note with its decisions and action items.",
             parameters={"name": "the recording", "folder": "which folder it is in", "title": "what to call the meeting"},
@@ -259,7 +259,7 @@ def meeting_note_tools() -> list[Tool]:
             required=("name",),
             work_seconds=RECORDING_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="meeting_note_recall",
             description="Read back the meeting notes of a day or a word, with their decisions and action items.",
             parameters={"day": "which day, e.g. yesterday or last week", "keyword": "what the meeting was about"},
@@ -267,7 +267,7 @@ def meeting_note_tools() -> list[Tool]:
             handler=_meeting_note_recall_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="meeting_note_actions",
             description="Put the action items of a meeting note on the calendar.",
             parameters={

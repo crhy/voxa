@@ -17,7 +17,7 @@ from voxa import simulation
 from voxa.agent import host, mailread, orders, trackingmail
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage, textedit
 
@@ -248,7 +248,7 @@ def orders_from_email(args: dict[str, str]) -> ToolResult:
 
 def order_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="track_order",
             description=(
                 "Read tracking numbers out of pasted or selected text, save each order on the "
@@ -263,7 +263,7 @@ def order_tools() -> list[Tool]:
             handler=track_order,
             work_seconds=TRACK_ORDER_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="order_status",
             description="Say where an order on the order list stands, by what it is for.",
             parameters={"note": "what the order is for, e.g. filament; empty for every order"},
@@ -271,7 +271,7 @@ def order_tools() -> list[Tool]:
             handler=order_status,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="orders_arriving",
             description="Say which orders on the order list are due in the asked period.",
             parameters={"when": "today, tomorrow, this week, this month or soon"},
@@ -279,7 +279,7 @@ def order_tools() -> list[Tool]:
             handler=orders_arriving,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="orders_from_email",
             description=(
                 "Scan the inbox for tracking-number emails and file each one on the order list "

@@ -9,7 +9,7 @@ from collections.abc import Callable
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -206,7 +206,7 @@ def _trip_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def trip_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="trip_plan",
             description="Plan a short trip to a place and save one line per day in the Voxa Trips file.",
             parameters={"place": "where to go", "days": "how many days, e.g. three or weekend"},
@@ -215,7 +215,7 @@ def trip_tools() -> list[Tool]:
             required=("place",),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_read",
             description="Read back the saved day lines for a trip.",
             parameters={"place": "which trip"},
@@ -224,7 +224,7 @@ def trip_tools() -> list[Tool]:
             required=("place",),
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_forget",
             description="Remove a saved trip from the Voxa Trips file.",
             parameters={"place": "which trip"},

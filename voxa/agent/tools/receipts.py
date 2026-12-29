@@ -24,7 +24,7 @@ from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
 from voxa.agent.receipts import parse_receipt, receipt_date, receipt_what, spoken_receipt
 from voxa.agent.receiptsmail import RECEIPT_TAG, file_receipts, spoken_filed, spoken_none
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 from voxa.agent.tools.expenses import (
@@ -214,7 +214,7 @@ def _receipts_from_email_handler(args: dict[str, str]) -> ToolResult:
 
 def receipt_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="receipt_log",
             description=(
                 "Read a receipt photo or scan with local text recognition and add the amount "
@@ -225,7 +225,7 @@ def receipt_tools() -> list[Tool]:
             handler=_receipt_log_handler,
             work_seconds=RECEIPT_LOG_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="receipts_from_email",
             description=(
                 "Scan the inbox for receipt emails and add each amount to the spending ledger, "

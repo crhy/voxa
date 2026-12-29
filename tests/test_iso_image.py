@@ -14,6 +14,7 @@ import pytest
 
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.isoimage import (
+    ISO_TIMEOUT,
     DownloadCancelled,
     DownloadError,
     download_iso,
@@ -21,7 +22,6 @@ from voxa.agent.isoimage import (
     free_bytes,
     pick_iso,
 )
-from voxa.agent.isoimage import ISO_TIMEOUT
 from voxa.agent.registry import TIMEOUT_SLACK_SECONDS
 from voxa.agent.tools import default_registry
 

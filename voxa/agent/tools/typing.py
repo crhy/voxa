@@ -9,7 +9,7 @@ import voxa.simulation
 from voxa.agent.host import IN_FLATPAK
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.spoken_text import format_dictation
 
@@ -221,7 +221,7 @@ def _send_gmail_handler(args: dict[str, str]) -> ToolResult:
 
 def typing_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="type_text",
             description="Type dictated text into the window that has focus.",
             parameters={"text": "the utterance to type"},
@@ -230,7 +230,7 @@ def typing_tools() -> list[Tool]:
             required=("text",),
             work_seconds=TYPE_TEXT_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="say_text",
             description="Speak the given text aloud without typing anything.",
             parameters={"text": "the text to speak"},
@@ -239,7 +239,7 @@ def typing_tools() -> list[Tool]:
             required=("text",),
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="repeat_last",
             description="Repeat the last thing Voxa said aloud.",
             parameters={},
@@ -247,7 +247,7 @@ def typing_tools() -> list[Tool]:
             handler=_repeat_last_handler,
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="read_back_last",
             description="Read back aloud the last thing the user dictated.",
             parameters={},
@@ -255,7 +255,7 @@ def typing_tools() -> list[Tool]:
             handler=_read_back_last_handler,
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="press_key",
             description="Press a key in the focused window.",
             parameters={"key": "key name such as enter, copy, or volume up"},
@@ -264,7 +264,7 @@ def typing_tools() -> list[Tool]:
             required=("key",),
             work_seconds=TYPE_KEY_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="send_gmail",
             description="Send the drafted Gmail message with ctrl+Return.",
             parameters={},

@@ -14,7 +14,7 @@ from datetime import date, datetime, time
 from voxa.agent import bills
 from voxa.agent.expenses import entries
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.reminders import Reminder, ReminderStore
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import expenses as expense_files
@@ -95,7 +95,7 @@ def _bills_remind_handler(args: dict[str, str]) -> ToolResult:
 
 def bills_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="bills_due",
             description="Say which recurring charges found in the spending log come due in the next week.",
             parameters={"days": "how far ahead to look, e.g. 7"},
@@ -103,7 +103,7 @@ def bills_tools() -> list[Tool]:
             handler=_bills_due_handler,
             work_seconds=BILLS_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="subscriptions_list",
             description="List the subscriptions you pay for, with their amount and how often they come.",
             parameters={},
@@ -111,7 +111,7 @@ def bills_tools() -> list[Tool]:
             handler=_subscriptions_list_handler,
             work_seconds=BILLS_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="bills_remind",
             description="Set a reminder for each recurring charge found in the spending log, once per charge.",
             parameters={},

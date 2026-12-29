@@ -16,7 +16,7 @@ from pathlib import Path
 from voxa import documents
 from voxa.agent import invoices, mailflow
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import browser, contacts, filemanage
 
@@ -88,7 +88,7 @@ def _email_invoice_handler(args: dict[str, str]) -> ToolResult:
 
 def invoice_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="make_invoice",
             description="Turn one spoken sentence into a numbered invoice document and open it in LibreOffice.",
             parameters={"line": "the whole sentence you said, client and amounts included"},
@@ -97,7 +97,7 @@ def invoice_tools() -> list[Tool]:
             required=("line",),
             work_seconds=MAKE_INVOICE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="invoice_read",
             description="Read back the last invoice made: client, total and when it is due.",
             parameters={},
@@ -105,7 +105,7 @@ def invoice_tools() -> list[Tool]:
             handler=_invoice_read_handler,
             work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="email_invoice",
             description="Open a Gmail draft pre-filled with the last invoice, addressed to a contact name or a spoken address; the user presses send.",
             parameters={"to": "the spoken name or address to send the invoice to"},

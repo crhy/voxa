@@ -8,7 +8,7 @@ from voxa import hardware, nvml, simulation
 from voxa.agent import worldtime
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.sysinfo import (
     find_problems,
@@ -362,7 +362,7 @@ def time_difference(args: dict[str, str]) -> ToolResult:
 
 def system_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="tell_time",
             description="Say the current time on this computer.",
             parameters={},
@@ -370,7 +370,7 @@ def system_tools() -> list[Tool]:
             handler=tell_time,
             work_seconds=DATE_WORK,
         ),
-        Tool(
+        work_tool(
             name="tell_date",
             description="Say today's date on this computer.",
             parameters={},
@@ -378,7 +378,7 @@ def system_tools() -> list[Tool]:
             handler=tell_date,
             work_seconds=DATE_WORK,
         ),
-        Tool(
+        work_tool(
             name="disk_space",
             description="Say how much disk space is free on this computer.",
             parameters={},
@@ -386,7 +386,7 @@ def system_tools() -> list[Tool]:
             handler=disk_space,
             work_seconds=DISK_WORK,
         ),
-        Tool(
+        work_tool(
             name="memory_free",
             description="Say how much memory is free on this computer.",
             parameters={},
@@ -394,7 +394,7 @@ def system_tools() -> list[Tool]:
             handler=memory_free,
             work_seconds=MEMORY_WORK,
         ),
-        Tool(
+        work_tool(
             name="battery_level",
             description="Say how much battery is left on this computer.",
             parameters={},
@@ -402,7 +402,7 @@ def system_tools() -> list[Tool]:
             handler=battery_level,
             work_seconds=BATTERY_WORK,
         ),
-        Tool(
+        work_tool(
             name="gpu_status",
             description="Say how hot the graphics card is, how busy it is, and which card Voxa's brain runs on.",
             parameters={},
@@ -417,7 +417,7 @@ def system_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=gpu_choose,
         ),
-        Tool(
+        work_tool(
             name="cpu_status",
             description="Say how hot the processor is and how busy it is.",
             parameters={},
@@ -425,7 +425,7 @@ def system_tools() -> list[Tool]:
             handler=cpu_status,
             work_seconds=CPU_WORK,
         ),
-        Tool(
+        work_tool(
             name="system_health",
             description="Say how hot and busy this computer is, with memory and disk.",
             parameters={},
@@ -433,7 +433,7 @@ def system_tools() -> list[Tool]:
             handler=system_health,
             work_seconds=SYSTEM_REPORT_WORK,
         ),
-        Tool(
+        work_tool(
             name="top_cpu",
             description="Name the programs using the most processor right now.",
             parameters={},
@@ -441,7 +441,7 @@ def system_tools() -> list[Tool]:
             handler=top_cpu,
             work_seconds=TOP_WORK,
         ),
-        Tool(
+        work_tool(
             name="top_memory",
             description="Name the programs using the most memory right now.",
             parameters={},
@@ -449,7 +449,7 @@ def system_tools() -> list[Tool]:
             handler=top_memory,
             work_seconds=TOP_WORK,
         ),
-        Tool(
+        work_tool(
             name="system_problems",
             description="Look for trouble: hot or busy processor, low memory, full disk.",
             parameters={},

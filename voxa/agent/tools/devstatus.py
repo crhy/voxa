@@ -7,7 +7,7 @@ from voxa import simulation
 from voxa.agent.devstatus import parse_git_status, project_dir, spoken_git, spoken_model
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -101,7 +101,7 @@ def _model_status_handler(args: dict[str, str]) -> ToolResult:
 
 def devstatus_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="project_status",
             description="Say the git branch, changed files and last commit of a code project; with no name, the project in the home folder.",
             parameters={"name": "the project to check (empty for the one in the home folder)"},
@@ -110,7 +110,7 @@ def devstatus_tools() -> list[Tool]:
             required=(),
             work_seconds=PROJECT_STATUS_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="model_status",
             description="Say whether the local model is running and what its last task was.",
             parameters={},

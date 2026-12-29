@@ -7,7 +7,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -68,7 +68,7 @@ def _take_screenshot_handler(args: dict[str, str]) -> ToolResult:
 
 def screenshot_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="take_screenshot",
             description="Take a screenshot of the screen and save it to the Pictures folder.",
             parameters={},

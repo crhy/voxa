@@ -9,7 +9,7 @@ from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.memory_facts import FILE_NAME, add, echo_fact, facts, forget, search, spoken_all, spoken_recall
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ANSWER_IT, ToolResult
 from voxa.agent.tools import filemanage
 
@@ -105,7 +105,7 @@ def _forget_fact_handler(args: dict[str, str]) -> ToolResult:
 
 def memory_facts_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="remember_fact",
             description="Remember a personal fact in the Voxa Memory file.",
             parameters={"fact": "the fact to remember"},
@@ -114,7 +114,7 @@ def memory_facts_tools() -> list[Tool]:
             required=("fact",),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="recall_fact",
             description="Recall what Voxa remembers about a topic.",
             parameters={"topic": "what to recall", "or_answer": "yes when it is a general question"},
@@ -123,7 +123,7 @@ def memory_facts_tools() -> list[Tool]:
             required=("topic",),
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="list_facts",
             description="List everything Voxa remembers.",
             parameters={},
@@ -131,7 +131,7 @@ def memory_facts_tools() -> list[Tool]:
             handler=_list_facts_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="forget_fact",
             description="Forget a remembered fact.",
             parameters={"topic": "which fact to forget"},

@@ -8,7 +8,7 @@ from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.notes import FILE_NAME, note_line, parse_notes, spoken_notes, without_last
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -101,7 +101,7 @@ def _open_notes_handler(args: dict[str, str]) -> ToolResult:
 
 def notes_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="take_note",
             description="Add a note to the Voxa Notes text file in the Documents folder.",
             parameters={"text": "what the note should say"},
@@ -110,7 +110,7 @@ def notes_tools() -> list[Tool]:
             required=("text",),
             work_seconds=TAKE_NOTE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="read_notes",
             description="Read back the notes, newest first.",
             parameters={},
@@ -118,7 +118,7 @@ def notes_tools() -> list[Tool]:
             handler=_read_notes_handler,
             work_seconds=NOTE_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="delete_last_note",
             description="Delete the most recent note.",
             parameters={},
@@ -126,7 +126,7 @@ def notes_tools() -> list[Tool]:
             handler=_delete_last_note_handler,
             work_seconds=NOTE_READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="open_notes",
             description="Open the Voxa Notes text file in the Documents folder.",
             parameters={},

@@ -7,7 +7,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -91,7 +91,7 @@ def show_picture(args: dict[str, str] | None = None) -> ToolResult:
 
 def camera_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="take_picture",
             description="Take a picture with the webcam and save it to the Pictures folder.",
             parameters={},
@@ -99,7 +99,7 @@ def camera_tools() -> list[Tool]:
             handler=take_picture,
             work_seconds=TAKE_PICTURE_WORK,
         ),
-        Tool(
+        work_tool(
             name="show_picture",
             description="Open the picture that was just taken.",
             parameters={},

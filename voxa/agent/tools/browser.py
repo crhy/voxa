@@ -12,7 +12,7 @@ from collections.abc import Callable
 import voxa.simulation
 from voxa.agent import browsercheck, host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.spoken_text import site_label
 from voxa.agent.youtube import play
@@ -374,7 +374,7 @@ def find_nearby(args: dict[str, str]) -> ToolResult:
 
 def browser_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="directions",
             description="Open Google Maps directions to a place.",
             parameters={"destination": "where to go", "origin": "optional: where to start from",
@@ -384,7 +384,7 @@ def browser_tools() -> list[Tool]:
             required=("destination",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="find_nearby",
             description="Open Google Maps showing the nearest places of a kind (gas station, pharmacy, ...).",
             parameters={"what": "the kind of place"},
@@ -393,7 +393,7 @@ def browser_tools() -> list[Tool]:
             required=("what",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="open_site",
             description="Open a well-known website by spoken name.",
             parameters={"name": "site name, e.g. gmail"},
@@ -402,7 +402,7 @@ def browser_tools() -> list[Tool]:
             required=("name",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="open_url",
             description="Open any web address.",
             parameters={"url": "the address to open"},
@@ -411,7 +411,7 @@ def browser_tools() -> list[Tool]:
             required=("url",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="summarize_site",
             description="Read a website (or the open page) once and say a short summary of it.",
             parameters={"url": "optional: the site to summarise"},
@@ -419,7 +419,7 @@ def browser_tools() -> list[Tool]:
             handler=summarize_site,
             work_seconds=SUMMARIZE_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="play_youtube",
             description="Play the first YouTube result for a query.",
             parameters={"query": "what to search for"},
@@ -428,7 +428,7 @@ def browser_tools() -> list[Tool]:
             required=("query",),
             work_seconds=PLAY_YOUTUBE_WORK,
         ),
-        Tool(
+        work_tool(
             name="search_youtube",
             description="Search YouTube and open the results page.",
             parameters={"query": "what to search for"},
@@ -437,7 +437,7 @@ def browser_tools() -> list[Tool]:
             required=("query",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="compose_gmail",
             description="Open a new Gmail compose window.",
             parameters={},
@@ -445,7 +445,7 @@ def browser_tools() -> list[Tool]:
             handler=compose_gmail,
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="web_search",
             description="Search the web with DuckDuckGo.",
             parameters={"query": "the search terms"},
@@ -454,7 +454,7 @@ def browser_tools() -> list[Tool]:
             required=("query",),
             work_seconds=OPEN_SITE_WORK,
         ),
-        Tool(
+        work_tool(
             name="image_search",
             description="Open a Brave image search for a query.",
             parameters={"query": "what to search for"},

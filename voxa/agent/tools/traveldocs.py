@@ -8,7 +8,7 @@ from datetime import date
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 from voxa.agent.traveldocs import (
@@ -126,7 +126,7 @@ def _travel_doc_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def travel_doc_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="travel_doc_add",
             description="Save a travel document and its expiry date in the Voxa Travel Documents file.",
             parameters={"document": "which document, e.g. passport", "expires": "the expiry date, e.g. June 5 2028"},
@@ -135,7 +135,7 @@ def travel_doc_tools() -> list[Tool]:
             required=("document", "expires"),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_when",
             description="Report the saved expiry date of a travel document.",
             parameters={"document": "which document"},
@@ -144,7 +144,7 @@ def travel_doc_tools() -> list[Tool]:
             required=("document",),
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_list",
             description="List every saved travel document and its expiry date.",
             parameters={},
@@ -152,7 +152,7 @@ def travel_doc_tools() -> list[Tool]:
             handler=_travel_doc_list_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_forget",
             description="Remove a saved travel document.",
             parameters={"document": "which document"},

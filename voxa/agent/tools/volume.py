@@ -7,7 +7,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.volume")
@@ -74,7 +74,7 @@ def system_volume(args: dict[str, str]) -> ToolResult:
 
 def volume_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="system_volume",
             description=(
                 "Adjust the computer's speaker volume: louder, quieter, set to a "

@@ -9,7 +9,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -200,7 +200,7 @@ def computer_switch(args: dict[str, str]) -> ToolResult:
 
 def switch_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="computer_switch",
             description="Turn a part of this computer on or off, or say whether it is on: Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen, power saving, the microphone. For the camera, say which program is using it.",
             parameters={"name": "one of " + ", ".join(SPOKEN), "state": "on, off or ask"},

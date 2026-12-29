@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.readfile import plain_text
 
@@ -81,7 +81,7 @@ def recite_poem(args: dict[str, str]) -> ToolResult:
 
 def recite_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="recite_poem",
             description="Recite a whole public-domain poem by a poet, or a named poem, from an online library.",
             parameters={"author": "the poet's name", "title": "the poem's title, if one was named"},

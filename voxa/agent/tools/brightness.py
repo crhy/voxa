@@ -12,7 +12,7 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ def screen_brightness(args: dict[str, str]) -> ToolResult:
 
 def brightness_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="screen_brightness", description="Dim or brighten the computer's screen, set it to a percentage, or say how bright it is.",
             parameters={"action": "up, down, set or ask", "how_much": "for up and down: empty, a little or a lot", "percent": "for set: 5 to 100"},
             risk=RiskLevel.REVERSIBLE, handler=screen_brightness, required=("action",),

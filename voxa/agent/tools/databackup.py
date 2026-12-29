@@ -15,7 +15,7 @@ from voxa.agent.databackup import (
 )
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -79,7 +79,7 @@ def _backup_last_handler(args: dict[str, str]) -> ToolResult:
 
 def databackup_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="backup_now",
             description="Back up your Voxa data files into a dated backup folder.",
             parameters={},
@@ -88,7 +88,7 @@ def databackup_tools() -> list[Tool]:
             required=(),
             work_seconds=BACKUP_NOW_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="backup_last",
             description="Report when your last data backup ran.",
             parameters={},

@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import lists as list_tools
 from voxa.agent.tools.lists import add
@@ -85,7 +85,7 @@ def _event_plan_handler(args: dict[str, str]) -> ToolResult:
 
 def event_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="event_plan",
             description="Plan an event or gathering: ask the brain for a short checklist and save it as a named list.",
             parameters={"event": "the event, e.g. birthday party or barbecue", "when": "when it is, may be empty"},

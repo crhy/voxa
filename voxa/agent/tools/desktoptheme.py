@@ -5,7 +5,7 @@ import logging
 
 from voxa.agent.desktoptheme import find_theme, metatheme_keys
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import windows
 
@@ -65,7 +65,7 @@ def change_theme(args: dict[str, str]) -> ToolResult:
 
 def desktoptheme_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="change_theme",
             description="Switch the Spaced Linux desktop theme.",
             parameters={"name": "the theme name"},

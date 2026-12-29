@@ -9,7 +9,7 @@ from voxa.agent.convert import command, output_path, spoken_done, target_extensi
 from voxa.agent.filematch import best_match
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -72,7 +72,7 @@ def _convert_handler(args: dict[str, str]) -> ToolResult:
 
 def convert_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="convert_file",
             description="Convert a document or image to another file format, keeping the result next to the original.",
             parameters={"name": "the file to convert", "format": "the format to convert to", "folder": "which folder it is in"},

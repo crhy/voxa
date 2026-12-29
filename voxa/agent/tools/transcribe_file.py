@@ -10,7 +10,7 @@ from voxa.agent.filematch import best_match
 from voxa.agent.host import host_command
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 from voxa.agent.transcribe_file import AUDIO_EXTENSIONS, output_path, pieces, spoken_done, tidy
@@ -85,7 +85,7 @@ def _transcribe_handler(args: dict[str, str]) -> ToolResult:
 
 def transcribe_file_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="transcribe_file",
             description="Transcribe an audio or video recording into a text file next to it, using the Whisper model.",
             parameters={"name": "the recording to transcribe", "folder": "which folder it is in"},

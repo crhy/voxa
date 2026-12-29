@@ -26,7 +26,7 @@ from voxa.agent.expenses import (
 from voxa.agent.host import run as run_on_host
 from voxa.agent.host import spawn
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -191,7 +191,7 @@ def _expense_spreadsheet_handler(args: dict[str, str]) -> ToolResult:
 
 def expense_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="expense_add",
             description="Record a spent expense with its amount and what it was for, optionally tagged with a trip.",
             parameters={
@@ -204,7 +204,7 @@ def expense_tools() -> list[Tool]:
             required=("amount", "what"),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_total",
             description="Total spending over a period, optionally for one category.",
             parameters={"period": "today, this week, this month or this year", "category": "which category, if any"},
@@ -212,7 +212,7 @@ def expense_tools() -> list[Tool]:
             handler=_expense_total_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_breakdown",
             description="Break spending down by category over a period.",
             parameters={"period": "today, this week, this month or this year"},
@@ -220,7 +220,7 @@ def expense_tools() -> list[Tool]:
             handler=_expense_breakdown_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_undo",
             description="Remove the most recently recorded expense.",
             parameters={},
@@ -228,7 +228,7 @@ def expense_tools() -> list[Tool]:
             handler=_expense_undo_handler,
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="budget_set",
             description="Set a monthly budget for one spending category.",
             parameters={"category": "which category, e.g. food", "amount": "how much, e.g. 300 dollars"},
@@ -237,7 +237,7 @@ def expense_tools() -> list[Tool]:
             required=("category", "amount"),
             work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="budget_status",
             description="Report spending against budgets, for one category or for all.",
             parameters={"category": "which category, if any"},
@@ -245,7 +245,7 @@ def expense_tools() -> list[Tool]:
             handler=_budget_status_handler,
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_cost",
             description="Total the cost of expenses tagged with a trip.",
             parameters={"name": "the trip name, e.g. Denver"},
@@ -254,7 +254,7 @@ def expense_tools() -> list[Tool]:
             required=("name",),
             work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_spreadsheet",
             description="Write the spending log out as a CSV spreadsheet and open it.",
             parameters={},
