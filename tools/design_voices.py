@@ -127,24 +127,6 @@ CHARACTERS: dict[str, Character] = {
             _c("siwis-dora", {"ff_siwis": 0.5, "ef_dora": 0.5}, 133),
         ),
     ),
-    "charlotte": Character(
-        "charlotte", "Charlotte", "female", "Britain",
-        "A warm, friendly, sexy adult British woman of 21-26, English with Received "
-        "Pronunciation, medium pitch, polite and quick, close microphone, quiet room.",
-        (
-            # Kokoro cannot make a distinct RP woman: its female pool is one tight
-            # cluster (every two-voice blend stays within Maggie/Grace distance of
-            # the shipped bf/af voices; tools/voice_distances.py). Charlotte is
-            # therefore DESIGNED with Qwen3-TTS VoiceDesign instead (the documented
-            # fallback), and the Kokoro blends below stay for listening only.
-            Candidate(tag="qwen-rp-woman", engine="qwen", blend={},
-                      instruct="A warm, friendly, sexy adult British woman of 21-26, English "
-                               "with Received Pronunciation, medium pitch, polite and quick.",
-                      seed=140),
-            _c("alice-sky", {"bf_alice": 0.6, "af_sky": 0.4}, 142),
-            _c("nova-sky-alpha", {"af_nova": 0.4, "af_sky": 0.3, "hf_alpha": 0.3}, 144),
-        ),
-    ),
     "chidi": Character(
         "chidi", "Chidi", "male", "Nigeria",
         "A warm, friendly, sexy adult Nigerian man of 21-26, English with a Nigerian "

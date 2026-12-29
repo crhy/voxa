@@ -38,14 +38,17 @@ UNTOUCHED_EDGE_TTS_VOICES = ("en-US-AriaNeural", "en-IE-EmilyNeural")
 
 
 def designed_local_voice(character_id: str | None = "") -> str:
-    """The designed local voice of a character (vdict9): "local:<id>", Aoife's is Maggie's.
+    """The designed local voice of a character (vdict9): "local:<id>", Aoife's and
+    Charlotte's are Maggie's.
 
     The same mapping the character picker offers (voxa/preferences_mixin.py): a
     roster character answers with its own Kokoro blend, and an unknown or empty
-    character (the Classic badge) with Maggie.
+    character (the Classic badge) with Maggie. Charlotte left the roster in vc188
+    (#188): her shipped voice.json carried an empty Kokoro blend (the Qwen design
+    voice-server cannot serve), so she speaks as Maggie like Aoife.
     """
     avatar = get_avatar(character_id) if character_id else None
-    if avatar is None or avatar.id == "aoife":
+    if avatar is None or avatar.id in ("aoife", "charlotte"):
         return "local:maggie"
     return f"local:{avatar.id}"
 
@@ -438,6 +441,10 @@ class ConfigStore:
         # alone, exactly like the echo-mode migration above.
         if "tts_voice_user_picked" not in payload and payload.get("tts_voice") in UNTOUCHED_EDGE_TTS_VOICES:
             clean["tts_voice"] = designed_local_voice(clean.get("character_id"))
+        # vc188 (#188): "local:charlotte" left the roster with an empty Kokoro blend;
+        # a profile that picked her (marker set or not) moves to the default voice.
+        if clean.get("tts_voice") == "local:charlotte":
+            clean["tts_voice"] = DEFAULT_TTS_VOICE
         # Profiles from before early endpointing persisted 900 ms, which was
         # then the default. Keeping that legacy value adds a perceptible pause
         # after every request. The absence of ``early_silence_ms`` identifies

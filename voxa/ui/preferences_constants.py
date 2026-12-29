@@ -27,7 +27,6 @@ TTS_VOICES = [
     ("Amara — Nigeria female (local)", "local:amara"),
     ("Arjun — India male (local)", "local:arjun"),
     ("Camille — France female (local)", "local:camille"),
-    ("Charlotte — Britain female (local)", "local:charlotte"),
     ("Chidi — Nigeria male (local)", "local:chidi"),
     ("Etienne — France male (local)", "local:etienne"),
     ("Grace — US female (local)", "local:grace"),

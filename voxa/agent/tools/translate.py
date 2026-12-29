@@ -11,9 +11,13 @@ from voxa.replylang import LANGUAGES, language_name
 ask_model: Callable | None = None                 # set by the window: messages -> text
 speak_in: Callable[[str], None] | None = None     # set by the window: speak the NEXT reply with this language's voice
 
+# vc188 (#188): the old prompt ("Translate the user's text into {language}") let the
+# 0.8 B brain COMPLETE the word instead of translating it ("birthday" -> "Happy
+# Birthday!"). Naming the word in the system prompt fixes it on the laptop's brain
+# (field test: 4-5 of 5 everyday words into German); the brain stays unstable for
+# some words, so the reply is still tidied and never wrapped.
 PROMPT = (
-    "Translate the user's text into {language}. Reply with ONLY the translation in {language}: "
-    "no quotes, no explanation, no transliteration, no extra words."
+    "Translate the English word '{phrase}' into {language}. Write only the {language} word."
 )
 
 
@@ -35,7 +39,7 @@ def say_in_language(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure("I cannot translate without an AI model.")
     try:
         answer = ask_model([
-            {"role": "system", "content": PROMPT.format(language=language)},
+            {"role": "system", "content": PROMPT.format(phrase=phrase, language=language)},
             {"role": "user", "content": phrase},
         ])
     except Exception as exc:  # noqa: BLE001 - the model server is outside our control

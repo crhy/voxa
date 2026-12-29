@@ -478,6 +478,12 @@ def _read(verb: str, *args: str, runner=subprocess.run) -> str:
     return out if code == 0 else ""
 
 
+# One pool for the whole process (vc188 #188): the device watcher polls every couple
+# of seconds, and a fresh pool per snapshot churned four threads every tick while the
+# app sat idle. Workers are spawned once and reused by every snapshot.
+_PACTL_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="voxa-pactl")
+
+
 def device_snapshot(runner=subprocess.run) -> OutputSnapshot | None:
     """The default sink, default source, output class and Bluetooth profile, as one snapshot.
 
@@ -487,15 +493,14 @@ def device_snapshot(runner=subprocess.run) -> OutputSnapshot | None:
     Issue #167: the four read-only pactl calls run together, so one snapshot costs the SLOWEST
     single read (its 6 s timeout stays a ceiling), never the sum of four.
     """
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="voxa-pactl") as pool:
-        default_sink, default_source, sinks_text, cards_text = (
-            future.result() for future in (
-                pool.submit(_read, "get-default-sink", runner=runner),
-                pool.submit(_read, "get-default-source", runner=runner),
-                pool.submit(_read, "list", "sinks", runner=runner),
-                pool.submit(_read, "list", "cards", runner=runner),
-            )
+    default_sink, default_source, sinks_text, cards_text = (
+        future.result() for future in (
+            _PACTL_POOL.submit(_read, "get-default-sink", runner=runner),
+            _PACTL_POOL.submit(_read, "get-default-source", runner=runner),
+            _PACTL_POOL.submit(_read, "list", "sinks", runner=runner),
+            _PACTL_POOL.submit(_read, "list", "cards", runner=runner),
         )
+    )
     default_sink = default_sink.strip()
     default_source = default_source.strip()
     if not default_sink and not default_source:
