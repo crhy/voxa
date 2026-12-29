@@ -115,13 +115,16 @@ def test_frame_vlc_opens_a_measured_640x480_window(monkeypatch):
     if not os.environ.get("DISPLAY") or not shutil.which("xmessage"):
         pytest.skip("needs an X display (xvfb-run)")
 
-    player = subprocess.Popen(
-        ["xmessage", "-title", "RT News - VLC", "video"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    def spawn():
+        return subprocess.Popen(
+            ["xmessage", "-title", "RT News - VLC", "video"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    player = spawn()
     try:
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 30
         window_id = ""
         while not window_id:
             found = subprocess.run(
@@ -129,9 +132,13 @@ def test_frame_vlc_opens_a_measured_640x480_window(monkeypatch):
                 capture_output=True, text=True,
             ).stdout.strip()
             window_id = found.splitlines()[0] if found else ""
-            if window_id or time.monotonic() > deadline:
+            if window_id:
+                break
+            if time.monotonic() > deadline:
                 break
             time.sleep(0.2)
+            if player.poll() is not None:  # a loaded machine killed it before it mapped
+                player = spawn()
         assert window_id, "the xmessage window never mapped"
 
         monkeypatch.setattr(windows.simulation, "actions_simulated", lambda: False)
