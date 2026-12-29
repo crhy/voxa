@@ -29,10 +29,15 @@ FORECAST_PARIS = """{"latitude":48.85,"longitude":2.35,"timezone":"Europe/Paris"
 "daily":{"time":["2026-11-28","2026-11-29"],"weather_code":[80,0],
 "temperature_2m_max":[11.2,8.6],"temperature_2m_min":[5.4,3.2]}}"""
 
-# news.google.com/rss/search?q=Portland%20news (the fourth item must never be read)
+# news.google.com/rss/search?q=Portland%20news (the image title is the feed's own, not a headline;
+# the fourth item must never be read)
 RSS_PORTLAND = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>"Portland news" - Google News</title>
 <link>https://news.google.com/search?q=Portland+news</link>
+<language>en-US</language>
+<image><title>Google News</title>
+<url>https://lh3.googleusercontent.com/-DR60l-K8vnyi99NZovm9HlXyZwQ85GMDxiwJWzoasZYCUrPuUM_P_4Rb7ei03j-0n</url>
+<link>https://news.google.com/</link><height>256</height><width>256</width></image>
 <item><title>City council votes on the riverfront plan - KGW</title>
 <link>https://news.google.com/rss/articles/one</link><pubDate>Sat, 28 Nov 2026 09:00:00 GMT</pubDate></item>
 <item><title>Winter storm warning issued for the Columbia Gorge - OregonLive</title>
@@ -137,6 +142,20 @@ def test_local_news_reads_the_first_three_headlines(stub):
     assert "fourth story" not in result.speech
     assert opened == []  # read, not opened
     assert fetched[-1] == "https://news.google.com/rss/search?q=Portland%20news"
+
+
+def test_local_news_does_not_read_the_feed_image_title(stub):
+    locate, fetch, opened, _fetched = stub
+    locate("Portland, Oregon")
+    fetch(_recorded)
+    result = local.local_news({})
+    assert result.ok
+    assert result.speech == (
+        "Here are the top local news headlines for Portland: "
+        "City council votes on the riverfront plan - KGW; "
+        "Winter storm warning issued for the Columbia Gorge - OregonLive; "
+        "MAX Yellow Line returns after signal work - The Oregonian."
+    )
 
 
 def test_open_the_news_opens_the_page_without_reading_it(stub):
