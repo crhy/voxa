@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Set level for me" now measures five seconds of your real voice on the selected microphone - raw, before noise suppression or automatic gain - and sets its gain so your voice peaks near -7 dBFS (#192). It shows the microphone's name and current gain first, counts down with the live peak, a clipping light and a Stop button, asks separately before boosting above 100 %, keeps an uneven left/right balance, and "undo the mic level" hands the old level back exactly. Nothing is written when the microphone is muted, you switch devices, move the gain yourself, or Voxa is speaking; command recognition is suspended for the sample and your listening state is restored afterwards. By voice: "Set the microphone level for me", "Calibrate my microphone", "Measure my mic level", "Undo the mic level".
 - An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
 - A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).

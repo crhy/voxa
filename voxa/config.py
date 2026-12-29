@@ -359,8 +359,15 @@ class Settings:
                     pct = max(0, min(150, int(entry.get("volume_percent", 0))))
                 except (TypeError, ValueError):
                     continue
-                clean_levels[mic_id] = {"volume_percent": pct,
-                                        "user_picked": bool(entry.get("user_picked"))}
+                clean_entry = {"volume_percent": pct,
+                               "user_picked": bool(entry.get("user_picked"))}
+                # The level "Set level for me" came from (#192), so undo survives a restart.
+                if "undo_percent" in entry:
+                    try:
+                        clean_entry["undo_percent"] = max(0, min(150, int(entry["undo_percent"])))
+                    except (TypeError, ValueError):
+                        pass
+                clean_levels[mic_id] = clean_entry
         self.mic_levels = clean_levels
 
         if self.echo_mode not in ECHO_MODES:

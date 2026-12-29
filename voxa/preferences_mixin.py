@@ -1969,15 +1969,20 @@ class PreferencesMixin:
 
         set_button = Gtk.Button(label="Set level for me")
         set_button.set_tooltip_text(
-            "Talk normally for 5 seconds; Voxa sets this microphone's volume so your "
-            "voice peaks in the top of yellow, and you can undo it")
+            "Talk normally for 5 seconds; Voxa measures this microphone and sets its volume "
+            "so your voice peaks in the top of yellow, and you can undo it")
         set_button.connect("clicked", self._on_set_level_for_me)
+        stop_button = Gtk.Button(label="Stop")
+        stop_button.set_tooltip_text("Stop measuring - nothing is changed")
+        stop_button.set_visible(False)
+        stop_button.connect("clicked", self._on_stop_mic_level_measure)
         undo_button = Gtk.Button(label="Undo")
         undo_button.set_tooltip_text("Put the microphone's volume back to what it was")
         undo_button.set_visible(False)
         undo_button.connect("clicked", self._on_undo_mic_level)
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         buttons.append(set_button)
+        buttons.append(stop_button)
         buttons.append(undo_button)
         result = Gtk.Label(
             label="Talk normally for 5 seconds; I will set this microphone's volume "
@@ -2004,6 +2009,7 @@ class PreferencesMixin:
             "warnings": warnings,
             "clip_reset": clip_reset,
             "set_button": set_button,
+            "stop_button": stop_button,
             "undo_button": undo_button,
             "result": result,
             "clip_latch": miclevel.ClipLatch(),
@@ -2011,11 +2017,17 @@ class PreferencesMixin:
             "peak_dbfs": miclevel.METER_FLOOR_DBFS,
             "live": False,
             "measuring": False,
-            "measure_samples": [],
+            "measurement": None,
             "measure_ends": 0.0,
             "undo_percent": None,
+            "undo_channels": None,
             "source": None,
             "gain_updating": False,
+            "gain_moved": False,
+            "paused_by_me": False,
+            "mic_id_at_start": None,
+            "boost_answer": None,
+            "pending_boost": None,
             "last_verdict": None,
             "last_warnings": None,
             "tick_source": GLib.timeout_add(50, self._mic_level_tick),
@@ -2070,6 +2082,10 @@ class PreferencesMixin:
         if ui is None or ui.get("gain_updating"):
             return
         percent = int(round(scale.get_value()))
+        if ui.get("measuring"):
+            # A manual gain change during the sample stops it without writing (#192);
+            # the tick sees the flag and ends the measurement.
+            ui["gain_moved"] = True
         mic_id = self._mic_level_mic_id()
         source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
         ui["source"] = source
@@ -2085,9 +2101,10 @@ class PreferencesMixin:
     def _mic_level_tick(self) -> bool:
         """The mic-level poller: feeds the meter from the capture path's level tap.
 
-        No second capture stream exists: the numbers are the ones
-        MainWindow._queue_level already keeps from the listening pipeline - the
-        chunk's RMS level and its loudest sample.
+        The meter's numbers are the ones MainWindow._queue_level already keeps from
+        the listening pipeline - the chunk's RMS level and its loudest sample. The
+        "Set level for me" measurement (#192) is a separate raw capture on the
+        selected source and is polled by :meth:`_tick_mic_measurement`.
         """
         ui = getattr(self, "_mic_level_ui", None)
         if ui is None:
@@ -2103,10 +2120,6 @@ class PreferencesMixin:
             if verdict != ui.get("last_verdict"):
                 ui["last_verdict"] = verdict
                 ui["verdict"].set_text(verdict)
-            if ui.get("measuring"):
-                ui["measure_samples"].append((self._latest_peak_raw, self._latest_level_raw))
-                if time.monotonic() >= ui["measure_ends"]:
-                    self._finish_mic_level_measure()
         else:
             ui["live"] = False
             ui["level_dbfs"] = miclevel.METER_FLOOR_DBFS
@@ -2114,6 +2127,8 @@ class PreferencesMixin:
             if verdict != ui.get("last_verdict"):
                 ui["last_verdict"] = verdict
                 ui["verdict"].set_text(verdict)
+        if ui.get("measuring"):
+            self._tick_mic_measurement(ui)
         ui["clip_reset"].set_visible(ui["clip_latch"].clipped)
         ui["meter"].queue_draw()
         return True
@@ -2180,54 +2195,238 @@ class PreferencesMixin:
         ui["clip_reset"].set_visible(False)
         ui["meter"].queue_draw()
 
+    # ------------------------------------------------------------------
+    # Issue #192: "Set level for me" measures five seconds of speech on the
+    # SELECTED source itself - raw, before noise suppression or automatic gain -
+    # with a countdown, live peak, clipping light and Stop. Command recognition
+    # is suspended for the sample and the previous listening state is restored on
+    # every exit; nothing is written on silence, mute, a device switch, a manual
+    # gain change, Voxa speaking, a capture timeout or cancellation.
+    # ------------------------------------------------------------------
+
+    def _mic_level_device_name(self) -> str:
+        """The selected microphone's name, for the words shown before measuring."""
+        ui = getattr(self, "_mic_level_ui", None)
+        row = ui.get("mic_row") if ui is not None else None
+        if row is not None and self.devices:
+            device = self.devices[min(row.get_selected(), len(self.devices) - 1)]
+            if device.name:
+                return device.name
+        return "the selected microphone"
+
     def _on_set_level_for_me(self, *_args) -> None:
         """The "Set level for me" button: measure five seconds of real speech."""
+        self._begin_mic_level_measure()
+
+    def _begin_mic_level_measure(self) -> None:
+        """Start the five-second raw measurement on the selected source (#192)."""
         ui = getattr(self, "_mic_level_ui", None)
         if ui is None or ui.get("measuring"):
             return
-        if not (self.listening or self.conversation_active):
-            ui["result"].set_text(
-                "Start Dictate or Conversation mode first, then talk normally for 5 seconds - "
-                "the meter is fed by the microphone Voxa is listening with.")
+        mic_id = self._mic_level_mic_id()
+        if not mic_id:
+            ui["result"].set_text("No microphone is selected - pick one in the Microphone row.")
             return
+        source = miclevel.source_for(mic_id)
+        if not source:
+            # Never fall back to a different default input (#192).
+            ui["result"].set_text(
+                "I could not find that microphone - pick it again in the Microphone row.")
+            return
+        ui["source"] = source
+        muted = miclevel.read_source_mute(source)
+        if muted:
+            ui["result"].set_text(
+                "This microphone is muted - unmute it first, then measure.")
+            return
+        percent = miclevel.read_source_volume(source)
+        if percent is None:
+            percent = (miclevel.stored_level(mic_id, self.settings.mic_levels)
+                       .get("volume_percent") or 100)
+        measurement = miclevel.SpeechMeasurement(source)
+        measurement.start()
+        if measurement.error:
+            ui["result"].set_text(f"I could not measure: {measurement.error}.")
+            return
+        ui["measurement"] = measurement
         ui["measuring"] = True
-        ui["measure_samples"] = []
         ui["measure_ends"] = time.monotonic() + miclevel.SET_LEVEL_SECONDS
+        ui["mic_id_at_start"] = mic_id
+        ui["gain_moved"] = False
+        ui["boost_answer"] = None
+        ui["pending_boost"] = None
+        ui["paused_by_me"] = False
+        if self.conversation_active and self.assistant.is_active and not self.assistant.is_paused:
+            # Suspend command recognition for the sample: the calibration phrase
+            # cannot trigger tools while those five seconds are being measured.
+            self.assistant.pause()
+            ui["paused_by_me"] = True
         ui["set_button"].set_sensitive(False)
-        ui["result"].set_text("Listening - talk normally for 5 seconds...")
+        ui["stop_button"].set_visible(True)
+        ui["result"].set_text(
+            f"{self._mic_level_device_name()} - gain {percent}% - "
+            f"listening for 5 seconds, talk normally...")
 
-    def _finish_mic_level_measure(self) -> None:
-        """Five seconds are measured: set the level on the ONE calibrator (miclevel)."""
+    def _on_stop_mic_level_measure(self, *_args) -> None:
+        """The Stop button: end the measurement without writing (#192)."""
+        self._end_mic_level_measure("Stopped - nothing was changed.")
+
+    def _end_mic_level_measure(self, text: str) -> None:
+        """Every exit: release the capture, restore the listening state, show the words."""
         ui = self._mic_level_ui
+        if ui is None:
+            return
+        measurement = ui.get("measurement")
+        if measurement is not None:
+            measurement.finish()  # releases the pipeline; the samples go with it
+            ui["measurement"] = None
+        if ui.get("paused_by_me") and self.assistant.is_paused:
+            self.assistant.resume()
+        ui["paused_by_me"] = False
         ui["measuring"] = False
         ui["set_button"].set_sensitive(True)
-        samples = ui["measure_samples"]
-        ui["measure_samples"] = []
-        if not samples:
-            ui["result"].set_text(
-                "I did not hear you - start Dictate or Conversation mode, "
-                "then talk normally for 5 seconds.")
+        ui["stop_button"].set_visible(False)
+        ui["result"].set_text(text)
+
+    def _tick_mic_measurement(self, ui: dict) -> None:
+        """One poll of the measuring window: the stop rules, then the live words."""
+        measurement = ui.get("measurement")
+        if measurement is None:
+            ui["measuring"] = False
             return
-        peak_raw = max(sample[0] for sample in samples)
-        rms_raw = sum(sample[1] for sample in samples) / len(samples)
-        peak_db = level_dbfs(peak_raw)
-        rms_db = level_dbfs(rms_raw)
+        mic_id = self._mic_level_mic_id()
+        if mic_id != ui.get("mic_id_at_start"):
+            self._end_mic_level_measure(
+                "You switched microphone - the measurement stopped and nothing was changed.")
+            return
+        if self._barge_ctl.speaking_now():
+            self._end_mic_level_measure(
+                "I was speaking - the measurement stopped and nothing was changed.")
+            return
+        if ui.get("gain_moved"):
+            self._end_mic_level_measure(
+                "You moved the gain yourself - the measurement stopped and nothing was changed.")
+            return
+        source = ui.get("source")
+        if source and miclevel.read_source_mute(source):
+            self._end_mic_level_measure(
+                "The microphone was muted - the measurement stopped and nothing was changed.")
+            return
+        if measurement.error:
+            self._end_mic_level_measure(f"I could not measure: {measurement.error}.")
+            return
+        if measurement.timed_out():
+            self._end_mic_level_measure(
+                "The microphone went silent - the measurement stopped and nothing was changed.")
+            return
+        remaining = max(0.0, ui["measure_ends"] - time.monotonic())
+        if measurement.samples:
+            peak_db = level_dbfs(max(peak for peak, _ in measurement.samples))
+            ui["clip_latch"].note(peak_db)
+            clipped = " - clipped" if ui["clip_latch"].clipped else ""
+            ui["result"].set_text(
+                f"{remaining:.0f} - live peak {peak_db:.1f} dBFS{clipped} - talk normally...")
+        else:
+            ui["result"].set_text(f"{remaining:.0f} - listening, talk normally...")
+        if time.monotonic() >= ui["measure_ends"]:
+            self._finish_mic_level_measure()
+
+    def _finish_mic_level_measure(self) -> None:
+        """The window is up: set the level on the ONE calibrator (#192)."""
+        ui = self._mic_level_ui
+        measurement = ui.get("measurement")
+        measured = measurement.finish() if measurement is not None else None
+        ui["measurement"] = None
+        ui["measuring"] = False
+        ui["set_button"].set_sensitive(True)
+        ui["stop_button"].set_visible(False)
+        if ui.get("paused_by_me") and self.assistant.is_paused:
+            self.assistant.resume()
+        ui["paused_by_me"] = False
+        if measured is None:
+            ui["result"].set_text(
+                "I did not hear you - talk normally for 5 seconds, a little closer to the microphone.")
+            return
+        peak_db, rms_db = measured
         if peak_db <= miclevel.METER_FLOOR_DBFS:
             ui["result"].set_text(
                 "I did not hear you - talk normally for 5 seconds, a little closer to the microphone.")
             return
         mic_id = self._mic_level_mic_id()
         source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
+        current = miclevel.read_source_volume(source) if source else None
+        if current is None:
+            current = (miclevel.stored_level(mic_id, self.settings.mic_levels)
+                       .get("volume_percent") or 100)
+        want = miclevel.target_percent(current, peak_db)
+        if want > 100 and ui.get("boost_answer") is None:
+            # Ask separately before boosting above 100 % (#192): the software boost
+            # adds noise, so it is the user's call, not a silent default.
+            ui["pending_boost"] = (peak_db, rms_db, current, want)
+            self._ask_boost_mic_level(current, want)
+            return
+        cap = 100 if ui.get("boost_answer") is False else miclevel.MAX_SOURCE_PERCENT
         result = miclevel.set_level_for_me(
             mic_id, self.settings.mic_levels, peak_db,
-            speaking=self._barge_ctl.speaking_now(), source=source)
+            speaking=self._barge_ctl.speaking_now(), source=source, cap=cap)
+        self._apply_mic_level_result(ui, result, peak_db, rms_db, current)
+
+    def _ask_boost_mic_level(self, current: int, want: int) -> None:
+        """The separate question before a boost above 100 % (#192)."""
+        dialog = Adw.AlertDialog(
+            heading="Boost above 100 %?",
+            body=(
+                f"Your voice is quiet, so reaching the target needs {want} % - above "
+                f"100 % the sound server amplifies in software, which adds noise. "
+                f"Boost to {want} %, or stay at 100 %?"
+            ),
+        )
+        dialog.add_response("no", "Stay at 100 %")
+        dialog.add_response("yes", f"Boost to {want} %")
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
+        dialog.connect("response", self._on_boost_answer)
+        dialog.present()
+
+    def _on_boost_answer(self, _dialog, response: str) -> None:
+        ui = self._mic_level_ui
+        if ui is None:
+            return
+        ui["boost_answer"] = response == "yes"
+        pending = ui.get("pending_boost")
+        ui["pending_boost"] = None
+        if pending is None:
+            return
+        peak_db, rms_db, current, _want = pending
+        mic_id = self._mic_level_mic_id()
+        source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
+        cap = miclevel.MAX_SOURCE_PERCENT if ui["boost_answer"] else 100
+        result = miclevel.set_level_for_me(
+            mic_id, self.settings.mic_levels, peak_db,
+            speaking=self._barge_ctl.speaking_now(), source=source, cap=cap)
+        self._apply_mic_level_result(ui, result, peak_db, rms_db, current)
+
+    def _apply_mic_level_result(self, ui: dict, result: dict,
+                                peak_db: float, rms_db: float, current: int) -> None:
+        """Show the measurement's words, offer Undo, persist the success (#192)."""
         if result.get("changed"):
+            self.config_store.save(self.settings)  # the successful setting, by stable mic id
             ui["undo_percent"] = result.get("undo_percent")
+            ui["undo_channels"] = result.get("undo_channels")
             ui["undo_button"].set_visible(True)
+            if peak_db >= miclevel.CLIP_DBFS and result.get("target", 0) < current:
+                # Already clipped: the gain came down; invite a second measurement.
+                note = (f"Your voice clipped - I lowered the gain to {result['target']} % "
+                        f"(peak {peak_db:.1f} dBFS, RMS {rms_db:.1f} dBFS). "
+                        f"Talk normally for 5 more seconds so I can measure the new level. ")
+                self._begin_mic_level_measure()
+                ui["result"].set_text(note + ui["result"].get_text())
+                return
             ui["result"].set_text(
                 f"Set to {result['target']} % - your voice should now peak near "
                 f"{miclevel.TARGET_PEAK_DBFS:.0f} dBFS, the top of yellow. "
-                f"Measured over 5 s: peak {peak_db:.1f} dBFS, RMS {rms_db:.1f} dBFS.")
+                f"Measured over 5 s: peak {peak_db:.1f} dBFS, RMS {rms_db:.1f} dBFS, "
+                f"before {current} %.")
         else:
             ui["result"].set_text(f"Level not changed: {result.get('reason', 'unknown reason')}.")
         self._refresh_mic_level_gain()
@@ -2237,20 +2436,40 @@ class PreferencesMixin:
         if ui is None:
             return
         percent = ui.get("undo_percent")
-        if percent is None:
+        channels = ui.get("undo_channels")
+        if percent is None and not channels:
             return
         mic_id = self._mic_level_mic_id()
         source = ui.get("source") or (miclevel.source_for(mic_id) if mic_id else None)
         result = miclevel.undo_level(
-            mic_id, self.settings.mic_levels, percent,
-            speaking=self._barge_ctl.speaking_now(), source=source)
+            mic_id, self.settings.mic_levels, percent or 0,
+            speaking=self._barge_ctl.speaking_now(), source=source, channels=channels)
         if result.get("changed"):
             ui["undo_percent"] = None
+            ui["undo_channels"] = None
             ui["undo_button"].set_visible(False)
-            ui["result"].set_text(f"Undone - back to {percent} %.")
+            ui["result"].set_text("Undone - the microphone's volume is back to what it was.")
         else:
             ui["result"].set_text(f"Could not undo: {result.get('reason', 'unknown reason')}.")
         self._refresh_mic_level_gain()
+
+    def _voice_start_mic_level(self) -> None:
+        """"Set the microphone level for me" by voice: open Preferences and measure."""
+        self.show_preferences()
+        self._begin_mic_level_measure()
+
+    def _voice_undo_mic_level(self) -> None:
+        """Undo by voice: restore the stored level for the selected microphone."""
+        mic_id = self.settings.microphone_id or ""
+        if not mic_id:
+            return
+        source = miclevel.source_for(mic_id)
+        percent = miclevel.stored_level(mic_id, self.settings.mic_levels).get("volume_percent")
+        if not source or not percent:
+            return
+        if miclevel.undo_level(mic_id, self.settings.mic_levels, percent,
+                               source=source).get("changed"):
+            self.config_store.save(self.settings)
 
     def _stop_mic_level_ui(self, *_args) -> None:
         """The dialog went away: stop the meter's poller and forget its widgets."""
@@ -2258,6 +2477,12 @@ class PreferencesMixin:
         self._mic_level_ui = None
         if ui is None:
             return
+        if ui.get("measuring"):
+            measurement = ui.get("measurement")
+            if measurement is not None:
+                measurement.finish()
+            if ui.get("paused_by_me") and self.assistant.is_paused:
+                self.assistant.resume()
         tick_source = ui.get("tick_source")
         if tick_source:
             GLib.source_remove(tick_source)

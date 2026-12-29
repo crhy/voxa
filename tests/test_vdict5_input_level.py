@@ -260,14 +260,52 @@ def test_preferences_mic_level_ui_follows_the_level_tap(tmp_path, monkeypatch):
     assert ui["clip_reset"].get_visible() is False
     assert ui["peak_dbfs"] <= METER_FLOOR_DBFS
 
-    # "Set level for me" before listening explains first.
-    win.listening = False
-    win._on_set_level_for_me()
-    assert "Start Dictate or Conversation mode first" in ui["result"].get_text()
+    # "Set level for me" (#192): a raw five-second measurement on the SELECTED
+    # source - not the listening tap - on the stand-in sound server.
+    import voxa.miclevel as miclevel_module
+    from voxa.onset import level_dbfs
 
-    # Measuring: samples come from the tap; with nothing audible she says so.
-    win.listening = True
-    win._queue_level(0.0, 0.0)
+    class LevelServer:
+        def __init__(self, volume=50):
+            self.volume = volume
+            self.set_calls = []
+
+        def pactl(self, *args, runner=None):
+            if args[0] == "get-source-volume":
+                return 0, (f"Source volume: front-left: {self.volume * 655 // 100} / "
+                           f"{self.volume}% / 0.00 dB")
+            if args[0] == "get-source-mute":
+                return 0, "Source mute: no"
+            if args[0] == "set-source-volume":
+                self.set_calls.append(args)
+                self.volume = int(args[2].rstrip("%"))
+                return 0, ""
+            return 1, ""
+
+    class FakeMeasurement:
+        def __init__(self, source, seconds=5.0, factory=None):
+            self.source = source
+            self.samples = [(4000.0, 2000.0)]  # peak about -18.3 dBFS
+            self.error = None
+
+        def start(self):
+            pass
+
+        def timed_out(self):
+            return False
+
+        def finish(self):
+            return level_dbfs(4000.0), level_dbfs(2000.0)
+
+    server = LevelServer()
+    monkeypatch.setattr(miclevel_module, "_pactl", server.pactl)
+    monkeypatch.setattr(miclevel_module, "source_for",
+                        lambda mic_id, runner=None: SOURCE if mic_id == MIC_ID else None)
+    monkeypatch.setattr(miclevel_module, "SpeechMeasurement", FakeMeasurement)
+
+    win.settings.microphone_id = MIC_ID
+    win.devices = [types.SimpleNamespace(name="USB Headset Mic", identifier=MIC_ID)]
+    win._refresh_mic_level_gain()
     win._on_set_level_for_me()
     assert ui["measuring"] is True
     assert ui["set_button"].get_sensitive() is False
@@ -275,17 +313,17 @@ def test_preferences_mic_level_ui_follows_the_level_tap(tmp_path, monkeypatch):
     win._mic_level_tick()
     assert ui["measuring"] is False
     assert ui["set_button"].get_sensitive() is True
-    assert "did not hear you" in ui["result"].get_text()
+    assert "Set to 77 %" in ui["result"].get_text()
+    assert ui["undo_button"].get_visible() is True
+    assert server.set_calls == [("set-source-volume", SOURCE, "77%")]
 
     # A real measurement with no microphone selected says so and writes nothing.
     win.settings.microphone_id = ""
     win.devices = []
-    win._queue_level(10000.0, 10000.0)
+    win._refresh_mic_level_gain()
     win._on_set_level_for_me()
-    ui["measure_ends"] = 0.0
-    win._mic_level_tick()
-    assert "Level not changed" in ui["result"].get_text()
-    assert "no microphone selected" in ui["result"].get_text()
+    assert "No microphone is selected" in ui["result"].get_text()
+    assert len(server.set_calls) == 1, "nothing was written for the missing microphone"
 
     # The dialog going away stops the poller and forgets the widgets.
     win._stop_mic_level_ui()

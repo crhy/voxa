@@ -738,6 +738,31 @@ _VOLUME_NUM = _LazyPattern(r"volume\s+(\d{1,3})(?:\s*(?:percent|%))?", re.IGNORE
 _MAX_VOLUME = _LazyPattern(r"max(?:imum)?\s+volume", re.IGNORECASE)
 _HALF_VOLUME = _LazyPattern(r"half\s+volume", re.IGNORECASE)
 _GET_VOLUME = _LazyPattern(r"what(?:'s| is)?\s+the\s+volume|current\s+volume", re.IGNORECASE)
+# crhy/voxa#192: "Set level for me" for the SELECTED microphone. The mic word is
+# required, so "set the volume to 50" stays the speakers' tool; "input level" is
+# accepted with or without the mic word. Questions ("what is my mic level") and
+# statements ("my mic is broken") never match: only the imperative verbs above.
+_MIC_LEVEL = _LazyPattern(
+    r"(?:set|calibrate|adjust|fix|change|tune|measure|raise|lower|auto[- ]?set|auto[- ]?calibrate)"
+    r"\s+(?:up\s+|down\s+)?(?:my|the|your)?\s*(?:microphone|mic|mike)(?:'s)?\s+"
+    r"(?:level|volume|gain|input(?:\s+level)?)(?:\s+for\s+me)?",
+    re.IGNORECASE,
+)
+_MIC_CALIBRATE = _LazyPattern(
+    r"(?:calibrate|auto[- ]?calibrate)\s+(?:my|the|your)?\s*(?:microphone|mic|mike)(?:'s)?"
+    r"(?:\s+level|\s+for\s+me)?",
+    re.IGNORECASE,
+)
+_MIC_INPUT_LEVEL = _LazyPattern(
+    r"(?:set|calibrate|adjust|fix|change|tune|measure)\s+(?:my|the)?\s*"
+    r"(?:microphone\s+|mic\s+)?input\s+(?:level|gain)(?:\s+for\s+me)?",
+    re.IGNORECASE,
+)
+_MIC_LEVEL_UNDO = _LazyPattern(
+    r"(?:undo|revert|restore|put\s+back)\s+(?:my|the|your)?\s*(?:microphone|mic|mike)(?:'s)?\s+"
+    r"(?:level|volume|gain)(?:\s+for\s+me)?",
+    re.IGNORECASE,
+)
 _CUBE_RIGHT = _LazyPattern(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?right", re.IGNORECASE)
 _CUBE_LEFT = _LazyPattern(r"(?:rotate|spin|turn)\s+(?:the\s+)?cube\s+(?:to\s+the\s+)?left", re.IGNORECASE)
 _CUBE_SPIN = _LazyPattern(r"(?:spin|start\s+spinning|keep\s+spinning)\s+(?:the\s+)?cube", re.IGNORECASE)
@@ -1836,6 +1861,7 @@ ROUTED_TOOLS = frozenset(
         "forget_phone_number",
         "media_control",
         "system_volume",
+        "mic_level",
         "compiz_control",
         "search_youtube",
         "web_search",
@@ -3474,6 +3500,12 @@ def _route_command(text: str) -> ToolCall | None:
         return call("media_control", action="next")
     if _PREVIOUS.fullmatch(s):
         return call("media_control", action="previous")
+    # crhy/voxa#192: the selected microphone's own level, before the speakers' volume
+    # rules - the mic word keeps "set the volume to 50" with system_volume.
+    if _MIC_LEVEL.fullmatch(s) or _MIC_CALIBRATE.fullmatch(s) or _MIC_INPUT_LEVEL.fullmatch(s):
+        return call("mic_level", action="calibrate")
+    if _MIC_LEVEL_UNDO.fullmatch(s):
+        return call("mic_level", action="undo")
     if _VOLUME_UP.fullmatch(s):
         return call("system_volume", action="louder")
     if _VOLUME_DOWN.fullmatch(s):
