@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .agent.host import host_command  # noqa: E402
+from .hardware import detect_gpu_devices  # noqa: E402
 
 INSTALL_SCRIPT_URL = "https://ollama.com/install.sh"
 
@@ -282,6 +283,19 @@ def _select_asset(arch: str, checksums: dict[str, str]) -> tuple[str, str]:
     raise InstallerError(f"Ollama publishes no official build for this machine ('ollama-linux-{arch}.tar.zst' is missing).")
 
 
+# vc132b (crhy/voxa#132): Ollama publishes the AMD part as its own asset,
+# ollama-linux-amd64-rocm.tar.zst, unpacked over the normal amd64 build.
+# Without it an AMD card sits idle and everything runs on the CPU.
+ROCM_ASSET = "ollama-linux-amd64-rocm.tar.zst"
+
+
+def _machine_has_amd_gpu() -> bool:
+    """True when this machine's card listing (voxa/hardware.py, the same one
+    Preferences shows) names an AMD card. Best effort and never raising: a
+    machine nothing is found on simply has no AMD card, as before."""
+    return any(device.vendor == "amd" for device in detect_gpu_devices())
+
+
 def _download_verified(
     url: str,
     dest: Path,
@@ -393,6 +407,12 @@ def install_ollama_release(
     rejected archive leave the prefix untouched. Voxa manages the server itself,
     so no service (and on sysvinit-only Spaced, never a systemd unit) is needed.
 
+    vc132b (crhy/voxa#132): on x86_64 with an AMD card (voxa/hardware.py's own
+    listing), the release's ``ollama-linux-amd64-rocm.tar.zst`` is downloaded
+    and verified beside the standard build and unpacked over it, so the card
+    is used; a release without that file installs the standard build and says
+    so. NVIDIA, cardless and arm64 machines get the standard build alone.
+
     vx23b (crhy/voxa#132): inside the Flatpak the prefix is the app's own data
     folder, ``$XDG_DATA_HOME/ollama``: the sandbox can write it, the host sees
     the same absolute path, and ``voxa/server.py`` runs the binary from
@@ -430,6 +450,14 @@ def install_ollama_release(
     checksums = _fetch_checksums(base_url, tag, timeout)
     asset, expected_digest = _select_asset(release_arch, checksums)
 
+    # vc132b: an AMD card gets the ROCm build too, unpacked over the normal one.
+    rocm_asset: str | None = None
+    if release_arch == "amd64" and _machine_has_amd_gpu():
+        if ROCM_ASSET in checksums:
+            rocm_asset = ROCM_ASSET
+        else:
+            on_output("This Ollama release has no AMD build, so the standard build is installed.")
+
     if in_flatpak:
         # <data dir>/ollama/<tag>/ plus a `current` symlink the server follows.
         release_parent = root_prefix
@@ -457,9 +485,26 @@ def install_ollama_release(
             timeout=timeout,
             on_progress=on_progress,
         )
+        if rocm_asset is not None:
+            # Both files are verified against the release's own checksums while
+            # they stream, before any extraction or move: a bad second file
+            # raises here and leaves the old installation as it was.
+            on_output(f"Downloading {rocm_asset} for the AMD card…")
+            _download_verified(
+                f"{base_url}/releases/download/{tag}/{rocm_asset}",
+                workdir / rocm_asset,
+                checksums[rocm_asset],
+                cancel_event=cancel_event,
+                timeout=timeout,
+                on_progress=on_progress,
+            )
         on_output(f"SHA-256 verified against the published checksum for {tag}.")
         on_output("Extracting…")
         _safe_extract(_plain_tar(workdir / asset, workdir), workdir / "staging")
+        if rocm_asset is not None:
+            # Unpacked over the standard one, exactly as Ollama publishes it:
+            # the ROCm runners land beside the cuda and vulkan ones.
+            _safe_extract(_plain_tar(workdir / rocm_asset, workdir), workdir / "staging")
         staged_binary = workdir / "staging" / "bin" / "ollama"
         if not staged_binary.is_file():
             raise InstallerError(f"The {asset} archive has no bin/ollama; nothing was installed.")

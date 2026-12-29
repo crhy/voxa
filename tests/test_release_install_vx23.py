@@ -12,12 +12,14 @@ import hashlib
 import io
 import tarfile
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from voxa import installer
+from voxa.hardware import GpuDevice
 
 TAG = "v99.0.0"
 TAG2 = "v99.0.1"
@@ -74,17 +76,21 @@ def _release_files(
 
 
 class _ReleaseServer:
-    """A fake GitHub releases endpoint on 127.0.0.1; every request is recorded."""
+    """A fake GitHub releases endpoint on 127.0.0.1; every request is recorded.
+    ``on_path``, when given, runs on every request before it is served."""
 
-    def __init__(self, latest_tag: str, files: dict[str, bytes]) -> None:
+    def __init__(self, latest_tag: str, files: dict[str, bytes], on_path: Callable[[str], None] | None = None) -> None:
         self.latest_tag = latest_tag
         self.files = files
+        self.on_path = on_path
         self.paths_seen: list[str] = []
         outer = self
 
         class _Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 outer.paths_seen.append(self.path)
+                if outer.on_path is not None:
+                    outer.on_path(self.path)
                 if self.path == "/releases/latest":
                     self.send_response(302)
                     self.send_header("Location", f"/releases/tag/{outer.latest_tag}")
@@ -344,3 +350,193 @@ def installed_version(prefix: Path) -> str:
     releases = list((prefix / "lib" / "voxa" / "ollama").iterdir())
     assert len(releases) == 1, releases
     return (releases[0] / "lib" / "ollama" / "version").read_text()
+
+
+# vc132b (crhy/voxa#132): an AMD card gets the release's own ROCm build too,
+# downloaded and verified beside the standard one and unpacked over it. The
+# fakes copy the real v0.40.26 release: sha256sum.txt lists the linux assets in
+# the published order (amd64, arm64, amd64-rocm), the standard amd64 tar holds
+# bin/ollama, the licence files, the cuda_v12 runner directory, libggml-base and
+# llama-server, and ollama-linux-amd64-rocm.tar.zst holds everything under
+# lib/ollama/rocm_v7_2/ (rocblas kernels first, then the hip libraries).
+
+
+def _amd_card() -> list[GpuDevice]:
+    return [GpuDevice(0, "amd", "AMD GPU", 24.0, 1.0, 12.0, "amd:0")]
+
+
+def _nvidia_card() -> list[GpuDevice]:
+    return [GpuDevice(0, "nvidia", "NVIDIA GeForce RTX 4070 Ti SUPER", 16.0, 0.5, 20.0, "nvidia:0", "0000:01:00.0")]
+
+
+def _entries_to_tar(entries: list[tuple[str, bytes, int]]) -> bytes:
+    """A tar of the given entries; a name ending in "/" is a directory entry."""
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        for name, data, file_mode in entries:
+            info = tarfile.TarInfo(name=name)
+            info.mode = file_mode
+            if name.endswith("/"):
+                info.type = tarfile.DIRTYPE
+                tar.addfile(info)
+            else:
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+    return archive.getvalue()
+
+
+def _standard_amd64_archive(binary: bytes = BINARY, version: str = "99.0.0") -> bytes:
+    return _entries_to_tar([
+        ("bin/ollama", binary, 0o755),
+        ("lib/ollama/LLAMA_CPP_LICENSE", b"licence\n", 0o644),
+        ("lib/ollama/cuda_v12/", b"", 0o755),
+        ("lib/ollama/cuda_v12/libggml-cuda.so", b"cuda runner\n", 0o644),
+        ("lib/ollama/libggml-base.so", b"ggml base\n", 0o644),
+        ("lib/ollama/llama-server", b"server\n", 0o755),
+        ("lib/ollama/version", version.encode(), 0o644),
+    ])
+
+
+def _rocm_archive() -> bytes:
+    return _entries_to_tar([
+        ("lib/ollama/rocm_v7_2/", b"", 0o755),
+        ("lib/ollama/rocm_v7_2/rocblas/library/", b"", 0o755),
+        ("lib/ollama/rocm_v7_2/rocblas/library/Kernels.so-000-gfx1100.hsaco", b"kernels\n", 0o644),
+        ("lib/ollama/rocm_v7_2/libggml-hip.so", b"hip runner\n", 0o644),
+        ("lib/ollama/rocm_v7_2/libhipblas.so.3.2.70201", b"hipblas\n", 0o644),
+    ])
+
+
+def _amd_release_files(
+    tag: str = TAG,
+    *,
+    version: str = "99.0.0",
+    binary: bytes = BINARY,
+    rocm_digest: str | None = None,
+    include_rocm: bool = True,
+    arm64: bool = False,
+) -> dict[str, bytes]:
+    """A miniature release in the real v0.40.26 shape: the standard amd64 build,
+    optionally the arm64 build, and optionally the AMD (ROCm) build with a
+    published digest that may differ from the bytes served."""
+    zstd = pytest.importorskip("compression.zstd")
+    lines: list[str] = []
+    files: dict[str, bytes] = {}
+    standard = zstd.compress(_standard_amd64_archive(binary=binary, version=version))
+    lines.append(f"{hashlib.sha256(standard).hexdigest()}  ./ollama-linux-amd64.tar.zst")
+    files[f"/releases/download/{tag}/ollama-linux-amd64.tar.zst"] = standard
+    if arm64:
+        arm = zstd.compress(_standard_amd64_archive(binary=binary, version=version))
+        lines.append(f"{hashlib.sha256(arm).hexdigest()}  ./ollama-linux-arm64.tar.zst")
+        files[f"/releases/download/{tag}/ollama-linux-arm64.tar.zst"] = arm
+    if include_rocm:
+        rocm = zstd.compress(_rocm_archive())
+        digest = rocm_digest if rocm_digest is not None else hashlib.sha256(rocm).hexdigest()
+        lines.append(f"{digest}  ./ollama-linux-amd64-rocm.tar.zst")
+        files[f"/releases/download/{tag}/ollama-linux-amd64-rocm.tar.zst"] = rocm
+    files[f"/releases/download/{tag}/sha256sum.txt"] = ("\n".join(lines) + "\n").encode()
+    return files
+
+
+def _downloaded_assets(server: _ReleaseServer, tag: str) -> list[str]:
+    return [
+        path.rsplit("/", 1)[-1]
+        for path in server.paths_seen
+        if path.startswith(f"/releases/download/{tag}/") and not path.endswith("sha256sum.txt")
+    ]
+
+
+def test_amd_card_on_x86_64_installs_the_rocm_build_over_the_standard_one(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _amd_card)
+    outputs: list[str] = []
+    with _ReleaseServer(TAG, _amd_release_files()) as server:
+        assert _install(prefix, server, outputs=outputs) == 0
+
+    release = prefix / "lib" / "voxa" / "ollama" / TAG
+    assert (release / "bin" / "ollama").read_bytes() == BINARY
+    assert (release / "lib" / "ollama" / "cuda_v12" / "libggml-cuda.so").read_bytes() == b"cuda runner\n"
+    assert (release / "lib" / "ollama" / "rocm_v7_2" / "libggml-hip.so").read_bytes() == b"hip runner\n"
+    assert installed_version(prefix) == "99.0.0"
+    assert _downloaded_assets(server, TAG) == ["ollama-linux-amd64.tar.zst", "ollama-linux-amd64-rocm.tar.zst"]
+    assert "Downloading ollama-linux-amd64-rocm.tar.zst for the AMD card…" in outputs
+
+
+def test_nvidia_card_gets_only_the_standard_file(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _nvidia_card)
+    with _ReleaseServer(TAG, _amd_release_files()) as server:
+        assert _install(prefix, server) == 0
+
+    assert _downloaded_assets(server, TAG) == ["ollama-linux-amd64.tar.zst"]
+    assert not (prefix / "lib" / "voxa" / "ollama" / TAG / "lib" / "ollama" / "rocm_v7_2").exists()
+
+
+def test_a_machine_with_no_card_gets_only_the_standard_file(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", lambda: [])
+    with _ReleaseServer(TAG, _amd_release_files()) as server:
+        assert _install(prefix, server) == 0
+
+    assert _downloaded_assets(server, TAG) == ["ollama-linux-amd64.tar.zst"]
+    assert not (prefix / "lib" / "voxa" / "ollama" / TAG / "lib" / "ollama" / "rocm_v7_2").exists()
+
+
+def test_arm64_gets_only_the_standard_file_even_with_an_amd_card(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _amd_card)
+    with _ReleaseServer(TAG, _amd_release_files(arm64=True)) as server:
+        assert _install(prefix, server, arch="arm64") == 0
+
+    assert _downloaded_assets(server, TAG) == ["ollama-linux-arm64.tar.zst"]
+    assert installed_version(prefix) == "99.0.0"
+
+
+def test_a_bad_second_file_refuses_and_leaves_the_old_installation(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _amd_card)
+    with _ReleaseServer(TAG, _amd_release_files()) as server:
+        assert _install(prefix, server) == 0
+
+    # The release publishes one digest for the ROCm file but serves different
+    # bytes: the mismatch must refuse before anything is moved into place.
+    files = _amd_release_files(TAG2, version="99.0.1", binary=b"ollama-v2\n", rocm_digest="1" * 64)
+    with _ReleaseServer(TAG2, files) as server2:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            _install(prefix, server2)
+
+    assert "SHA-256" in str(excinfo.value)
+    assert "1" * 64 in str(excinfo.value)
+    assert installed_version(prefix) == "99.0.0"
+    assert (prefix / "bin" / "ollama").read_bytes() == BINARY
+    assert not (prefix / "lib" / "voxa" / "ollama" / TAG2).exists()
+    assert not list((prefix / "lib" / "voxa").glob(".ollama-install-*"))
+
+
+def test_a_cancel_during_the_second_download_leaves_the_old_installation(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _amd_card)
+    with _ReleaseServer(TAG, _amd_release_files()) as server:
+        assert _install(prefix, server) == 0
+
+    cancel = threading.Event()
+    rocm_path = f"/releases/download/{TAG2}/ollama-linux-amd64-rocm.tar.zst"
+
+    def on_path(path: str) -> None:
+        if path == rocm_path:
+            cancel.set()  # the user cancels while the ROCm file is being fetched
+
+    files = _amd_release_files(TAG2, version="99.0.1", binary=b"ollama-v2\n")
+    with _ReleaseServer(TAG2, files, on_path=on_path) as server2:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            _install(prefix, server2, cancel_event=cancel)
+
+    assert "cancel" in str(excinfo.value).lower()
+    assert installed_version(prefix) == "99.0.0"
+    assert (prefix / "bin" / "ollama").read_bytes() == BINARY
+    assert not (prefix / "lib" / "voxa" / "ollama" / TAG2).exists()
+
+
+def test_a_release_without_an_amd_file_installs_the_standard_build_and_says_so(prefix: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(installer, "detect_gpu_devices", _amd_card)
+    outputs: list[str] = []
+    with _ReleaseServer(TAG, _amd_release_files(include_rocm=False)) as server:
+        assert _install(prefix, server, outputs=outputs) == 0
+
+    assert installed_version(prefix) == "99.0.0"
+    assert _downloaded_assets(server, TAG) == ["ollama-linux-amd64.tar.zst"]
+    assert "This Ollama release has no AMD build, so the standard build is installed." in outputs
