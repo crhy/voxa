@@ -2,10 +2,16 @@
 
 import time
 
-from . import wakelabel
+from . import miclevel, wakelabel
 
 SMALLEST_MODEL = "qwen2.5:0.5b"
 TUTORIAL_URL = ""  # filled in when the tutorial video exists; empty hides the link
+
+# The welcome's microphone check (issue #76): one plain prompt, one plain verdict, no numbers.
+MIC_PROMPT = "Say something, just talk normally. I will listen and set things up for you."
+MIC_LISTENING = "I am listening — say something normally."
+MIC_SKIP_LABEL = "Skip"
+NO_MIC_NOTE = "I could not find a microphone to check, but that is fine."
 
 HOW_TO = (
     "Press Active, then say Voxa, followed by what you need. "
@@ -41,6 +47,25 @@ def next_step(backend: str, server_reachable: bool, model_count: int) -> str:
 def brain_step(model_ready: bool) -> str:
     """The step to show for the llama.cpp backend: the brain is there, or it is the one thing to fetch."""
     return "ready" if model_ready else "brain"
+
+
+def mic_step(has_microphone: bool) -> str:
+    """The step after the missing piece: check the microphone, or go straight to ready."""
+    return "mic" if has_microphone else "ready"
+
+
+def mic_texts() -> tuple[str, str, str]:
+    """The mic-step copy for the dialog: headline, prompt, button label."""
+    return ("Say something", MIC_PROMPT, MIC_SKIP_LABEL)
+
+
+def mic_verdict_sentence(peak_dbfs: float) -> str:
+    """One short sentence on the measured voice, in the meter's own words (no numbers)."""
+    return {
+        "green": "That was a little quiet, but I have set it up for you.",
+        "yellow": "That sounded good, and I have set it up.",
+        "red": "That was a little loud, so I have turned it down for you.",
+    }[miclevel.zone_for_dbfs(peak_dbfs)]
 
 
 def step_text(step: str) -> tuple[str, str, str]:
