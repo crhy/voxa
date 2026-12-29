@@ -14,6 +14,10 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): switching power mode is one host command.
+SWITCH_COMMAND_TIMEOUT = 8.0
+COMPUTER_SWITCH_WORK_SECONDS = SWITCH_COMMAND_TIMEOUT
+
 SPOKEN = {
     "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "internet": "the internet connection", "airplane mode": "airplane mode",
     "do not disturb": "do not disturb", "notifications": "notifications", "screen": "the screen", "power saving": "power saving",
@@ -34,7 +38,7 @@ def _run(command: list[str]) -> str:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return ""
-    done = run_on_host(command, timeout=8)
+    done = run_on_host(command, timeout=SWITCH_COMMAND_TIMEOUT)
     if done.returncode:
         raise OSError((done.stdout + done.stderr).strip() or f"{command[0]} failed")
     return done.stdout
@@ -203,5 +207,6 @@ def switch_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=computer_switch,
             required=("name", "state"),
+            work_seconds=COMPUTER_SWITCH_WORK_SECONDS,
         ),
     ]

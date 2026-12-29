@@ -9,6 +9,15 @@ from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_p
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import windows
+
+# The longest a step may take (crhy/voxa#161): listing the music folder runs three host
+# commands, listing the installed programs and launching one are each one more.
+MUSIC_SEARCH_WORK_SECONDS = 3 * windows.WINDOW_COMMAND_TIMEOUT
+LIST_APPS_WORK_SECONDS = apps.LIST_APPS_TIMEOUT
+LAUNCH_WORK_SECONDS = apps.LAUNCH_TIMEOUT
+PLAY_ON_APP_WORK_SECONDS = LIST_APPS_WORK_SECONDS + MUSIC_SEARCH_WORK_SECONDS + LAUNCH_WORK_SECONDS
+RESUME_APP_WORK_SECONDS = LIST_APPS_WORK_SECONDS + LAUNCH_WORK_SECONDS
 
 
 def _music_files() -> tuple[str, list[str]]:
@@ -112,6 +121,7 @@ def local_music_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=play_on_app,
             required=("query", "app"),
+            work_seconds=PLAY_ON_APP_WORK_SECONDS,
         ),
         Tool(
             name="resume_app",
@@ -120,5 +130,6 @@ def local_music_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=resume_app,
             required=("app",),
+            work_seconds=RESUME_APP_WORK_SECONDS,
         ),
     ]

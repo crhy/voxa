@@ -12,6 +12,11 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.volume")
 
+# The longest a step may take (crhy/voxa#161): reading or setting the volume is one
+# host command.
+VOLUME_COMMAND_TIMEOUT = 5.0
+SYSTEM_VOLUME_WORK_SECONDS = VOLUME_COMMAND_TIMEOUT
+
 _MIN_VOLUME = 0
 _MAX_VOLUME = 150
 
@@ -20,7 +25,7 @@ def _run(command: list[str], check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, timeout=5, check=check)
+    return run_on_host(command, timeout=VOLUME_COMMAND_TIMEOUT, check=check)
 
 
 def _clamp(percent: str) -> int | None:
@@ -82,5 +87,6 @@ def volume_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=system_volume,
             required=("action",),
+            work_seconds=SYSTEM_VOLUME_WORK_SECONDS,
         ),
     ]

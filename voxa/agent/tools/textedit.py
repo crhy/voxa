@@ -184,7 +184,7 @@ def textedit_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=cleanup_text,
             required=(),
-            timeout_seconds=CLEANUP_TIMEOUT,
+            work_seconds=CLEANUP_TIMEOUT,
         ),
         Tool(
             name="read_selection",

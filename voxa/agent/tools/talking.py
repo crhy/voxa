@@ -11,6 +11,10 @@ from voxa.agent.result import ToolResult
 from voxa.agent.tools import memory_facts, notes, typing
 from voxa.config import DEFAULT_TTS_RATE
 
+# The longest a step may take (crhy/voxa#161): "that" is typed, remembered or written down,
+# and remembering reads and writes the facts file.
+USE_THAT_WORK_SECONDS = memory_facts.READ_WRITE_WORK_SECONDS
+
 # Set by the window: the words per minute that the voice is asked for, 80 to 350.
 get_rate: Callable[[], int] | None = None
 set_rate: Callable[[int], None] | None = None
@@ -84,14 +88,17 @@ def talking_tools() -> list[Tool]:
             name="speaking_speed", description="Speak slower or faster from now on, or at the normal speed again.",
             parameters={"change": "slower, faster or normal", "how_much": "empty, a little or a lot"},
             risk=RiskLevel.REVERSIBLE, handler=speaking_speed, required=("change",),
+            work_seconds=0,
         ),
         Tool(
             name="say_again", description="Repeat the last answer, slower or faster.", parameters={"change": "slower or faster"},
             risk=RiskLevel.REVERSIBLE, handler=say_again, required=("change",),
+            work_seconds=0,
         ),
         Tool(
             name="use_that", description="Write down, type or remember what was just said, when the user only calls it \"that\".",
             parameters={"how": "note, type or remember", "whose": "hers for her own answer, mine for what the user said, otherwise empty"},
             risk=RiskLevel.REVERSIBLE, handler=use_that, required=("how",),
+            work_seconds=USE_THAT_WORK_SECONDS,
         ),
     ]

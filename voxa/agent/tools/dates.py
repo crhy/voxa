@@ -15,6 +15,14 @@ from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
 REACH_ERROR = "I could not reach your dates."
 
 
@@ -22,7 +30,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -125,6 +133,7 @@ def date_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_date_remember_handler,
             required=("kind", "name", "when"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
         Tool(
             name="date_when",
@@ -133,6 +142,7 @@ def date_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=_date_when_handler,
             required=("name",),
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="date_upcoming",
@@ -140,6 +150,7 @@ def date_tools() -> list[Tool]:
             parameters={"days": "how many days ahead to look", "kind": "optional kind to filter by"},
             risk=RiskLevel.READ_ONLY,
             handler=_date_upcoming_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="date_forget",
@@ -148,5 +159,6 @@ def date_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_date_forget_handler,
             required=("name",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

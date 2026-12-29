@@ -20,6 +20,11 @@ from voxa.agent.result import ToolResult
 
 MAX_BYTES = 20_000
 SEARCH_FOLDERS = ("", "Documents", "Desktop", "Downloads")
+
+# The longest a step may take (crhy/voxa#161): each folder is listed with one host
+# command and the file itself is read with one more.
+HOST_READ_TIMEOUT = 10.0
+READ_TEXT_WORK_SECONDS = (len(SEARCH_FOLDERS) + 1) * HOST_READ_TIMEOUT
 TEXT_SUFFIXES = (".txt", ".md", ".text")
 _MARKUP = re.compile(r"^\s{0,3}(?:#{1,6}\s+|[-*+]\s+|>\s?|\d+[.)]\s+)")
 _INLINE = re.compile(r"(\*\*|__|`|\*)")
@@ -39,7 +44,7 @@ selected_text = _selected_from_textedit
 
 def _host_run(command: list[str]) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(host_command(command), capture_output=True, timeout=10, check=False)
+        return subprocess.run(host_command(command), capture_output=True, timeout=HOST_READ_TIMEOUT, check=False)
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -136,5 +141,6 @@ def readfile_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=read_text_file,
             required=(),
+            work_seconds=READ_TEXT_WORK_SECONDS,
         ),
     ]

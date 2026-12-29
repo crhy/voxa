@@ -22,6 +22,10 @@ from voxa.agent.tools import browser, contacts, filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): making an invoice looks the Documents
+# folder up and writes the file; the rest happens locally.
+MAKE_INVOICE_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+
 REACH_ERROR = "I could not reach your documents."
 NO_CLIENT = "Who is the invoice for?"
 
@@ -91,6 +95,7 @@ def invoice_tools() -> list[Tool]:
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=_make_invoice_handler,
             required=("line",),
+            work_seconds=MAKE_INVOICE_WORK_SECONDS,
         ),
         Tool(
             name="invoice_read",
@@ -98,6 +103,7 @@ def invoice_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_invoice_read_handler,
+            work_seconds=0,
         ),
         Tool(
             name="email_invoice",
@@ -106,5 +112,6 @@ def invoice_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_email_invoice_handler,
             required=("to",),
+            work_seconds=browser.OPEN_SITE_WORK,
         ),
     ]

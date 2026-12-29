@@ -30,6 +30,22 @@ from voxa.agent.transcribe_file import AUDIO_EXTENSIONS, pieces
 
 log = logging.getLogger(__name__)
 
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+LIST_FOLDER_SECONDS = filemanage.LIST_FOLDER_SECONDS
+FFMPEG_SECONDS = 120.0
+# Finding the recording in the three folders, reading its sound, then reading and writing
+# the meeting notes file.
+RECORDING_WORK_SECONDS = 3 * (FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS) + FFMPEG_SECONDS + 2 * READ_WORK_SECONDS
+# The notes file, then the calendar file read and written.
+ACTIONS_WORK_SECONDS = 3 * READ_WORK_SECONDS
+
 REACH_ERROR = "I could not reach your meeting notes."
 NO_RECORDINGS = "I have no meeting notes yet."
 
@@ -70,10 +86,10 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
-def _run_bytes(command: list[str], timeout: float = 120) -> subprocess.CompletedProcess:
+def _run_bytes(command: list[str], timeout: float = FFMPEG_SECONDS) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
@@ -241,6 +257,7 @@ def meeting_note_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_meeting_note_from_recording_handler,
             required=("name",),
+            work_seconds=RECORDING_WORK_SECONDS,
         ),
         Tool(
             name="meeting_note_recall",
@@ -248,6 +265,7 @@ def meeting_note_tools() -> list[Tool]:
             parameters={"day": "which day, e.g. yesterday or last week", "keyword": "what the meeting was about"},
             risk=RiskLevel.READ_ONLY,
             handler=_meeting_note_recall_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="meeting_note_actions",
@@ -259,5 +277,6 @@ def meeting_note_tools() -> list[Tool]:
             },
             risk=RiskLevel.REVERSIBLE,
             handler=_meeting_note_actions_handler,
+            work_seconds=ACTIONS_WORK_SECONDS,
         ),
     ]

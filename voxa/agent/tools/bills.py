@@ -21,6 +21,9 @@ from voxa.agent.tools import expenses as expense_files
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): the spending log is read with one host command.
+BILLS_READ_WORK_SECONDS = expense_files.READ_WORK_SECONDS
+
 REACH_ERROR = "I could not reach your expenses."
 BILL_KIND = "bill"
 BILL_HOUR = 9  # a bill reminder lands in the morning of its due date
@@ -98,6 +101,7 @@ def bills_tools() -> list[Tool]:
             parameters={"days": "how far ahead to look, e.g. 7"},
             risk=RiskLevel.READ_ONLY,
             handler=_bills_due_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
         Tool(
             name="subscriptions_list",
@@ -105,6 +109,7 @@ def bills_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_subscriptions_list_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
         Tool(
             name="bills_remind",
@@ -112,5 +117,6 @@ def bills_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_bills_remind_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
     ]

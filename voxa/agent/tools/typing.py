@@ -22,6 +22,12 @@ LAST_DICTATED: str = ""
 
 _KEY_COMBO = re.compile(r"^[A-Za-z0-9_+]+$")
 
+# The longest a step may take (crhy/voxa#161): one key press is one host command with
+# this deadline, and typing scales with the length of the text.
+TYPE_KEY_TIMEOUT = 30.0
+TYPED_CHARACTERS_BUDGET = 1000
+TYPE_TEXT_WORK_SECONDS = 30.0 + 0.05 * TYPED_CHARACTERS_BUDGET
+
 KEYS: dict[str, str] = {
     "enter": "Return",
     "tab": "Tab",
@@ -93,7 +99,7 @@ def _type_timeout(length: int) -> float:
     left the chunk half on screen (issue #174). The floor keeps the old
     deadline for short runs, so a stuck X server still fails promptly.
     """
-    return 30.0 + 0.05 * length
+    return TYPE_KEY_TIMEOUT + 0.05 * length
 
 
 def type_text(text: str) -> None:
@@ -111,7 +117,7 @@ def erase(count: int) -> None:
     if voxa.simulation.actions_simulated():
         log.info("simulated action: would erase %d characters", count)
         return
-    run_on_host(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"], timeout=30, check=True)
+    run_on_host(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"], timeout=TYPE_KEY_TIMEOUT, check=True)
 
 
 class PasteError(RuntimeError):
@@ -153,7 +159,7 @@ def press_keys(combo: str) -> None:
         return
     if not _KEY_COMBO.fullmatch(combo):
         raise ValueError(f"invalid key combo: {combo}")
-    run_on_host(["xdotool", "key", "--clearmodifiers", combo], timeout=30, check=True)
+    run_on_host(["xdotool", "key", "--clearmodifiers", combo], timeout=TYPE_KEY_TIMEOUT, check=True)
 
 
 def _type_text_handler(args: dict[str, str]) -> ToolResult:
@@ -222,6 +228,7 @@ def typing_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_type_text_handler,
             required=("text",),
+            work_seconds=TYPE_TEXT_WORK_SECONDS,
         ),
         Tool(
             name="say_text",
@@ -230,6 +237,7 @@ def typing_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=_say_text_handler,
             required=("text",),
+            work_seconds=0,
         ),
         Tool(
             name="repeat_last",
@@ -237,6 +245,7 @@ def typing_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_repeat_last_handler,
+            work_seconds=0,
         ),
         Tool(
             name="read_back_last",
@@ -244,6 +253,7 @@ def typing_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_read_back_last_handler,
+            work_seconds=0,
         ),
         Tool(
             name="press_key",
@@ -252,6 +262,7 @@ def typing_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_press_key_handler,
             required=("key",),
+            work_seconds=TYPE_KEY_TIMEOUT,
         ),
         Tool(
             name="send_gmail",
@@ -259,5 +270,6 @@ def typing_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=_send_gmail_handler,
+            work_seconds=TYPE_KEY_TIMEOUT,
         ),
     ]

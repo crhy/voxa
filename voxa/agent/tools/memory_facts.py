@@ -15,6 +15,14 @@ from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
 REACH_ERROR = "I could not reach my memory."
 
 
@@ -22,7 +30,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -104,6 +112,7 @@ def memory_facts_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_remember_fact_handler,
             required=("fact",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
         Tool(
             name="recall_fact",
@@ -112,6 +121,7 @@ def memory_facts_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=_recall_fact_handler,
             required=("topic",),
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="list_facts",
@@ -119,6 +129,7 @@ def memory_facts_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_list_facts_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="forget_fact",
@@ -127,5 +138,6 @@ def memory_facts_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_forget_fact_handler,
             required=("topic",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

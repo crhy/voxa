@@ -17,17 +17,26 @@ from voxa.agent.transcribe_file import AUDIO_EXTENSIONS, output_path, pieces, sp
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up a folder runs two host commands,
+# listing it one more, reading its sound the Whisper extractor, writing the text one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+LIST_FOLDER_SECONDS = filemanage.LIST_FOLDER_SECONDS
+FILE_STEP_SECONDS = 6.0
+FFMPEG_SECONDS = 120.0
+# Finding the recording in the three folders, reading its sound, writing the text out.
+TRANSCRIBE_WORK_SECONDS = 3 * (FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS) + FFMPEG_SECONDS + FILE_STEP_SECONDS
+
 transcriber: Callable[[bytes], str] | None = None  # set by the window to the loaded Whisper model; None means "not ready"
 
 
-def _run(command: list[str], stdin: str | None = None, check: bool = True, timeout: float = 6) -> subprocess.CompletedProcess:
+def _run(command: list[str], stdin: str | None = None, check: bool = True, timeout: float = FILE_STEP_SECONDS) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
     return run_on_host(command, stdin=stdin, timeout=timeout, check=check)
 
 
-def _run_bytes(command: list[str], timeout: float = 120) -> subprocess.CompletedProcess:
+def _run_bytes(command: list[str], timeout: float = FFMPEG_SECONDS) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
@@ -83,5 +92,6 @@ def transcribe_file_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_transcribe_handler,
             required=("name",),
+            work_seconds=TRANSCRIBE_WORK_SECONDS,
         ),
     ]

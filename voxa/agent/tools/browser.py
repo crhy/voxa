@@ -19,6 +19,18 @@ from voxa.agent.youtube import play
 
 log = logging.getLogger("voxa.agent.tools.browser")
 
+# The longest a step may take (crhy/voxa#161): asking the host what would open an https link
+# (two commands), fetching a page, and one Chrome DevTools Protocol call.
+HOST_COMMAND_TIMEOUT = 5.0
+FETCH_TIMEOUT = 8.0
+CDP_CALL_TIMEOUT = 15.0
+CDP_CONNECT_TIMEOUT = 15.0
+# Opening a site asks the host twice and then hands the url to the browser without waiting.
+OPEN_SITE_WORK = 2 * HOST_COMMAND_TIMEOUT
+SUMMARIZE_SITE_WORK = FETCH_TIMEOUT
+# Connecting to the browser's debug port, then playing and reading the player state.
+PLAY_YOUTUBE_WORK = CDP_CONNECT_TIMEOUT + 2 * CDP_CALL_TIMEOUT
+
 # The model every summarising tool asks, wired by the window like textedit's.
 ask_model = None
 
@@ -181,7 +193,7 @@ def _host_run(command: list[str]) -> tuple[int, str]:
     if voxa.simulation.actions_simulated():
         return (0, "")
     try:
-        completed = host.run(command, timeout=5)
+        completed = host.run(command, timeout=HOST_COMMAND_TIMEOUT)
     except OSError:
         return (1, "")
     return (completed.returncode, completed.stdout)
@@ -370,6 +382,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=directions,
             required=("destination",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="find_nearby",
@@ -378,6 +391,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=find_nearby,
             required=("what",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="open_site",
@@ -386,6 +400,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=open_site,
             required=("name",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="open_url",
@@ -394,6 +409,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=open_url,
             required=("url",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="summarize_site",
@@ -401,6 +417,7 @@ def browser_tools() -> list[Tool]:
             parameters={"url": "optional: the site to summarise"},
             risk=RiskLevel.REVERSIBLE,
             handler=summarize_site,
+            work_seconds=SUMMARIZE_SITE_WORK,
         ),
         Tool(
             name="play_youtube",
@@ -409,6 +426,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=play_youtube,
             required=("query",),
+            work_seconds=PLAY_YOUTUBE_WORK,
         ),
         Tool(
             name="search_youtube",
@@ -417,6 +435,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=search_youtube,
             required=("query",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="compose_gmail",
@@ -424,6 +443,7 @@ def browser_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=compose_gmail,
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="web_search",
@@ -432,6 +452,7 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=web_search,
             required=("query",),
+            work_seconds=OPEN_SITE_WORK,
         ),
         Tool(
             name="image_search",
@@ -440,5 +461,6 @@ def browser_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=image_search,
             required=("query",),
+            work_seconds=OPEN_SITE_WORK,
         ),
     ]

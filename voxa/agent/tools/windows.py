@@ -17,6 +17,22 @@ from voxa.ui.avatars import describe_characters, find_character, is_default_voic
 
 log = logging.getLogger("voxa.agent.tools.windows")
 
+# The longest a step may take (crhy/voxa#161): one xdotool, wmctrl or pgrep command on the
+# host, and reading the application menu.
+WINDOW_COMMAND_TIMEOUT = 5.0
+MENU_TIMEOUT = 15.0
+LIST_WINDOWS_WORK = WINDOW_COMMAND_TIMEOUT
+CLOSE_APP_WORK = MENU_TIMEOUT + 8 * WINDOW_COMMAND_TIMEOUT
+MINIMIZE_APP_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+MAXIMIZE_APP_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+RESTORE_APP_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+MINIMIZE_ALL_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+RESTORE_ALL_WORK = WINDOW_COMMAND_TIMEOUT
+MINIMIZE_SELF_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+MAXIMIZE_SELF_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+LIST_OPEN_WINDOWS_WORK = MENU_TIMEOUT + WINDOW_COMMAND_TIMEOUT
+SCROLL_WORK = 5 * WINDOW_COMMAND_TIMEOUT
+
 _THE_PREFIX = re.compile(r"^the\s+", re.IGNORECASE)
 _WINDOW_SUFFIX = re.compile(r"\s+window$", re.IGNORECASE)
 
@@ -33,6 +49,9 @@ _LOCKERS = (
     ("xscreensaver-command", "-lock"),
     ("gnome-screensaver-command", "--lock"),
 )
+
+# Every locker is probed, then the one that is there is checked and locked.
+LOCK_SCREEN_WORK = (len(_LOCKERS) + 3) * WINDOW_COMMAND_TIMEOUT
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,7 +224,7 @@ def _run(command: list[str], check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, timeout=5, check=check)
+    return run_on_host(command, timeout=WINDOW_COMMAND_TIMEOUT, check=check)
 
 
 _GENERIC_BROWSER = {"browser", "web browser", "internet browser", "your browser", "voxa's browser", "voxa browser"}
@@ -680,6 +699,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=close_app,
             required=("name",),
+            work_seconds=CLOSE_APP_WORK,
         ),
         Tool(
             name="close_window",
@@ -688,6 +708,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=close_window,
             required=(),
+            work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
         Tool(
             name="switch_to",
@@ -696,6 +717,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=switch_to,
             required=("name",),
+            work_seconds=2 * WINDOW_COMMAND_TIMEOUT,
         ),
         Tool(
             name="minimize_app",
@@ -704,6 +726,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_app,
             required=(),
+            work_seconds=MINIMIZE_APP_WORK,
         ),
         Tool(
             name="maximize_app",
@@ -712,6 +735,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=maximize_app,
             required=(),
+            work_seconds=MAXIMIZE_APP_WORK,
         ),
         Tool(
             name="restore_app",
@@ -720,6 +744,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=restore_app,
             required=(),
+            work_seconds=RESTORE_APP_WORK,
         ),
         Tool(
             name="minimize_all",
@@ -728,6 +753,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_all,
             required=(),
+            work_seconds=MINIMIZE_ALL_WORK,
         ),
         Tool(
             name="restore_all",
@@ -736,6 +762,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=restore_all,
             required=(),
+            work_seconds=RESTORE_ALL_WORK,
         ),
         Tool(
             name="minimize_self",
@@ -744,6 +771,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_self,
             required=(),
+            work_seconds=MINIMIZE_SELF_WORK,
         ),
         Tool(
             name="maximize_self",
@@ -752,6 +780,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=maximize_self,
             required=(),
+            work_seconds=MAXIMIZE_SELF_WORK,
         ),
         Tool(
             name="close_yourself",
@@ -784,6 +813,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=list_open_windows,
             required=(),
+            work_seconds=LIST_OPEN_WINDOWS_WORK,
         ),
         Tool(
             name="active_window_name",
@@ -792,6 +822,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=active_window_name,
             required=(),
+            work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
         Tool(
             name="lock_screen",
@@ -800,6 +831,7 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=lock_screen,
             required=(),
+            work_seconds=LOCK_SCREEN_WORK,
         ),
         Tool(
             name="scroll",
@@ -808,5 +840,6 @@ def window_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=scroll,
             required=("direction",),
+            work_seconds=SCROLL_WORK,
         ),
     ]

@@ -17,6 +17,11 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.home")
 
+# The longest a step may take (crhy/voxa#161): listing the entities and calling the service
+# are one request each.
+HOME_REQUEST_TIMEOUT = 4.0
+HOME_CALL_WORK_SECONDS = 2 * HOME_REQUEST_TIMEOUT
+
 NOT_CONFIGURED = (
     "Home control isn't set up yet. Add your Home Assistant address and token in Preferences."
 )
@@ -248,6 +253,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_turn,
             required=("name", "state"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_set",
@@ -256,6 +262,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_set,
             required=("name", "value"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_scene",
@@ -264,6 +271,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_scene,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_status",
@@ -272,6 +280,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=home_status,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_cover",
@@ -280,6 +289,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_cover,
             required=("name", "action"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_lock",
@@ -291,6 +301,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_lock,
             required=("name", "action"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_toggle",
@@ -299,6 +310,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_toggle,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_colour",
@@ -307,6 +319,7 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_colour,
             required=("name", "colour"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
         Tool(
             name="home_devices",
@@ -315,5 +328,6 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=home_devices,
             required=(),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
     ]

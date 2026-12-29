@@ -11,6 +11,11 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): asking the desktop for the setting and
+# changing it are one host command each.
+HIDDEN_COMMAND_TIMEOUT = 10.0
+SET_HIDDEN_WORK_SECONDS = 2 * HIDDEN_COMMAND_TIMEOUT
+
 _SCHEMA = "org.mate.caja.preferences"
 _KEY = "show-hidden-files"
 _MISSING = "I can't change hidden files on this desktop."
@@ -28,7 +33,7 @@ def _run(command: list[str], check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, timeout=10, check=check)
+    return run_on_host(command, timeout=HIDDEN_COMMAND_TIMEOUT, check=check)
 
 
 def _current_show() -> bool | None:
@@ -75,5 +80,6 @@ def hidden_files_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=set_hidden_files,
             required=("show",),
+            work_seconds=SET_HIDDEN_WORK_SECONDS,
         ),
     ]

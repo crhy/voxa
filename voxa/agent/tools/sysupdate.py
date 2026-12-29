@@ -33,6 +33,12 @@ log = logging.getLogger("voxa.agent.tools.sysupdate")
 OS_TIMEOUT = 3600.0
 APPS_TIMEOUT = 1800.0
 CHECK_TIMEOUT = 300.0
+# The longest a step may take (crhy/voxa#161): reading the installed version is one
+# host command, asking for the latest release is one web fetch.
+VERSION_READ_TIMEOUT = 6.0
+FETCH_TIMEOUT = 8.0
+CHECK_VERSION_WORK_SECONDS = VERSION_READ_TIMEOUT + FETCH_TIMEOUT
+UPDATE_SYSTEM_WORK_SECONDS = OS_TIMEOUT + APPS_TIMEOUT + CHECK_TIMEOUT
 
 LATEST_URL = "https://api.github.com/repos/crhy/spaced/releases/latest"
 
@@ -42,7 +48,7 @@ _sleep = time.sleep
 def fetch(url: str) -> str:
     """Default web fetch: urllib with a Voxa User-Agent, timeout 8."""
     request = urllib.request.Request(url, headers={"User-Agent": "Voxa"})
-    return urllib.request.urlopen(request, timeout=8).read().decode()
+    return urllib.request.urlopen(request, timeout=FETCH_TIMEOUT).read().decode()
 
 
 def _run(command: list[str], timeout: float, check: bool = False) -> subprocess.CompletedProcess:
@@ -54,7 +60,7 @@ def _run(command: list[str], timeout: float, check: bool = False) -> subprocess.
 
 def _read_versions() -> tuple[str, str]:
     """Installed version from /etc/os-release and latest tag from the web ("" on any failure)."""
-    installed = parse_os_release(_run(["cat", "/etc/os-release"], 6).stdout)
+    installed = parse_os_release(_run(["cat", "/etc/os-release"], VERSION_READ_TIMEOUT).stdout)
     try:
         latest = parse_latest(fetch(LATEST_URL))
     except Exception:
@@ -132,7 +138,7 @@ def sysupdate_tools() -> list[Tool]:
             # waits or a healthy update would be killed mid-way.
             risk=RiskLevel.SENSITIVE,
             handler=update_system,
-            timeout_seconds=OS_TIMEOUT + APPS_TIMEOUT + CHECK_TIMEOUT + 120.0,
+            work_seconds=UPDATE_SYSTEM_WORK_SECONDS,
         ),
         Tool(
             name="check_system_version",
@@ -140,5 +146,6 @@ def sysupdate_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=check_system_version,
+            work_seconds=CHECK_VERSION_WORK_SECONDS,
         ),
     ]

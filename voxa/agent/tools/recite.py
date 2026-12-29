@@ -18,6 +18,11 @@ from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.readfile import plain_text
 
+# The longest a step may take (crhy/voxa#161): the library is asked for the author's poems
+# under their full name and their surname, one fetch each.
+RECITE_FETCH_TIMEOUT = 10.0
+RECITE_POEM_WORK_SECONDS = 2 * RECITE_FETCH_TIMEOUT
+
 API = "https://poetrydb.org"
 FIELDS = "title,author,lines"
 
@@ -27,7 +32,7 @@ def fetch(path: str) -> list[dict]:
     request = urllib.request.Request(
         API + path, headers={"User-Agent": "Mozilla/5.0 (compatible; Voxa/1.0)"}
     )
-    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 - fixed https host
+    with urllib.request.urlopen(request, timeout=RECITE_FETCH_TIMEOUT) as response:  # noqa: S310 - fixed https host
         data = json.loads(response.read().decode("utf-8"))
     return data if isinstance(data, list) else []
 
@@ -83,6 +88,6 @@ def recite_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=recite_poem,
             required=(),
-            timeout_seconds=25.0,
+            work_seconds=RECITE_POEM_WORK_SECONDS,
         ),
     ]

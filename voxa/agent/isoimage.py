@@ -402,6 +402,6 @@ def iso_tools() -> list[Tool]:
             parameters={"arch": "which architecture's image", "folder": "where to put it"},
             risk=RiskLevel.REVERSIBLE,
             handler=download_iso,
-            timeout_seconds=ISO_TIMEOUT,
+            work_seconds=ISO_TIMEOUT,
         ),
     ]

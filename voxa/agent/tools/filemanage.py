@@ -23,6 +23,23 @@ from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): one host command, and looking up a folder
+# runs two of them.
+HOST_COMMAND_TIMEOUT = 20.0
+FOLDER_LOOKUP_SECONDS = 2 * HOST_COMMAND_TIMEOUT
+LIST_FOLDER_SECONDS = HOST_COMMAND_TIMEOUT
+
+# The longest each tool's steps may take, added up from those.
+TWO_FOLDERS_WORK = 2 * FOLDER_LOOKUP_SECONDS + 2 * HOST_COMMAND_TIMEOUT
+FOLDER_COMMAND_WORK = FOLDER_LOOKUP_SECONDS + HOST_COMMAND_TIMEOUT
+FOLDER_LIST_WORK = FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS
+LOOKUP_MATCH_COMMAND_WORK = FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS + HOST_COMMAND_TIMEOUT
+FIND_WORK = FOLDER_LOOKUP_SECONDS + 2 * HOST_COMMAND_TIMEOUT
+EMPTY_TRASH_WORK = HOST_COMMAND_TIMEOUT
+UNDO_WORK = HOST_COMMAND_TIMEOUT
+OPEN_FILE_WORK = 3 * (FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS) + HOST_COMMAND_TIMEOUT
+OPEN_FOLDER_WORK = FOLDER_LOOKUP_SECONDS + 6 * HOST_COMMAND_TIMEOUT
+
 LAST_UNDO: tuple[str, list[list[str]]] | None = None
 # vfix6: files Voxa opened with "gio open", most recent last, so a nameless
 # "read the document" can find the document she just opened.
@@ -42,7 +59,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, timeout=20, check=check)
+    return run_on_host(command, stdin=stdin, timeout=HOST_COMMAND_TIMEOUT, check=check)
 
 
 def _folder(spoken: str) -> str | None:
@@ -515,6 +532,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=copy_file,
             required=("name", "source", "destination"),
+            work_seconds=TWO_FOLDERS_WORK,
         ),
         Tool(
             name="move_file",
@@ -527,6 +545,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=move_file,
             required=("name", "source", "destination"),
+            work_seconds=TWO_FOLDERS_WORK,
         ),
         Tool(
             name="trash_file",
@@ -535,6 +554,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=trash_file,
             required=("name", "folder"),
+            work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
         Tool(
             name="empty_trash",
@@ -543,6 +563,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.SENSITIVE,
             handler=empty_trash,
             required=(),
+            work_seconds=EMPTY_TRASH_WORK,
         ),
         Tool(
             name="find_file",
@@ -551,6 +572,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=find_file,
             required=("name",),
+            work_seconds=FIND_WORK,
         ),
         Tool(
             name="search_file_contents",
@@ -559,6 +581,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=search_file_contents,
             required=("text",),
+            work_seconds=FOLDER_COMMAND_WORK,
         ),
         Tool(
             name="find_large_files",
@@ -567,6 +590,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=find_large_files,
             required=("amount", "unit"),
+            work_seconds=FOLDER_COMMAND_WORK,
         ),
         Tool(
             name="open_file",
@@ -575,6 +599,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=open_file,
             required=("name", "folder"),
+            work_seconds=OPEN_FILE_WORK,
         ),
         Tool(
             name="open_folder",
@@ -583,6 +608,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=open_folder,
             required=("folder",),
+            work_seconds=OPEN_FOLDER_WORK,
         ),
         Tool(
             name="list_folder",
@@ -591,6 +617,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=list_folder,
             required=("folder",),
+            work_seconds=FOLDER_LIST_WORK,
         ),
         Tool(
             name="sort_folder_preview",
@@ -599,6 +626,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=sort_folder_preview,
             required=("folder",),
+            work_seconds=FOLDER_COMMAND_WORK,
         ),
         Tool(
             name="rename_file",
@@ -611,6 +639,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=rename_file,
             required=("name", "new_name", "folder"),
+            work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
         Tool(
             name="make_folder",
@@ -619,6 +648,7 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=make_folder,
             required=("name", "folder"),
+            work_seconds=LOOKUP_MATCH_COMMAND_WORK,
         ),
         Tool(
             name="undo_file_action",
@@ -627,5 +657,6 @@ def file_manage_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=undo_file_action,
             required=(),
+            work_seconds=UNDO_WORK,
         ),
     ]

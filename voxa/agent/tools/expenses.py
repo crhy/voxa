@@ -32,6 +32,17 @@ from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
+# Reading the expenses, writing the spreadsheet, then looking the folder up again to open it.
+SPREADSHEET_WORK_SECONDS = 2 * READ_WORK_SECONDS + FOLDER_LOOKUP_SECONDS
+
 REACH_ERROR = "I could not reach your expenses."
 
 CSV_NAME = "Voxa Expenses.csv"
@@ -41,7 +52,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -191,6 +202,7 @@ def expense_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_add_handler,
             required=("amount", "what"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
         Tool(
             name="expense_total",
@@ -198,6 +210,7 @@ def expense_tools() -> list[Tool]:
             parameters={"period": "today, this week, this month or this year", "category": "which category, if any"},
             risk=RiskLevel.READ_ONLY,
             handler=_expense_total_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="expense_breakdown",
@@ -205,6 +218,7 @@ def expense_tools() -> list[Tool]:
             parameters={"period": "today, this week, this month or this year"},
             risk=RiskLevel.READ_ONLY,
             handler=_expense_breakdown_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="expense_undo",
@@ -212,6 +226,7 @@ def expense_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_undo_handler,
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
         Tool(
             name="budget_set",
@@ -220,6 +235,7 @@ def expense_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_budget_set_handler,
             required=("category", "amount"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
         Tool(
             name="budget_status",
@@ -227,6 +243,7 @@ def expense_tools() -> list[Tool]:
             parameters={"category": "which category, if any"},
             risk=RiskLevel.READ_ONLY,
             handler=_budget_status_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="trip_cost",
@@ -235,6 +252,7 @@ def expense_tools() -> list[Tool]:
             risk=RiskLevel.READ_ONLY,
             handler=_trip_cost_handler,
             required=("name",),
+            work_seconds=READ_WORK_SECONDS,
         ),
         Tool(
             name="expense_spreadsheet",
@@ -242,5 +260,6 @@ def expense_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_spreadsheet_handler,
+            work_seconds=SPREADSHEET_WORK_SECONDS,
         ),
     ]

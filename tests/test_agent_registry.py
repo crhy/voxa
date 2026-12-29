@@ -6,8 +6,9 @@ import time
 import pytest
 
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool, ToolError, ToolRegistry
+from voxa.agent.registry import TIMEOUT_SLACK_SECONDS, Tool, ToolError, ToolRegistry
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import default_registry
 
 
 def _tool(name: str, handler=None, required=(), parameters=None, risk=RiskLevel.READ_ONLY):
@@ -139,6 +140,19 @@ def test_call_cuts_a_tool_off_at_its_declared_timeout():
     assert result.ok is False
     assert result.speech == "That took too long, so I stopped it."
     assert elapsed < 5.0
+
+
+def test_every_tool_has_time_for_its_work():
+    """crhy/voxa#161: a tool is cut off at timeout_seconds while its work is still going on.
+    Every tool declares the longest its steps may take, added up from the same named constants
+    its handler gives its host commands, and is given that plus the slack."""
+    registry = default_registry()
+    too_short = sorted(
+        name
+        for name in registry.names()
+        if registry.get(name).timeout_seconds < registry.get(name).work_seconds + TIMEOUT_SLACK_SECONDS
+    )
+    assert too_short == [], f"cut off before their work can finish: {', '.join(too_short)}"
 
 
 def test_policy_grants_nothing_and_asks_nothing():

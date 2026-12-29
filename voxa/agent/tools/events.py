@@ -13,6 +13,9 @@ from voxa.agent.tools.lists import add
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): planning reads the list and writes it back.
+EVENT_PLAN_WORK_SECONDS = list_tools.READ_WRITE_WORK_SECONDS
+
 ask_model: Callable[[list[dict]], str] | None = None
 
 PROMPT = (
@@ -89,5 +92,6 @@ def event_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_event_plan_handler,
             required=("event",),
+            work_seconds=EVENT_PLAN_WORK_SECONDS,
         ),
     ]

@@ -27,13 +27,26 @@ from voxa.agent.receiptsmail import RECEIPT_TAG, file_receipts, spoken_filed, sp
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
-from voxa.agent.tools.expenses import REACH_ERROR, _read, _write
+from voxa.agent.tools.expenses import (
+    FOLDER_LOOKUP_SECONDS,
+    REACH_ERROR,
+    READ_WORK_SECONDS,
+    READ_WRITE_WORK_SECONDS,
+    WRITE_WORK_SECONDS,
+    _read,
+    _write,
+)
 
 log = logging.getLogger(__name__)
 
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
 SEARCH_FOLDERS = ("downloads", "documents", "pictures", "desktop")
 OCR_TIMEOUT_SECONDS = 20
+
+# Reading a receipt walks the folders a receipt is kept in (two host commands each, then
+# the newest picture), then reads the picture, checks the reader and writes the ledger.
+RECEIPT_SEARCH_WORK_SECONDS = len(SEARCH_FOLDERS) * (FOLDER_LOOKUP_SECONDS + OCR_TIMEOUT_SECONDS)
+RECEIPT_LOG_WORK_SECONDS = RECEIPT_SEARCH_WORK_SECONDS + 3 * OCR_TIMEOUT_SECONDS + READ_WORK_SECONDS + WRITE_WORK_SECONDS
 
 NO_RECEIPT = "I could not find that receipt. Say its name, or the folder it is in."
 NOT_AN_IMAGE = "That is not a picture I can read. A receipt photo or a scan is."
@@ -210,6 +223,7 @@ def receipt_tools() -> list[Tool]:
             parameters={"path": "which receipt, e.g. the scan in my downloads"},
             risk=RiskLevel.REVERSIBLE,
             handler=_receipt_log_handler,
+            work_seconds=RECEIPT_LOG_WORK_SECONDS,
         ),
         Tool(
             name="receipts_from_email",
@@ -220,5 +234,6 @@ def receipt_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_receipts_from_email_handler,
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

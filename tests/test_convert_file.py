@@ -7,9 +7,9 @@ import subprocess
 from voxa.agent.convert import command, kind, output_path, spoken_done, target_extension
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import TIMEOUT_SLACK_SECONDS, Tool
 from voxa.agent.tools import default_registry
-from voxa.agent.tools.convert import _convert_handler, convert_tools
+from voxa.agent.tools.convert import CONVERT_WORK_SECONDS, _convert_handler, convert_tools
 
 
 def test_target_extension_variants() -> None:
@@ -122,6 +122,8 @@ def test_convert_tool_metadata() -> None:
         risk=RiskLevel.REVERSIBLE,
         handler=_convert_handler,
         required=("name", "format"),
+        work_seconds=CONVERT_WORK_SECONDS,
+        timeout_seconds=CONVERT_WORK_SECONDS + TIMEOUT_SLACK_SECONDS,
     )
 
 

@@ -23,6 +23,13 @@ from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): sorting looks up two folders (two host
+# commands each), lists what is in them and moves two files, three commands each.
+FINANCE_COMMAND_TIMEOUT = 20.0
+FINANCE_SORT_WORK_SECONDS = 2 * filemanage.FOLDER_LOOKUP_SECONDS + 8 * FINANCE_COMMAND_TIMEOUT
+FINANCE_COUNT_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS + FINANCE_COMMAND_TIMEOUT
+FINANCE_UNDO_WORK_SECONDS = FINANCE_COMMAND_TIMEOUT
+
 REACH_ERROR = "I could not reach your documents."
 
 
@@ -30,7 +37,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, timeout=20, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FINANCE_COMMAND_TIMEOUT, check=check)
 
 
 def _state_path() -> str:
@@ -133,6 +140,7 @@ def finance_docs_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_sort_handler,
+            work_seconds=FINANCE_SORT_WORK_SECONDS,
         ),
         Tool(
             name="finance_undo",
@@ -140,6 +148,7 @@ def finance_docs_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_undo_handler,
+            work_seconds=FINANCE_UNDO_WORK_SECONDS,
         ),
         Tool(
             name="finance_count",
@@ -147,5 +156,6 @@ def finance_docs_tools() -> list[Tool]:
             parameters={"kind": "the kind of document, e.g. invoice or receipt"},
             risk=RiskLevel.READ_ONLY,
             handler=_count_handler,
+            work_seconds=FINANCE_COUNT_WORK_SECONDS,
         ),
     ]

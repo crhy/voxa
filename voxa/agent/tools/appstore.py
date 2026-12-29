@@ -180,7 +180,7 @@ def appstore_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=install_app,
             required=("name",),
-            timeout_seconds=INSTALL_TIMEOUT,
+            work_seconds=INSTALL_TIMEOUT,
         ),
         Tool(
             name="uninstall_app",
@@ -189,6 +189,6 @@ def appstore_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=uninstall_app,
             required=("name",),
-            timeout_seconds=UNINSTALL_TIMEOUT,
+            work_seconds=UNINSTALL_TIMEOUT,
         ),
     ]

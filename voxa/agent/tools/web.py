@@ -11,7 +11,12 @@ from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
 from voxa.agent.spoken_text import site_label
-from voxa.agent.tools.browser import normalize_url
+from voxa.agent.tools.browser import CDP_CALL_TIMEOUT, normalize_url
+
+# The longest a step may take (crhy/voxa#161): one page command is one CDP call, and waiting
+# for text polls until its own deadline.
+WEB_CALL_WORK_SECONDS = CDP_CALL_TIMEOUT
+WAIT_FOR_WORK_SECONDS = 2 * CDP_CALL_TIMEOUT
 
 log = logging.getLogger("voxa.agent.tools.web")
 
@@ -185,6 +190,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=browse,
             required=("url",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="read_page",
@@ -192,6 +198,7 @@ def web_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=read_page,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="page_outline",
@@ -199,6 +206,7 @@ def web_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=page_outline,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="click_on",
@@ -207,6 +215,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=click_on,
             required=("text",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="fill_field",
@@ -215,6 +224,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=fill_field,
             required=("field", "value"),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="fill_and_submit",
@@ -223,6 +233,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=fill_and_submit,
             required=("field", "value"),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="wait_for",
@@ -231,6 +242,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=wait_for,
             required=("text",),
+            work_seconds=WAIT_FOR_WORK_SECONDS,
         ),
         Tool(
             name="go_back",
@@ -238,6 +250,7 @@ def web_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=go_back,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="search_site",
@@ -246,6 +259,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=search_site,
             required=("query",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
         Tool(
             name="download_file",
@@ -254,6 +268,7 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=download_file,
             required=("link",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
             timeout_seconds=45.0,
         ),
         Tool(
@@ -263,5 +278,6 @@ def web_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=search_web,
             required=("query",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
     ]

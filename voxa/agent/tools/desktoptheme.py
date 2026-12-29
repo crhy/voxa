@@ -7,6 +7,11 @@ from voxa.agent.desktoptheme import find_theme, metatheme_keys
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import windows
+
+# The longest a step may take (crhy/voxa#161): the theme list, the theme index and up to four
+# gsettings commands are one host command each.
+CHANGE_THEME_WORK_SECONDS = 6 * windows.WINDOW_COMMAND_TIMEOUT
 
 log = logging.getLogger("voxa.agent.tools.desktoptheme")
 
@@ -67,5 +72,6 @@ def desktoptheme_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=change_theme,
             required=("name",),
+            work_seconds=CHANGE_THEME_WORK_SECONDS,
         )
     ]
