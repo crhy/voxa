@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The big brain can be Google's Gemini, and a company's own AI: in Preferences pick "Google Gemini" or "My company's AI", press the one button that opens the page where the key is made, paste the key, and Voxa answers at once in one sentence whether it works. The key stays in your keyring, never in a file or a log; a brain you already chose keeps working (#137).
+
 - An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
 - A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).

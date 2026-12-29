@@ -23,8 +23,10 @@ SELF_REFERENCE_ECHO_MODES = ("dtln", "voxa", "aec3")
 # The exchanges voxa/agent/exchange.py knows how to talk to (issue #46).
 EXCHANGE_NAMES = ("kraken", "coinbase", "bitstamp")
 # The big-brain providers of crhy/voxa#137 (task vx01): the local OpenAI-compatible
-# server, Anthropic's Claude, and OpenAI's ChatGPT endpoint. Anything else is today.
-BIG_BRAIN_PROVIDERS = ("local", "claude", "openai")
+# server, Anthropic's Claude, and OpenAI's ChatGPT endpoint. vc137 added Google's
+# Gemini (its own OpenAI-compatible address) and a company's own endpoint. Anything
+# else is today's "local".
+BIG_BRAIN_PROVIDERS = ("local", "claude", "openai", "gemini", "custom")
 # Opus 5.5's reasoning efforts, sent as output_config.effort.
 BIG_BRAIN_CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_TTS_RATE = 220
@@ -175,6 +177,17 @@ class Settings:
     big_brain_provider: str = "local"
     big_brain_openai_url: str = "https://api.openai.com/v1"
     big_brain_openai_model: str = "gpt-5"
+    # vc137 (crhy/voxa#137): Google's Gemini speaks OpenAI's language at its own
+    # address (https://ai.google.dev/gemini-api/docs/openai), so the same connector
+    # reaches it with a key from the keyring under "google gemini api key". The model
+    # is today's strongest reasoning model, gemini-4-carbon
+    # (https://ai.google.dev/gemini-api/docs/models). "custom" is a company's own
+    # OpenAI-compatible endpoint: an address and a key ("company ai api key"), no
+    # defaults to guess at.
+    big_brain_gemini_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    big_brain_gemini_model: str = "gemini-4-carbon"
+    big_brain_custom_url: str = ""
+    big_brain_custom_model: str = ""
     big_brain_claude_model: str = "claude-opus-5-5"
     # low|medium|high|xhigh|max; Opus 5.5 thinks adaptively, so effort is the only
     # knob sent (no temperature, no top_p, no thinking parameter).
@@ -323,6 +336,12 @@ class Settings:
             self.big_brain_provider = "local"
         self.big_brain_openai_url = self.big_brain_openai_url.strip().rstrip("/") or "https://api.openai.com/v1"
         self.big_brain_openai_model = self.big_brain_openai_model.strip() or "gpt-5"
+        self.big_brain_gemini_url = (
+            self.big_brain_gemini_url.strip().rstrip("/") or "https://generativelanguage.googleapis.com/v1beta/openai"
+        )
+        self.big_brain_gemini_model = self.big_brain_gemini_model.strip() or "gemini-4-carbon"
+        self.big_brain_custom_url = self.big_brain_custom_url.strip().rstrip("/")
+        self.big_brain_custom_model = self.big_brain_custom_model.strip()
         self.big_brain_claude_model = self.big_brain_claude_model.strip() or "claude-opus-5-5"
         if self.big_brain_claude_effort.strip().casefold() not in BIG_BRAIN_CLAUDE_EFFORTS:
             self.big_brain_claude_effort = "medium"

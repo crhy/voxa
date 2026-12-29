@@ -18,15 +18,18 @@ brain, and vb04's review asks nothing of a cloud provider it was not opted into.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from voxa.agent import claudebrain
-from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
+from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable, check_big_brain
 from voxa.agent.brainreview import AGREE
 from voxa.agent.claudebrain import ClaudeBrain
 from voxa.agent.secrets import SecretStore
@@ -161,10 +164,16 @@ def cloud_server():
 
 
 def settings_for(url: str, provider: str) -> Settings:
-    """Settings as vx01 stores them: the provider names itself, the url is today's."""
+    """Settings as vx01 stores them: the provider names itself, the url is today's.
+
+    Every provider keeps its own address, so the fake gateway is written into all of
+    them: the test then measures which address the provider actually used.
+    """
     settings = Settings(big_brain_enabled=True)
     settings.big_brain_url = url
     settings.big_brain_openai_url = url
+    settings.big_brain_gemini_url = url
+    settings.big_brain_custom_url = url
     settings.big_brain_provider = provider
     return settings
 
@@ -532,3 +541,130 @@ def test_the_cloud_first_delta_window_is_the_20s_setting(cloud_server, monkeypat
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- Google Gemini and a company's own AI (task vc137, issue #137) -------------------
+
+
+GEMINI_KEY = "AIzaSy-fake-gemini-key"
+COMPANY_KEY = "corp-token-abc"
+
+
+def gemini_store(key: str = GEMINI_KEY) -> SecretStore:
+    """A fake keyring holding the key SecretStore derives from "google gemini api key"."""
+    return SecretStore(FakeKeyring({"voxa/google_gemini_api_key": key}))
+
+
+def company_store(key: str = COMPANY_KEY) -> SecretStore:
+    return SecretStore(FakeKeyring({"voxa/company_ai_api_key": key}))
+
+
+def test_google_gemini_is_one_of_the_big_brains_with_googles_own_address() -> None:
+    defaults = Settings()
+    assert defaults.big_brain_gemini_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert defaults.big_brain_gemini_model == "gemini-4-carbon"
+    assert defaults.big_brain_custom_url == ""
+    assert defaults.big_brain_custom_model == ""
+
+
+def test_gemini_answers_over_the_openai_way_with_googles_model(cloud_server) -> None:
+    brain = BigBrain(settings_for(cloud_server, "gemini"), secrets=gemini_store())
+    assert brain.available() is True
+    assert _CloudHandler.probe_authorization == f"Bearer {GEMINI_KEY}"
+
+    chunks = list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    assert chunks == _split(ANSWER, 20)
+    received = _CloudHandler.received
+    assert received["path"] == "/v1/chat/completions"
+    assert received["authorization"] == f"Bearer {GEMINI_KEY}"
+    body = received["body"]
+    assert body["model"] == "gemini-4-carbon"
+    assert "chat_template_kwargs" not in body  # nothing llama.cpp-specific reaches Google
+    assert "reasoning_effort" not in body
+
+
+def test_the_gemini_model_is_the_users_editable_one(cloud_server) -> None:
+    settings = settings_for(cloud_server, "gemini")
+    settings.big_brain_gemini_model = "gemini-helium"
+    brain = BigBrain(settings, secrets=gemini_store())
+    list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    assert _CloudHandler.received["body"]["model"] == "gemini-helium"
+
+
+def test_a_company_ai_is_an_address_and_a_key_over_the_same_way(cloud_server) -> None:
+    settings = settings_for(cloud_server, "custom")
+    settings.big_brain_custom_model = "acme-gpt"
+    brain = BigBrain(settings, secrets=company_store())
+    assert brain.available() is True
+
+    chunks = list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    assert chunks == _split(ANSWER, 20)
+    assert _CloudHandler.received["body"]["model"] == "acme-gpt"
+    assert _CloudHandler.received["authorization"] == f"Bearer {COMPANY_KEY}"
+
+
+def test_the_company_address_is_the_one_typed(cloud_server) -> None:
+    settings = settings_for(cloud_server, "custom")
+    settings.big_brain_custom_url = f"{cloud_server}/openai"
+    settings.big_brain_custom_model = "acme-gpt"
+    brain = BigBrain(settings, secrets=company_store())
+    assert brain.available() is True
+    list(brain.stream([{"role": "user", "content": "why is the sky red?"}]))
+    assert _CloudHandler.received["path"] == "/v1/openai/chat/completions"
+
+
+def test_no_key_means_no_gemini_and_no_company_brain(cloud_server) -> None:
+    empty = SecretStore(FakeKeyring())
+    assert BigBrain(settings_for(cloud_server, "gemini"), secrets=empty).available() is False
+    assert BigBrain(settings_for(cloud_server, "custom"), secrets=empty).available() is False
+    assert _CloudHandler.models_hits == 0, "a provider with no key was asked anyway"
+
+
+def test_gemini_and_the_company_ai_are_cloud_brains_that_pay(cloud_server) -> None:
+    for provider in ("gemini", "custom"):
+        settings = settings_for(cloud_server, provider)
+        brain = BigBrain(settings, secrets=gemini_store())
+        assert brain.cloud is True
+        assert brain.reviews_answers is False  # vb04 never pays by default
+        settings.big_brain_review_cloud = True
+        assert brain.reviews_answers is True
+
+
+def test_choices_already_saved_stay_valid() -> None:
+    for provider in ("local", "claude", "openai"):
+        settings = Settings(big_brain_enabled=True, big_brain_provider=provider)
+        settings.normalized()
+        assert settings.big_brain_provider == provider
+
+
+def test_the_check_of_a_key_is_one_plain_sentence_that_hides_the_key(cloud_server) -> None:
+    settings = settings_for(cloud_server, "gemini")
+    ok, sentence = check_big_brain(settings, secrets=gemini_store())
+    assert ok is True
+    assert sentence.endswith(".")
+    assert len(sentence.split(". ")) == 1  # one plain sentence, not a paragraph
+    assert GEMINI_KEY not in sentence
+
+
+def test_a_big_brain_that_is_not_there_says_so_in_one_sentence(cloud_server) -> None:
+    settings = settings_for(cloud_server, "gemini")
+    settings.big_brain_gemini_url = "http://127.0.0.1:9/v1"  # nothing listens there
+    ok, sentence = check_big_brain(settings, secrets=gemini_store())
+    assert ok is False
+    assert sentence.endswith(".")
+    assert GEMINI_KEY not in sentence
+
+
+def test_a_pasted_key_lives_only_in_the_keyring(tmp_path: Path, cloud_server, caplog) -> None:
+    """Step 4: the key is in the keyring and nowhere else - not in settings, the config
+    file, the sentence Voxa speaks, or a log line of a failed check."""
+    key = "AIzaSy-never-written-down"
+    settings = settings_for(cloud_server, "gemini")
+    settings.big_brain_gemini_url = "http://127.0.0.1:9/v1"
+    with caplog.at_level(logging.DEBUG):
+        check_big_brain(settings, secrets=gemini_store(key))
+    config_file = tmp_path / "config.json"
+    config_file.write_text(json.dumps(asdict(settings)), encoding="utf-8")
+    text = config_file.read_text(encoding="utf-8") + caplog.text
+    assert key not in text
+    assert "voxa/google_gemini_api_key" in gemini_store(key).backend.values  # the keyring holds it
