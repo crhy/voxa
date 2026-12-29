@@ -152,7 +152,8 @@ from .jointgate import feed_joint_frames  # noqa: E402
 from .listening_mixin import ScriptedListeningMixin  # noqa: E402
 from .livedictation import LiveDictationSession  # noqa: E402
 from .model_choices import NOT_INSTALLED_SUFFIX, model_choices  # noqa: E402
-from .modelwait import wait_for_models  # noqa: E402
+from .model_status_mixin import ModelStatusMixin, dead_backend  # noqa: E402
+from .modelwait import models_to_show, wait_for_models  # noqa: E402
 from .ollama import (  # noqa: E402
     OllamaClient,
     OllamaError,
@@ -369,7 +370,7 @@ def website_request(text: str) -> tuple[str, str | None] | None:
 
 
 class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin, ScriptedListeningMixin, VoicePipelineMixin,
-                 InterruptionMixin, HearingMixin, Adw.ApplicationWindow):
+                 InterruptionMixin, HearingMixin, ModelStatusMixin, Adw.ApplicationWindow):
     def __init__(self, application: Adw.Application) -> None:
         super().__init__(application=application)
         self.set_title("Voxa")
@@ -572,7 +573,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 ticker_stop=lambda source: GLib.source_remove(source),
                 restart_backend=lambda: self.ai_server.restart(),
                 backend_gave_up=lambda: self.ai_server.gave_up(),
-                managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp"),
+                managed_backend=lambda: self.settings.ai_backend in ("ollama", "llamacpp") and not self._backend_unused,
                 # vxr2 (crhy/voxa#9): a brain that ran out of memory is moved off the
                 # full card to the one chosen, and the question asked again.
                 recover_memory_error=lambda: self.ai_server.recover_from_memory_error(),
@@ -833,6 +834,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.shell.on_pause = self._on_shell_pause
         self.shell.on_model_selected = self._on_shell_model_selected
         self.shell.on_backend_selected = self._on_shell_backend_selected
+        self.shell.on_status_clicked = self._on_status_button_clicked
+        self.shell.model_selector.status_hint = self._status_hint
         self.shell.on_character_selected = self._on_shell_character_selected
         self.shell.on_face_mode_selected = self._on_shell_face_mode_selected
         self.shell.set_characters(self.settings.character_id)
@@ -1181,6 +1184,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _on_shell_backend_selected(self, backend: str) -> None:
         if backend != self.settings.ai_backend:
             self.settings.ai_backend = backend
+            self._backend_unused = False  # choosing a backend means using it again
             self.config_store.save(self.settings)
             self.shell.set_backend(backend)
             self._refresh_ollama_models()
@@ -1851,7 +1855,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
     def _ai_client(self) -> AIBackend:
         """The Ask AI client for whichever backend the user picked (#138: built by
         the backend contract, so nothing else in this file names the backends)."""
-        return client_for(self.settings)
+        return dead_backend() if self._backend_unused else client_for(self.settings)
 
     def _chat_model(self) -> str:
         """The model name to send with a request for the chosen backend."""
@@ -1866,6 +1870,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         generation = self._models_generation
         label = self._backend_label()
 
+        if self._backend_unused:
+            self._show_backend_unused()  # switched off with the button: no probe
+            return
         if self.settings.ai_backend == "strata":
             # Behavior truly differs here: a managed backend was (re)started by
             # Voxa seconds ago, so the picker waits for it; Voxa does not manage
@@ -1920,12 +1927,12 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if generation != self._models_generation:
                 return
             if models is None:
-                # The backend never answered at all: explain it in the status line and
-                # leave the picker at its honest "No models available" (never GTK's
-                # empty "(None)"), and keep the saved model selection untouched.
-                # A backend that is merely missing the model still names itself
-                # ("Ollama not running") via _show_no_models(label).
-                idle(self._on_backend_unreachable, label, generation)
+                # The server never answered: installed models stay listed (#27).
+                shown = models_to_show(disk, None)
+                if shown:
+                    idle(self._apply_ollama_models, shown)
+                else:
+                    idle(self._on_backend_unreachable, label, generation)
                 return
             idle(self._apply_ollama_models, models, generation)
 

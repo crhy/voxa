@@ -9,7 +9,7 @@ from gi.repository import Gtk  # noqa: E402
 if not Gtk.init_check():
     pytest.skip("no GTK display available")
 
-from voxa.ui.model_selector import MAX_BUTTON_CHARS, ModelSelector  # noqa: E402
+from voxa.ui.model_selector import AI_STATUS, MAX_BUTTON_CHARS, ModelSelector  # noqa: E402
 
 
 def test_programmatic_update_does_not_fire_callback() -> None:
@@ -167,3 +167,53 @@ def test_a_real_model_list_never_shows_none() -> None:
     selector = ModelSelector()
     selector.set_models(["firstmodel", "secondmodel"], selected="absent-model")
     assert selector.get_selected() == "absent-model (not installed)"
+
+
+def test_status_is_a_clickable_button_not_a_label() -> None:
+    # crhy/voxa#27: the Online / Starting… / Offline words are a button whose
+    # click takes the engine Voxa owns offline and brings it back.
+    fired: list[int] = []
+    selector = ModelSelector(on_status_clicked=lambda: fired.append(1))
+    assert isinstance(selector._status, Gtk.Button)
+    selector.set_status("online")
+    selector._status.emit("clicked")
+    assert fired == [1]
+
+
+def test_status_button_keeps_the_state_text_and_colour_class() -> None:
+    selector = ModelSelector()
+    selector.set_status("online")
+    assert selector._status.get_label() == AI_STATUS["online"]
+    assert selector._status.has_css_class("voxa-ai-online")
+    assert selector._status.get_visible()
+    selector.set_status("nonsense")
+    assert not selector._status.get_visible()
+
+
+def test_status_button_tooltip_can_be_hinted_by_the_window() -> None:
+    # The window owns what a click takes (Voxa's own engine vs a system one);
+    # the selector only shows the hint it is given.
+    selector = ModelSelector()
+    selector.status_hint = lambda state: f"hint for {state}"
+    selector.set_status("online")
+    assert selector._status.get_tooltip_text() == "hint for online"
+
+
+def test_status_button_is_mapped_and_sized_in_a_real_window() -> None:
+    # crhy/voxa#27 review rule: prove the widget by measuring it under xvfb.
+    from gi.repository import GLib
+
+    window = Gtk.Window()
+    selector = ModelSelector(stacked=True)
+    window.set_child(selector)
+    window.present()
+    selector.set_status("online")
+    ctx = GLib.MainContext.default()
+    for _ in range(150):
+        ctx.iteration(False)
+    button = selector._status
+    assert button.get_mapped()
+    assert button.get_allocated_width() > 20
+    assert button.get_allocated_height() > 10
+    assert button.get_label() == AI_STATUS["online"]
+    window.destroy()

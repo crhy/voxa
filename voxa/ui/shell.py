@@ -56,6 +56,7 @@ class AssistantShell(Gtk.Overlay):
         self.on_attach: Callable[[], None] | None = None
         self.on_model_selected: Callable[[str], None] | None = None
         self.on_backend_selected: Callable[[str], None] | None = None
+        self.on_status_clicked: Callable[[], None] | None = None
         self.on_character_selected: Callable[[str], None] | None = None
         self.on_face_mode_selected: Callable[[str], None] | None = None
         self.on_present: Callable[[], None] | None = None
@@ -151,6 +152,7 @@ class AssistantShell(Gtk.Overlay):
         self.model_selector = ModelSelector(
             on_model_selected=self._model_selected,
             on_backend_selected=self._backend_selected,
+            on_status_clicked=self._status_clicked,
             stacked=True,
         )
         self.character_picker = PortraitPicker(
@@ -406,6 +408,9 @@ class AssistantShell(Gtk.Overlay):
 
     def _backend_selected(self, backend: str) -> None:
         self._fire(self.on_backend_selected, backend)
+
+    def _status_clicked(self) -> None:
+        self._fire(self.on_status_clicked)
 
     def _character_selected(self, character_id: str) -> None:
         self._fire(self.on_character_selected, character_id)

@@ -94,6 +94,7 @@ class ModelSelector(Gtk.Box):
         self,
         on_model_selected: Callable[[str], None] | None = None,
         on_backend_selected: Callable[[str], None] | None = None,
+        on_status_clicked: Callable[[], None] | None = None,
         stacked: bool = False,
     ) -> None:
         # ``stacked`` gives three short lines (label, model, engine + status): a narrow block for the left column.
@@ -125,16 +126,22 @@ class ModelSelector(Gtk.Box):
 
         self.on_model_selected = on_model_selected
         self.on_backend_selected = on_backend_selected
+        self.on_status_clicked = on_status_clicked
         self._models: list[str] = []
         self._updating = False
         self._backend_updating = False
         self._dropdown.connect("notify::selected", self._on_selected)
         self._backend_dropdown.connect("notify::selected", self._on_backend_selected)
 
-        # Whether the chosen AI engine is answering: a coloured dot and one word.
-        self._status = Gtk.Label(label="")
+        # Whether the chosen AI engine is answering: a coloured dot and one word,
+        # a button whose click takes the engine Voxa owns offline and back (#27).
+        self._status = Gtk.Button()
         self._status.add_css_class("voxa-ai-status")
         self._status.set_visible(False)
+        self._status.connect("clicked", lambda *_: self.on_status_clicked() if self.on_status_clicked else None)
+        # The window may replace the built-in hints with what its click really
+        # takes (a server Voxa owns vs one of the system); None keeps the defaults.
+        self.status_hint: Callable[[str], str] | None = None
         if stacked:
             # Same look as the FACIAL QUALITY caption above it.
             label.set_label("LOCAL AI")
@@ -168,11 +175,11 @@ class ModelSelector(Gtk.Box):
         for name in AI_STATUS:
             self._status.remove_css_class(f"voxa-ai-{name}")
         self._status_state = state if text else ""
-        self._status.set_text(text)
+        self._status.set_label(text)
         self._status.set_visible(bool(text))
         if text:
             self._status.add_css_class(f"voxa-ai-{state}")
-            hint = AI_STATUS_HINTS[state]
+            hint = self.status_hint(state) if self.status_hint is not None else AI_STATUS_HINTS[state]
             if detail:
                 hint = f"{hint} — {detail}"
             if detail == GPU_CPU_FULL_LABEL:
