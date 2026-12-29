@@ -2,7 +2,7 @@
 
 import time
 
-from . import wakelabel
+from . import smallbrain, wakelabel
 
 SMALLEST_MODEL = "qwen2.5:0.5b"
 TUTORIAL_URL = ""  # filled in when the tutorial video exists; empty hides the link
@@ -62,8 +62,8 @@ def step_text(step: str) -> tuple[str, str, str]:
         return (
             "One thing first",
             "I think with a small AI brain that runs right here on this computer, so nothing you say leaves it. "
-            "It is a one-time download of about 650 MB.",
-            "Download my brain",
+            "It is a one-time download of about 685 MB.",
+            "Download Voxa's brain",
         )
     return ("You're all set", how_to(), "Get started")
 
@@ -115,5 +115,8 @@ def probe(
             if attempt + 1 < attempts:
                 sleep(delay)
             continue
-        return "ready" if models else "model"
+        # vdict0: the one missing piece on Ollama is the default brain itself —
+        # present means ready; absent (whatever else is installed) means the
+        # offer. A server that never answers keeps the plain model step.
+        return "ready" if smallbrain.DEFAULT_OLLAMA_MODEL in models else "brain"
     return "model"
