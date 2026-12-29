@@ -97,14 +97,17 @@ def _news_page_url(city: str) -> str:
 
 
 def _headlines(xml_text: str) -> list[str]:
-    """The item titles of a Google News RSS search, newest first; the feed's own title first."""
+    """The item titles of a Google News RSS search, newest first; the channel's own
+    title and the feed image's title are not headlines."""
     root = ElementTree.fromstring(xml_text)
     titles = []
-    for title in root.iter("title"):
-        text = (title.text or "").strip()
-        if text:
-            titles.append(text)
-    return titles[1:]
+    for item in root.iter("item"):
+        title = item.find("title")
+        if title is not None:
+            text = (title.text or "").strip()
+            if text:
+                titles.append(text)
+    return titles
 
 
 def local_news(args: dict[str, str]) -> ToolResult:
