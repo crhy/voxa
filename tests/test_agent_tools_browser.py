@@ -275,6 +275,7 @@ def test_registry_lists_all_tools():
             "expense_spreadsheet",
             "expense_total",
             "expense_undo",
+            "explain_delay",
             "fact_check",
             "family_add",
             "family_remove",
