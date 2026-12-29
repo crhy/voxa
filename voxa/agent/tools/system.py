@@ -86,7 +86,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
 # program for these cost 26 ms each (#226). Only what the sandbox cannot see stays a program.
 def _clock(fmt: str) -> str:
     if simulation.actions_simulated():
-        return _SIMULATED[("date", fmt)]
+        return _SIMULATED[("date", "+" + fmt)]
     return datetime.now().strftime(fmt)
 
 

@@ -188,3 +188,14 @@ def test_ordinary_talk_triggers_none_of_them(said) -> None:
     calls = route_spoken(said)
     tool = calls[0].tool if calls and calls[0] else None
     assert tool not in _CLOCK_TOOLS, f"{said} reached {tool}"
+
+
+def test_simulated_clock_answers_without_a_program(monkeypatch) -> None:
+    # Regression: the simulated date lookup must use the "+fmt" key the canned answers are stored under.
+    monkeypatch.setenv("VOXA_SIMULATE_ACTIONS", "1")
+    seen = _launches(monkeypatch)
+    time_result = _handler("tell_time")({})
+    date_result = _handler("tell_date")({})
+    assert time_result.ok and time_result.speech == spoken_time(12, 0)
+    assert date_result.ok and date_result.speech == spoken_date("Monday", 1, "January", 2024)
+    assert seen == [], f"simulated commands started outside programs: {seen}"
