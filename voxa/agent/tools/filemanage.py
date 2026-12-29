@@ -49,12 +49,10 @@ def _folder(spoken: str) -> str | None:
     key = folder_key(spoken)
     if key is None:
         return None
-    # The session and the Flatpak sandbox both carry XDG_*_DIR; asking the host's
-    # xdg-user-dir cost 26 ms (#226). An unset variable falls back to the standard name.
-    home = os.environ.get("HOME", "")
+    home = _run(["sh", "-c", "echo $HOME"]).stdout.strip()
     if key == "":
         return home
-    reported = os.environ.get(f"XDG_{key}_DIR", "")
+    reported = _run(["xdg-user-dir", key], check=False).stdout.strip()
     return resolve_folder(key, home, reported)
 
 
