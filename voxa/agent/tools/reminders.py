@@ -9,7 +9,15 @@ from voxa.agent import durations
 from voxa.agent.memory_facts import echo_fact
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import ALARM, Reminder, ReminderStore, new_id, parse_when, timer_name
+from voxa.agent.reminders import (
+    ALARM,
+    REMINDER_ASK_WHEN,
+    Reminder,
+    ReminderStore,
+    new_id,
+    parse_when,
+    timer_name,
+)
 from voxa.agent.result import ToolResult
 from voxa.agent.timertalk import ALL
 
@@ -213,6 +221,11 @@ def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(said, detail=due.isoformat(timespec="seconds"))
 
 
+def _ask_when_handler(args: dict[str, str]) -> ToolResult:
+    """Ask "When?" and wait for the answer (#252)."""
+    return ToolResult.success("When?", detail=f"{REMINDER_ASK_WHEN}\x00{args.get('text', '')}")
+
+
 def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
     store = ReminderStore()
     items = store.upcoming()
@@ -322,6 +335,14 @@ def reminders_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_set_reminder_handler,
             required=("when", "text"),
+        ),
+        Tool(
+            name="ask_when",
+            description="Ask when a reminder should fire, then wait for the answer (#252).",
+            parameters={"text": "what to remind about"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_ask_when_handler,
+            required=("text",),
         ),
         Tool(
             name="list_reminders",

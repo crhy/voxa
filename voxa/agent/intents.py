@@ -2431,6 +2431,13 @@ def _route_command(text: str) -> ToolCall | None:
     timer_match = _TIMER_SET.fullmatch(s)
     if timer_match:
         return call("set_timer", duration=(timer_match.group("dur") or timer_match.group("dur2") or "").strip())
+    if _BILLS_DUE.fullmatch(s):
+        return call("bills_due")
+    if _SUBSCRIPTIONS_LIST.fullmatch(s):
+        return call("subscriptions_list")
+    # "Remind me about my bills" is a bills reminder, not a reminder without a time (#252).
+    if _BILLS_REMIND.fullmatch(s):
+        return call("bills_remind")
     remind_to = _REMIND_TO.fullmatch(s)
     # "Remind me tonight to call mum", "remind me to meet Ana at the shop at five", "set an alarm for seven" (#239)
     reminder = reminders.parse_request(s, datetime.now())
@@ -2447,12 +2454,6 @@ def _route_command(text: str) -> ToolCall | None:
         return call("cancel_reminders", which=timertalk.ALL)
     if _CANCEL_REMINDERS.fullmatch(s):
         return call("cancel_reminders")
-    if _BILLS_DUE.fullmatch(s):
-        return call("bills_due")
-    if _SUBSCRIPTIONS_LIST.fullmatch(s):
-        return call("subscriptions_list")
-    if _BILLS_REMIND.fullmatch(s):
-        return call("bills_remind")
     date_remember = _DATE_REMEMBER.fullmatch(s)
     if date_remember:
         return call("date_remember", kind=date_remember.group("kind").lower(), name=_date_name(date_remember.group("name")), when=date_remember.group("when"))

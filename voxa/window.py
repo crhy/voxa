@@ -2942,19 +2942,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if self.conversation is not None:
                 self.conversation.open_followup(0)
             self._follow_up_token = None
-        ended = True
-        if detail == saveflow.ASK_NAME:
-            # A save window is open and needs an answer: the next thing the user says belongs to it.
-            self._save_flow = saveflow.SaveFlow()
-            self.assistant_model.set_state(AssistantState.DICTATING, self._save_flow.caption)
-            if self.conversation is not None:
-                self.conversation.hold_prompt()
-        elif detail.startswith(radio.ASK_RADIO):
-            # The tool offered the station list: it opens as its own window, and the user's
-            # next reply (a number or a name, with or without the wake word) picks a station.
-            self._show_radio_picker()
-        elif detail.startswith(livetv.ASK_TV):
-            self._show_radio_picker(tv=True)
+        ended = self._feed_tool_detail(detail)
         if ended:
             self._end_query_task("done" if result.ok else "cancelled")
         if speech:
@@ -4085,6 +4073,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         if self._save_flow is not None:
             self._feed_save_flow(original)
+            return
+        if getattr(self, "_reminder_flow", None) is not None:
+            self._feed_reminder_flow(original)
             return
         if self._mail_flow is not None:
             if self._mail_flow.step == "address" and mailflow.interrupts_address_prompt(prompt):
