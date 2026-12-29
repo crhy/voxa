@@ -7,6 +7,7 @@ phrasings ("in 10 minutes", "at half past six", "Friday evening") into datetimes
 
 from __future__ import annotations
 
+import calendar
 import fcntl
 import json
 import logging
@@ -16,7 +17,7 @@ import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ALARM", "Reminder", "ReminderStore", "answers_alarm", "default_path", "focus_phrase", "new_id", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
+__all__ = ["ALARM", "Reminder", "ReminderStore", "answers_alarm", "default_path", "focus_phrase", "new_id", "next_after", "parse_repeat", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -150,6 +151,15 @@ _ALARM = re.compile(
     re.IGNORECASE,
 )
 _ALARM_OFF = re.compile(r"(?:cancel|delete|remove|stop|turn off|switch off) (?:my |the |that )?alarm", re.IGNORECASE)
+_ORD_WORDS = "|".join(sorted(dates.ORDINALS, key=len, reverse=True))
+_EVERY_HOURS = re.compile(r"\b(?:every|each)\s+(?:(?P<n>\d{1,3}|[a-z]+)\s+)?hours?\b", re.IGNORECASE)
+_EVERY_WEEKDAYS = re.compile(rf"\b(?:every|each)\s+(?:{_WEEKDAY})(?:\s+and\s+{_WEEKDAY})*\b", re.IGNORECASE)
+_EVERY_WEEKDAY = re.compile(r"\b(?:every|each)\s+weekdays?\b", re.IGNORECASE)
+_EVERY_DAY = re.compile(r"\b(?:every|each)\s+(?:day|morning|afternoon|evening|night)\b|\bdaily\b", re.IGNORECASE)
+_EVERY_MONTH = re.compile(r"\b(?:of\s+)?(?:every|each)\s+month\b|\bmonthly\b", re.IGNORECASE)
+_EVERY_YEAR = re.compile(r"\b(?:every|each)\s+year\b", re.IGNORECASE)
+_MONTH_DAY = re.compile(rf"\b(?:the\s+)?(\d{{1,2}}(?:st|nd|rd|th)?|{_ORD_WORDS})\b", re.IGNORECASE)
+_YEAR_DATE = re.compile(rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({_MONTH})|({_MONTH})\s+(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th)?)", re.IGNORECASE)
 _ALARM_LIST = re.compile(r"(?:what|which) alarms? (?:do i have|are set|have i set)|(?:do i have|is there) an alarm(?: set)?|is (?:my|the) alarm (?:set|on)|when is my alarm", re.IGNORECASE)
 _TIME_BEGINS = re.compile(
     rf"(?:at|by|in|on|around|today|tomorrow|tonight|this|next|the day after|later|noon|midnight|half past|quarter (?:past|to)|{_WEEKDAY})\b|\d{{1,2}}(?::\d\d)? ?(?:[ap]\.?m)\b", re.IGNORECASE
@@ -157,7 +167,94 @@ _TIME_BEGINS = re.compile(
 _HALF_SAID = re.compile(r"\b(?:[ap]\.?m|noon|midday|midnight|morning|afternoon|evening|night|tonight|minutes?|hours?|seconds?|1[3-9]|2[0-3])\b", re.IGNORECASE)
 
 
-_AGAIN = re.compile(rf"\s*\b(?:every|each) (?:day|morning|afternoon|evening|night|week|month|year|hour|{_WEEKDAY})\b(?: (?:at|in|on) (?:(?!to\b|about\b)\S+ ?){{1,4}})?|\s*\bdaily\b(?: at \S+)?", re.IGNORECASE)
+def _days_in_month(year: int, month: int) -> int:
+    return calendar.monthrange(year, month)[1]
+
+
+def parse_repeat(when: str) -> tuple[str, str, tuple[int, int]]:
+    """(rule, what is left, where the rule was) from a when-phrase (#251).
+
+    "every Monday", "every Tuesday and Thursday at 6 pm", "every day at 8", "daily", "every two hours",
+    "on the first of every month", "every month on the 15th", "every year on December 25". The rule is a
+    small string the store keeps: "day", "weekday", "monday,tuesday", "hours:2", "month:1", "year:12-25".
+    """
+    s = " ".join(when.split())
+
+    def cut(found: re.Match) -> tuple[str, tuple[int, int]]:
+        return " ".join((s[: found.start()] + " " + s[found.end():]).split()), (found.start(), found.end())
+
+    if (found := _EVERY_HOURS.search(s)) is not None:
+        raw = found["n"]
+        hours = int(raw) if raw and raw.isdigit() else (_TENS.get(raw) or _WORDS.get(raw, 1))
+        rest, span = cut(found)
+        return f"hours:{max(1, hours)}", rest, span
+    if (found := _EVERY_WEEKDAY.search(s)) is not None:
+        rest, span = cut(found)
+        return "weekday", rest, span
+    if (found := _EVERY_WEEKDAYS.search(s)) is not None:
+        days = [name[0].lower() for name in re.finditer(_WEEKDAY, found[0], re.IGNORECASE)]
+        rest, span = cut(found)
+        return ",".join(dict.fromkeys(days)), rest, span
+    if (found := _EVERY_DAY.search(s)) is not None:
+        rest, span = cut(found)
+        return "day", rest, span
+    if (found := _EVERY_MONTH.search(s)) is not None:
+        rest, span = cut(found)
+        day = 1
+        if (named := _MONTH_DAY.search(rest)) is not None:
+            raw = named[1].lower()
+            digits = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)?", raw)
+            day = int(digits[1]) if digits else dates.ORDINALS.get(raw, 1)
+        return f"month:{min(max(1, day), 31)}", rest, span
+    if (found := _EVERY_YEAR.search(s)) is not None:
+        rest, span = cut(found)
+        stamp = "01-01"
+        if (named := _YEAR_DATE.search(rest)) is not None:
+            day, month = int(named[1] or named[4]), dates.MONTHS[(named[2] or named[3]).lower()]
+            if 1 <= month <= 12 and 1 <= day <= 31:
+                stamp = f"{month:02d}-{day:02d}"
+        return f"year:{stamp}", rest, span
+    return "", when, (0, 0)
+
+
+def next_after(item: Reminder, now: datetime) -> datetime:
+    """The next moment a repeating reminder rings after now (#251): the missed ones collapse into one.
+
+    The time of day stays the one the reminder was set for; a day of the month that the next month does
+    not have falls to its last day.
+    """
+    rule = item.repeat
+    hour, minute = item.due.hour, item.due.minute
+    if rule.startswith("hours:"):
+        step = timedelta(hours=max(1, int(rule[6:])))
+        at = item.due
+        while at <= now:
+            at += step
+        return at
+    if rule.startswith("month:"):
+        day = int(rule[6:])
+        year, month = item.due.year, item.due.month
+        while True:
+            target = datetime(year, month, min(day, _days_in_month(year, month)), hour, minute)
+            if target > now:
+                return target
+            month, year = (month % 12) + 1, year + (month == 12)
+    if rule.startswith("year:"):
+        month, day = (int(part) for part in rule[5:].split("-"))
+        year = item.due.year
+        while True:
+            target = datetime(year, month, min(day, _days_in_month(year, month)), hour, minute)
+            if target > now:
+                return target
+            year += 1
+    day = item.due.date()
+    while True:
+        day += timedelta(days=1)
+        if not (rule == "day" or (rule == "weekday" and day.weekday() < 5) or day.strftime("%A").lower() in rule.split(",")):
+            continue
+        target = datetime(day.year, day.month, day.day, hour, minute)
+        if target > now:
+            return target
 
 
 def answers_alarm(text: str) -> bool:
@@ -186,12 +283,13 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
     """The tool and its arguments when somebody asks for a reminder or an alarm at a time she understands."""
     if (alarm := _ALARM.fullmatch(text)) is not None:
         when = alarm["when"]
-        if parse_when(when, now) is None:
+        rule, phrase, _span = parse_repeat(when)
+        if parse_when(phrase, now) is None:
             return None
         # People get up in the morning, and "tomorrow at six" is about getting up too.
         if (alarm["up"] or _DAY.search(when.lower())) and not _HALF_SAID.search(when):
-            morning = f"{when} in the morning"
-            when = morning if parse_when(morning, now) is not None else when
+            morning = f"{phrase} in the morning"
+            when = when.replace(phrase, morning) if parse_when(morning, now) is not None else when
         return "set_reminder", {"when": when, "text": ALARM}
     if _ALARM_OFF.fullmatch(text) is not None:
         return "cancel_reminder", {"name": ALARM}
@@ -202,12 +300,21 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
     words = asked[1].split()
     if words[0].lower() == "for":
         words = words[1:]
-    again = _AGAIN.search(asked[1])  # a reminder rings once: the tool says so, and does not promise "every day"
-    found = (again[0], _AGAIN.sub("", asked[1])) if again is not None else _time_first(words, now) or _time_last(words, now)
-    if found is None:
-        return None
-    what = re.sub(r"^(?:to|that|about)\s+", "", found[1].strip(), flags=re.IGNORECASE)
-    return ("set_reminder", {"when": found[0].strip(), "text": what}) if what else None
+    rule, phrase, span = parse_repeat(asked[1])
+    if rule:
+        # The rule stays in the when so the tool can keep the series; the text is what is left.
+        found = _time_first(phrase.split(), now) or _time_last(phrase.split(), now)
+        if found is None:
+            when, what = asked[1][span[0]:span[1]].strip(), phrase
+        else:
+            when, what = f"{asked[1][span[0]:span[1]]} {found[0]}".strip(), found[1]
+    else:
+        found = _time_first(words, now) or _time_last(words, now)
+        if found is None:
+            return None
+        when, what = found
+    what = re.sub(r"^(?:of|to|that|about)\s+", "", what.strip(), flags=re.IGNORECASE)
+    return ("set_reminder", {"when": re.sub(r"^of\s+", "", when.strip(), flags=re.IGNORECASE), "text": what}) if what else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +326,7 @@ class Reminder:
     text: str
     kind: str = "reminder"
     label: str = ""  # what a timer was called: "pasta"
+    repeat: str = ""  # the rule it rings by: "day", "monday,tuesday", "hours:2", "month:1", "year:12-25" (#251)
 
 
 def new_id(prefix: str) -> str:
@@ -312,6 +420,7 @@ class ReminderStore:
                     text=str(entry["text"]),
                     kind=str(entry.get("kind", "reminder")),
                     label=str(entry.get("label", "")),
+                    repeat=str(entry.get("repeat", "")),
                 )
             except (AttributeError, KeyError, TypeError, ValueError):
                 self._unknown.append(entry)
@@ -328,6 +437,7 @@ class ReminderStore:
                 "kind": r.kind,
             }
             | ({"label": r.label} if r.label else {})
+            | ({"repeat": r.repeat} if r.repeat else {})
             for r in self._items.values()
         ]
         temp_path = self.path.with_name(self.path.name + ".tmp")
@@ -379,10 +489,15 @@ class ReminderStore:
             return self._items.pop(reminder_id, None) is not None
 
     def due(self, now: datetime) -> list[Reminder]:
-        """Reminders whose time has come; they are removed from the store."""
+        """Reminders whose time has come; a repeating one takes its next moment in the same step (#251)."""
 
         def ready() -> list[Reminder]:
             return sorted((r for r in self._items.values() if r.due <= now), key=lambda r: r.due)
+
+        def advance(item: Reminder) -> None:
+            del self._items[item.id]
+            if item.repeat:
+                self._items[new_id("r")] = replace(item, id=new_id("r"), due=next_after(item, now))
 
         with self._lock:
             self._refresh()
@@ -392,14 +507,16 @@ class ReminderStore:
         try:
             with self._change():
                 waiting = ready()
-                for r in waiting:
-                    del self._items[r.id]
+                for item in waiting:
+                    advance(item)
         except OSError:
             # Still say them, once: a full disk must not silence a reminder or repeat it every second.
             with self._lock:
                 self._delivered.update(waiting)
-                for r in waiting:
-                    self._items.pop(r.id, None)
+                for item in waiting:
+                    self._items.pop(item.id, None)
+                    if item.repeat:
+                        self._items[new_id("r")] = replace(item, id=new_id("r"), due=next_after(item, now))
         return waiting
 
     def upcoming(self) -> list[Reminder]:
