@@ -1047,8 +1047,9 @@ _LIST_ADDED = _LazyPattern(
     re.IGNORECASE,
 )
 # "Order a taxi" was a grocery order, and "book me a cab" a table in a restaurant (#243).
+# "Get me a ride home" (#254): "ride" is the generic vehicle, like "cab" and "taxi".
 _A_RIDE = _LazyPattern(
-    r"(?:(?:order|get|call|book|find|hail)|i (?:need|want)|i'd like) (?:me |us )?(?:a |an |the )?(?:taxi|cab|uber|lyft)(?! (?:company|driver|number|app|support)\b)(?: .*)?",
+    r"(?:(?:order|get|call|book|find|hail)|i (?:need|want)|i'd like) (?:me |us )?(?:a |an |the )?(?:taxi|cab|uber|lyft|ride)(?! (?:company|driver|number|app|support)\b)(?: .*)?",
     re.IGNORECASE,
 )
 # Ordering/delivering groceries is its own intent, not the shopping list: it must not

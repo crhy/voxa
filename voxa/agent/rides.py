@@ -44,10 +44,19 @@ _WEEKDAYS = {
 }
 
 # A ride request must name one of these; anything else is another intent.
+# "ride" (#254) is the generic vehicle: "get me a ride home" asks for a ride without
+# naming a provider, so it defaults to taxi.
 _PROVIDER = (
     (re.compile(r"\blyft\b", re.IGNORECASE), "Lyft"),
     (re.compile(r"\buber(?:\s+x)?\b|\bubers\b", re.IGNORECASE), "Uber"),
-    (re.compile(r"\btaxi(?:es)?\b|\bcabs?\b|\bcabbies?\b", re.IGNORECASE), "taxi"),
+    (re.compile(r"\btaxi(?:es)?\b|\bcabs?\b|\bcabbies?\b|\bride\b", re.IGNORECASE), "taxi"),
+)
+
+# A request starts with one of these verbs (#254): "get me a ride home" is a request,
+# "the ride home was long" is narrative. Only the former gets a bare destination.
+_REQUEST_VERB = re.compile(
+    r"^(?:(?:order|get|call|book|find|hail)|i (?:need|want)|i'd like|can you|could you|please)\b",
+    re.IGNORECASE,
 )
 
 # Pick-up phrasings that mean the stored home location.
@@ -138,6 +147,23 @@ def parse_ride_request(text: str, today: date, home: str) -> RideRequest | None:
     m = re.search(r"\bto\s+(.+)$", s, re.IGNORECASE)
     if m:
         dest = m.group(1).strip()
+    # "home" as destination resolves to the stored home address (#254).
+    if dest and dest.lower() in _HOME_WORDS:
+        dest = home
+    # Bare destination: "get me a ride home" has no "to", the place follows the
+    # vehicle word directly. Only when the text is a request (starts with a verb),
+    # so narrative talk like "the ride home was long" does not trigger.
+    if not dest and _REQUEST_VERB.match(s):
+        m = re.search(
+            r"\b(?:ride|taxi|cab|uber|lyft)\b\s*(?:from\s+(.+?))?\s*(.+)$", s, re.IGNORECASE
+        )
+        if m:
+            from_part = (m.group(1) or "").strip()
+            to_part = (m.group(2) or "").strip()
+            if from_part:
+                pickup = home if from_part.lower() in _HOME_WORDS else from_part
+            if to_part:
+                dest = home if to_part.lower() in _HOME_WORDS else to_part
     if not dest:
         return None
     dest = re.sub(r"^(?:a|an|the)\s+", "", dest).strip()
