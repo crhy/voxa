@@ -83,11 +83,12 @@ def local_weather(args: dict[str, str]) -> ToolResult:
             raise ValueError("unexpected forecast answer")
     except Exception:  # noqa: BLE001 - no forecast service: the page still opens
         spoken = ""
-    if spoken:
-        # The forecast answers on the exchange card; nothing to open.
-        return ToolResult.success(spoken)
+    # #130: the forecast is spoken either way, and the weather page opens too.
     url = "https://www.google.com/search?q=" + urllib.parse.quote(f"weather {place}")
-    if not _open(url):
+    opened = _open(url)
+    if spoken:
+        return ToolResult.success(spoken, detail=url)
+    if not opened:
         return ToolResult.failure("I couldn't open the browser.", detail=url)
     return ToolResult.success(f"Here is the weather for {city}.", detail=url)
 
