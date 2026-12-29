@@ -151,6 +151,20 @@ _ALARM = re.compile(
 )
 _ALARM_OFF = re.compile(r"(?:cancel|delete|remove|stop|turn off|switch off) (?:my |the |that )?alarm", re.IGNORECASE)
 _ALARM_LIST = re.compile(r"(?:what|which) alarms? (?:do i have|are set|have i set)|(?:do i have|is there) an alarm(?: set)?|is (?:my|the) alarm (?:set|on)|when is my alarm", re.IGNORECASE)
+# "Move my alarm to eight", "Change my 7am alarm to 8", "Move my reminder to call mum to tomorrow at ten" (#253).
+_ALARM_MOVE = re.compile(
+    r"(?:move|change|reschedule|shift) (?:my |the )?(?:(?P<name>[a-z][a-z' -]*)|\d{1,2}(?::\d{2})?(?: ?[ap]m)? )?(?:alarm|reminder)(?: clock)?"
+    r"(?: (?:back|up|forward))?(?: to (?P<text>.+?))? (?:to|for|at) (?P<when>.+)",
+    re.IGNORECASE,
+)
+# "Don't wake me up tomorrow", "Skip tomorrow's alarm", "Skip my pills reminder tomorrow", "No alarm tomorrow" (#253).
+_ALARM_SKIP = re.compile(
+    r"(?:(?:don't|do not|won't|will not) (?:wake|remind) me(?: up)? (?:on )?(?P<day>.+)"
+    r"|(?:skip|miss|leave out|forget) (?:my |the )?(?:(?P<day1>.+?)'s )?(?:(?P<name>.+?) )?(?:alarm|reminder)(?: (?:on )?(?P<day2>.+))?"
+    r"|(?:i |we )?don't want (?:an? |my |the )?(?:alarm|reminder)(?: on)? (?P<day3>.+)"
+    r"|no (?:my |the )?(?:alarm|reminder)(?: on)? (?P<day4>.+))",
+    re.IGNORECASE,
+)
 _TIME_BEGINS = re.compile(
     rf"(?:at|by|in|on|around|today|tomorrow|tonight|this|next|the day after|later|noon|midnight|half past|quarter (?:past|to)|{_WEEKDAY})\b|\d{{1,2}}(?::\d\d)? ?(?:[ap]\.?m)\b", re.IGNORECASE
 )
@@ -197,6 +211,13 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
         return "cancel_reminder", {"name": ALARM}
     if _ALARM_LIST.fullmatch(text) is not None:
         return "list_reminders", {}
+    if (moved := _ALARM_MOVE.fullmatch(text)) is not None:
+        when = re.sub(r"\s+(?:instead|now|then)$", "", moved["when"], flags=re.IGNORECASE).strip()
+        if parse_when(when, now) is not None:
+            return "move_reminder", {"when": when, "name": (moved["name"] or "").strip()}
+    if (skipped := _ALARM_SKIP.fullmatch(text)) is not None:
+        day = next((skipped[group] for group in ("day", "day1", "day2", "day3", "day4") if skipped[group]), "")
+        return "skip_reminder", {"day": day, "name": (skipped["name"] or "").strip()}
     if (asked := _ASK.fullmatch(text)) is None:
         return None
     words = asked[1].split()

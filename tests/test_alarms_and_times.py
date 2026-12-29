@@ -60,6 +60,55 @@ def test_an_alarm_can_be_cancelled_and_asked_about() -> None:
     assert route("What alarms do I have?").tool == "list_reminders"
 
 
+@pytest.mark.parametrize(("said", "when", "name"), [
+    ("Move my alarm to 8", "8", ""),
+    ("Change my alarm to eight", "eight", ""),
+    ("Move my alarm to seven thirty", "seven thirty", ""),
+    ("Change my alarm to 7:30 tomorrow", "7:30 tomorrow", ""),
+    ("Move my dentist reminder to 9", "9", "dentist"),
+    ("Move my reminder to call mum to tomorrow at ten", "tomorrow at ten", ""),
+    ("Change my 7am alarm to 8", "8", ""),
+    ("Reschedule my alarm for noon", "noon", ""),
+    ("Shift my alarm to six forty five", "six forty five", ""),
+    ("Move my alarm back to seven", "seven", ""),
+    ("Move my alarm to eight instead", "eight", ""),
+    ("Can you move my alarm to 8", "8", ""),
+])
+def test_an_alarm_can_be_moved(said, when, name) -> None:
+    call = route_spoken(said)[0]
+    assert call is not None and (call.tool, call.args) == ("move_reminder", {"when": when, "name": name})
+
+
+@pytest.mark.parametrize(("said", "day", "name"), [
+    ("Don't wake me up tomorrow", "tomorrow", ""),
+    ("Skip tomorrow's alarm", "tomorrow", ""),
+    ("Skip my alarm tomorrow", "tomorrow", ""),
+    ("Don't wake me tomorrow", "tomorrow", ""),
+    ("Don't remind me friday", "friday", ""),
+    ("Skip the alarm on friday", "friday", ""),
+    ("Skip my pills reminder tomorrow", "tomorrow", "pills"),
+    ("Miss tomorrow's alarm", "tomorrow", ""),
+    ("Leave out tomorrow's reminder", "tomorrow", ""),
+    ("No alarm tomorrow", "tomorrow", ""),
+    ("I don't want an alarm tomorrow", "tomorrow", ""),
+    ("Don't wake me up on monday", "monday", ""),
+])
+def test_an_alarm_can_be_skipped(said, day, name) -> None:
+    call = route_spoken(said)[0]
+    assert call is not None and (call.tool, call.args) == ("skip_reminder", {"day": day, "name": name})
+
+
+@pytest.mark.parametrize("said", [
+    "Wake me up at seven", "Cancel my alarm", "Set my alarm for seven", "What time is my alarm",
+    "Move the table to the window", "Change my reminder to call mum", "Skip the meeting tomorrow",
+    "Remind me to call mum at five", "Move my pasta timer to 10 minutes", "Change my alarm text to buy milk",
+    "Move the file from downloads to documents", "Skip this song",
+])
+def test_what_does_not_move_or_skip(said) -> None:
+    call = route_spoken(said)[0]
+    assert call is None or call.tool not in ("move_reminder", "skip_reminder")
+
+
 @pytest.mark.parametrize("said", ["Wake me up before you go", "You remind me of summer", "Remind me why I do this", "Remind me to read chapter 7"])
 def test_no_time_no_reminder(said) -> None:
     assert route_spoken(said)[0] is None
@@ -90,3 +139,48 @@ def test_she_says_which_day(store, when, text, speech) -> None:
     result = tool._set_reminder_handler({"when": when, "text": text})
     assert result.ok and result.speech == speech
     assert [item.text for item in ReminderStore(store).upcoming()] == [text]
+
+
+def test_moving_an_alarm_keeps_one_alarm_in_the_morning(store) -> None:
+    tool._set_reminder_handler({"when": "at seven tomorrow", "text": "wake up"})
+    result = tool._move_reminder_handler({"when": "eight", "name": ""})
+    assert result.ok and result.speech == "Your alarm is now tomorrow at 8:00 AM."
+    items = ReminderStore(store).upcoming()
+    assert len(items) == 1
+    assert (items[0].due, items[0].text, items[0].kind) == (datetime(2026, 12, 24, 8, 0), "wake up", "alarm")
+
+
+def test_a_reminder_by_name_moves_and_the_rest_stays(store) -> None:
+    tool._set_reminder_handler({"when": "at five", "text": "call my mum"})
+    tool._set_reminder_handler({"when": "friday at ten", "text": "the meeting"})
+    result = tool._move_reminder_handler({"when": "at six", "name": "mum"})
+    assert result.ok and result.speech == "Your reminder to call your mum is now at 6:00 PM."
+    assert [(item.text, item.due) for item in ReminderStore(store).upcoming()] == [
+        ("call my mum", datetime(2026, 12, 23, 18, 0)), ("the meeting", datetime(2026, 12, 25, 10, 0))
+    ]
+
+
+def test_without_an_alarm_she_says_so(store) -> None:
+    result = tool._move_reminder_handler({"when": "eight", "name": ""})
+    assert not result.ok and result.speech == "You have no reminders."
+
+
+def test_with_several_she_asks_which_one(store) -> None:
+    tool._set_reminder_handler({"when": "at seven tomorrow", "text": "wake up"})
+    tool._set_reminder_handler({"when": "friday at ten", "text": "the meeting"})
+    result = tool._move_reminder_handler({"when": "eight", "name": ""})
+    assert not result.ok and result.speech.startswith("Which reminder? You have wake up at 7:00 AM and the meeting at 10:00 AM.")
+
+
+def test_skipping_tomorrow_leaves_the_rest(store) -> None:
+    tool._set_reminder_handler({"when": "at seven tomorrow", "text": "wake up"})
+    tool._set_reminder_handler({"when": "friday at ten", "text": "the meeting"})
+    result = tool._skip_reminder_handler({"day": "tomorrow", "name": ""})
+    assert result.ok and result.speech == "Okay, your alarm for tomorrow is off."
+    assert [item.text for item in ReminderStore(store).upcoming()] == ["the meeting"]
+
+
+def test_skipping_a_day_with_nothing_on_it(store) -> None:
+    tool._set_reminder_handler({"when": "friday at ten", "text": "the meeting"})
+    result = tool._skip_reminder_handler({"day": "tomorrow", "name": ""})
+    assert not result.ok and result.speech == "You have nothing set for tomorrow."
