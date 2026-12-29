@@ -21,6 +21,7 @@ from voxa.agent.tools.databackup import databackup_tools
 from voxa.agent.tools.datemath import datemath_tools
 from voxa.agent.tools.dates import date_tools
 from voxa.agent.tools.deals import deal_tools
+from voxa.agent.tools.delay import explain_delay_tools
 from voxa.agent.tools.desktoptheme import desktoptheme_tools
 from voxa.agent.tools.devstatus import devstatus_tools
 from voxa.agent.tools.events import event_tools
@@ -146,6 +147,7 @@ def default_registry() -> ToolRegistry:
         *statement_tools(),
         *datemath_tools(),
         *date_tools(),
+        *explain_delay_tools(),
         *screenshot_tools(),
         *camera_tools(),
         *radio_tools(),

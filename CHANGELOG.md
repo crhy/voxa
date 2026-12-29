@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Why did that take so long?" explains her last answer from the measured stages: how long you waited for the first audible word and how long the reply took to finish, said separately, with the longest part named and any measured pause said as a pause. A follow-up still refers to the original answer, and without data she says so (#196).
 - An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
 - A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).

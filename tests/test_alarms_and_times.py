@@ -6,8 +6,10 @@ from datetime import datetime
 
 import pytest
 
+from voxa.agent.actionlog import ActionLog, ActionRecord
 from voxa.agent.intents import route, route_spoken
 from voxa.agent.reminders import ReminderStore, parse_when
+from voxa.agent.tools import delay as delay_tool
 from voxa.agent.tools import reminders as tool
 
 NOW = datetime(2026, 12, 23, 14, 0)  # a Wednesday
@@ -90,3 +92,83 @@ def test_she_says_which_day(store, when, text, speech) -> None:
     result = tool._set_reminder_handler({"when": when, "text": text})
     assert result.ok and result.speech == speech
     assert [item.text for item in ReminderStore(store).upcoming()] == [text]
+
+
+# ---------------------------------------------------------------- why did that take so long (#196)
+
+#: The issue's synthetic turn: model generation runs 0-4 s, speech preparation 2-3 s,
+#: playback begins at 3 s. The user waited three seconds to hear audio; the reply ended
+#: at four. Adjacent spans add up to the turn (200+800+1000+1000+0 = 3000); the naive
+#: sum of overlapping stage durations (4+1) would be five.
+STAGE_TIMINGS = {
+    "vad_endpoint_ms": 200,
+    "endpoint_stt_ms": 800,
+    "stt_route_ms": 1000,
+    "route_first_pcm_ms": 1000,
+    "first_pcm_sink_ms": 0,
+    "vad_first_pcm_ms": 3000,
+    "vad_sink_ms": 3000,
+    "vad_reply_end_ms": 4000,
+}
+
+
+@pytest.fixture
+def action_log(tmp_path, monkeypatch):
+    path = tmp_path / "actions.jsonl"
+    monkeypatch.setattr(delay_tool, "ActionLog", lambda: ActionLog(path))
+    return ActionLog(path)
+
+
+def _stage_record(heard: str, timings: dict, gaps: list[float] | None = None, detail: str = "t1") -> ActionRecord:
+    return ActionRecord(
+        time="2026-12-29T10:00:00", heard=heard, route="stage", detail=detail, timings=timings, gaps=gaps,
+        meta={"hardware": "cpu", "whisper": "base-en", "voice_proc": "up"},
+    )
+
+
+def test_the_delay_of_one_turn_is_explained(action_log) -> None:
+    action_log.append(_stage_record("what's the weather", STAGE_TIMINGS))
+    result = delay_tool.explain_delay({})
+    assert result.ok
+    assert "3.0 seconds" in result.speech  # time to the first audible output
+    assert "4.0 seconds" in result.speech  # time to the end, recorded separately
+    assert "5.0 seconds" not in result.speech  # overlapping stages are not summed into the wait
+
+
+def test_overlapping_stages_add_up(action_log) -> None:
+    """The adjacent spans of the record sum to the whole turn, so the longest part is real."""
+    action_log.append(_stage_record("what's the weather", STAGE_TIMINGS))
+    result = delay_tool.explain_delay({})
+    assert sum(STAGE_TIMINGS[name] for name in ("vad_endpoint_ms", "endpoint_stt_ms", "stt_route_ms", "route_first_pcm_ms", "first_pcm_sink_ms")) == STAGE_TIMINGS["vad_sink_ms"] == 3000
+    assert "finding the answer" in result.speech and "1.0 seconds" in result.speech
+
+
+def test_a_followup_still_refers_to_the_original_turn(action_log) -> None:
+    """The explanation turn itself is a delay question: a follow-up must not explain it."""
+    action_log.append(_stage_record("what's the weather", STAGE_TIMINGS, detail="t1"))
+    action_log.append(_stage_record("why did that take so long", {"vad_sink_ms": 500, "vad_reply_end_ms": 1500}, detail="t2"))
+    result = delay_tool.explain_delay({})
+    assert "3.0 seconds" in result.speech
+    assert "0.5 seconds" not in result.speech
+
+
+def test_an_interrupted_reply_has_no_end(action_log) -> None:
+    timings = dict(STAGE_TIMINGS)
+    del timings["vad_reply_end_ms"]
+    action_log.append(_stage_record("what's the weather", timings))
+    result = delay_tool.explain_delay({})
+    assert "3.0 seconds" in result.speech
+    assert "interrupted" in result.speech
+    assert "4.0 seconds" not in result.speech
+
+
+def test_a_measured_pause_is_said_as_a_pause(action_log) -> None:
+    """An intentional listening pause inside the reply is reported as measured, nothing else is attributed."""
+    action_log.append(_stage_record("what's the weather", STAGE_TIMINGS, gaps=[1.25]))
+    result = delay_tool.explain_delay({})
+    assert "pause" in result.speech and "1.2 seconds" in result.speech
+
+
+def test_without_data_she_says_so(action_log) -> None:
+    result = delay_tool.explain_delay({})
+    assert result.ok and "no measured" in result.speech
