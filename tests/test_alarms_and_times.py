@@ -1,4 +1,4 @@
-"""Alarms, and reminders at the times people really say (#239)."""
+"""Alarms, and reminders at the times people really say (#239, #252)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import datetime
 import pytest
 
 from voxa.agent.intents import route, route_spoken
-from voxa.agent.reminders import ReminderStore, parse_when
+from voxa.agent.reminders import ReminderFlow, ReminderStore, parse_when
 from voxa.agent.tools import reminders as tool
 
 NOW = datetime(2026, 12, 23, 14, 0)  # a Wednesday
@@ -60,9 +60,65 @@ def test_an_alarm_can_be_cancelled_and_asked_about() -> None:
     assert route("What alarms do I have?").tool == "list_reminders"
 
 
-@pytest.mark.parametrize("said", ["Wake me up before you go", "You remind me of summer", "Remind me why I do this", "Remind me to read chapter 7"])
-def test_no_time_no_reminder(said) -> None:
+@pytest.mark.parametrize("said", ["You remind me of summer", "She reminds me of her mother", "That reminds me of a story"])
+def test_not_a_reminder_request(said) -> None:
     assert route_spoken(said)[0] is None
+
+
+@pytest.mark.parametrize(("said", "text"), [
+    ("Remind me to call mum", "call mum"),
+    ("Wake me up", "wake up"),
+    ("Set an alarm", "wake up"),
+    ("Remind me", ""),
+    ("Set a reminder", ""),
+    ("Remind me to take the pills", "take the pills"),
+    ("Don't let me forget the milk", "the milk"),
+    ("Remind me to call the dentist", "call the dentist"),
+    ("Set a reminder to buy bread", "buy bread"),
+    ("Wake me", "wake up"),
+    ("Remind me to read chapter 7", "read chapter 7"),
+    ("Wake me up before you go", "wake up"),
+    ("Remind me why I do this", "why I do this"),
+])
+def test_no_time_asks_when(said, text) -> None:
+    call = route(said)
+    assert call is not None and call.tool == "ask_when" and call.args == {"text": text}
+
+
+@pytest.mark.parametrize(("said", "tool_name"), [
+    ("Remind me to call mum at five", "set_reminder"),
+    ("Wake me up at seven", "set_reminder"),
+    ("Set an alarm for seven thirty", "set_reminder"),
+    ("Remind me tomorrow to call mum", "set_reminder"),
+    ("Wake me up in twenty minutes", "set_reminder"),
+    ("Remind me tonight to call mum", "set_reminder"),
+    ("What alarms do I have?", "list_reminders"),
+    ("Cancel my alarm", "cancel_reminder"),
+    ("Remind me to call mum at 5 pm tomorrow", "set_reminder"),
+    ("Set an alarm for 6 in the morning", "set_reminder"),
+])
+def test_with_a_time_no_question(said, tool_name) -> None:
+    call = route(said)
+    assert call is not None and call.tool == tool_name
+
+
+def test_flow_gives_a_time_and_sets_the_reminder() -> None:
+    flow = ReminderFlow("call mum")
+    assert flow.active
+    speech, action = flow.feed("at five")
+    assert action == "set" and not flow.active
+
+
+def test_flow_cancels() -> None:
+    flow = ReminderFlow("call mum")
+    speech, action = flow.feed("never mind")
+    assert action == "cancel" and not flow.active
+
+
+def test_flow_non_time_ends_it() -> None:
+    flow = ReminderFlow("call mum")
+    speech, action = flow.feed("open firefox")
+    assert action is None and not flow.active
 
 
 @pytest.fixture

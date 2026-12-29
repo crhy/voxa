@@ -51,5 +51,5 @@ def test_list_then_cancel() -> None:
 
 def test_reminders_tools_registered() -> None:
     names = {t.name for t in reminders_tools()}
-    assert names == {"set_timer", "set_reminder", "list_reminders", "cancel_reminders", "cancel_reminder",
+    assert names == {"set_timer", "set_reminder", "ask_when", "list_reminders", "cancel_reminders", "cancel_reminder",
                      "cancel_timer", "timer_left", "timer_add", "snooze", "focus_start", "focus_status", "focus_stop"}
