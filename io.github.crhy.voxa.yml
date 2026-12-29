@@ -273,6 +273,10 @@ modules:
       # set_icon_name both use io.github.crhy.voxa (a "voxa.png" copy was never exported,
       # which left the launcher icon blank in menus and the app grid).
       - install -Dm644 icons/hicolor/16x16/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/16x16/apps/io.github.crhy.voxa.png
+      # Issue #23 (task vc23): 16-32 px are the two-tone menu drawing rendered by
+      # tools/render_menu_icons.py from icons/io.github.crhy.voxa-menu.svg; MATE's
+      # brisk menu asks hicolor for these sizes and never looks in the symbolic folder.
+      - install -Dm644 icons/hicolor/22x22/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/22x22/apps/io.github.crhy.voxa.png
       - install -Dm644 icons/hicolor/24x24/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/24x24/apps/io.github.crhy.voxa.png
       - install -Dm644 icons/hicolor/32x32/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/32x32/apps/io.github.crhy.voxa.png
       - install -Dm644 icons/hicolor/48x48/apps/io.github.crhy.voxa.png /app/share/icons/hicolor/48x48/apps/io.github.crhy.voxa.png
