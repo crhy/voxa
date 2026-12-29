@@ -429,21 +429,21 @@ def restore_all(args: dict[str, str]) -> ToolResult:
 
 
 def vlc_geometry(monitor: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
-    """Centre a compact 16:9 VLC window within one monitor.
+    """Centre a compact 4:3 VLC window within one monitor.
 
     ``monitor`` is (x, y, width, height), including a monitor's offset in a
-    multi-monitor desktop. The normal 640x360 video size matches Voxa's compact
-    media-player size. Small monitors retain a 20 px margin and the aspect ratio.
+    multi-monitor desktop. The normal 640x480 size is what #130 asks for.
+    Small monitors retain a 20 px margin and the aspect ratio.
     """
     mx, my, sw, sh = monitor
     w = min(640, max(1, sw - 40)) if sw > 0 else 640
-    h = round(w * 9 / 16)
+    h = round(w * 3 / 4)
     if sh > 0 and h > sh - 40:
         h = max(1, sh - 40)
-        w = round(h * 16 / 9)
+        w = round(h * 4 / 3)
     if sw > 0 and w > sw - 40:
         w = max(1, sw - 40)
-        h = round(w * 9 / 16)
+        h = round(w * 3 / 4)
     x = mx + max(0, (sw - w) // 2) if sw > 0 else mx
     y = my + max(0, (sh - h) // 2) if sh > 0 else my
     return (x, y, w, h)
