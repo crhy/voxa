@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The first-boot welcome checks the microphone: you are asked to say something normally, a live meter shows your voice, Voxa sets the level and says in one short sentence whether it was good; "Skip" goes straight on, and without a microphone she says so in one plain sentence and carries on (#76).
+
 - An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).
 - A full graphics card when her speech model loads no longer crashes Voxa: the failed card is released at once and she falls back to the processor (vx34).
