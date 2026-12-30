@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import threading
+import time
 from pathlib import Path
 
 import gi
@@ -20,12 +22,13 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib  # noqa: E402
 
-from . import smallbrain, speechfit, welcome  # noqa: E402
+from . import miclevel, smallbrain, speechfit, welcome  # noqa: E402
 from .agent import host  # noqa: E402
 from .agent.tools import transcribe_file  # noqa: E402
 from .installer import ollama_installed  # noqa: E402
 from .modelwait import wait_for_models  # noqa: E402
 from .ollama import OllamaClient, OllamaError, set_hearing_on_gpu  # noqa: E402
+from .onset import level_dbfs  # noqa: E402
 from .transcription import _hearing_card_free_vram_gb  # noqa: E402
 from .ui.avatars import get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
@@ -182,7 +185,7 @@ class HearingMixin:
 
         threading.Thread(target=worker, name="welcome-probe", daemon=True).start()
 
-    def _show_welcome(self, step: str, generation: int | None = None) -> bool:
+    def _show_welcome(self, step: str, generation: int | None = None, skip_mic: bool = False) -> bool:
         if self._closing:
             return False
         if generation is not None and not self._welcome_generation.is_current(generation):
@@ -201,6 +204,13 @@ class HearingMixin:
                 note = speechfit.spoken_note(old_model, new_model)
         except Exception as exc:
             logging.warning("speechfit welcome fit failed: %s", exc)
+        if step == "ready" and not skip_mic:
+            if self._has_welcome_microphone():
+                # The welcome's microphone check (issue #76): a live meter while the
+                # user talks normally, then the level is set and the verdict said once.
+                self._start_mic_welcome(name, generation)
+                return False
+            note = (note + " " if note else "") + welcome.NO_MIC_NOTE
         WelcomeDialog(name, step, self._on_welcome_primary, self._on_welcome_tutorial).present(self)
         if note:
             self._toast(note)
@@ -213,6 +223,96 @@ class HearingMixin:
             on_error=lambda error: None,
         )
         return False
+
+    def _has_welcome_microphone(self) -> bool:
+        """Whether there is a microphone to check - the same test the record button uses."""
+        return bool(getattr(self, "devices", []))
+
+    def _start_mic_welcome(self, name: str, generation: int | None) -> None:
+        """Show the mic-step dialog and measure five seconds of normal speech on the
+        selected microphone; the meter is fed by the capture's own level tap."""
+        mic_id = self.settings.microphone_id or (self.devices[0].identifier if self.devices else "")
+        self._mic_welcome = {
+            "mic_id": mic_id,
+            "generation": generation,
+            "level_raw": 0.0,
+            "peak_raw": 0.0,
+            "ends": time.monotonic() + miclevel.SET_LEVEL_SECONDS,
+        }
+        dialog = WelcomeDialog(name, "mic", self._on_welcome_primary, self._on_welcome_tutorial)
+        self._mic_welcome_dialog = dialog
+        dialog.present(self)
+        self.speech.speak(
+            welcome.greeting(name) + " " + welcome.MIC_PROMPT,
+            self.settings.tts_rate,
+            self._reply_voice(),
+            on_started=lambda: None,
+            on_done=lambda: None,
+            on_error=lambda error: None,
+        )
+        self.audio.start(mic_id, lambda pcm: None, self._mic_welcome_level, lambda error: None)
+        self._mic_welcome_tick_source = GLib.timeout_add(50, self._mic_welcome_tick)
+
+    def _mic_welcome_level(self, value: float, peak: float = 0.0) -> None:
+        """The capture's level tap during the welcome check: keep only the newest and loudest."""
+        state = self._mic_welcome
+        if state is None:
+            return
+        state["level_raw"] = max(0.0, float(value))
+        state["peak_raw"] = max(state["peak_raw"], float(peak))
+
+    def _mic_welcome_tick(self) -> bool:
+        state = self._mic_welcome
+        dialog = self._mic_welcome_dialog
+        if state is None or dialog is None or getattr(self, "_closing", False):
+            self._mic_welcome_tick_source = 0
+            return False
+        dialog.mic_show_level(level_dbfs(state["level_raw"]))
+        if time.monotonic() >= state["ends"]:
+            self._finish_mic_welcome()
+            return False
+        return True
+
+    def _finish_mic_welcome(self) -> None:
+        """Five seconds are measured: set the level on the ONE calibrator (miclevel)
+        and say the verdict once, then let the welcome go on."""
+        state = self._mic_welcome or {}
+        self._mic_welcome = None
+        self._mic_welcome_tick_source = 0
+        self.audio.stop()
+        dialog, self._mic_welcome_dialog = self._mic_welcome_dialog, None
+        peak_db = level_dbfs(state.get("peak_raw", 0.0))
+        mic_id = state.get("mic_id", "")
+        if peak_db <= miclevel.METER_FLOOR_DBFS:
+            sentence = "I did not hear you — talk normally for a few seconds and I will set it up."
+        else:
+            runner = getattr(self, "_mic_runner", None) or subprocess.run
+            source = miclevel.source_for(mic_id, runner=runner)
+            miclevel.set_level_for_me(
+                mic_id, self.settings.mic_levels, peak_db,
+                speaking=self._barge_ctl.speaking_now(), source=source, runner=runner)
+            self.config_store.save(self.settings)
+            sentence = welcome.mic_verdict_sentence(peak_db)
+        if dialog is not None:
+            dialog.close()
+        self._toast(sentence)
+        self.speech.speak(
+            sentence,
+            self.settings.tts_rate,
+            self._reply_voice(),
+            on_started=lambda: None,
+            on_done=lambda: None,
+            on_error=lambda error: None,
+        )
+        self._show_welcome("ready", state.get("generation"), skip_mic=True)
+
+    def _stop_mic_welcome(self) -> None:
+        """The Skip button: stop measuring and let the welcome go on."""
+        self._mic_welcome = None
+        self._mic_welcome_tick_source = 0
+        self._mic_welcome_dialog = None
+        self.audio.stop()
+        self._say_welcome_how_to()
 
     def _start_whisper_benchmark(self, old_model: str, gpu: bool, threads: int, ram: float | None) -> None:
         """Time the wake model on the bundled clip off the GTK thread, then pick from the measured speed."""
@@ -383,6 +483,8 @@ class HearingMixin:
             self._download_welcome_model()
         elif step == "brain":
             self._download_small_brain()
+        elif step == "mic":
+            self._stop_mic_welcome()
 
     def _on_welcome_tutorial(self) -> None:
         host.spawn(["xdg-open", welcome.TUTORIAL_URL])
