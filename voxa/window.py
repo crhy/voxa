@@ -641,8 +641,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         windows.ON_CHARACTER = lambda character: idle(self._on_shell_character_selected, character)
         talking.get_rate = lambda: self.settings.tts_rate
         talking.set_rate = self._save_speaking_rate
-        # vc188 (#188): tool model calls share the live query's cancel event (read at
-        # call time), so a cancelled question stops them; the old throwaway Event never was.
         textedit.ask_model = lambda messages: self._ai_client().generate_stream(model=self._chat_model(), prompt=messages[-1]["content"], cancel_event=self.query_cancel, on_chunk=lambda chunk: None, messages=messages)
         media.get_my_channel = lambda: self.settings.youtube_channel
         media.set_my_channel = self._save_youtube_channel
@@ -1873,8 +1871,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         label = self._backend_label()
 
         if self._backend_unused:
-            self._show_backend_unused()  # switched off with the button: no probe
-            return
+            return self._show_backend_unused()  # switched off with the button: no probe
         if self.settings.ai_backend == "strata":
             # Behavior truly differs here: a managed backend was (re)started by
             # Voxa seconds ago, so the picker waits for it; Voxa does not manage
@@ -1928,8 +1925,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             )
             if generation != self._models_generation:
                 return
-            if models is None:
-                # The server never answered: installed models stay listed (#27).
+            if models is None:  # the server never answered: installed models stay listed (#27)
                 shown = models_to_show(disk, None)
                 if shown:
                     idle(self._apply_ollama_models, shown)
@@ -4201,8 +4197,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 return
         call, said = intents.route_spoken(original)
         if call is not None:
-            # A cancelled question leaves query_cancel set; a tool command is a new
-            # interaction, so it opens a fresh event of its own to be cancelled by.
+            # A tool command is a new interaction: a fresh cancel event (vc188).
             self._begin_query()
             self._run_tool(call, hearing.normalize(said) or said)
             return
@@ -4222,8 +4217,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if interpreter_turn is not None:
             # An interpreter turn is a translation, not an answer: the heard words go
             # to the model inside the same strict instruction the "say X in Y" tool
-            # uses (the words are named in it, vc188 #188), and the reply comes back
-            # in the other side's voice.
+            # uses (vc188: the words are named in it); the reply is in the other voice.
             prompt = interpreter.prompt_for(interpreter_turn[1], prompt)
 
         email = mail.parse_email_command(prompt)
