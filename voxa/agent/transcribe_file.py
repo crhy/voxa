@@ -7,6 +7,10 @@ AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".opus", ".mp4", ".
 SAMPLE_RATE = 16000
 BYTES_PER_SAMPLE = 2
 
+#: One piece handed to the model at a time: thirty seconds of mono 16 kHz PCM (#195).
+CHUNK_SECONDS = 30
+CHUNK_BYTES = CHUNK_SECONDS * SAMPLE_RATE * BYTES_PER_SAMPLE
+
 
 def pieces(pcm: bytes, seconds: int = 30) -> list[bytes]:
     size = seconds * SAMPLE_RATE * BYTES_PER_SAMPLE
@@ -27,10 +31,27 @@ def output_path(source: str) -> str:
     return os.path.join(folder, name) if folder else name
 
 
+def seconds_of(byte_count: int) -> float:
+    """How much audio a number of PCM bytes holds."""
+    return byte_count / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+
+
+def elapsed_phrase(seconds: float) -> str:
+    """How much audio has gone by, the way it is said: "6 minutes", "2 hours"."""
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} minute" + ("s" if minutes != 1 else "")
+    hours, minutes = divmod(minutes, 60)
+    text = f"{hours} hour" + ("s" if hours != 1 else "")
+    if minutes:
+        text += f" {minutes} minute" + ("s" if minutes != 1 else "")
+    return text
+
+
 def tidy(texts: list[str]) -> str:
     return " ".join(" ".join(texts).split())
 
 
-def spoken_done(source: str, words: int) -> str:
+def spoken_done(source: str, words: int, saved: str) -> str:
     word = "word" if words == 1 else "words"
-    return f"I transcribed {_stem(source)}: {words} {word}, saved as a text file next to it."
+    return f"I transcribed {_stem(source)}: {words} {word}, saved as {saved}."

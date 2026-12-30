@@ -1294,6 +1294,15 @@ _TRANSCRIBE = _LazyPattern(
     r"(?: in (?:the |my )?(?P<folder>.+?)(?: folder)?)?",
     re.IGNORECASE,
 )
+# crhy/voxa#195: stop a running transcription, and keep what it got done before it stopped.
+_CANCEL_TRANSCRIBE = _LazyPattern(
+    r"(?:cancel|stop|end|abort) (?:the |my )?(?:transcription|transcribing|recording)(?: now)?",
+    re.IGNORECASE,
+)
+_KEEP_PARTIAL = _LazyPattern(
+    r"(?:keep|save) (?:the |what )?(?:partial(?: (?:transcription|transcript))?|incomplete(?: (?:transcription|transcript))?|what you have)",
+    re.IGNORECASE,
+)
 # crhy/voxa#65: notes on a call, and what was decided in one already taken.
 _MEETING_NOTE_SAVE = _LazyPattern(
     r"(?:take|make|keep|record|note|write|summariz(?:e|ing)|transcrib(?:e|ing))"
@@ -2043,6 +2052,8 @@ ROUTED_TOOLS = frozenset(
         "reservation_fill",
         "tell_time",
         "transcribe_file",
+        "cancel_transcription",
+        "keep_partial_transcript",
         "meeting_note_actions",
         "meeting_note_from_recording",
         "meeting_note_recall",
@@ -2710,6 +2721,10 @@ def _route_command(text: str) -> ToolCall | None:
     transcribe = _TRANSCRIBE.fullmatch(s)
     if transcribe:
         return call("transcribe_file", name=transcribe.group("name"), folder=transcribe.group("folder") or "")
+    if _CANCEL_TRANSCRIBE.fullmatch(s):
+        return call("cancel_transcription")
+    if _KEEP_PARTIAL.fullmatch(s):
+        return call("keep_partial_transcript")
     note_save = _MEETING_NOTE_SAVE.fullmatch(s)
     if note_save:
         return call(

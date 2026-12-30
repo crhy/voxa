@@ -18,6 +18,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from voxa.agent.tools import transcribe_file as transcribe_tools  # noqa: E402
 from voxa.config import Settings  # noqa: E402
 from voxa.tips import tips_for  # noqa: E402
 
@@ -97,7 +98,7 @@ class AssistantShell(Gtk.Overlay):
 
         # Task rail: part of the left column built below, between the tips and the
         # bottom-left controls, so it can never be drawn over them (crhy/voxa#139).
-        self.task_panel = TaskPanel(on_cancel=self.model.cancel_task)
+        self.task_panel = TaskPanel(on_cancel=self._cancel_task)
         self.task_panel.set_halign(Gtk.Align.START)
         self.task_panel.set_valign(Gtk.Align.START)
 
@@ -402,6 +403,16 @@ class AssistantShell(Gtk.Overlay):
             self.model.cancel_task(task_id)
         else:
             self.model.resolve_choice(task_id, choice)
+
+    def _cancel_task(self, task_id: str) -> None:
+        """Cancel a task; stopping a transcription task stops the transcription itself (#195)."""
+        task = self.model.tasks.get(task_id)
+        try:
+            self.model.cancel_task(task_id)
+        except (KeyError, ValueError):
+            pass
+        if task is not None and task.title.startswith("Transcribe"):
+            transcribe_tools.cancel_active()
 
     def _model_selected(self, name: str) -> None:
         self._fire(self.on_model_selected, name)

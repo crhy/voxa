@@ -79,6 +79,20 @@ class HearingMixin:
             gpu_device=self.settings.gpu_device,
         )
 
+    def _transcribe_progress(self, fraction: float | None, detail: str) -> None:
+        """Show how far a transcription has got on its task row (#195)."""
+        task_id = self._query_task_id
+        if task_id is None:
+            return
+        idle(self._apply_transcribe_progress, task_id, fraction, detail)
+
+    def _apply_transcribe_progress(self, task_id: str, fraction: float | None, detail: str) -> bool:
+        try:
+            self.assistant_model.update_task(task_id, detail=detail, progress=fraction)
+        except (KeyError, ValueError):
+            pass  # the task ended while the transcription was still going
+        return False
+
     def _on_whisper_ready(self, name: str, backend: str, generation: int | None = None, note: str = "") -> bool:
         if generation is not None and not self._whisper_generation.is_current(generation):
             return False
@@ -97,6 +111,7 @@ class HearingMixin:
                 self._record_gpu_upgrade_failed(name)
         self.settings.whisper_model = fallback or name
         transcribe_file.transcriber = lambda pcm: self.whisper.transcribe(pcm, self.settings.language)
+        transcribe_file.on_progress = self._transcribe_progress
         self.config_store.save(self.settings)
         self._stop_progress()
         self._set_status(f"Ready — Whisper {name} on {backend}" + (f" ({note})" if note else ""))
