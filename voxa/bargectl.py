@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .attribution import ECHO, ECHO_EXPLAINED_DB, USER, SourceEvidence
+from .attribution import ECHO, ECHO_EXPLAINED_DB, FLOOR_EXPLAINED_DB, USER, SourceEvidence
 from .attribution import UNCERTAIN as SOURCE_UNCERTAIN
 from .bargein import (
     FRAME_MS,
@@ -533,23 +533,33 @@ class BargeInController:
         self.onset.reset()
         self._yielded = False
 
-    def _onset_is_own_echo(self, level01: float) -> bool:
-        """Is this frame's level BELOW what her own playback predicts at the microphone?
+    def _onset_is_own_echo(self, level01: float,
+                           audio: SourceEvidence | None = None) -> bool:
+        """Is this frame's audio her own reply, not a second source?
 
-        A microphone quieter than the reference cannot be a second source: the reference IS her
-        reply, and the gate has measured how much of it reaches the microphone (``predicted_echo``
-        = the learned echo gain times the loudest recent reference). The onset rule judges the
-        microphone against the speaker path's ceiling in dBFS, which sits above that measurement
-        whenever the room absorbs more than the path assumes - so a level under the prediction is
-        her echo with the room's own absorption on top, and the fast yield must not take the floor
-        on it (rc8 2026-12-12 16:21:34.910: level 0.159, echo 0.247, margin 15.98 dB, and the
-        "that-one" word was 'walking', a word of HER OWN reply).
+        Two measured readings, neither a threshold:
+
+        * the frame's level sits BELOW what her own playback predicts at the microphone
+          (``predicted_echo`` = the learned echo gain times the loudest recent reference). A
+          microphone quieter than her own reply cannot be a second source.
+        * the #149 echo chain explains ALL of the microphone: ``echo_explained_db`` is at the
+          floor the echo path leaves (``FLOOR_EXPLAINED_DB``), so the delayed reference - her
+          reply - accounts for the whole frame and nothing beyond it reaches the microphone. The
+          onset rule can still confirm here (the room absorbs more than the speaker path assumes,
+          so the microphone towers over its ceiling in dB), but the audio IS her reply.
 
         No measurement is never evidence: ``predicted_echo`` is 0.0 whenever the reference has not
-        been heard (the degraded path), and the fast yield stands there unchanged.
+        been heard (the degraded path), and ``echo_explained_db`` is None when there is no echo
+        model to measure with - the fast yield stands there unchanged.
         """
         predicted = self.gate.predicted_echo
-        return predicted > 0.0 and level01 < predicted
+        if predicted > 0.0 and level01 < predicted:
+            return True
+        if audio is not None and audio.reference_active:
+            explained = audio.echo_explained_db
+            if explained is not None and explained <= FLOOR_EXPLAINED_DB:
+                return True
+        return False
 
     def observe(
         self,
@@ -677,7 +687,7 @@ class BargeInController:
                         margin_db=round(onset.margin_db, 2),
                         onset_audio_ms=round(onset.onset_audio_ms, 1),
                         level=round(level01, 4), speaking=self.speaking_text[:60])
-        elif onset.onset and not self._yielded and self._onset_is_own_echo(level01):
+        elif onset.onset and not self._yielded and self._onset_is_own_echo(level01, audio):
             # The same floor-stays rule as the block above, decided by the MEASURED echo path
             # instead of the joint verdict: the onset confirmed, but this frame carries LESS than
             # her own playback predicts at the microphone, so it is her echo and not a second
