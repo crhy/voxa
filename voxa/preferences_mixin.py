@@ -38,8 +38,8 @@ from .hardware import (  # noqa: E402
 )
 from .installer import (  # noqa: E402
     InstallerError,
+    host_arch,
     host_has_ollama,
-    install_ollama,
     install_ollama_release,
     installed_ollama_binary,
     is_flatpak,
@@ -54,6 +54,7 @@ from .speech import (  # noqa: E402
     play_sample_file,
     voice_sample_path,
 )
+from .ui import clipboard  # noqa: E402
 from .ui.avatars import character_choices, get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.list_factory import string_item_factory  # noqa: E402
@@ -75,6 +76,17 @@ from .ui.preferences_constants import (  # noqa: E402
 _BIG_SERVER_DOWN = "Server not answering"
 # The picker's first item: an empty Model entry, the server's own default.
 _BIG_SERVER_DEFAULT = "Server default"
+
+
+def _download_progress_words(bytes_read: int, total: int | None) -> tuple[str, float | None]:
+    """Progress-bar words for a download: megabytes when the release size is
+    known, keeping the percent, rather than raw byte counts."""
+    megabytes = bytes_read // 1_000_000
+    if total is not None and total > 0:
+        total_megabytes = total // 1_000_000
+        percent = min(100, bytes_read * 100 // total)
+        return f"Downloading, {megabytes} of {total_megabytes} MB ({percent}%)", bytes_read / total
+    return f"Downloading, {megabytes} MB", None
 
 
 class PreferencesMixin:
@@ -136,6 +148,15 @@ class PreferencesMixin:
         progress_bar.pulse()
         box.append(progress_bar)
 
+        pulsing = True
+
+        def pulse_tick() -> bool:
+            if pulsing:
+                progress_bar.pulse()
+            return True
+
+        pulse_source = GLib.timeout_add(150, pulse_tick)
+
         log_view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
         log_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         scroller = Gtk.ScrolledWindow()
@@ -154,11 +175,14 @@ class PreferencesMixin:
             return False
 
         def update_progress(text: str, fraction: float | None) -> bool:
+            nonlocal pulsing
             progress_bar.set_text(text)
             if fraction is not None:
                 progress_bar.set_fraction(min(1.0, max(0.0, fraction)))
+                pulsing = False
             else:
                 progress_bar.set_fraction(0.0)
+                pulsing = True
                 progress_bar.pulse()
             return False
 
@@ -170,8 +194,12 @@ class PreferencesMixin:
             cancel_button.set_sensitive(False)
             cancel_button.set_label("Stopping…")
 
+        def on_closed(*_args) -> None:
+            cancel_event.set()
+            GLib.source_remove(pulse_source)
+
         cancel_button.connect("clicked", on_cancel)
-        dialog.connect("closed", lambda *_: cancel_event.set())
+        dialog.connect("closed", on_closed)
         dialog.present(self)
         return dialog, append_log, cancel_event, show_progress
 
@@ -212,13 +240,13 @@ class PreferencesMixin:
         threading.Thread(target=worker, name="ollama-install", daemon=True).start()
 
     def _on_choose_ollama_update(self, dialog: Adw.Dialog, served: str, generation: int) -> bool:
-        """Step 2 (task vdict11, #185): the Ollama serving is the host's and
-        it is too old — say so plainly and offer the two real choices, never
-        install a copy that will not be used."""
+        """Step 2 (task vdict11, #185 / vc132): the Ollama serving is the host's
+        and it is too old — offer only Voxa's own Ollama beside it, and plain
+        manual instructions for changing the system Ollama without a root shell."""
         if generation is not None and not self._install_generation.is_current(generation):
             return False
         dialog.close()
-        choice_dialog = Adw.Dialog(title="Ollama update", content_width=560, content_height=300)
+        choice_dialog = Adw.Dialog(title="Ollama update", content_width=560, content_height=420)
         toolbar = Adw.ToolbarView()
         choice_dialog.set_child(toolbar)
         toolbar.add_top_bar(Adw.HeaderBar(show_end_title_buttons=False))
@@ -233,13 +261,38 @@ class PreferencesMixin:
         info = Gtk.Label(
             label=(
                 f"Your system Ollama {served} is running and is too old for Voxa's brain. "
-                "Update the system Ollama with your password, or run Voxa's own Ollama "
-                "on its own port and leave the system one alone."
+                "Voxa can run its own Ollama beside it on its own port. Nothing in the "
+                "system Ollama changes."
             ),
             wrap=True,
             xalign=0,
         )
         box.append(info)
+
+        manual = Gtk.Label(
+            label=(
+                "If you later want to update the system Ollama yourself, open "
+                "https://ollama.com/download in a browser and follow its steps. "
+                "If you have a terminal on a Linux computer, copy this line and run it as written:"
+            ),
+            wrap=True,
+            xalign=0,
+        )
+        box.append(manual)
+
+        manual_line = Gtk.TextView(editable=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        manual_line.set_size_request(-1, 48)
+        line = (
+            f"curl -fsSL https://ollama.com/download/ollama-linux-{host_arch()}.tar.zst "
+            "| sudo tar --zstd -x -f - -C /usr"
+        )
+        buffer = manual_line.get_buffer()
+        buffer.set_text(line)
+        box.append(manual_line)
+
+        copy_button = Gtk.Button(label="Copy", halign=Gtk.Align.START)
+        copy_button.connect("clicked", lambda *_: clipboard.write_text(line))
+        box.append(copy_button)
 
         picked = False
 
@@ -249,12 +302,9 @@ class PreferencesMixin:
             choice_dialog.close()
             self._start_ollama_update_flow(choice, generation)
 
-        update_button = Gtk.Button(label="Update the system Ollama", halign=Gtk.Align.START)
-        update_button.connect("clicked", lambda *_: pick("a"))
         own_button = Gtk.Button(label="Use Voxa's own Ollama", halign=Gtk.Align.START)
         own_button.connect("clicked", lambda *_: pick("b"))
         cancel_button = Gtk.Button(label="Cancel", halign=Gtk.Align.END)
-        box.append(update_button)
         box.append(own_button)
         box.append(cancel_button)
 
@@ -269,12 +319,8 @@ class PreferencesMixin:
         return False
 
     def _start_ollama_update_flow(self, choice: str, generation: int) -> None:
-        """The progress dialog and worker for one of the two choices (#185)."""
-        info_text = (
-            "This downloads the official installer from ollama.com and runs it as root. You'll be asked for your password."
-            if choice == "a"
-            else "Voxa installs its own Ollama if it is not there yet, switches to it on its own port, and re-checks the version it is serving."
-        )
+        """The progress dialog and worker for Voxa's own Ollama (#185)."""
+        info_text = "Voxa installs its own Ollama if it is not there yet, switches to it on its own port, and re-checks the version it is serving."
         dialog, append_log, cancel_event, show_progress = self._ollama_progress_dialog(info_text)
         threading.Thread(
             target=self._run_update_flow,
@@ -305,11 +351,8 @@ class PreferencesMixin:
                 show_progress("Restarting Ollama")
 
         def download_progress(bytes_read: int, total: int | None) -> None:
-            if total is not None and total > 0:
-                percent = min(100, bytes_read * 100 // total)
-                show_progress(f"Downloading, {percent}%", bytes_read / total)
-            else:
-                show_progress(f"Downloading, {bytes_read} bytes")
+            text, fraction = _download_progress_words(bytes_read, total)
+            show_progress(text, fraction)
 
         def install_release_with_progress(*, on_output, cancel_event: threading.Event) -> int:
             return install_ollama_release(
@@ -322,14 +365,7 @@ class PreferencesMixin:
             return ollama_update.served_version(self.settings.ollama_url)
 
         try:
-            if choice == "a":
-                ok, served = ollama_update.run_choice_a(
-                    install_privileged=install_ollama,
-                    probe=probe,
-                    cancel_event=cancel_event,
-                    on_output=on_output_line,
-                )
-            elif choice == "b":
+            if choice == "b":
                 ok, served = ollama_update.run_choice_b(
                     settings=self.settings,
                     private_binary=installed_ollama_binary(),
@@ -380,11 +416,7 @@ class PreferencesMixin:
             return f"Ollama {served} is installed and serving — the update took effect."
         if not served:
             return "The update ran, but no Ollama is answering on the address Voxa uses yet."
-        hint = (
-            "If Ollama runs as a service, restart it with: sudo systemctl restart ollama"
-            if choice == "a"
-            else "Voxa restarts its own Ollama; if you started one by hand, close it and run the update again."
-        )
+        hint = "Voxa restarts its own Ollama; if you started one by hand, close it and run the update again."
         return f"Ollama is still serving {served} — the update did not take effect. {hint}"
 
     def _on_install_finished(self, dialog: Adw.Dialog, success: bool, message: str, generation: int | None = None) -> bool:

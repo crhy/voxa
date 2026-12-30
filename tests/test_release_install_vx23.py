@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import tarfile
 import threading
 from collections.abc import Callable
@@ -73,6 +74,80 @@ def _release_files(
         files[f"/releases/download/{tag}/ollama-linux-amd64.tar.zst"] = zst
     files[f"/releases/download/{tag}/sha256sum.txt"] = ("\n".join(lines) + "\n").encode()
     return files
+
+
+def _real_like_link_archive(link_target: str | None = None) -> bytes:
+    """A miniature of the real Ollama v0.40.26 archive: its listing was read
+    first, and this keeps the real entry kinds, names and their order, with
+    tiny payloads instead of the gigabytes."""
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+
+        def add_file(name: str, data: bytes, file_mode: int) -> None:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = file_mode
+            tar.addfile(info, io.BytesIO(data))
+
+        def add_dir(name: str) -> None:
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.DIRTYPE
+            info.mode = 0o755
+            tar.addfile(info)
+
+        def add_link(name: str, target: str) -> None:
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.SYMTYPE
+            info.mode = 0o777
+            info.linkname = target
+            tar.addfile(info)
+
+        add_file("bin/ollama", BINARY, 0o755)
+        for license_name in (
+            "CPP_HTTPLIB_LICENSE",
+            "DLPACK_LICENSE",
+            "FMT_LICENSE",
+            "GO_LICENSE",
+            "LLAMA_CPP_LICENSE",
+            "LLAMA_CPP_VENDORS_LICENSE",
+            "MLX_C_LICENSE",
+            "MLX_LICENSE",
+            "PICOJSON_LICENSE",
+            "XGRAMMAR_LICENSE",
+            "XGRAMMAR_NOTICE",
+        ):
+            add_file(f"lib/ollama/{license_name}", b"license\n", 0o644)
+
+        add_dir("lib/ollama/cuda_v12/")
+        add_file("lib/ollama/cuda_v12/libcudart.so.12.8.90", b"cudart\n", 0o755)
+        add_file("lib/ollama/cuda_v12/libggml-cuda.so", b"ggml-cuda\n", 0o755)
+        add_file("lib/ollama/cuda_v12/libcublas.so.12.8.5.5", b"cublas\n", 0o755)
+        add_link("lib/ollama/cuda_v12/libcublas.so.12", "libcublas.so.12.8.5.5")
+        add_link("lib/ollama/cuda_v12/libcudart.so.12", "libcudart.so.12.8.90")
+        add_link("lib/ollama/cuda_v12/libcublasLt.so.12", "libcublasLt.so.12.8.5.5")
+        add_file("lib/ollama/cuda_v12/libcublasLt.so.12.8.5.5", b"cublaslt\n", 0o755)
+
+        add_dir("lib/ollama/cuda_v13/")
+        add_link("lib/ollama/cuda_v13/libnvJitLink.so", "libnvJitLink.so.13")
+        add_file("lib/ollama/cuda_v13/libnvJitLink.so.13.0.88", b"jitlink\n", 0o644)
+        add_link("lib/ollama/cuda_v13/libcublasLt.so.13", "./libcublasLt.so.13.1.1.3")
+        add_file("lib/ollama/cuda_v13/libcublasLt.so.13.1.1.3", b"cublaslt13\n", 0o644)
+
+        add_link(
+            "lib/ollama/libggml-base.so",
+            link_target if link_target is not None else "libggml-base.so.1",
+        )
+        add_link("lib/ollama/libggml-base.so.1", "libggml-base.so.1.3.0")
+        add_file("lib/ollama/libggml-base.so.1.3.0", b"ggml-base\n", 0o755)
+    return archive.getvalue()
+
+
+def _link_release_files(payload: bytes) -> dict[str, bytes]:
+    digest = hashlib.sha256(payload).hexdigest()
+    return {
+        f"/releases/download/{TAG}/ollama-linux-amd64.tgz": payload,
+        f"/releases/download/{TAG}/sha256sum.txt": f"{digest}  ./ollama-linux-amd64.tgz\n".encode(),
+    }
 
 
 class _ReleaseServer:
@@ -299,6 +374,44 @@ def test_tar_escape_is_refused_and_leaves_nothing(prefix: Path, tmp_path: Path) 
     assert not (prefix / "bin" / "ollama").exists()
 
 
+def test_archive_with_real_links_is_installed_and_the_links_resolve(prefix: Path) -> None:
+    payload = _real_like_link_archive()
+    with _ReleaseServer(TAG, _link_release_files(payload)) as server:
+        assert _install(prefix, server) == 0
+
+    release = prefix / "lib" / "voxa" / "ollama" / TAG
+    cublas = release / "lib" / "ollama" / "cuda_v12" / "libcublas.so.12"
+    assert cublas.is_symlink()
+    assert os.readlink(cublas) == "libcublas.so.12.8.5.5"
+    assert cublas.read_bytes() == b"cublas\n"
+
+    cudart = release / "lib" / "ollama" / "cuda_v12" / "libcudart.so.12"
+    assert cudart.is_symlink()
+    assert cudart.read_bytes() == b"cudart\n"
+
+    cublaslt13 = release / "lib" / "ollama" / "cuda_v13" / "libcublasLt.so.13"
+    assert cublaslt13.is_symlink()
+    assert os.readlink(cublaslt13).removeprefix("./") == "libcublasLt.so.13.1.1.3"
+    assert cublaslt13.read_bytes() == b"cublaslt13\n"
+
+    base = release / "lib" / "ollama" / "libggml-base.so"
+    assert base.is_symlink()
+    assert base.read_bytes() == b"ggml-base\n"
+
+
+@pytest.mark.parametrize("link_target", ["../../../etc/passwd", "/etc/passwd"])
+def test_link_that_leads_out_of_the_folder_is_refused(prefix: Path, link_target: str) -> None:
+    payload = _real_like_link_archive(link_target=link_target)
+    with _ReleaseServer(TAG, _link_release_files(payload)) as server:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            _install(prefix, server)
+
+    assert "archive" in str(excinfo.value).lower()
+    assert not (prefix / "bin" / "ollama").exists()
+    assert not list((prefix / "lib" / "voxa").glob(".ollama-install-*"))
+    assert not (prefix / "lib" / "voxa" / "ollama").exists()
+
+
 def test_verified_tar_zst_release_installs(prefix: Path) -> None:
     zstd = pytest.importorskip("compression.zstd")
     payload = _release_archive(binary=b"ollama-zst-binary\n", version="99.0.1-zst", mode="w")
@@ -332,6 +445,118 @@ def test_cancelled_run_installs_nothing(prefix: Path) -> None:
             _install(prefix, server, cancel_event=cancelled)
     assert "cancel" in str(excinfo.value).lower()
     assert not (prefix / "bin" / "ollama").exists()
+
+
+class _CancelAfterFirstChunkResponse:
+    """One asset response that stops mid-download: the cancel lands after one chunk."""
+
+    def __init__(self, payload: bytes, cancel_event: threading.Event) -> None:
+        self.payload = payload
+        self.cancel_event = cancel_event
+
+    def __enter__(self) -> _CancelAfterFirstChunkResponse:
+        return self
+
+    def __exit__(self, *_exc) -> bool:
+        return False
+
+    def read(self, _size: int) -> bytes:
+        chunk = self.payload[:1]
+        self.cancel_event.set()
+        return chunk
+
+
+def _assert_existing_install_untouched(prefix: Path) -> None:
+    assert installed_version(prefix) == "99.0.0"
+    assert (prefix / "bin" / "ollama").is_symlink()
+    assert (prefix / "bin" / "ollama").read_bytes() == BINARY
+    assert not list((prefix / "lib" / "voxa").glob(".ollama-install-*"))
+    assert not list((prefix / "bin").glob(".ollama-*.tmp"))
+
+
+def test_cancel_in_the_middle_of_the_download_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    payload = replacement[f"/releases/download/{TAG}/ollama-linux-amd64.tgz"]
+    cancel_event = threading.Event()
+    real_fetch = installer._fetch_url
+
+    def fetch(url: str, timeout: float):
+        if url.endswith("/ollama-linux-amd64.tgz"):
+            return _CancelAfterFirstChunkResponse(payload, cancel_event)
+        return real_fetch(url, timeout)
+
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(installer, "_fetch_url", fetch)
+    try:
+        with _ReleaseServer(TAG, replacement) as server:
+            with pytest.raises(installer.InstallerError) as excinfo:
+                _install(prefix, server, cancel_event=cancel_event)
+    finally:
+        monkeypatch.undo()
+
+    assert "cancel" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_cancel_while_unpacking_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    cancel_event = threading.Event()
+
+    def on_output(line: str) -> None:
+        if line == "Extracting…":
+            cancel_event.set()
+
+    with _ReleaseServer(TAG, replacement) as server:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            installer.install_ollama_release(
+                on_output=on_output,
+                cancel_event=cancel_event,
+                base_url=server.base_url,
+                prefix=prefix,
+                arch="amd64",
+            )
+
+    assert "cancel" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_failure_while_unpacking_leaves_the_old_install_working(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    assert installed_version(prefix) == "99.0.0"
+
+    payload = b"this is not an ollama release archive\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    corrupt = {
+        f"/releases/download/{TAG}/ollama-linux-amd64.tgz": payload,
+        f"/releases/download/{TAG}/sha256sum.txt": f"{digest}  ./ollama-linux-amd64.tgz\n".encode(),
+    }
+    with _ReleaseServer(TAG, corrupt) as server:
+        with pytest.raises(installer.InstallerError) as excinfo:
+            _install(prefix, server)
+
+    assert "archive" in str(excinfo.value).lower()
+    _assert_existing_install_untouched(prefix)
+
+
+def test_reinstall_same_tag_replaces_and_points_at_the_new_install(prefix: Path) -> None:
+    with _ReleaseServer(TAG, _release_files()) as server:
+        assert _install(prefix, server) == 0
+    replacement = _release_files(TAG, binary=b"ollama-v2\n", version="99.0.2")
+    with _ReleaseServer(TAG, replacement) as server:
+        assert _install(prefix, server) == 0
+
+    assert (prefix / "bin" / "ollama").read_bytes() == b"ollama-v2\n"
+    assert installed_version(prefix) == "99.0.2"
+    assert not list((prefix / "lib" / "voxa" / "ollama").glob(".*"))
 
 
 def test_host_arch_maps_supported_machines() -> None:
