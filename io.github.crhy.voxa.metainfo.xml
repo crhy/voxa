@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.15" date="2026-12-29">
+      <description>
+        <p>This release brings the microphone check to the first-boot welcome, two-hour recordings transcribed while they run, an explanation of why the last answer took so long, alarms that ring while Voxa is paused and can be moved or skipped, and no approval prompts: Voxa does what you ask as soon as you say it.</p>
+      </description>
+    </release>
     <release version="0.1.14" date="2026-12-21">
       <description>
         <p>This maintenance release brings improved conversational follow-ups, a shared speaking rate, and the microphone icon from voxaai.me to the Flatpak update channel.</p>

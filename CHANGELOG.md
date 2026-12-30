@@ -1,7 +1,14 @@
 # Voxa changelog
 
-## Unreleased
+## 0.1.15 — 2026-12-29
 
+- "Translate" names the word you asked for in the prompt instead of letting the small brain finish it; Charlotte leaves the roster and speaks as Maggie, and your old setting migrates; cancelling a question also ends the tool calls it started; the device watcher reuses one connection instead of churning threads every poll (#188).
+- The small menu icons (16-32 px) are the simple two-tone drawing: MATE's menu asks for these sizes and never looks in the symbolic folder. 48 and up keep the colour microphone (#23).
+- Installed models stay listed in the picker while Ollama is stopped, instead of being cleared; the Online / Starting / Offline dot is a button: a click takes the engine Voxa owns offline and brings it back, and a server Voxa does not own is never stopped - the click only makes Voxa stop using it (#27).
+- An alarm or reminder can be moved ("Move my alarm to eight", "Move my reminder to call mum to tomorrow at ten") or left out once ("Don't wake me up tomorrow", "Skip tomorrow's alarm"). With several it asks which one; with none on that day it says so (#253).
+- "Weather in Paris" speaks the forecast and opens the page too - the spoken forecast no longer replaces the page. A flight follow-up ("find me one for December 3") reuses the last flight's destination. The VLC window is framed 640x480, as #130 asks (#130).
+- An AMD card gets the ROCm build of the Ollama release too, not only the plain one (#132).
+- Installing Ollama shows a progress bar with the percent while it downloads (#185).
 - "Play the local news" reads the three real headlines for your city. The news feed's own name, "Google News", was read as the first headline and pushed out the third real one (#101).
 - A two-hour recording is transcribed while it runs: progress is shown as it streams, "Voxa, stop" cancels it and can keep what was done so far, and the notes are saved under their own name beside the recording - a file that is already there is never overwritten (#195).
 
