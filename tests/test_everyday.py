@@ -64,3 +64,29 @@ def test_the_words_reach_the_tool_whole() -> None:
     assert route("I'm hungry, where's the closest pizza place?").args == {"what": "pizza place"}
     assert route("Where is the nearest pharmacy?").args == {"what": "pharmacy"}
     assert route("We need eggs and bread").args["item"] == "eggs and bread"
+
+
+@pytest.mark.parametrize(("said", "tool"), [
+    # The issue's own sentence, then ten other ways people ask why an answer was slow (#196).
+    ("Why did that take so long", "explain_delay"), ("why was that so slow", "explain_delay"),
+    ("why is that so slow", "explain_delay"), ("why did the answer take so long", "explain_delay"),
+    ("why was your reply so slow", "explain_delay"), ("why did it take so long", "explain_delay"),
+    ("what took so long", "explain_delay"), ("how long did that take", "explain_delay"),
+    ("why are you so slow to answer", "explain_delay"), ("that took ages", "explain_delay"),
+    ("that took forever", "explain_delay"), ("why did that take so long?", "explain_delay"),
+    ("why did the reply take so long", "explain_delay"), ("how long did your answer take", "explain_delay"),
+])
+def test_asking_why_she_was_slow(said, tool) -> None:
+    call = route_spoken(said)[0]
+    assert call is not None and call.tool == tool
+
+
+@pytest.mark.parametrize("said", [
+    # Other slow things and other questions: not her turn's timings (#196).
+    "why is my computer so slow", "how long is the timer", "why was that so fast", "why did the flight take so long",
+    "it was slow", "how long did the movie take", "that was slow", "what took the longest",
+    "why did the pasta take so long", "how long is the wait", "why is the internet so slow", "why was that so quick",
+])
+def test_asking_about_something_else(said) -> None:
+    call = route_spoken(said)[0]
+    assert call is None or call.tool != "explain_delay"

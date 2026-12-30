@@ -181,7 +181,13 @@ _ASKS: tuple[tuple[str, Target], ...] = (
      r"|(?:i wonder )?how much (?:space|room|storage) (?:is (?:left|there|free)|do i have(?: left)?)(?: (?:left )?on (?:my|the|this) (?:disk|computer|laptop|drive))?", "how much disk space is left"),
     (r"is (?:my|the|this) (?:computer|laptop|pc) (?:running |getting )?(?:too )?(?:hot|warm|overheating)|(?:my|the|this) (?:computer|laptop|pc) (?:is|feels|gets) (?:really |very |so |too )?hot", "how hot is my computer"),
     (r"(?:why is )?(?:my|the|this) (?:computer|laptop|pc) (?:is )?(?:so |really |very |too |being )*(?:slow|sluggish|laggy)(?: today)?|what(?:'s| is) (?:eating it|slowing (?:it|this|my computer|the computer) down|making (?:it|this|my computer) (?:so )?slow)",
-     "what is using my cpu"),
+      "what is using my cpu"),
+    # -- why her last answer was slow (#196): the measured stages of that turn, not the computer
+    (r"(?:why|how|what)(?:'s| is| was| were| did| does| took)? ?(?:that|it|this|your|my|the)? ?(?:answer|reply|response|speech|voice|words)? ?(?:take|took|be|was|is)? ?(?:so |that |really |very )?(?:long|slow)(?: to (?:answer|reply|respond|speak|get back))?"
+     r"|how long did (?:that|it|this|your|my|the)? ?(?:answer|reply|response|speech|voice|words)? ?take"
+     r"|(?:that|it) took (?:ages|forever|so long|a long time|for ever|forever and a day)"
+     r"|(?:why|how)(?: are| is| were)? you so slow(?: to (?:answer|reply|respond|speak|get back))?",
+     ("explain_delay", {})),
     (r"(?:get rid of|shut|close|dismiss) (?:this|that)(?: window)?|i(?: want| need|'d like)? to get rid of this window", "close this window"),
     (r"(?:i(?: want|'d like| need) to|let me) see (?:my|the) desktop|(?:hide|clear|minimi[sz]e) (?:all )?(?:of )?(?:the|my|these) windows|there are too many windows(?: open| in my way| here)*|clear (?:my|the) (?:screen|desktop)",
      "show the desktop"),
