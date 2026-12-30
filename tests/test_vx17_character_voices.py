@@ -59,7 +59,10 @@ def _female_metrics(**over) -> dict:
 def test_every_roster_character_has_a_designed_voice() -> None:
     roster = {avatar.id for avatar in AVATARS}
     # Aoife is not designed here: her voice is Maggie (vx16), already installed.
-    assert set(dv.CHARACTERS) == roster - {"aoife"}
+    # Charlotte left the roster in vc188 (#188): her Qwen3-TTS design cannot be
+    # served by the voice server and her shipped Kokoro blend was empty, so she
+    # speaks as Maggie too (voxa.config.designed_local_voice).
+    assert set(dv.CHARACTERS) == roster - {"aoife", "charlotte"}
     assert ("Maggie — Ireland female (local)", "local:maggie") in TTS_VOICES
 
 

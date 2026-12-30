@@ -640,7 +640,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         windows.ON_CHARACTER = lambda character: idle(self._on_shell_character_selected, character)
         talking.get_rate = lambda: self.settings.tts_rate
         talking.set_rate = self._save_speaking_rate
-        textedit.ask_model = lambda messages: self._ai_client().generate_stream(model=self._chat_model(), prompt=messages[-1]["content"], cancel_event=threading.Event(), on_chunk=lambda chunk: None, messages=messages)
+        # vc188 (#188): tool model calls share the live query's cancel event (read at
+        # call time), so a cancelled question stops them; the old throwaway Event never was.
+        textedit.ask_model = lambda messages: self._ai_client().generate_stream(model=self._chat_model(), prompt=messages[-1]["content"], cancel_event=self.query_cancel, on_chunk=lambda chunk: None, messages=messages)
         media.get_my_channel = lambda: self.settings.youtube_channel
         media.set_my_channel = self._save_youtube_channel
         github.set_owner = self._save_github_owner
@@ -4192,6 +4194,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 return
         call, said = intents.route_spoken(original)
         if call is not None:
+            # A cancelled question leaves query_cancel set; a tool command is a new
+            # interaction, so it opens a fresh event of its own to be cancelled by.
+            self._begin_query()
             self._run_tool(call, hearing.normalize(said) or said)
             return
         app_name = apps.parse_open_command(prompt)
@@ -4210,8 +4215,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if interpreter_turn is not None:
             # An interpreter turn is a translation, not an answer: the heard words go
             # to the model inside the same strict instruction the "say X in Y" tool
-            # uses, and the reply comes back in the other side's voice.
-            prompt = f"{interpreter.prompt_for(interpreter_turn[1])}\n\n{prompt}"
+            # uses (the words are named in it, vc188 #188), and the reply comes back
+            # in the other side's voice.
+            prompt = interpreter.prompt_for(interpreter_turn[1], prompt)
 
         email = mail.parse_email_command(prompt)
         if email is not None:

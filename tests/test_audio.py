@@ -899,6 +899,28 @@ def test_a_pulse_wake_polls_at_once_and_the_wake_is_consumed() -> None:
         watcher.stop()
 
 
+def test_idle_device_watch_reuses_one_pool_and_keeps_the_thread_count_flat(monkeypatch) -> None:
+    """vc188 (#188): the watcher polls every couple of seconds; every poll used to build a
+    fresh four-thread pool, so threads churned while the app sat idle (a field report saw
+    them stack up as Dummy-NNNN). One pool for the process: many polls start at most four
+    pactl workers, and the live thread count stays flat."""
+    started: list[str] = []
+    original_start = threading.Thread.start
+
+    def counted_start(self) -> None:
+        started.append(self.name)
+        original_start(self)
+
+    monkeypatch.setattr(threading.Thread, "start", counted_start)
+    baseline = len(threading.enumerate())
+    watcher = DeviceWatcher(None, runner=_vrel12_daemon("alsa_output.a"), poll_seconds=0.05)
+    for _ in range(12):
+        watcher.poll_once()
+    pactl = [name for name in started if name.startswith("voxa-pactl")]
+    assert len(pactl) <= 4, f"a fresh pool per poll churned threads: {pactl}"
+    assert len(threading.enumerate()) <= baseline + 4
+
+
 def test_a_failed_device_change_is_retried_on_the_next_poll() -> None:
     """Issue #167: a change whose on_change raised was logged and LOST - the snapshot had already
     moved to the new state, so no later poll ever saw a change again. The undelivered change is

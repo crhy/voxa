@@ -26,7 +26,9 @@ import types
 import numpy as np
 import pytest
 
+from voxa.config import designed_local_voice
 from voxa.speech import SpeechService
+from voxa.ui.preferences_constants import TTS_VOICES
 
 # The real Maggie design (voice-server/voices/maggie.json): a Kokoro blend.
 MAGGIE_BLEND = {"bf_emma": 0.34, "bf_isabella": 0.33, "bf_lily": 0.33}
@@ -236,3 +238,14 @@ def test_local_voice_uses_shared_rate_for_live_and_prepared_audio(monkeypatch, t
     assert speech.in_process_kokoro_chunks("Hi", "local:jack", lambda chunk: None)
     assert SpeechService._in_process_kokoro_wav("Hi", "local:maggie", 260)
     assert observed == pytest.approx([220 / 180, 260 / 180])
+
+
+def test_charlotte_left_the_roster_and_speaks_as_maggie() -> None:
+    """vc188 (#188): "local:charlotte" shipped with an empty Kokoro blend - the Qwen3-TTS
+    design the voice server cannot serve - and left the roster. The character picker gives
+    her Maggie's voice (the Aoife precedent), and a saved pick migrates to the default
+    (test_config_migration.py)."""
+    voices = {voice for _label, voice in TTS_VOICES}
+    assert "local:charlotte" not in voices
+    assert designed_local_voice("charlotte") == "local:maggie"
+    assert designed_local_voice("aoife") == "local:maggie"  # the precedent, unchanged

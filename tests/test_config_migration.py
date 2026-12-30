@@ -108,6 +108,17 @@ def test_an_explicit_edge_choice_is_never_migrated(tmp_path: Path) -> None:
     assert loaded.tts_voice_user_picked is True
 
 
+def test_a_profile_that_picked_charlotte_moves_to_the_default_voice(tmp_path: Path) -> None:
+    """vc188 (#188): "local:charlotte" shipped with an empty Kokoro blend and left the roster;
+    a profile that picked her - marker set or not - moves to the default local voice."""
+    loaded = _store(tmp_path / "picked",
+                    {"tts_voice": "local:charlotte", "tts_voice_user_picked": True}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+    loaded = _store(tmp_path / "untouched", {"tts_voice": "local:charlotte"}).load()
+    assert loaded.tts_voice == "local:maggie"
+
+
 def test_an_untouched_edge_default_migrates_to_the_characters_local_voice(tmp_path: Path) -> None:
     """vdict9 (#188): both shipped Edge defaults move to the character's designed local voice
     when the profile carries no voice-picked marker. The result is asserted by its literal

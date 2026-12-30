@@ -40,8 +40,8 @@ def test_other_side_and_answer_language() -> None:
 def test_prompt_keeps_the_strict_translation_wording() -> None:
     prompt = interpreter.prompt_for("Japanese")
     assert "Japanese" in prompt
-    assert "ONLY the translation" in prompt
-    assert prompt == translate_tool.PROMPT.format(language="Japanese")
+    assert "Translate the English word" in prompt
+    assert prompt == translate_tool.PROMPT.format(phrase="", language="Japanese")
 
 
 def test_session_alternates_across_three_turns() -> None:

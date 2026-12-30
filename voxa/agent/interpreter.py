@@ -66,16 +66,18 @@ def target_language(pair: tuple[str, str] | None, transcript_language: str | Non
     return other(pair, transcript_language)
 
 
-def prompt_for(language: str) -> str:
+def prompt_for(language: str, phrase: str = "") -> str:
     """The instruction that keeps the model translating and nothing else.
 
-    The strict translation-only wording of the "say X in Y" tool, so an interpreter
-    turn answers with the translation alone; imported here rather than at the top
-    because the tool layer is what pulls this module in.
+    The strict translation-only wording of the "say X in Y" tool (vc188 #188: the
+    word is named in the instruction, so the small brain translates instead of
+    completing it), so an interpreter turn answers with the translation alone;
+    imported here rather than at the top because the tool layer is what pulls this
+    module in.
     """
     from voxa.agent.tools.translate import PROMPT
 
-    return PROMPT.format(language=language)
+    return PROMPT.format(phrase=phrase, language=language)
 
 
 def transcription_code(language: str | None) -> str | None:

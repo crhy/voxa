@@ -26,6 +26,20 @@ import pytest
 from voxa import hardware, ollama
 from voxa.hardware import GpuDevice
 
+gi = pytest.importorskip("gi")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from conftest import make_test_application  # noqa: E402
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+if not Gtk.init_check():
+    pytest.skip("no GTK display available")
+Adw.init()
+
+import voxa.window as window_module  # noqa: E402
+from voxa.agent.tools import translate  # noqa: E402
+from voxa.window import MainWindow  # noqa: E402
+
 QWEN4B = int(3.64 * 1024**3)
 SPACED = 777 * 1024**2
 
@@ -243,3 +257,107 @@ def test_a_short_request_never_probes_the_context() -> None:
     assert mocked.call_count == 1
     assert mocked.call_args[0][0].full_url.endswith("/api/chat")
     assert json.loads(mocked.call_args[0][0].data)["messages"] == history
+
+# --- vc188 (#188): a cancelled question stops a tool's model call ---------------
+
+class _SlowBackend:
+    """The brain of a tools question: it streams until its cancel event is set."""
+
+    def __init__(self) -> None:
+        self.cancel_event: threading.Event | None = None
+        self.started = threading.Event()
+        self.finished = threading.Event()
+
+    def generate_stream(self, *, model: str, prompt: str, cancel_event: threading.Event,
+                        on_chunk, num_predict: int = 768, messages: list[dict] | None = None) -> str:
+        self.cancel_event = cancel_event
+        self.started.set()
+        cancel_event.wait(10)
+        self.finished.set()
+        return "Geburtstag"
+
+
+class _FakeAudio:
+    def __init__(self) -> None:
+        self._active = False
+
+    @property
+    def is_active(self) -> bool:
+        return self._active
+
+    def start(self, device_id, on_audio, on_level, on_error) -> None:
+        self._active = True
+
+    def stop(self) -> None:
+        self._active = False
+
+    def set_echo_mode(self, mode, source=None) -> None:
+        return None
+
+
+class _FakeSpeech:
+    def speak(self, text, rate, voice, on_started=None, on_done=None, on_error=None, on_words=None) -> None:
+        pass
+
+    def position(self) -> float:
+        return 0.0
+
+    def stop(self) -> None:
+        pass
+
+
+def _pump(iterations: int = 60) -> None:
+    ctx = GLib.MainContext.default()
+    for _ in range(iterations):
+        ctx.iteration(False)
+
+
+@pytest.fixture(scope="module")
+def _app():
+    return make_test_application("io.github.crhy.voxa.ollamavdict10cancel")
+
+
+@pytest.fixture
+def _win(_app, tmp_path, monkeypatch):
+    for var, sub in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
+                     ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state")):
+        monkeypatch.setenv(var, str(tmp_path / sub))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("VOXA_ACTION_LOG", str(tmp_path / "state" / "actions.jsonl"))
+    for name in ("_load_whisper", "_load_wake_whisper", "_detect_hardware_async",
+                 "_refresh_ollama_models", "_refresh_devices", "_start_ai_server_async",
+                 "_restart_ai_server_async", "_stop_ai_server_async", "_warm_up_model"):
+        monkeypatch.setattr(MainWindow, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(window_module, "install_styles", lambda *args: None)
+    win = MainWindow(_app)
+    win.audio = _FakeAudio()
+    win.speech = _FakeSpeech()
+    win.whisper._model = object()
+    win.devices = []
+    win.present()
+    _pump()
+    yield win
+    win._closing = True
+    win.assistant.go_offline()
+    win.destroy()
+    _pump(20)
+
+
+def test_a_cancelled_question_stops_a_tools_model_call(_win, monkeypatch) -> None:
+    # The tool wiring gave every translate/browser/summary call a throwaway
+    # threading.Event() that nothing ever set: cancelling a question left Ollama
+    # generating for the whole prediction budget (up to 180 s on the small brain).
+    # The call now shares the live query's event, so the cancel reaches it.
+    backend = _SlowBackend()
+    monkeypatch.setattr(_win, "_ai_client", lambda: backend)
+    answers: list[str] = []
+    worker = threading.Thread(
+        target=lambda: answers.append(
+            translate.ask_model([{"role": "system", "content": "translate"},
+                                 {"role": "user", "content": "birthday"}])))
+    worker.start()
+    assert backend.started.wait(5)
+    assert backend.cancel_event is _win.query_cancel  # the live query's event, not a throwaway
+    _win.query_cancel.set()
+    worker.join(2)
+    assert not worker.is_alive() and answers == ["Geburtstag"]

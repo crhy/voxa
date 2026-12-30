@@ -34,3 +34,27 @@ def test_router():
     assert other is None or other.tool != "say_in_language"
     typed = intents.route("say hello to Bob")
     assert typed is None or typed.tool != "say_in_language"
+
+
+def test_everyday_words_reach_the_model_with_the_word_named(monkeypatch):
+    # vc188 (#188): the old prompt let the 0.8 B brain complete "birthday" instead of
+    # translating it ("Happy Birthday!"). The fix names the word in the system prompt;
+    # the brain stays unstable for some words, so this pins the wiring end to end:
+    # route -> tool -> prompt carries the word, and the tidied reply is the answer.
+    expected = {"birthday": "Geburtstag", "apple": "Apfel", "house": "Haus",
+                "water": "Wasser", "friend": "Freund"}
+    asked: list[list[dict]] = []
+
+    def fake_ask(messages):
+        asked.append(messages)
+        return expected[messages[-1]["content"]]
+
+    monkeypatch.setattr(translate, "ask_model", fake_ask)
+    for word, translation in expected.items():
+        call = intents.route(f"translate {word} into german")
+        assert call is not None and call.tool == "say_in_language" and call.args["phrase"] == word
+        result = translate.say_in_language(call.args)
+        assert result.ok and result.speech == translation, word
+    for messages, word in zip(asked, expected, strict=True):
+        assert f"'{word}'" in messages[0]["content"] and "German" in messages[0]["content"]
+        assert messages[1]["content"] == word
