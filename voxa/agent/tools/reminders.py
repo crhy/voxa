@@ -173,6 +173,69 @@ def _cancel_reminder_handler(args: dict[str, str]) -> ToolResult:
     return ToolResult.success(f"Cancelled the reminder: {item.text}.")
 
 
+def _movable(store: ReminderStore) -> list[Reminder]:
+    return [item for item in store.upcoming() if item.kind in ("alarm", "reminder")]
+
+
+def _move_reminder_handler(args: dict[str, str]) -> ToolResult:
+    when, name = args["when"].strip(), args.get("name", "").strip()
+    now = datetime.now()
+    items = _movable(ReminderStore())
+    item, problem = _pick(items, name, "reminder")
+    if item is None and name and len(items) == 1:
+        item, problem = _pick(items, "", "reminder")  # "my 7am alarm" names it by its time
+    if item is None:
+        return ToolResult.failure(problem)
+    # The new time on the old moment's day: a morning alarm moved to "eight" stays a morning.
+    due = parse_when(when, item.due)
+    if due is None:
+        return ToolResult.failure("I couldn't understand that time.")
+    try:
+        ReminderStore().add(replace(item, due=due))
+    except OSError:
+        return _save_failed("that change")
+    if item.kind == "alarm":
+        speech = f"Your alarm is now {_spoken_due(due, now)}."
+    else:
+        speech = f"Your reminder to {echo_fact(item.text)} is now {_spoken_due(due, now)}."
+    return ToolResult.success(speech, detail=due.isoformat(timespec="seconds"))
+
+
+def _skip_day_word(due: datetime, now: datetime) -> str:
+    days = (due.date() - now.date()).days
+    return "today" if days == 0 else "tomorrow" if days == 1 else f"{due:%A}"
+
+
+def _skip_reminder_handler(args: dict[str, str]) -> ToolResult:
+    day, name = args.get("day", "").strip(), args.get("name", "").strip()
+    now = datetime.now()
+    store = ReminderStore()
+    items = _movable(store)
+    if day:
+        target = parse_when(day, now)
+        if target is None:
+            return ToolResult.failure("I couldn't understand that day.")
+        same_day = [item for item in items if item.due.date() == target.date()]
+        if not same_day:
+            return ToolResult.failure(f"You have nothing set for {_skip_day_word(target, now)}.")
+        item, problem = _pick(same_day, name, "reminder")
+    else:
+        item, problem = _pick(items, name, "reminder")
+        if item is None and name and len(items) == 1:
+            item, problem = _pick(items, "", "reminder")
+    if item is None:
+        return ToolResult.failure(problem)
+    try:
+        store.remove(item.id)
+    except OSError:
+        return _save_failed("that change")
+    word = _skip_day_word(item.due, now) if day else ""
+    if item.kind == "alarm":
+        return ToolResult.success(f"Okay, your alarm for {word} is off.") if word else ToolResult.success("Okay, your alarm is off.")
+    what = f" for {word}" if word else ""
+    return ToolResult.success(f"Okay, I've left out your reminder to {echo_fact(item.text)}{what}.")
+
+
 def _snooze_handler(args: dict[str, str]) -> ToolResult:
     global last_fired
     duration = args.get("duration", "").strip() or SNOOZE_DEFAULT
@@ -343,6 +406,21 @@ def reminders_tools() -> list[Tool]:
             parameters={"name": "words from the reminder, optional when there is only one"},
             risk=RiskLevel.REVERSIBLE,
             handler=_cancel_reminder_handler,
+        ),
+        Tool(
+            name="move_reminder",
+            description="Move an alarm or reminder to a new time, e.g. move the alarm to eight.",
+            parameters={"when": "the new time, e.g. 'eight' or 'tomorrow at 7'", "name": "words from the reminder, optional"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_move_reminder_handler,
+            required=("when",),
+        ),
+        Tool(
+            name="skip_reminder",
+            description="Leave out one day of an alarm or reminder, e.g. skip tomorrow's alarm.",
+            parameters={"day": "the day to leave out, e.g. 'tomorrow'; empty means the one that is left", "name": "words from the reminder, optional"},
+            risk=RiskLevel.REVERSIBLE,
+            handler=_skip_reminder_handler,
         ),
         Tool(
             name="cancel_timer",
