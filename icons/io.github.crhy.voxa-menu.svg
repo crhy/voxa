@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Voxa">
+  <title>Voxa</title>
+  <circle cx="12" cy="12" r="11" fill="#161616" stroke="#f5f5f5" stroke-width="1.5"/>
+  <rect x="9.5" y="4" width="5" height="10" rx="2.5" fill="#f5f5f5"/>
+  <path fill="none" stroke="#f5f5f5" stroke-width="1.6" stroke-linecap="round"
+        d="M7.5 11.5 C7.5 17.5 16.5 17.5 16.5 11.5 M12 16 V19 M9.5 19 H14.5 M5 10 V13 M19 10 V13"/>
+</svg>
