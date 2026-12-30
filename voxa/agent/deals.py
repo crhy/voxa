@@ -68,6 +68,20 @@ _MONTH_WORDS = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _WEEK_WORDS = "|".join(sorted(_WEEKDAYS, key=len, reverse=True))
 _ORD = r"(?:st|nd|rd|th)?"
 
+# The last flight question asked (#130): "find me one for December 3" right after
+# "cheapest flight to Hawaii" reuses that destination. Without one, nothing changes.
+_last_flight: DealRequest | None = None
+
+_FOLLOW_UP_REF = re.compile(
+    r"^(?:(?:one|ones|it|them|flights?|tickets?)?)$", re.IGNORECASE
+)
+_FOLLOW_UP_LEAD = re.compile(
+    r"^(?:(?:how|what)\s+about|for|on)\b\s*", re.IGNORECASE
+)
+_FOLLOW_UP_PRICE = re.compile(
+    r"^(?:me\s+)?(?:(?:the\s+)?(?:cheapest|best|lowest)\s+)?", re.IGNORECASE
+)
+
 _DATE_PATTERNS = [
     (re.compile(rf"\bnext\s+({_WEEK_WORDS})\b", re.IGNORECASE), "weekday"),
     (re.compile(r"\btomorrow\b", re.IGNORECASE), "tomorrow"),
@@ -114,6 +128,7 @@ def find_date(s: str, today: date) -> tuple[date | None, str]:
 
 
 def parse_request(text: str, today: date) -> DealRequest | None:
+    global _last_flight
     s = text.strip()
     s = re.sub(r"[?!]", "", s)
     s = re.sub(r"\s+", " ", s)
@@ -209,6 +224,16 @@ def parse_request(text: str, today: date) -> DealRequest | None:
             kind = "car_for_sale"
             what = rest
 
+    if not kind and _last_flight is not None:
+        # #130: "find me one for December 3" after a flight question keeps the
+        # destination; the date above was already taken out of `rest`. Checked
+        # before the product fallback so "the cheapest one" stays a flight.
+        ref = _FOLLOW_UP_LEAD.sub("", rest).strip()
+        ref = _FOLLOW_UP_PRICE.sub("", ref).strip()
+        if _FOLLOW_UP_REF.fullmatch(ref):
+            kind = "flight"
+            what, origin = _last_flight.what, _last_flight.origin
+
     if not kind and (price_phrase or verb == "buy"):
         kind = "product"
         what = re.sub(r"^(?:a|an|the|some)\s+", "", rest, flags=re.IGNORECASE).strip()
@@ -235,7 +260,7 @@ def parse_request(text: str, today: date) -> DealRequest | None:
         if ret is None:
             ret = depart + timedelta(days=nights if nights else 3)
 
-    return DealRequest(
+    req = DealRequest(
         kind=kind,
         what=what,
         origin=origin,
@@ -244,6 +269,9 @@ def parse_request(text: str, today: date) -> DealRequest | None:
         max_price=max_price,
         site=site,
     )
+    if kind == "flight":
+        _last_flight = req
+    return req
 
 
 def _q(value: str) -> str:

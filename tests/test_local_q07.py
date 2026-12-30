@@ -92,7 +92,9 @@ def test_local_weather_speaks_now_today_and_tomorrow(stub):
     assert result.speech.count(".") == 3  # one or two sentences, not a paragraph
     forecast = next(url for url in fetched if "v1/forecast" in url)
     assert "latitude=45.5234" in forecast and "temperature_unit=fahrenheit" in forecast
-    assert opened == []  # the forecast answers on the exchange card: nothing to open
+    # #130: the forecast is spoken AND the weather page still opens.
+    assert opened == ["https://www.google.com/search?q=weather%20Portland%2C%20Oregon"]
+    assert result.detail == opened[-1]
 
 
 def test_local_weather_uses_celsius_where_the_us_does_not(stub):
@@ -114,7 +116,7 @@ def test_typed_coordinates_skip_the_geocoder(stub):
     assert "latitude=45.52" in fetched[-1] and "longitude=-122.68" in fetched[-1]
     assert "temperature_unit=fahrenheit" in fetched[-1]  # inside the lower 48
     assert not any("geocoding" in url for url in fetched)
-    assert opened == []
+    assert opened == ["https://www.google.com/search?q=weather%2045.52%2C%20-122.68"]
 
 
 def test_weather_falls_back_to_the_page_when_open_meteo_is_down(stub):
