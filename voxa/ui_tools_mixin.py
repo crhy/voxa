@@ -35,4 +35,12 @@ class UiToolsMixin:
         if call.tool == "report_problem":
             idle(self.show_report)
             return ToolResult.success("I've opened the problem report - fill it in and press Send when you are ready. Nothing has been sent yet.")
+        if call.tool == "mic_level":
+            # crhy/voxa#192: the measurement lives in the Preferences dialog - the
+            # voice path opens it and starts the five-second sample there.
+            if call.args.get("action") == "undo":
+                self._voice_undo_mic_level()
+                return ToolResult.success("Microphone volume back to what it was.")
+            idle(self._voice_start_mic_level)
+            return ToolResult.success("Measuring your microphone - talk normally for 5 seconds.")
         return self.tools.call(call.tool, call.args)

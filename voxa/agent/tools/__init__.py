@@ -57,6 +57,7 @@ from voxa.agent.tools.meals import meals_tools
 from voxa.agent.tools.media import media_tools
 from voxa.agent.tools.meeting_notes import meeting_note_tools
 from voxa.agent.tools.memory_facts import memory_facts_tools
+from voxa.agent.tools.miclevel import miclevel_tools
 from voxa.agent.tools.notes import notes_tools
 from voxa.agent.tools.orders import order_tools
 from voxa.agent.tools.profile import profile_tools
@@ -129,6 +130,7 @@ def default_registry() -> ToolRegistry:
         *project_steps_tools(),
         *databackup_tools(),
         *meals_tools(),
+        *miclevel_tools(),
         *devstatus_tools(),
         *headsup_tools(),
         *lookups_tools(),

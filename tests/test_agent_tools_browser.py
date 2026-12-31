@@ -375,6 +375,7 @@ def test_registry_lists_all_tools():
             "meeting_note_from_recording",
             "meeting_note_recall",
             "memory_free",
+            "mic_level",
             "minimize_all",
             "minimize_app",
             "minimize_self",
