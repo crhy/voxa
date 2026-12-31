@@ -1510,6 +1510,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             release = getattr(self.audio.canceller, "close", None)
             if release is not None:
                 release()
+            mode = "dtln" if mode == "aec3" and not (aec3_available() or aec3full_available()[0]) else mode
             if mode == "dtln" and not dtln_available()[0]:
                 log.info("DTLN echo stage unavailable (%s): using Voxa's own canceller",
                          dtln_available()[1])
