@@ -19,10 +19,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import factsdb, websearch
-from .agent import intents, planner
+from .agent import intents, planner, research
 from .agent.bigbrain import BigBrainUnavailable
 from .agent.brainreview import ReviewCase, Reviewer
-from .agent.brains import choose_brain, needs_lookup
+from .agent.brains import choose_brain, needs_lookup, spoken_override
 from .agent.claims import claims_action, first_sentences
 from .agent.result import ToolResult
 from .agent.tools.browser import remember_domain
@@ -71,6 +71,13 @@ BIG_CONTINUATION = (
     "Continue or correct that answer for the ear: say only what you add or fix, "
     "never repeat it, and never ask a question back. Add the depth the short "
     "answer lacked, in one or two spoken sentences."
+)
+
+# crhy/voxa#116 §5: a research turn hands the big brain every side of the question
+# (research.gather) and asks for the full range of views, not one or two sentences.
+RESEARCH_CONTINUATION = (
+    "Now give the full picture for the ear, following the rules above. You already "
+    "gave a short answer: never repeat it, never ask a question back."
 )
 
 
@@ -329,9 +336,13 @@ class QueryController:
                 # the small brain, and the small brain ALWAYS answers first; the big
                 # brain CONTINUES or corrects that answer in the same stream, so the
                 # ear never waits on a bridge line or on a thinking big brain.
-                wants_big = (
-                    self._big_brain is not None
-                    and choose_brain(
+                # #116 §5: a research turn ("both sides", "the debate", "conspiracy
+                # theories about ...") always gets the big brain, unless the user
+                # asked for a quick answer.
+                research_turn = research.is_research(heard) and spoken_override(heard) != "small"
+                wants_big = self._big_brain is not None and (
+                    research_turn
+                    or choose_brain(
                         heard,
                         tool_hit=False,
                         last_brain=self.last_brain,
@@ -339,6 +350,19 @@ class QueryController:
                     )
                     == "big"
                 )
+                # The sources are gathered while the small brain answers, so the big
+                # brain's part waits on the slower of the two, never on both.
+                research_box: dict[str, str] = {}
+                research_thread: threading.Thread | None = None
+                if wants_big and research_turn and self._ui.web_enabled():
+                    topic = research.topic_of(heard)
+
+                    def _gather_research() -> None:
+                        findings = research.gather(topic, cancel=cancel_event)
+                        research_box["context"] = research.format_context(topic, findings)
+
+                    research_thread = threading.Thread(target=_gather_research, name="voxa-research", daemon=True)
+                    research_thread.start()
                 warming = self._warming if self._warming is not None and self._warming.model == model else None
                 # Behavior differs: only llama.cpp/Strata servers serve one request
                 # at a time, so a heard question can queue behind a coding agent;
@@ -404,8 +428,11 @@ class QueryController:
                     # vx11: she has already answered and is on her way to the ear;
                     # now the deep brain continues or corrects that answer, streamed
                     # through the same batcher, or says nothing at all.
+                    if research_thread is not None:
+                        research_thread.join(research.GATHER_SECONDS + 1.0)
                     continuation = self._big_continuation(
-                        prompt, messages, answer, generation, cancel_event, on_chunk
+                        prompt, messages, answer, generation, cancel_event, on_chunk,
+                        research_context=research_box.get("context", ""),
                     )
                     if continuation:
                         answer = f"{answer} {continuation}".strip()
@@ -530,6 +557,7 @@ class QueryController:
         generation: int,
         cancel_event: threading.Event,
         on_chunk: Callable[[str], None],
+        research_context: str = "",
     ) -> str:
         """Let the big brain continue or correct the small brain's answer, streamed as it writes.
 
@@ -551,7 +579,11 @@ class QueryController:
             return ""
         chat: list[dict] = list(messages) if messages else [{"role": "user", "content": (prompt or "").strip()}]
         chat.append({"role": "assistant", "content": answer})
-        chat.append({"role": "user", "content": BIG_CONTINUATION})
+        if research_context:
+            # #116 §5: every side of the question, then the instruction to lay it out.
+            chat.append({"role": "user", "content": f"{research_context}\n\n{RESEARCH_CONTINUATION}"})
+        else:
+            chat.append({"role": "user", "content": BIG_CONTINUATION})
         try:
             chunks = big.stream(chat)
         except BigBrainUnavailable:

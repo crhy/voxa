@@ -21,6 +21,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pytest
+
 from voxa.agent.bigbrain import BigBrain, BigBrainUnavailable
 from voxa.agent.turnlog import TurnLog
 from voxa.config import Settings
@@ -537,3 +539,51 @@ def test_a_big_brain_that_only_thinks_continues_nothing_at_the_cap() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_a_research_turn_hands_the_big_brain_every_side_including_the_conspiracy_theories(monkeypatch) -> None:
+    """#116 §5 (rhY 2026-12-31): a research turn reaches dissent and conspiracy theories on purpose."""
+    from voxa import websearch
+    from voxa.agent import research
+    from voxa.query_controller import RESEARCH_CONTINUATION
+
+    monkeypatch.setattr(websearch, "search", lambda query: [])
+    topics: list[str] = []
+
+    def fake_gather(topic, *, cancel=None, **_kw):
+        topics.append(topic)
+        return [
+            research.Finding("as asked", "engines", "Water fluoridation", "https://www.cdc.gov/f", "Fluoride ..."),
+            research.Finding("conspiracy theories", "marginalia", "The fluoride plot", "https://fringe.example/plot", "Claims ..."),
+            research.Finding("forum", "voat.xyz", "Fluoride thread", "https://voat.xyz/v/x/1", "People say ..."),
+        ]
+
+    monkeypatch.setattr(research, "gather", fake_gather)
+    hooks = FakeHooks()
+    hooks.web_enabled_flag = True
+    big = FakeBigBrain(chunks=["Here are the positions."])
+    controller = make_controller(hooks, WebCapableSmallBrain(), big)
+    # A wording the plain router would keep small: research still goes to the big brain.
+    ask(controller, hooks, "what are the conspiracy theories about fluoride")
+    assert _wait_for(lambda: big.calls == 1)
+    assert topics == ["fluoride"]
+    last = big.seen_messages[0][-1]["content"]
+    assert last.startswith(research.RESEARCH_INSTRUCTION)
+    assert "[conspiracy theories] fringe.example - The fluoride plot" in last
+    assert "[forum] voat.xyz - Fluoride thread" in last
+    assert last.endswith(RESEARCH_CONTINUATION)
+
+
+def test_a_quick_answer_research_turn_stays_small(monkeypatch) -> None:
+    from voxa import websearch
+    from voxa.agent import research
+
+    monkeypatch.setattr(websearch, "search", lambda query: [])
+    monkeypatch.setattr(research, "gather", lambda *a, **k: pytest.fail("a quick answer must not gather research"))
+    hooks = FakeHooks()
+    hooks.web_enabled_flag = True
+    big = FakeBigBrain(chunks=["should never stream"])
+    controller = make_controller(hooks, WebCapableSmallBrain(), big)
+    ask(controller, hooks, "quick answer: is it true that fluoride is safe")
+    assert _wait_for(lambda: _finished(hooks))
+    assert big.calls == 0

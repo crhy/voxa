@@ -28,7 +28,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-__all__ = ["BrainChoice", "MIN_LONG_WORDS", "choose_brain", "needs_lookup"]
+__all__ = ["BrainChoice", "MIN_LONG_WORDS", "choose_brain", "needs_lookup", "spoken_override"]
 
 BrainChoice = Literal["small", "big"]
 
@@ -210,6 +210,33 @@ _FOLLOW_UP = re.compile(
 )
 
 
+# The user's own word on who answers (#116 §2): spoken overrides win over every
+# rule below. "Ask the big brain", "think hard about it", "go deep" force the big
+# brain; "quick answer", "just quickly", "short answer" keep a turn small even
+# when its wording would have escalated.
+_FORCE_BIG = re.compile(
+    r"(?:\b(?:ask|use|get|let|have)\s+(?:the\s+|your\s+)?(?:big|deep|smart|strong|expert)\s+brain\b"
+    r"|\bbig brain\b[^.?!]{0,12}\b(?:this|it|that|on|please)\b"
+    r"|\bthink (?:hard|harder|really hard|carefully|it through)\b"
+    r"|\bgo deep(?:er)?\b|\bdeep dive\b|\btake your time\b|\bfull answer\b|\bthe long answer\b)",
+    re.IGNORECASE,
+)
+_FORCE_SMALL = re.compile(
+    r"(?:\bquick answer\b|\bshort answer\b|\bjust quickly\b|\bquickly,? just\b"
+    r"|\bin (?:one|a few) words?\b|\bone[- ]liner\b|\bkeep it short\b|\btl;?dr\b)",
+    re.IGNORECASE,
+)
+
+
+def spoken_override(text: str) -> BrainChoice | None:
+    """ "big" or "small" when the user said which brain should answer, else None."""
+    if _FORCE_SMALL.search(text):
+        return "small"
+    if _FORCE_BIG.search(text):
+        return "big"
+    return None
+
+
 # Questions whose answers go stale the moment the world changes (vb07, #116):
 # a current office holder, a price, the weather. The reply path looks these
 # up before answering instead of trusting either brain's memory.
@@ -256,6 +283,9 @@ def choose_brain(
     """
     if tool_hit:
         return "small"
+    override = spoken_override(text)
+    if override is not None:
+        return override
     if last_brain == "big" and _FOLLOW_UP.search(text):
         return "big"
     if _DEFN.search(text):
