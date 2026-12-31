@@ -69,6 +69,7 @@
 - Echo cancelling keeps working when the microphone delivers odd-sized chunks: a partial frame now waits for the next chunk instead of being padded with silence (#163).
 - "Tell him ..." said to someone else during the follow-up window is no longer taken as a request to Voxa.
 - Keep the face, status and listening timer in sync after silent actions. Starting media no longer advertises a wake-free follow-up.
+- Asking the time, the date, free memory or disk space no longer starts a host program: the answers come from the sandbox's own clock and /proc. Notes, lists and dates in Documents are read and written by Python itself, and a note is written to a temp name and renamed, so a half-written file never replaces the real one (#226).
 
 - After Voxa replies, a quick follow-up no longer inherits the previous command. Reuse the full transcription so ordinary follow-ups avoid up to two extra Whisper passes.
 

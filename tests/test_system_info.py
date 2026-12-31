@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import subprocess
+from datetime import datetime
+from types import SimpleNamespace
 
 from voxa.agent.intents import route
 from voxa.agent.sysinfo import (
@@ -92,41 +94,37 @@ def _fake_run(cmd, stdout):
     return fake
 
 
-def test_tool_time():
-    system._run = _fake_run(["date", "+%H %M"], "14 30")
-    try:
-        assert system.tell_time({}).speech == "It's 2:30 in the afternoon."
-    finally:
-        system._run = _ORIG_RUN
+class _FixedClock(datetime):
+    @classmethod
+    def now(cls) -> datetime:
+        return datetime(2026, 10, 7, 14, 30)
 
 
-def test_tool_date():
-    system._run = _fake_run(["date", "+%A|%-d|%B|%Y"], "Wednesday|7|October|2026")
-    try:
-        assert system.tell_date({}).speech == "It's Wednesday, the 7th of October 2026."
-    finally:
-        system._run = _ORIG_RUN
+class _BrokenClock(datetime):
+    @classmethod
+    def now(cls) -> datetime:
+        raise ValueError("garbage")
 
 
-def test_tool_disk():
-    def fake(command, *args, **kwargs):
-        if command[:2] == ["sh", "-c"]:
-            return subprocess.CompletedProcess(command, 0, "/home/me\n", "")
-        return subprocess.CompletedProcess(command, 0, "        Avail         1B-blocks\n128849018880 536870912000\n", "")
-
-    system._run = fake
-    try:
-        assert system.disk_space({}).speech == "You have 120 gigabytes free of 500 gigabytes, 24 percent."
-    finally:
-        system._run = _ORIG_RUN
+def test_tool_time(monkeypatch):
+    monkeypatch.setattr(system, "datetime", _FixedClock)
+    assert system.tell_time({}).speech == "It's 2:30 in the afternoon."
 
 
-def test_tool_memory():
-    system._run = _fake_run(["cat", "/proc/meminfo"], "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\n")
-    try:
-        assert system.memory_free({}).speech == "23 gigabytes of memory are free, out of 31 gigabytes."
-    finally:
-        system._run = _ORIG_RUN
+def test_tool_date(monkeypatch):
+    monkeypatch.setattr(system, "datetime", _FixedClock)
+    assert system.tell_date({}).speech == "It's Wednesday, the 7th of October 2026."
+
+
+def test_tool_disk(monkeypatch):
+    monkeypatch.setenv("HOME", "/home/me")
+    monkeypatch.setattr(system.shutil, "disk_usage", lambda path: SimpleNamespace(free=120 * _GIGA, total=500 * _GIGA))
+    assert system.disk_space({}).speech == "You have 120 gigabytes free of 500 gigabytes, 24 percent."
+
+
+def test_tool_memory(monkeypatch):
+    monkeypatch.setenv("VOXA_SIMULATE_ACTIONS", "1")
+    assert system.memory_free({}).speech == "23 gigabytes of memory are free, out of 31 gigabytes."
 
 
 def test_tool_battery():
@@ -150,14 +148,11 @@ def test_tool_no_battery():
         system._run = _ORIG_RUN
 
 
-def test_tool_garbage():
-    system._run = _fake_run(["date", "+%H %M"], "garbage")
-    try:
-        result = system.tell_time({})
-        assert not result.ok
-        assert result.speech == "I could not read that from this computer."
-    finally:
-        system._run = _ORIG_RUN
+def test_tool_garbage(monkeypatch):
+    monkeypatch.setattr(system, "datetime", _BrokenClock)
+    result = system.tell_time({})
+    assert not result.ok
+    assert result.speech == "I could not read that from this computer."
 
 
 def test_router_phrases():

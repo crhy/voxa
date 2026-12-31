@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import subprocess
 from datetime import UTC, datetime
 
@@ -80,9 +82,43 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     return run_on_host(command, stdin=stdin, check=check)
 
 
+# The sandbox has its own clock and reads /proc and the disks itself; starting a host
+# program for these cost 26 ms each (#226). Only what the sandbox cannot see stays a program.
+def _clock(fmt: str) -> str:
+    if simulation.actions_simulated():
+        return _SIMULATED[("date", "+" + fmt)]
+    return datetime.now().strftime(fmt)
+
+
+def _proc_text(path: str) -> str:
+    if simulation.actions_simulated():
+        return _SIMULATED[("cat", path)]
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def _cpu_count() -> str:
+    if simulation.actions_simulated():
+        return _SIMULATED[("nproc",)]
+    return str(os.cpu_count())
+
+
+def _home() -> str:
+    if simulation.actions_simulated():
+        return "/home/me"
+    return os.environ.get("HOME", "")
+
+
+def _disk_figures(home: str) -> tuple[int, int]:
+    if simulation.actions_simulated():
+        return parse_df(_SIMULATED[("df", "-B1", "--output=avail,size")])
+    usage = shutil.disk_usage(home)
+    return usage.free, usage.total
+
+
 def tell_time(args: dict[str, str]) -> ToolResult:
     try:
-        hour, minute = _run(["date", "+%H %M"], check=False).stdout.split()
+        hour, minute = _clock("%H %M").split()
         return ToolResult.success(spoken_time(int(hour), int(minute)))
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -90,7 +126,7 @@ def tell_time(args: dict[str, str]) -> ToolResult:
 
 def tell_date(args: dict[str, str]) -> ToolResult:
     try:
-        weekday, day, month, year = _run(["date", "+%A|%-d|%B|%Y"], check=False).stdout.split("|")
+        weekday, day, month, year = _clock("%A|%-d|%B|%Y").split("|")
         return ToolResult.success(spoken_date(weekday, int(day), month, int(year)))
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -98,8 +134,7 @@ def tell_date(args: dict[str, str]) -> ToolResult:
 
 def disk_space(args: dict[str, str]) -> ToolResult:
     try:
-        home = _run(["sh", "-c", "echo $HOME"], check=False).stdout.strip()
-        free, total = parse_df(_run(["df", "-B1", "--output=avail,size", home], check=False).stdout)
+        free, total = _disk_figures(_home())
         return ToolResult.success(spoken_disk(free, total))
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -107,7 +142,7 @@ def disk_space(args: dict[str, str]) -> ToolResult:
 
 def memory_free(args: dict[str, str]) -> ToolResult:
     try:
-        available, total = parse_meminfo(_run(["cat", "/proc/meminfo"], check=False).stdout)
+        available, total = parse_meminfo(_proc_text("/proc/meminfo"))
         return ToolResult.success(spoken_memory(available, total))
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -256,10 +291,7 @@ def gpu_choose(args: dict[str, str]) -> ToolResult:
 def cpu_status(args: dict[str, str]) -> ToolResult:
     try:
         temp = parse_cpu_temp(_run(["sensors"], check=False).stdout)
-        load = parse_load(
-            _run(["cat", "/proc/loadavg"], check=False).stdout,
-            _run(["nproc"], check=False).stdout,
-        )
+        load = parse_load(_proc_text("/proc/loadavg"), _cpu_count())
         return ToolResult.success(spoken_cpu(temp, load))
     except Exception:
         return ToolResult.failure(_FAILURE)
@@ -268,17 +300,11 @@ def cpu_status(args: dict[str, str]) -> ToolResult:
 def system_health(args: dict[str, str]) -> ToolResult:
     try:
         temp = parse_cpu_temp(_run(["sensors"], check=False).stdout)
-        load = parse_load(
-            _run(["cat", "/proc/loadavg"], check=False).stdout,
-            _run(["nproc"], check=False).stdout,
-        )
+        load = parse_load(_proc_text("/proc/loadavg"), _cpu_count())
         gpu = _gpu_figures()
-        available, total = parse_meminfo(_run(["cat", "/proc/meminfo"], check=False).stdout)
+        available, total = parse_meminfo(_proc_text("/proc/meminfo"))
         memory_sentence = spoken_memory(available, total)
-        home = _run(["sh", "-c", "echo $HOME"], check=False).stdout.strip()
-        free, total_disk = parse_df(
-            _run(["df", "-B1", "--output=avail,size", home], check=False).stdout
-        )
+        free, total_disk = _disk_figures(_home())
         disk_sentence = spoken_disk(free, total_disk)
         return ToolResult.success(spoken_health(temp, load, gpu, memory_sentence, disk_sentence))
     except Exception:
@@ -307,14 +333,10 @@ def top_memory(args: dict[str, str]) -> ToolResult:
 def system_problems(args: dict[str, str]) -> ToolResult:
     try:
         temp = parse_cpu_temp(_run(["sensors"], check=False).stdout)
-        load = parse_load(
-            _run(["cat", "/proc/loadavg"], check=False).stdout,
-            _run(["nproc"], check=False).stdout,
-        )
+        load = parse_load(_proc_text("/proc/loadavg"), _cpu_count())
         gpu = _gpu_figures()
-        memory = parse_meminfo(_run(["cat", "/proc/meminfo"], check=False).stdout)
-        home = _run(["sh", "-c", "echo $HOME"], check=False).stdout.strip()
-        disk = parse_df(_run(["df", "-B1", "--output=avail,size", home], check=False).stdout)
+        memory = parse_meminfo(_proc_text("/proc/meminfo"))
+        disk = _disk_figures(_home())
         problems = find_problems(
             temp,
             load,
