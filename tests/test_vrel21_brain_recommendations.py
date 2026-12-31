@@ -41,8 +41,8 @@ class _Picker(PreferencesMixin):
 
 def test_the_default_brain_leads_on_a_machine_with_a_ram_share() -> None:
     picked = smallbrain.brain_recommendations(8.0, ceiling_gb=8.0 * CPU_MODEL_CEILING_SHARE)
-    assert picked[0] is smallbrain.SPACED_BRAIN
-    assert sum(model is smallbrain.SPACED_BRAIN for model in picked) == 1
+    assert picked[0] is smallbrain.DEFAULT_BRAIN
+    assert sum(model is smallbrain.DEFAULT_BRAIN for model in picked) == 1
 
 
 def test_a_machine_with_a_ceiling_is_never_offered_more_than_its_share() -> None:
@@ -53,7 +53,7 @@ def test_a_machine_with_a_ceiling_is_never_offered_more_than_its_share() -> None
 
 def test_a_gpu_machine_leads_with_the_default_brain_too() -> None:
     picked = smallbrain.brain_recommendations(16.0)
-    assert picked[0] is smallbrain.SPACED_BRAIN
+    assert picked[0] is smallbrain.DEFAULT_BRAIN
 
 
 def test_the_default_is_sized_against_the_machine_like_every_other_rung() -> None:
@@ -84,7 +84,7 @@ def test_the_llamacpp_recommendations_are_never_ollama_tags() -> None:
 def test_a_cpu_only_machine_is_offered_the_spaced_brain_first() -> None:
     """Issue #144: no card reported, and the default brain still leads."""
     picked = _Picker()._pick_suggestions(8.0, _CPU_SOURCE, MODEL_CATALOG, 0.0)
-    assert picked[0] is smallbrain.SPACED_BRAIN
+    assert picked[0] is smallbrain.DEFAULT_BRAIN
 
 
 def test_a_tiny_ram_machine_is_never_offered_an_oversized_brain() -> None:
@@ -106,14 +106,14 @@ def test_a_cpu_only_machine_is_not_offered_the_largest_brains() -> None:
 def test_both_backends_lead_with_the_default_brain_on_a_cpu_only_machine() -> None:
     gguf = _Picker("llamacpp")._pick_suggestions(8.0, _CPU_SOURCE, MODEL_CATALOG, 0.0)
     ollama = _Picker("ollama")._pick_suggestions(8.0, _CPU_SOURCE, MODEL_CATALOG, 0.0)
-    assert gguf[0] is smallbrain.SPACED_BRAIN
+    assert gguf[0] is smallbrain.DEFAULT_BRAIN
     assert ollama[0].name == DEFAULT_SUGGESTED_MODEL
 
 
 def test_the_gpu_path_still_leads_with_the_default_brain_on_llamacpp() -> None:
     picked = _Picker()._pick_suggestions(16.0, "GPU VRAM", MODEL_CATALOG, 0.0)
-    assert picked[0] is smallbrain.SPACED_BRAIN
-    assert sum(model is smallbrain.SPACED_BRAIN for model in picked) == 1
+    assert picked[0] is smallbrain.DEFAULT_BRAIN
+    assert sum(model is smallbrain.DEFAULT_BRAIN for model in picked) == 1
 
 
 def test_custom_catalog_with_nothing_fitting_is_an_honest_empty_state() -> None:

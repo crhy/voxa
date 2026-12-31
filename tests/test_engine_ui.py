@@ -69,7 +69,15 @@ SERVER_IDLE_SENTINEL = "IDLE"
 
 
 def _fake_window(backend, *, llamacpp_model="", ollama_model="", server_status=SERVER_IDLE_SENTINEL, welcome=False):
-    settings = SimpleNamespace(ai_backend=backend, llamacpp_model=llamacpp_model, ollama_model=ollama_model, gpu_choice="auto")
+    settings = SimpleNamespace(
+        ai_backend=backend,
+        llamacpp_model=llamacpp_model,
+        ollama_model=ollama_model,
+        gpu_choice="auto",
+        # vdict0: the migration markers the window reads and writes.
+        llamacpp_model_user_picked=False,
+        ollama_model_user_picked=False,
+    )
     saved: list[object] = []
     restarted: list[str] = []
 

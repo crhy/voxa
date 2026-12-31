@@ -1171,12 +1171,14 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             path = smallbrain.path_for_label(name)
             if path and path != self.settings.llamacpp_model:
                 self.settings.llamacpp_model = path
+                self.settings.llamacpp_model_user_picked = True
                 self.config_store.save(self.settings)
                 self._apply_model_combo(self.ollama_models)
                 self._restart_ai_server_async()
             return
         if name and name != self.settings.ollama_model:
             self.settings.ollama_model = name
+            self.settings.ollama_model_user_picked = True
             self.config_store.save(self.settings)
             self._apply_model_combo(self.ollama_models)  # keep the legacy dropdown in step
             self._warm_up_model(name)
@@ -2200,11 +2202,13 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             if models and (not current or not Path(current).is_file()):
                 self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
                 self.config_store.save(self.settings)
-            elif smallbrain.is_old_default_small(current) and smallbrain.is_installed(smallbrain.SPACED_BRAIN):
-                # vd01: an existing user on the old SMALL default (who never picked
-                # another) switches to Spaced once it is downloaded; any other
-                # explicit pick is left alone.
-                self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.SPACED_BRAIN))
+            elif (
+                not self.settings.llamacpp_model_user_picked
+                and current in (str(smallbrain.path_for(smallbrain.SMALL_BRAIN)), str(smallbrain.path_for(smallbrain.SPACED_BRAIN)))
+                and smallbrain.is_installed(smallbrain.DEFAULT_BRAIN)
+            ):
+                # vdict0: an untouched profile on an older brain default (pre-vd01 small rung or vd01 Q4_K_M) switches to the default brain once downloaded; a pick is left alone.
+                self.settings.llamacpp_model = str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN))
                 self.config_store.save(self.settings)
                 self._restart_ai_server_async()
         elif models and self.settings.ollama_model not in models:
@@ -2224,8 +2228,9 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         return False
 
     def _brain_is_spaced(self) -> bool:
-        return self.settings.ai_backend == "llamacpp" and self.settings.llamacpp_model == str(
-            smallbrain.path_for(smallbrain.SPACED_BRAIN)
+        # The default brain or the legacy vd01 Q4_K_M asset: both carry the facts SYSTEM prompt.
+        return self.settings.ai_backend == "llamacpp" and self.settings.llamacpp_model in (
+            str(smallbrain.path_for(smallbrain.DEFAULT_BRAIN)), str(smallbrain.path_for(smallbrain.SPACED_BRAIN)),
         )
 
     def _conversation_system_prompt(self) -> str:
@@ -2296,6 +2301,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             path = smallbrain.path_for_label(model)
             if path and path != self.settings.llamacpp_model:
                 self.settings.llamacpp_model = path
+                self.settings.llamacpp_model_user_picked = True
                 self.config_store.save(self.settings)
                 self._refresh_conversation_system_prompt()
                 self._set_status(f"Asking with {model} from now on.")
@@ -2303,6 +2309,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return
         if model != self.settings.ollama_model:
             self.settings.ollama_model = model
+            self.settings.ollama_model_user_picked = True
             self.config_store.save(self.settings)
             self._set_status(f"Asking with {model} from now on.")
             self._warm_up_model(model)
