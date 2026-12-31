@@ -134,6 +134,47 @@ class VoicePipelineMixin:
                 self._run_tool(call, heard)
         self._barge_trace("ring-ended", heard=heard[:160], answer=answer)
 
+    def _feed_tool_detail(self, detail: str) -> bool:
+        """What a finished tool leaves behind for the user's next sentence: a save name, a "When?" answer (#252),
+        or a station list."""
+        from .agent import livetv, radio, reminders, saveflow
+
+        if detail == saveflow.ASK_NAME:
+            # A save window is open and needs an answer: the next thing the user says belongs to it.
+            self._save_flow = saveflow.SaveFlow()
+            self.assistant_model.set_state(AssistantState.DICTATING, self._save_flow.caption)
+            if self.conversation is not None:
+                self.conversation.hold_prompt()
+        elif detail.startswith(reminders.REMINDER_ASK_WHEN):
+            self._reminder_flow = reminders.ReminderFlow(detail.split("\x00", 1)[1])
+            if self.conversation is not None:
+                self.conversation.hold_prompt()
+        elif detail.startswith(radio.ASK_RADIO):
+            # The tool offered the station list: it opens as its own window, and the user's
+            # next reply (a number or a name, with or without the wake word) picks a station.
+            self._show_radio_picker()
+        elif detail.startswith(livetv.ASK_TV):
+            self._show_radio_picker(tv=True)
+        return True
+
+    def _feed_reminder_flow(self, original: str) -> bool:
+        """The answer to "When?": a time sets the reminder, giving up drops it, anything else is a new sentence."""
+        from .agent import intents
+        from .agent.result import ToolResult
+
+        flow = getattr(self, "_reminder_flow", None)
+        if flow is None:
+            return False
+        self._reminder_flow = None
+        speech, action = flow.feed(original)
+        if action == "cancel":
+            self._on_tool_finished(ToolResult.success(speech))
+        elif action == "set":
+            self._run_tool(intents.ToolCall("set_reminder", {"when": original, "text": flow.text}), original)
+        else:
+            self.ask_ai(original)
+        return True
+
     def _prompt_is_self_echo(self, text: str) -> bool:
         """f184: is this prompt candidate Voxa's OWN echo at playback time (unqualified)?
 

@@ -210,6 +210,7 @@ def test_registry_lists_all_tools():
     names = default_registry().names()
     assert names == [
             "active_window_name",
+            "ask_when",
             "backup_last",
             "backup_now",
             "battery_level",

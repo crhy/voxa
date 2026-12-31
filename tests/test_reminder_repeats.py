@@ -58,7 +58,9 @@ def test_a_repeat_is_asked_for(said, when, text) -> None:
     "Remind me that the door is locked", "Remind me every so often to call mum", "Every day I take the bus",
 ])
 def test_no_repeat_is_set(said) -> None:
-    assert route_spoken(said)[0] is None
+    # Nothing is set: either no request at all, or (#252) a question for the time.
+    call = route_spoken(said)[0]
+    assert call is None or call.tool == "ask_when"
 
 
 @pytest.mark.parametrize(("when", "text", "speech"), [

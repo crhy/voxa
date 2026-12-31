@@ -26,7 +26,7 @@ from voxa.agent.actionlog import default_path as action_default_path
 
 log = logging.getLogger(__name__)
 
-__all__ = ["ALARM", "Reminder", "ReminderStore", "answers_alarm", "default_path", "focus_phrase", "new_id", "next_after", "parse_repeat", "parse_request", "parse_when", "reminder_phrase", "timer_name", "timer_phrase"]
+__all__ = ["ALARM", "answers_alarm", "default_path", "focus_phrase", "new_id", "next_after", "parse_repeat", "parse_request", "parse_when", "Reminder", "REMINDER_ASK_WHEN", "reminder_phrase", "ReminderFlow", "ReminderStore", "timer_name", "timer_phrase"]
 
 
 def default_path() -> Path:
@@ -142,12 +142,13 @@ def parse_when(text: str, now: datetime) -> datetime | None:
 
 
 ALARM = "wake up"  # the text of a reminder that rings (#240)
+REMINDER_ASK_WHEN = "reminder-ask-when"  # ToolResult.detail: Voxa asked "When?" and is waiting for the time (#252)
 _ANSWERS_ALARM = re.compile(
     r"(?:(?:okay|ok|yes|yeah|alright|all right|thanks|thank you|i'm (?:up|awake)|i am (?:up|awake)|stop(?: it| ringing)?|enough|good morning|quiet"
     r"|(?:stop|turn off|switch off|cancel) (?:the |my |that )?alarm)[ ,.!]*)+", re.IGNORECASE)
 _ASK = re.compile(r"(?:remind me|(?:set|make|create|add|give me) (?:me )?a reminder|don't let me forget) ?(.+)", re.IGNORECASE)
 _ALARM = re.compile(
-    r"(?:(?:set|make|put|give me|create|add) (?:an |the |my )?alarm(?: clock)?(?: (?:for|to|on))?|(?P<up>(?:wake|get) me(?: up)?|i (?:need|have|want) to (?:wake|get) up)) (?P<when>.+?)(?: up)?",
+    r"(?:(?:set|make|put|give me|create|add) (?:an |the |my )?alarm(?: clock)?(?: (?:for|to|on))?|(?P<up>(?:wake me(?: up)?|get me up|i (?:need|have|want) to (?:wake|get) up))) (?P<when>.+?)(?: up)?",
     re.IGNORECASE,
 )
 _ALARM_OFF = re.compile(r"(?:cancel|delete|remove|stop|turn off|switch off) (?:my |the |that )?alarm", re.IGNORECASE)
@@ -175,6 +176,10 @@ _ALARM_SKIP = re.compile(
     r"|no (?:my |the )?(?:alarm|reminder)(?: on)? (?P<day4>.+))",
     re.IGNORECASE,
 )
+# Bare requests with no time: "Wake me up", "Set an alarm", "Remind me" (#252)
+_BARE_WAKE = re.compile(r"(?:wake me(?: up)?|get me up|i (?:need|have|want) to (?:wake|get) up)", re.IGNORECASE)
+_BARE_ALARM_SET = re.compile(r"(?:(?:set|make|put|give me|create|add) (?:an |the |my )?alarm(?: clock)?)", re.IGNORECASE)
+_BARE_REMIND = re.compile(r"(?:remind me|(?:set|make|create|add|give me) (?:me )?a reminder|don'?t let me forget)", re.IGNORECASE)
 _TIME_BEGINS = re.compile(
     rf"(?:at|by|in|on|around|today|tomorrow|tonight|this|next|the day after|later|noon|midnight|half past|quarter (?:past|to)|{_WEEKDAY})\b|\d{{1,2}}(?::\d\d)? ?(?:[ap]\.?m)\b", re.IGNORECASE
 )
@@ -270,6 +275,40 @@ def next_after(item: Reminder, now: datetime) -> datetime:
         if target > now:
             return target
 
+_FLOW_CANCEL = re.compile(r"^(?:cancel|never ?mind|forget it|stop|don'?t (?:remind|wake|set) me|no(?:,? thanks)?)[.!]?$", re.IGNORECASE)
+
+
+class ReminderFlow:
+    """Asking "When?" for a reminder that has no time yet (#252).
+
+    ``feed`` returns ``(speech, action)`` where action is ``"set"`` (the answer was a time,
+    set the reminder), ``"cancel"`` (the user gave up), or ``None`` (not a time — the window
+    routes the text as a new sentence and forgets the question).
+    """
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.state = "when"
+
+    @property
+    def active(self) -> bool:
+        return self.state != "done"
+
+    @property
+    def caption(self) -> str:
+        return "When?"
+
+    def feed(self, text: str) -> tuple[str, str | None]:
+        said = text.strip()
+        if _FLOW_CANCEL.match(said):
+            self.state = "done"
+            return "Okay, no reminder.", "cancel"
+        if parse_when(said, datetime.now()) is not None:
+            self.state = "done"
+            return "", "set"
+        self.state = "done"
+        return "", None
+
 
 def answers_alarm(text: str) -> bool:
     """While it rings: these words only end it."""
@@ -299,7 +338,7 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
         when = alarm["when"]
         rule, phrase, _span = parse_repeat(when)
         if parse_when(phrase, now) is None:
-            return None
+            return "ask_when", {"text": ALARM}
         # People get up in the morning, and "tomorrow at six" is about getting up too.
         if (alarm["up"] or _DAY.search(when.lower())) and not _HALF_SAID.search(when):
             morning = f"{phrase} in the morning"
@@ -317,6 +356,11 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
         day = next((skipped[group] for group in ("day", "day1", "day2", "day3", "day4") if skipped[group]), "")
         return "skip_reminder", {"day": day, "name": (skipped["name"] or "").strip()}
     if (asked := _ASK.fullmatch(text)) is None:
+        # Bare requests with no time ask for one instead of being dropped (#252).
+        if _BARE_WAKE.fullmatch(text) or _BARE_ALARM_SET.fullmatch(text):
+            return "ask_when", {"text": ALARM}
+        if _BARE_REMIND.fullmatch(text):
+            return "ask_when", {"text": ""}
         return None
     words = asked[1].split()
     if words[0].lower() == "for":
@@ -332,7 +376,8 @@ def parse_request(text: str, now: datetime) -> tuple[str, dict[str, str]] | None
     else:
         found = _time_first(words, now) or _time_last(words, now)
         if found is None:
-            return None
+            what = re.sub(r"^(?:of|to|that|about)\s+", "", asked[1].strip(), flags=re.IGNORECASE)
+            return "ask_when", {"text": what}
         when, what = found
     what = re.sub(r"^(?:of|to|that|about)\s+", "", what.strip(), flags=re.IGNORECASE)
     return ("set_reminder", {"when": re.sub(r"^of\s+", "", when.strip(), flags=re.IGNORECASE), "text": what}) if what else None
