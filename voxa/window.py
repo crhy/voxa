@@ -32,6 +32,7 @@ from . import (  # noqa: E402
     wakelabel,
     welcome,
 )
+from .aec3full import aec3full_available, live_aec3  # noqa: E402
 from .agent import (  # noqa: E402
     hearing,
     host,
@@ -106,8 +107,8 @@ from .agent.tools import interpreter as interpreter_tools  # noqa: E402
 from .agent.tools import mailread as mailread_tools  # noqa: E402
 from .agent.tools import reminders as reminder_tools  # noqa: E402
 from .agent.turnlog import TurnLog  # noqa: E402
-from .anc import Aec3Canceller, aec3_available  # noqa: E402
 from .anc import EchoCanceller as AncCanceller  # noqa: E402
+from .anc import aec3_available  # noqa: E402
 from .attribution import MIN_REFERENCE_POWER, SourceEvidence, attribute  # noqa: E402
 from .attribution import EchoPathBaseline as _EchoPathBaseline  # noqa: E402
 from .audio import AudioCapture, AudioDevice, webrtc_available  # noqa: E402
@@ -427,8 +428,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # attach; it is not the default, because it contains every application's audio.
         self.render_timeline = RenderTimeline()
         self.speech = SpeechService()
-        # #72 item 6: a run that crashed while other apps were turned down leaves them down; put them back.
-        self._restore_leftover_duck()
+        self._restore_leftover_duck()  # #72: a crash while other apps were turned down left them down
         # vdict9 (#171): a streaming voice that stalls mid-piece hands the rest of the
         # reply to the local voice; the handler below reads the reply's live state.
         self.speech.on_stream_stall = self._on_stream_stall
@@ -777,23 +777,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         modes = self._echo_mode_choices()
         self._save_echo_mode(modes[min(row.get_selected(), len(modes) - 1)])
 
-    @staticmethod
-    def _live_aec3():
-        """The AEC3 stage for the live microphone (#72, 2026-12-31): the full-config build with
-        WebRTC's double-talk tuning when its shim is installed, else the wheel's AEC3 without the
-        raw-frame guard (on the bench that guard handed Whisper her whole echo)."""
-        from .aec3full import Aec3FullCanceller, aec3full_available
-
-        if aec3full_available()[0]:
-            return Aec3FullCanceller()
-        return Aec3Canceller(double_talk_guard=False)
-
     def _echo_mode_choices(self) -> list[str]:
-        """The echo modes this machine offers, in the order the picker lists them. aec3 is the
-        default (#72, 2026-12-31: the bench's best when you talk over her) and leads the list
-        when it can run here; dtln follows when the neural stage can run."""
-        from .aec3full import aec3full_available
-
+        """The echo modes this machine offers, in picker order: aec3 (the default, #72) first."""
         modes = ["voxa", "off"]
         if webrtc_available():
             modes.insert(len(modes) - 1, "webrtc")
@@ -1529,7 +1514,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 log.info("DTLN echo stage unavailable (%s): using Voxa's own canceller",
                          dtln_available()[1])
                 mode = "voxa"
-            self.audio.canceller = (self._live_aec3() if mode == "aec3"
+            self.audio.canceller = (live_aec3() if mode == "aec3"
                                     else DtlnCanceller() if mode == "dtln" else AncCanceller())
             # Task v11c: the epoch (task 10) recreates the mode the capture path KNOWS, and
             # this direct assignment never told it: _echo_mode stayed "off", so the first

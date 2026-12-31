@@ -30,9 +30,10 @@ def test_the_stage_is_available_and_says_what_it_runs():
     assert "onnxruntime" in why and "DTLN-aec" in why
 
 
-def test_new_profiles_default_to_the_neural_stage(monkeypatch):
-    """config default is dtln; an unknown/legacy echo_mode still normalises to Voxa's own stage."""
-    assert config.Settings().echo_mode == "dtln"
+def test_new_profiles_default_to_aec3_and_dtln_stays_selectable(monkeypatch):
+    """0.1.15 (#72): the default is aec3 (full-config AEC3, the bench's best when talking over
+    her); dtln stays a valid choice; an unknown/legacy echo_mode still normalises to Voxa's own stage."""
+    assert config.Settings().echo_mode == "aec3"
     assert "dtln" in config.ECHO_MODES
     assert config.Settings(echo_mode="not-a-mode").normalized().echo_mode == "voxa"
 

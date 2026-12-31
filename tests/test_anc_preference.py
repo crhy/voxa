@@ -162,7 +162,10 @@ def test_switch_row_exists_in_preferences(tmp_path, monkeypatch):
 
     row = find(win)
     assert row is not None
-    row.set_selected(1)
+    # Pick "Off" by its label: how many modes come before it depends on what this machine can run.
+    model = row.get_model()
+    labels = [model.get_string(i) for i in range(model.get_n_items())]
+    row.set_selected(labels.index("Off"))
     pump()
     assert win.settings.echo_mode == "off"
     assert win.audio.calls == [("off", None)]

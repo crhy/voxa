@@ -68,8 +68,6 @@ def test_the_capture_path_interface_is_complete() -> None:
 
 
 def test_the_live_aec3_mode_uses_the_full_config_build() -> None:
-    from voxa.window import MainWindow
-
-    live = MainWindow._live_aec3()
+    live = aec3full.live_aec3()
     assert isinstance(live, aec3full.Aec3FullCanceller)
     live.close()

@@ -23,7 +23,7 @@ import numpy as np
 
 from .anc import claim_aec_owner, erle_db, release_aec_owner
 
-__all__ = ["DEFAULT_CONFIG", "Aec3FullCanceller", "aec3full_available", "shim_path"]
+__all__ = ["DEFAULT_CONFIG", "Aec3FullCanceller", "aec3full_available", "live_aec3", "shim_path"]
 
 RATE = 16000
 BLOCK = RATE // 100  # AEC3 works in 10 ms frames
@@ -230,3 +230,14 @@ class Aec3FullCanceller:
             self.close()
         except Exception:  # noqa: BLE001
             pass
+
+
+def live_aec3():
+    """The AEC3 stage for the live microphone (#72, 2026-12-31): this full-config build with
+    WebRTC's double-talk tuning when the shim is installed, else the wheel's AEC3 without the
+    raw-frame guard (on the bench that guard handed Whisper her whole echo)."""
+    if aec3full_available()[0]:
+        return Aec3FullCanceller()
+    from .anc import Aec3Canceller
+
+    return Aec3Canceller(double_talk_guard=False)
