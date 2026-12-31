@@ -34,7 +34,7 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="0.1.15" date="2026-12-29">
+    <release version="0.1.15-rc1" date="2026-12-31">
       <description>
         <p>This release brings the microphone check to the first-boot welcome, two-hour recordings transcribed while they run, an explanation of why the last answer took so long, alarms that ring while Voxa is paused and can be moved or skipped, and no approval prompts: Voxa does what you ask as soon as you say it.</p>
       </description>

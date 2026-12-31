@@ -1,6 +1,6 @@
 # Voxa changelog
 
-## 0.1.15 — 2026-12-29
+## 0.1.15-rc1 — 2026-12-31
 
 - Reminders and alarms can repeat: every day, every weekday, named weekdays, every few hours, a day of the month or every year. When one rings, the next one takes its place; after days off it rings once instead of catching up. The answer and the list say how it repeats, and cancelling ends the whole series (#251).
 - A reminder or alarm without a time asks "When?" and takes the answer from your next sentence: "Remind me to call mum", "Set an alarm" and "Wake me up" are no longer dropped (#252).
