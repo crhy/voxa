@@ -20,6 +20,7 @@ from . import (  # noqa: E402
     voxatest_install,
     wakelabel,
 )
+from .agent.bigbrain import KEYED_PROVIDERS, check_big_brain  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
 from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
@@ -61,6 +62,9 @@ from .ui.list_factory import string_item_factory  # noqa: E402
 from .ui.preferences_constants import (  # noqa: E402
     APPEARANCE_LABELS,
     APPEARANCE_VALUES,
+    BIG_BRAIN_KEY_PAGES,
+    BIG_BRAIN_PROVIDER_LABELS,
+    BIG_BRAIN_PROVIDER_VALUES,
     GPU_CHOICE_FIXED_LABELS,
     GPU_CHOICE_SUBTITLE,
     MODEL_WAIT_ATTEMPTS,
@@ -1531,10 +1535,14 @@ class PreferencesMixin:
 
         provider_row = Adw.ComboRow(
             title="Answers from",
-            subtitle="Your local server, Anthropic's Claude, or OpenAI's ChatGPT",
+            subtitle="Your local server, Anthropic's Claude, OpenAI's ChatGPT, Google's Gemini, or your company's own AI",
         )
-        provider_row.set_model(Gtk.StringList.new(["Local server", "Claude", "ChatGPT"]))
-        provider_row.set_selected({"local": 0, "claude": 1, "openai": 2}.get(self.settings.big_brain_provider, 0))
+        provider_row.set_model(Gtk.StringList.new(BIG_BRAIN_PROVIDER_LABELS))
+        provider_row.set_selected(
+            BIG_BRAIN_PROVIDER_VALUES.index(self.settings.big_brain_provider)
+            if self.settings.big_brain_provider in BIG_BRAIN_PROVIDER_VALUES
+            else 0
+        )
         big_group.add(provider_row)
 
         big_url_row = Adw.EntryRow(title="Server address")
@@ -1601,6 +1609,22 @@ class PreferencesMixin:
         big_openai_model_row.set_text(self.settings.big_brain_openai_model)
         big_group.add(big_openai_model_row)
 
+        # vc137 (crhy/voxa#137): Google's Gemini speaks OpenAI's language at Google's
+        # own address, so it needs only a model; "My company's AI" is that address and
+        # a model, both typed by the user.
+        big_gemini_model_row = Adw.EntryRow(title="Model")
+        big_gemini_model_row.set_text(self.settings.big_brain_gemini_model)
+        big_group.add(big_gemini_model_row)
+
+        big_custom_url_row = Adw.EntryRow(title="Company AI address")
+        big_custom_url_row.set_text(self.settings.big_brain_custom_url)
+        big_custom_url_row.set_tooltip_text("The OpenAI-compatible address of your company's AI, ending in /v1")
+        big_group.add(big_custom_url_row)
+
+        big_custom_model_row = Adw.EntryRow(title="Model")
+        big_custom_model_row.set_text(self.settings.big_brain_custom_model)
+        big_group.add(big_custom_model_row)
+
         secret_store = default_store()
         key_row = Adw.EntryRow(title="API key")
         # This libadwaita EntryRow has no subtitle: the status rides as a suffix label.
@@ -1608,11 +1632,62 @@ class PreferencesMixin:
         key_row.add_suffix(key_note)
 
         def _big_secret_name() -> str:
-            return "anthropic api key" if provider_row.get_selected() == 1 else "openai api key"
+            provider = BIG_BRAIN_PROVIDER_VALUES[min(provider_row.get_selected(), 4)]
+            if provider == "claude":
+                return "anthropic api key"
+            return KEYED_PROVIDERS[provider][3]
+
+        key_page_row = Adw.ActionRow(title="Get a key")
+        key_page_button = Gtk.LinkButton(label="Get a key", valign=Gtk.Align.CENTER)
+        key_page_row.add_suffix(key_page_button)
+        key_page_row.set_activatable_widget(key_page_button)
+        big_group.add(key_page_row)
+
+        def update_key_page(*_args) -> None:
+            # One button, and it opens the page where the chosen provider makes its key.
+            provider = BIG_BRAIN_PROVIDER_VALUES[min(provider_row.get_selected(), 4)]
+            key_page_button.set_uri(BIG_BRAIN_KEY_PAGES.get(provider, ""))
+
+        update_key_page()
+        provider_row.connect("notify::selected", update_key_page)
+
+        def _check_big_brain_key(*_args) -> None:
+            """Keep the pasted key, then say in one plain sentence whether it works."""
+            pasted = key_row.get_text().strip()
+            provider = BIG_BRAIN_PROVIDER_VALUES[min(provider_row.get_selected(), 4)]
+            if pasted:
+                kept = secret_store.store(_big_secret_name(), pasted)
+                # The value is never echoed, logged or spoken: the entry is cleared the
+                # moment it is kept, and only the keyring holds it.
+                key_row.set_text("")
+                if not kept.ok:
+                    key_note.set_text("could not be kept in your keyring")
+                    return
+            if provider == "local":
+                key_note.set_text("a local server needs no key")
+                return
+            key_note.set_text("checking…")
+            # The check asks with what is on screen now, not with what was saved last:
+            # the same values the dialog writes when it closes.
+            settings = self.settings
+            settings.big_brain_provider = provider
+            settings.big_brain_gemini_model = big_gemini_model_row.get_text().strip()
+            settings.big_brain_custom_url = big_custom_url_row.get_text().strip()
+            settings.big_brain_custom_model = big_custom_model_row.get_text().strip()
+
+            def worker() -> None:
+                ok, sentence = check_big_brain(settings)
+                idle(lambda: key_note.set_text(sentence))
+
+            threading.Thread(target=worker, name="big-brain-key-check", daemon=True).start()
+
+        # Pasting a key and pressing Enter is the whole flow (#137): the key goes to the
+        # keyring and Voxa answers at once whether the brain takes it.
+        key_row.connect("entry-activated", _check_big_brain_key)
 
         key_note.set_text(
             "key saved"
-            if self.settings.big_brain_provider in ("claude", "openai") and secret_store.lookup(_big_secret_name())
+            if self.settings.big_brain_provider in KEYED_PROVIDERS and secret_store.lookup(_big_secret_name())
             else "paste a key; it goes to your keyring, never to a file"
         )
         big_group.add(key_row)
@@ -1631,15 +1706,25 @@ class PreferencesMixin:
             # Turning the big brain off hides every row but the switch; the address,
             # model and effort rows follow whichever provider answers.
             enabled = big_enabled_row.get_active()
-            provider = provider_row.get_selected()
-            local, claude, openai = provider == 0, provider == 1, provider == 2
-            cloud = provider != 0
+            provider = BIG_BRAIN_PROVIDER_VALUES[min(provider_row.get_selected(), 4)]
+            local, claude, openai, gemini, custom = (
+                provider == "local",
+                provider == "claude",
+                provider == "openai",
+                provider == "gemini",
+                provider == "custom",
+            )
+            cloud = provider != "local"
             provider_row.set_visible(enabled)
             big_url_row.set_visible(enabled and local)
             big_local_model_row.set_visible(enabled and local)
             big_claude_model_row.set_visible(enabled and claude)
             big_effort_row.set_visible(enabled and claude)
             big_openai_model_row.set_visible(enabled and openai)
+            big_gemini_model_row.set_visible(enabled and gemini)
+            big_custom_url_row.set_visible(enabled and custom)
+            big_custom_model_row.set_visible(enabled and custom)
+            key_page_row.set_visible(enabled and cloud and provider in BIG_BRAIN_KEY_PAGES)
             key_row.set_visible(enabled and cloud)
             review_row.set_visible(enabled and cloud)
 
@@ -1787,6 +1872,9 @@ class PreferencesMixin:
             big_claude_model_row,
             big_effort_row,
             big_openai_model_row,
+            big_gemini_model_row,
+            big_custom_url_row,
+            big_custom_model_row,
         )
         # The mic-level meter's poller and widgets belong to this dialog only.
         dialog.connect("closed", self._stop_mic_level_ui)
@@ -1822,6 +1910,9 @@ class PreferencesMixin:
         big_claude_model_row,
         big_effort_row,
         big_openai_model_row,
+        big_gemini_model_row,
+        big_custom_url_row,
+        big_custom_model_row,
     ) -> None:
         new_whisper = WHISPER_MODELS[whisper_row.get_selected()]
         if new_whisper != self.settings.whisper_model:
@@ -1864,8 +1955,9 @@ class PreferencesMixin:
         self.settings.ollama_url = endpoint_row.get_text().strip()
         self.settings.strata_url = strata_row.get_text().strip()
         # vx01: the big brain's provider, its keyring key, and the review opt-in.
-        self.settings.big_brain_provider = {0: "local", 1: "claude", 2: "openai"}[
-            min(provider_row.get_selected(), 2)
+        # vc137: the choice is the picker's own list, so a new brain needs no new map.
+        self.settings.big_brain_provider = BIG_BRAIN_PROVIDER_VALUES[
+            min(provider_row.get_selected(), len(BIG_BRAIN_PROVIDER_VALUES) - 1)
         ]
         self.settings.big_brain_review_cloud = review_row.get_active()
         # vx02: the big brain switch and its per-provider address/model/effort rows.
@@ -1877,9 +1969,13 @@ class PreferencesMixin:
             min(big_effort_row.get_selected(), len(BIG_BRAIN_CLAUDE_EFFORTS) - 1)
         ]
         self.settings.big_brain_openai_model = big_openai_model_row.get_text().strip()
+        self.settings.big_brain_gemini_model = big_gemini_model_row.get_text().strip()
+        self.settings.big_brain_custom_url = big_custom_url_row.get_text().strip()
+        self.settings.big_brain_custom_model = big_custom_model_row.get_text().strip()
         pasted_key = key_row.get_text().strip()
-        if pasted_key and self.settings.big_brain_provider in ("claude", "openai"):
-            secret_name = "anthropic api key" if self.settings.big_brain_provider == "claude" else "openai api key"
+        provider = self.settings.big_brain_provider
+        if pasted_key and provider in KEYED_PROVIDERS:
+            secret_name = "anthropic api key" if provider == "claude" else KEYED_PROVIDERS[provider][3]
             kept = default_store().store(secret_name, pasted_key)
             # The value is never echoed, logged or spoken: the row only ever says
             # "key saved", and the entry is cleared the moment it is kept.

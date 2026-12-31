@@ -48,9 +48,13 @@ __all__ = [
     "AVAILABILITY_TIMEOUT_SECONDS",
     "CLOUD_AVAILABILITY_CACHE_SECONDS",
     "CLOUD_AVAILABILITY_TIMEOUT_SECONDS",
+    "CUSTOM_SECRET",
+    "GEMINI_BIG_BRAIN_URL",
+    "GEMINI_SECRET",
     "OPENAI_BIG_BRAIN_URL",
     "BigBrain",
     "BigBrainUnavailable",
+    "check_big_brain",
     "make_review_fn",
 ]
 
@@ -68,9 +72,33 @@ CLOUD_AVAILABILITY_CACHE_SECONDS = 60.0
 # The OpenAI endpoint for the "openai" provider (issue #137's "super easy"
 # corporate connection); the model is a setting, the key the keyring's.
 OPENAI_BIG_BRAIN_URL = "https://api.openai.com/v1"
+# vc137: Google's own OpenAI-compatible address, from
+# https://ai.google.dev/gemini-api/docs/openai ("base_url=...v1beta/openai/"). The
+# same connector and the same Bearer key reach it; nothing new is depended on.
+GEMINI_BIG_BRAIN_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 # The keyring name of the ChatGPT key, spelled as Settings says: "openai api key"
 # (the claude brain keeps its own, "anthropic api key", in agent/claudebrain.py).
 OPENAI_SECRET = "openai api key"
+# vc137: the other two keyed providers. Neither key is ever stored in Settings, a
+# log or a message: only the keyring holds it.
+GEMINI_SECRET = "google gemini api key"
+CUSTOM_SECRET = "company ai api key"
+# The providers that answer over OpenAI's language with a key of their own: their
+# address setting, their model setting and their keyring name. "custom" has no
+# default address: a company's endpoint is the one the user types.
+KEYED_PROVIDERS = {
+    "openai": (OPENAI_BIG_BRAIN_URL, "big_brain_openai_url", "big_brain_openai_model", OPENAI_SECRET),
+    "gemini": (GEMINI_BIG_BRAIN_URL, "big_brain_gemini_url", "big_brain_gemini_model", GEMINI_SECRET),
+    "custom": ("", "big_brain_custom_url", "big_brain_custom_model", CUSTOM_SECRET),
+}
+# What each provider is called in the one plain sentence a check speaks.
+PROVIDER_NAMES = {
+    "local": "Your local server",
+    "claude": "Claude",
+    "openai": "ChatGPT",
+    "gemini": "Google Gemini",
+    "custom": "Your company's AI",
+}
 # A detailed answer needs far more room than Ask AI's 768; vb03 decides what is
 # actually spoken, so a big number only bounds the request.
 DEFAULT_MAX_TOKENS = 2048
@@ -89,8 +117,9 @@ def _claude_secret() -> str:
 
 def _provider_url(provider: str, settings: object | None = None) -> str:
     """What an unresponsive cloud provider is logged as; local logs its own URL."""
-    if provider == "openai":
-        return str(getattr(settings, "big_brain_openai_url", "") or OPENAI_BIG_BRAIN_URL)
+    if provider in KEYED_PROVIDERS:
+        default_url, url_attr, _model_attr, _secret = KEYED_PROVIDERS[provider]
+        return str(getattr(settings, url_attr, "") or default_url)
     return "https://api.anthropic.com/v1"
 
 
@@ -122,9 +151,9 @@ class BigBrain:
 
     @property
     def provider(self) -> str:
-        """Which big brain answers: "local" (today), "claude" or "openai"."""
+        """Which big brain answers: "local" (today), "claude", "openai", "gemini" or "custom"."""
         provider = str(getattr(self.settings, "big_brain_provider", "local") or "local")
-        return provider if provider in {"local", "claude", "openai"} else "local"
+        return provider if provider in {"local", "claude", *KEYED_PROVIDERS} else "local"
 
     @property
     def cloud(self) -> bool:
@@ -160,12 +189,14 @@ class BigBrain:
         """The f203 connector pointed at the big brain.
 
         "local": no key, base URL as configured, byte-identical to before vx01.
-        "openai": https://api.openai.com/v1 with the keyring's "openai api key"
-        sent as a Bearer token (the connector never keeps or logs it).
+        "openai", "gemini" and "custom": the provider's own address with the keyring
+        key sent as a Bearer token (the connector never keeps or logs it).
         """
-        if self.provider == "openai":
-            url = str(getattr(self.settings, "big_brain_openai_url", "") or OPENAI_BIG_BRAIN_URL)
-            return OpenAICompatibleClient(url, self.model, "", api_key=self._secret(OPENAI_SECRET))
+        provider = self.provider
+        if provider in KEYED_PROVIDERS:
+            _default_url, url_attr, _model_attr, secret_name = KEYED_PROVIDERS[provider]
+            url = str(getattr(self.settings, url_attr, "") or _default_url)
+            return OpenAICompatibleClient(url, self.model, "", api_key=self._secret(secret_name))
         return OpenAICompatibleClient(self.settings.big_brain_url, self.settings.big_brain_model, "")
 
     @property
@@ -178,10 +209,13 @@ class BigBrain:
         """The model a request names: the configured one, else the server's first.
 
         Each provider names its own configured model: big_brain_model for the local
-        server, big_brain_openai_model for ChatGPT, big_brain_claude_model for claude.
+        server, big_brain_openai_model for ChatGPT, big_brain_claude_model for claude,
+        big_brain_gemini_model for Gemini and big_brain_custom_model for a company's
+        endpoint (vc137).
         """
-        if self.provider == "openai":
-            return self.settings.big_brain_openai_model or (self._models[0] if self._models else "")
+        if self.provider in KEYED_PROVIDERS:
+            _default_url, _url_attr, model_attr, _secret = KEYED_PROVIDERS[self.provider]
+            return getattr(self.settings, model_attr, "") or (self._models[0] if self._models else "")
         if self.provider == "claude":
             return self.settings.big_brain_claude_model
         return self.settings.big_brain_model or (self._models[0] if self._models else "")
@@ -209,8 +243,8 @@ class BigBrain:
             # when the user set it up, and the key is the whole setup.
             self._available = bool(self._secret(_claude_secret()))
             return self._available
-        if self.provider == "openai" and not self._secret(OPENAI_SECRET):
-            # No "openai api key" is kept: ChatGPT will refuse, so ask nothing of it.
+        if self.provider in KEYED_PROVIDERS and not self._secret(KEYED_PROVIDERS[self.provider][3]):
+            # No key is kept for this provider: the endpoint will refuse, so ask nothing.
             return False
         timeout = self.availability_timeout if not self.cloud else CLOUD_AVAILABILITY_TIMEOUT_SECONDS
         try:
@@ -328,3 +362,32 @@ def make_review_fn(big_brain: BigBrain) -> Callable[[str, str, str], str]:
         return big_brain.review_verdict(question, answer, context)
 
     return review_fn
+
+
+def check_big_brain(settings, *, secrets: SecretStore | None = None) -> tuple[bool, str]:
+    """Whether the chosen big brain answers, as one plain sentence (vc137, #137).
+
+    One probe, the same one a turn pays: a key that is not there is refused without
+    asking the endpoint, and a company's address that answers nothing says so. The
+    sentence names the provider and the result only - never the key, never a URL with
+    credentials in it - so it is safe to speak, to show, and to keep in a label.
+    """
+    brain = BigBrain(settings, secrets=secrets)
+    brain.invalidate()
+    name = PROVIDER_NAMES.get(brain.provider, "The big brain")
+    if brain.provider == "claude":
+        # Anthropic's API has no probe of ours: the key is the whole setup.
+        if brain.available():
+            return True, f"{name} is set up with your key."
+        return False, f"{name} has no key yet: paste one and press Enter."
+    if not brain.settings.big_brain_enabled:
+        return False, f"{name} is turned off."
+    if not brain.settings.big_brain_url and brain.provider == "local":
+        return False, f"{name} has no address yet."
+    if brain.provider in KEYED_PROVIDERS and not brain._secret(KEYED_PROVIDERS[brain.provider][3]):
+        return False, f"{name} has no key yet: paste one and press Enter."
+    if brain.provider == "custom" and not brain.settings.big_brain_custom_url:
+        return False, f"{name} has no address yet: type the address of your company's AI."
+    if brain.available():
+        return True, f"{name} answered with your key."
+    return False, f"{name} did not answer: check the key and the address."

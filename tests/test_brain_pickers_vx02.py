@@ -234,7 +234,7 @@ def test_big_brain_rows_follow_the_provider(window, monkeypatch) -> None:
     big = _group(dialog, "Big brain")
     provider = next(w for w in _walk(big) if isinstance(w, Adw.ComboRow) and w.get_title() == "Answers from")
     models = [w for w in _walk(big) if isinstance(w, Adw.EntryRow) and w.get_title() == "Model"]
-    assert len(models) == 3  # local, claude, openai each have a Model row
+    assert len(models) == 5  # local, claude, openai, gemini and custom each have a Model row
 
     def visible_model_rows() -> list:
         return [w for w in models if w.get_visible()]
@@ -248,6 +248,12 @@ def test_big_brain_rows_follow_the_provider(window, monkeypatch) -> None:
     provider.set_selected(2)  # openai / ChatGPT
     _pump()
     assert [w.get_text() for w in visible_model_rows()] == ["gpt-5"]
+    provider.set_selected(3)  # gemini (vc137)
+    _pump()
+    assert [w.get_text() for w in visible_model_rows()] == ["gemini-4-carbon"]
+    provider.set_selected(4)  # the company's own AI (vc137)
+    _pump()
+    assert [w.get_text() for w in visible_model_rows()] == [""]
     _close(dialog)
 
 
@@ -262,11 +268,14 @@ def test_changing_the_big_brain_rows_and_closing_saves_them(window, monkeypatch)
     effort = next(w for w in _walk(big) if isinstance(w, Adw.ComboRow) and w.get_title() == "Effort")
     models = [w for w in _walk(big) if isinstance(w, Adw.EntryRow) and w.get_title() == "Model"]
 
-    # Identify each Model row by the value it loaded, then edit it.
-    by_loaded = {w.get_text(): w for w in models}
-    by_loaded[""].set_text("big-local")  # default big_brain_model is empty
-    by_loaded["claude-opus-5-5"].set_text("big-claude")
-    by_loaded["gpt-5"].set_text("big-openai")
+    # Identify each Model row by the value it loaded, then edit it. The five rows
+    # are in the picker's order (local, claude, openai, gemini, custom); two of them
+    # start empty, so the index is what names them.
+    models[0].set_text("big-local")  # default big_brain_model is empty
+    models[1].set_text("big-claude")
+    models[2].set_text("big-openai")
+    models[3].set_text("big-gemini")
+    models[4].set_text("big-company")
 
     url.set_text("http://my.big:8080/v1")
     effort.set_selected(list(BIG_BRAIN_CLAUDE_EFFORTS).index("xhigh"))
@@ -281,6 +290,8 @@ def test_changing_the_big_brain_rows_and_closing_saves_them(window, monkeypatch)
     assert saved.big_brain_model == "big-local"
     assert saved.big_brain_claude_model == "big-claude"
     assert saved.big_brain_openai_model == "big-openai"
+    assert saved.big_brain_gemini_model == "big-gemini"
+    assert saved.big_brain_custom_model == "big-company"
     assert saved.big_brain_claude_effort == "xhigh"
 
 

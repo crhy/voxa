@@ -7,6 +7,7 @@
 
 - "Why did that take so long?" explains her last answer from the measured stages: how long you waited for the first audible word and how long the reply took to finish, said separately, with the longest part named and any measured pause said as a pause. A follow-up still refers to the original answer, and without data she says so (#196).
 - The first-boot welcome checks the microphone: you are asked to say something normally, a live meter shows your voice, Voxa sets the level and says in one short sentence whether it was good; "Skip" goes straight on, and without a microphone she says so in one plain sentence and carries on (#76).
+- The big brain can be Google's Gemini, and a company's own AI: in Preferences pick "Google Gemini" or "My company's AI", press the one button that opens the page where the key is made, paste the key, and Voxa answers at once in one sentence whether it works. The key stays in your keyring, never in a file or a log; a brain you already chose keeps working (#137).
 
 - An alarm rings while Voxa is paused, exactly as when she is active - the same sound, volume and Stop button - and she speaks nothing. While it rings she listens for her name only: "Voxa, stop" and "Voxa, snooze" end it and leave her paused; the same words without her name, the television and her own alarm sound do nothing (#136).
 - "Voxa, stop" and "Voxa, cancel" over her reply stop her at once, even when the microphone cannot tell whose voice it is; a bare "stop" without her name is still decided by the audio (f630).

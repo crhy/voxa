@@ -66,3 +66,14 @@ TTS_VOICES = [
     ("Zariyah — Saudi Arabia female", "ar-SA-ZariyahNeural"),
     ("Hamed — Saudi Arabia male", "ar-SA-HamedNeural"),
 ]
+
+# crhy/voxa#137 (tasks vx01 and vc137): the big brains a user can pick, in the order
+# the picker shows them, and the page each one makes its key on. Google's key page is
+# the one its own documentation names (https://ai.google.dev/gemini-api/docs/api-key).
+BIG_BRAIN_PROVIDER_VALUES = ["local", "claude", "openai", "gemini", "custom"]
+BIG_BRAIN_PROVIDER_LABELS = ["Local server", "Claude", "ChatGPT", "Google Gemini", "My company's AI"]
+BIG_BRAIN_KEY_PAGES = {
+    "claude": "https://console.anthropic.com/settings/keys",
+    "openai": "https://platform.openai.com/api-keys",
+    "gemini": "https://aistudio.google.com/apikey",
+}
