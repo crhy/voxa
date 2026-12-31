@@ -3,10 +3,14 @@ from __future__ import annotations
 from voxa.agent import livetv, player
 from voxa.agent.player import VlcPlayer
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import home
 from voxa.agent.ytdlp import Media
+
+# The longest a step may take (crhy/voxa#161): stopping the television turns the room's TV
+# off through Home Assistant, which lists the entities and calls the service.
+STOP_TV_WORK_SECONDS = home.HOME_CALL_WORK_SECONDS
 
 now_watching: livetv.Channel | None = None
 
@@ -53,8 +57,8 @@ def livetv_tools() -> list[Tool]:
         Tool(name="play_tv", description="Play a live internet television channel by name.",
              parameters={"name": "channel name; empty to be asked which one"},
              risk=RiskLevel.REVERSIBLE, handler=play_tv),
-        Tool(name="stop_tv", description="Turn the television off: the channel that Voxa plays, otherwise the TV in the room.", parameters={},
-             risk=RiskLevel.REVERSIBLE, handler=stop_tv),
+        work_tool(name="stop_tv", description="Turn the television off: the channel that Voxa plays, otherwise the TV in the room.", parameters={},
+             risk=RiskLevel.REVERSIBLE, handler=stop_tv, work_seconds=STOP_TV_WORK_SECONDS),
         Tool(name="list_tv", description="Show the live television channels Voxa knows.", parameters={},
              risk=RiskLevel.READ_ONLY, handler=list_tv),
     ]

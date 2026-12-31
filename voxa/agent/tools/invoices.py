@@ -16,11 +16,15 @@ from pathlib import Path
 from voxa import documents
 from voxa.agent import invoices, mailflow
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import browser, contacts, filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): making an invoice looks the Documents
+# folder up and writes the file; the rest happens locally.
+MAKE_INVOICE_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
 
 REACH_ERROR = "I could not reach your documents."
 NO_CLIENT = "Who is the invoice for?"
@@ -84,27 +88,30 @@ def _email_invoice_handler(args: dict[str, str]) -> ToolResult:
 
 def invoice_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="make_invoice",
             description="Turn one spoken sentence into a numbered invoice document and open it in LibreOffice.",
             parameters={"line": "the whole sentence you said, client and amounts included"},
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=_make_invoice_handler,
             required=("line",),
+            work_seconds=MAKE_INVOICE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="invoice_read",
             description="Read back the last invoice made: client, total and when it is due.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_invoice_read_handler,
+            work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="email_invoice",
             description="Open a Gmail draft pre-filled with the last invoice, addressed to a contact name or a spoken address; the user presses send.",
             parameters={"to": "the spoken name or address to send the invoice to"},
             risk=RiskLevel.REVERSIBLE,
             handler=_email_invoice_handler,
             required=("to",),
+            work_seconds=browser.OPEN_SITE_WORK,
         ),
     ]

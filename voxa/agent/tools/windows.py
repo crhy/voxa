@@ -10,12 +10,28 @@ from dataclasses import dataclass
 from voxa import apps, simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools.applications import open_app
 from voxa.ui.avatars import describe_characters, find_character, is_default_voice_name
 
 log = logging.getLogger("voxa.agent.tools.windows")
+
+# The longest a step may take (crhy/voxa#161): one xdotool, wmctrl or pgrep command on the
+# host, and reading the application menu.
+WINDOW_COMMAND_TIMEOUT = 5.0
+MENU_TIMEOUT = 15.0
+LIST_WINDOWS_WORK = WINDOW_COMMAND_TIMEOUT
+CLOSE_APP_WORK = MENU_TIMEOUT + 8 * WINDOW_COMMAND_TIMEOUT
+MINIMIZE_APP_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+MAXIMIZE_APP_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+RESTORE_APP_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+MINIMIZE_ALL_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+RESTORE_ALL_WORK = WINDOW_COMMAND_TIMEOUT
+MINIMIZE_SELF_WORK = 2 * WINDOW_COMMAND_TIMEOUT
+MAXIMIZE_SELF_WORK = 3 * WINDOW_COMMAND_TIMEOUT
+LIST_OPEN_WINDOWS_WORK = MENU_TIMEOUT + WINDOW_COMMAND_TIMEOUT
+SCROLL_WORK = 5 * WINDOW_COMMAND_TIMEOUT
 
 _THE_PREFIX = re.compile(r"^the\s+", re.IGNORECASE)
 _WINDOW_SUFFIX = re.compile(r"\s+window$", re.IGNORECASE)
@@ -33,6 +49,9 @@ _LOCKERS = (
     ("xscreensaver-command", "-lock"),
     ("gnome-screensaver-command", "--lock"),
 )
+
+# Every locker is probed, then the one that is there is checked and locked.
+LOCK_SCREEN_WORK = (len(_LOCKERS) + 3) * WINDOW_COMMAND_TIMEOUT
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,7 +224,7 @@ def _run(command: list[str], check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, timeout=5, check=check)
+    return run_on_host(command, timeout=WINDOW_COMMAND_TIMEOUT, check=check)
 
 
 _GENERIC_BROWSER = {"browser", "web browser", "internet browser", "your browser", "voxa's browser", "voxa browser"}
@@ -673,85 +692,95 @@ def scroll(args: dict[str, str]) -> ToolResult:
 
 def window_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="close_app",
             description="Close an open application by name.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=close_app,
             required=("name",),
+            work_seconds=CLOSE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="close_window",
             description="Close the window that currently has focus.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=close_window,
             required=(),
+            work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="switch_to",
             description="Focus an already open application by name.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=switch_to,
             required=("name",),
+            work_seconds=2 * WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="minimize_app",
             description="Minimize an open application by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_app,
             required=(),
+            work_seconds=MINIMIZE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="maximize_app",
             description="Maximize an open application by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=maximize_app,
             required=(),
+            work_seconds=MAXIMIZE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="restore_app",
             description="Restore an application to its normal size by name, or the focused window when no name is given.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=restore_app,
             required=(),
+            work_seconds=RESTORE_APP_WORK,
         ),
-        Tool(
+        work_tool(
             name="minimize_all",
             description="Minimize every open window to show the desktop.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_all,
             required=(),
+            work_seconds=MINIMIZE_ALL_WORK,
         ),
-        Tool(
+        work_tool(
             name="restore_all",
             description="Restore every window minimized by minimize_all.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=restore_all,
             required=(),
+            work_seconds=RESTORE_ALL_WORK,
         ),
-        Tool(
+        work_tool(
             name="minimize_self",
             description="Minimize Voxa's own window.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=minimize_self,
             required=(),
+            work_seconds=MINIMIZE_SELF_WORK,
         ),
-        Tool(
+        work_tool(
             name="maximize_self",
             description="Maximize Voxa's own window.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=maximize_self,
             required=(),
+            work_seconds=MAXIMIZE_SELF_WORK,
         ),
         Tool(
             name="close_yourself",
@@ -777,36 +806,40 @@ def window_tools() -> list[Tool]:
             handler=list_characters,
             required=(),
         ),
-        Tool(
+        work_tool(
             name="list_open_windows",
             description="Say which windows are open.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=list_open_windows,
             required=(),
+            work_seconds=LIST_OPEN_WINDOWS_WORK,
         ),
-        Tool(
+        work_tool(
             name="active_window_name",
             description="Say which window is in front.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=active_window_name,
             required=(),
+            work_seconds=WINDOW_COMMAND_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="lock_screen",
             description="Lock the screen so it turns off or blanks.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=lock_screen,
             required=(),
+            work_seconds=LOCK_SCREEN_WORK,
         ),
-        Tool(
+        work_tool(
             name="scroll",
             description="Scroll the window in front up or down, by a page, a little, to the top, or to the bottom.",
             parameters={"direction": "up or down", "amount": "page, little, top, or bottom"},
             risk=RiskLevel.REVERSIBLE,
             handler=scroll,
             required=("direction",),
+            work_seconds=SCROLL_WORK,
         ),
     ]

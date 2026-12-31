@@ -262,9 +262,15 @@ def _host(command: list[str]) -> list[str]:
     return ["flatpak-spawn", "--host", "--directory=/", *command] if IN_FLATPAK else command
 
 
+# The longest the host menu listing and a launch may take (crhy/voxa#161); the tools
+# that start programs declare their work from these.
+LIST_APPS_TIMEOUT = 15.0
+LAUNCH_TIMEOUT = 10.0
+
+
 def list_apps() -> list[DesktopApp]:
     """The programs that are installed right now."""
-    found = run_on_host(["sh", "-c", _LIST_SCRIPT], timeout=15)
+    found = run_on_host(["sh", "-c", _LIST_SCRIPT], timeout=LIST_APPS_TIMEOUT)
     if not found.stdout:  # grep's exit code only tells that one of the folders does not exist
         raise OSError(found.stderr.strip() or "no programs found")
     files: dict[str, list[str]] = {}
@@ -287,7 +293,7 @@ def launch(app: DesktopApp, files: Sequence[str] = ()) -> bool:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-            timeout=10,
+            timeout=LAUNCH_TIMEOUT,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:

@@ -12,10 +12,15 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): reading or setting the brightness is one
+# host command.
+BRIGHTNESS_COMMAND_TIMEOUT = 5.0
+SCREEN_BRIGHTNESS_WORK_SECONDS = BRIGHTNESS_COMMAND_TIMEOUT
 
 # Name, kind, value and highest value of each lamp; without one, what xrandr says about the connected screens.
 _LOOK = r"""cd /sys/class/backlight 2>/dev/null && for d in *; do [ -r "$d/brightness" ] && echo "lamp $d $(cat "$d/type" "$d/brightness" "$d/max_brightness" | tr '\n' ' ')"; done
@@ -29,7 +34,7 @@ def _run(command: list[str]) -> str:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return ""
-    done = run_on_host(command, timeout=5)
+    done = run_on_host(command, timeout=BRIGHTNESS_COMMAND_TIMEOUT)
     if done.returncode:
         raise OSError((done.stdout + done.stderr).strip() or f"{command[0]} failed")
     return done.stdout
@@ -87,9 +92,10 @@ def screen_brightness(args: dict[str, str]) -> ToolResult:
 
 def brightness_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="screen_brightness", description="Dim or brighten the computer's screen, set it to a percentage, or say how bright it is.",
             parameters={"action": "up, down, set or ask", "how_much": "for up and down: empty, a little or a lot", "percent": "for set: 5 to 100"},
             risk=RiskLevel.REVERSIBLE, handler=screen_brightness, required=("action",),
+            work_seconds=SCREEN_BRIGHTNESS_WORK_SECONDS,
         ),
     ]

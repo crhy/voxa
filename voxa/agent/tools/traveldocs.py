@@ -8,7 +8,7 @@ from datetime import date
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 from voxa.agent.traveldocs import (
@@ -25,6 +25,14 @@ from voxa.agent.traveldocs import (
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
 REACH_ERROR = "I could not reach your travel documents."
 
 
@@ -32,7 +40,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -118,35 +126,39 @@ def _travel_doc_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def travel_doc_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="travel_doc_add",
             description="Save a travel document and its expiry date in the Voxa Travel Documents file.",
             parameters={"document": "which document, e.g. passport", "expires": "the expiry date, e.g. June 5 2028"},
             risk=RiskLevel.REVERSIBLE,
             handler=_travel_doc_add_handler,
             required=("document", "expires"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_when",
             description="Report the saved expiry date of a travel document.",
             parameters={"document": "which document"},
             risk=RiskLevel.READ_ONLY,
             handler=_travel_doc_when_handler,
             required=("document",),
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_list",
             description="List every saved travel document and its expiry date.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_travel_doc_list_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="travel_doc_forget",
             description="Remove a saved travel document.",
             parameters={"document": "which document"},
             risk=RiskLevel.REVERSIBLE,
             handler=_travel_doc_forget_handler,
             required=("document",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

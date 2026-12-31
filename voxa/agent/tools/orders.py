@@ -17,11 +17,24 @@ from voxa import simulation
 from voxa.agent import host, mailread, orders, trackingmail
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage, textedit
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
+# Tracking looks the order list up, fetches a carrier page per order (two at most),
+# writes the list back and opens the page in the browser.
+TRACK_FETCH_SECONDS = 8.0
+TRACK_ORDER_WORK_SECONDS = READ_WRITE_WORK_SECONDS + 2 * TRACK_FETCH_SECONDS
 
 fetch: Callable[[str], str] | None = None
 
@@ -58,7 +71,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -235,7 +248,7 @@ def orders_from_email(args: dict[str, str]) -> ToolResult:
 
 def order_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="track_order",
             description=(
                 "Read tracking numbers out of pasted or selected text, save each order on the "
@@ -248,22 +261,25 @@ def order_tools() -> list[Tool]:
             },
             risk=RiskLevel.REVERSIBLE,
             handler=track_order,
+            work_seconds=TRACK_ORDER_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="order_status",
             description="Say where an order on the order list stands, by what it is for.",
             parameters={"note": "what the order is for, e.g. filament; empty for every order"},
             risk=RiskLevel.READ_ONLY,
             handler=order_status,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="orders_arriving",
             description="Say which orders on the order list are due in the asked period.",
             parameters={"when": "today, tomorrow, this week, this month or soon"},
             risk=RiskLevel.READ_ONLY,
             handler=orders_arriving,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="orders_from_email",
             description=(
                 "Scan the inbox for tracking-number emails and file each one on the order list "
@@ -273,5 +289,6 @@ def order_tools() -> list[Tool]:
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=orders_from_email,
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

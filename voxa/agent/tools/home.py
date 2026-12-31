@@ -12,10 +12,15 @@ from voxa.agent.homeassistant import (
     toggle_services,
 )
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.home")
+
+# The longest a step may take (crhy/voxa#161): listing the entities and calling the service
+# are one request each.
+HOME_REQUEST_TIMEOUT = 4.0
+HOME_CALL_WORK_SECONDS = 2 * HOME_REQUEST_TIMEOUT
 
 NOT_CONFIGURED = (
     "Home control isn't set up yet. Add your Home Assistant address and token in Preferences."
@@ -241,47 +246,52 @@ def home_devices(args: dict[str, str]) -> ToolResult:
 
 def home_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="home_turn",
             description="Turn a light, switch, fan or plug on or off.",
             parameters={"name": "the entity name", "state": "on or off"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_turn,
             required=("name", "state"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_set",
             description="Set a light's brightness or a thermostat's temperature.",
             parameters={"name": "the entity name", "value": "the value"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_set,
             required=("name", "value"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_scene",
             description="Run a named Home Assistant scene.",
             parameters={"name": "the scene name"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_scene,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_status",
             description="Report whether an entity is on, off, open, closed or locked.",
             parameters={"name": "the entity name"},
             risk=RiskLevel.READ_ONLY,
             handler=home_status,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_cover",
             description="Open, close or toggle a door, gate or cover.",
             parameters={"name": "the entity name", "action": "open, close or toggle"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_cover,
             required=("name", "action"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_lock",
             description="Lock, unlock or toggle a door lock.",
             parameters={
@@ -291,29 +301,33 @@ def home_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=home_lock,
             required=("name", "action"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_toggle",
             description="Toggle a light, switch, fan, plug, door or lock.",
             parameters={"name": "the entity name"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_toggle,
             required=("name",),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_colour",
             description="Set a light's colour by name, warm or cool, or by hue.",
             parameters={"name": "the entity name", "colour": "the colour"},
             risk=RiskLevel.REVERSIBLE,
             handler=home_colour,
             required=("name", "colour"),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="home_devices",
             description="List the devices Voxa can see at home, grouped by type.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=home_devices,
             required=(),
+            work_seconds=HOME_CALL_WORK_SECONDS,
         ),
     ]

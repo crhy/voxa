@@ -7,11 +7,16 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): one host command, looking up the Pictures
+# folder, and each camera program being probed, run and checked.
+CAMERA_COMMAND_TIMEOUT = 20.0
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
 
 # A few frames are thrown away first: a webcam's first frames are dark while it sets its exposure.
 GST_SCRIPT = (
@@ -37,12 +42,15 @@ GRABBERS = (
 NO_CAMERA = "I could not take a picture: I found no camera I can use."
 last_picture = ""
 
+# The folder, the timestamp, then every camera probed and run, and the picture checked.
+TAKE_PICTURE_WORK = FOLDER_LOOKUP_SECONDS + (2 + 2 * len(GRABBERS) + 1) * CAMERA_COMMAND_TIMEOUT
+SHOW_PICTURE_WORK = CAMERA_COMMAND_TIMEOUT
 
 def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command[:2])
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, timeout=20, check=check)
+    return run_on_host(command, stdin=stdin, timeout=CAMERA_COMMAND_TIMEOUT, check=check)
 
 
 def picture_name(stamp: str) -> str:
@@ -83,18 +91,20 @@ def show_picture(args: dict[str, str] | None = None) -> ToolResult:
 
 def camera_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="take_picture",
             description="Take a picture with the webcam and save it to the Pictures folder.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=take_picture,
+            work_seconds=TAKE_PICTURE_WORK,
         ),
-        Tool(
+        work_tool(
             name="show_picture",
             description="Open the picture that was just taken.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=show_picture,
+            work_seconds=SHOW_PICTURE_WORK,
         ),
     ]

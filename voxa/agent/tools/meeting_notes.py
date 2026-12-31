@@ -21,7 +21,7 @@ from voxa.agent.host import host_command
 from voxa.agent.host import run as run_on_host
 from voxa.agent.meeting_notes import FILE_NAME, _count_word, _day_phrase
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import calendar_local as calendar_tools
 from voxa.agent.tools import filemanage
@@ -29,6 +29,22 @@ from voxa.agent.tools import transcribe_file as recording_tools
 from voxa.agent.transcribe_file import AUDIO_EXTENSIONS, pieces
 
 log = logging.getLogger(__name__)
+
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+LIST_FOLDER_SECONDS = filemanage.LIST_FOLDER_SECONDS
+FFMPEG_SECONDS = 120.0
+# Finding the recording in the three folders, reading its sound, then reading and writing
+# the meeting notes file.
+RECORDING_WORK_SECONDS = 3 * (FOLDER_LOOKUP_SECONDS + LIST_FOLDER_SECONDS) + FFMPEG_SECONDS + 2 * READ_WORK_SECONDS
+# The notes file, then the calendar file read and written.
+ACTIONS_WORK_SECONDS = 3 * READ_WORK_SECONDS
 
 REACH_ERROR = "I could not reach your meeting notes."
 NO_RECORDINGS = "I have no meeting notes yet."
@@ -70,10 +86,10 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
-def _run_bytes(command: list[str], timeout: float = 120) -> subprocess.CompletedProcess:
+def _run_bytes(command: list[str], timeout: float = FFMPEG_SECONDS) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
@@ -234,22 +250,24 @@ def _meeting_note_actions_handler(args: dict[str, str]) -> ToolResult:
 
 def meeting_note_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="meeting_note_from_recording",
             description="Transcribe a recording on this machine into a dated meeting note with its decisions and action items.",
             parameters={"name": "the recording", "folder": "which folder it is in", "title": "what to call the meeting"},
             risk=RiskLevel.REVERSIBLE,
             handler=_meeting_note_from_recording_handler,
             required=("name",),
+            work_seconds=RECORDING_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="meeting_note_recall",
             description="Read back the meeting notes of a day or a word, with their decisions and action items.",
             parameters={"day": "which day, e.g. yesterday or last week", "keyword": "what the meeting was about"},
             risk=RiskLevel.READ_ONLY,
             handler=_meeting_note_recall_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="meeting_note_actions",
             description="Put the action items of a meeting note on the calendar.",
             parameters={
@@ -259,5 +277,6 @@ def meeting_note_tools() -> list[Tool]:
             },
             risk=RiskLevel.REVERSIBLE,
             handler=_meeting_note_actions_handler,
+            work_seconds=ACTIONS_WORK_SECONDS,
         ),
     ]

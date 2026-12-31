@@ -26,11 +26,22 @@ from voxa.agent.expenses import (
 from voxa.agent.host import run as run_on_host
 from voxa.agent.host import spawn
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
+
+# Reading the expenses, writing the spreadsheet, then looking the folder up again to open it.
+SPREADSHEET_WORK_SECONDS = 2 * READ_WORK_SECONDS + FOLDER_LOOKUP_SECONDS
 
 REACH_ERROR = "I could not reach your expenses."
 
@@ -41,7 +52,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -180,7 +191,7 @@ def _expense_spreadsheet_handler(args: dict[str, str]) -> ToolResult:
 
 def expense_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="expense_add",
             description="Record a spent expense with its amount and what it was for, optionally tagged with a trip.",
             parameters={
@@ -191,56 +202,64 @@ def expense_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_add_handler,
             required=("amount", "what"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_total",
             description="Total spending over a period, optionally for one category.",
             parameters={"period": "today, this week, this month or this year", "category": "which category, if any"},
             risk=RiskLevel.READ_ONLY,
             handler=_expense_total_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_breakdown",
             description="Break spending down by category over a period.",
             parameters={"period": "today, this week, this month or this year"},
             risk=RiskLevel.READ_ONLY,
             handler=_expense_breakdown_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_undo",
             description="Remove the most recently recorded expense.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_undo_handler,
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="budget_set",
             description="Set a monthly budget for one spending category.",
             parameters={"category": "which category, e.g. food", "amount": "how much, e.g. 300 dollars"},
             risk=RiskLevel.REVERSIBLE,
             handler=_budget_set_handler,
             required=("category", "amount"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="budget_status",
             description="Report spending against budgets, for one category or for all.",
             parameters={"category": "which category, if any"},
             risk=RiskLevel.READ_ONLY,
             handler=_budget_status_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_cost",
             description="Total the cost of expenses tagged with a trip.",
             parameters={"name": "the trip name, e.g. Denver"},
             risk=RiskLevel.READ_ONLY,
             handler=_trip_cost_handler,
             required=("name",),
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="expense_spreadsheet",
             description="Write the spending log out as a CSV spreadsheet and open it.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_expense_spreadsheet_handler,
+            work_seconds=SPREADSHEET_WORK_SECONDS,
         ),
     ]

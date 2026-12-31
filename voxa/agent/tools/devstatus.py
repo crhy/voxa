@@ -7,10 +7,16 @@ from voxa import simulation
 from voxa.agent.devstatus import parse_git_status, project_dir, spoken_git, spoken_model
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): asking the model and reading the git
+# state are one host command each, and the project status runs four.
+DEV_COMMAND_TIMEOUT = 6.0
+MODEL_STATUS_WORK_SECONDS = 2 * DEV_COMMAND_TIMEOUT
+PROJECT_STATUS_WORK_SECONDS = 4 * DEV_COMMAND_TIMEOUT
 
 _FAILURE = "I could not read that from this computer."
 
@@ -49,7 +55,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, _canned(command), "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=DEV_COMMAND_TIMEOUT, check=check)
 
 
 def _display_name(path: str) -> str:
@@ -95,19 +101,21 @@ def _model_status_handler(args: dict[str, str]) -> ToolResult:
 
 def devstatus_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="project_status",
             description="Say the git branch, changed files and last commit of a code project; with no name, the project in the home folder.",
             parameters={"name": "the project to check (empty for the one in the home folder)"},
             risk=RiskLevel.READ_ONLY,
             handler=_project_status_handler,
             required=(),
+            work_seconds=PROJECT_STATUS_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="model_status",
             description="Say whether the local model is running and what its last task was.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_model_status_handler,
+            work_seconds=MODEL_STATUS_WORK_SECONDS,
         ),
     ]

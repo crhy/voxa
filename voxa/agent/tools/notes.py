@@ -9,20 +9,31 @@ from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.notes import FILE_NAME, note_line, parse_notes, spoken_notes, without_last
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
 
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+NOTE_STEP_SECONDS = 6.0
+NOTE_READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + NOTE_STEP_SECONDS
+NOTE_WRITE_WORK_SECONDS = NOTE_READ_WORK_SECONDS
+NOTE_READ_WRITE_WORK_SECONDS = NOTE_READ_WORK_SECONDS + NOTE_WRITE_WORK_SECONDS
+
 REACH_ERROR = "I could not reach your notes."
+
+# Stamping the note and appending it: two steps after the folder lookup.
+TAKE_NOTE_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + 2 * NOTE_STEP_SECONDS
 
 
 def _run(command: list[str], stdin: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=NOTE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -120,33 +131,37 @@ def _open_notes_handler(args: dict[str, str]) -> ToolResult:
 
 def notes_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="take_note",
             description="Add a note to the Voxa Notes text file in the Documents folder.",
             parameters={"text": "what the note should say"},
             risk=RiskLevel.REVERSIBLE,
             handler=_take_note_handler,
             required=("text",),
+            work_seconds=TAKE_NOTE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="read_notes",
             description="Read back the notes, newest first.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_read_notes_handler,
+            work_seconds=NOTE_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="delete_last_note",
             description="Delete the most recent note.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_delete_last_note_handler,
+            work_seconds=NOTE_READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="open_notes",
             description="Open the Voxa Notes text file in the Documents folder.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_open_notes_handler,
+            work_seconds=NOTE_READ_WRITE_WORK_SECONDS,
         ),
     ]

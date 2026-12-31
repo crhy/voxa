@@ -10,7 +10,7 @@ from voxa import hardware, nvml, simulation
 from voxa.agent import worldtime
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.sysinfo import (
     find_problems,
@@ -36,6 +36,19 @@ from voxa.agent.sysinfo import (
 from voxa.config import ConfigStore
 
 log = logging.getLogger("voxa.agent.tools.system")
+
+# The longest a step may take (crhy/voxa#161): one host command, the deadline the host
+# runner gives a command with no timeout of its own.
+COMMAND_TIMEOUT = 6.0
+DATE_WORK = COMMAND_TIMEOUT
+DISK_WORK = 2 * COMMAND_TIMEOUT
+MEMORY_WORK = COMMAND_TIMEOUT
+BATTERY_WORK = 2 * COMMAND_TIMEOUT
+GPU_WORK = COMMAND_TIMEOUT
+CPU_WORK = 3 * COMMAND_TIMEOUT
+# The temperature, the load, the processor count, the memory, the home folder and the disk.
+SYSTEM_REPORT_WORK = 6 * COMMAND_TIMEOUT
+TOP_WORK = COMMAND_TIMEOUT
 
 _FAILURE = "I could not read that from this computer."
 
@@ -79,7 +92,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
         else:
             canned = _SIMULATED.get(tuple(command), _SIMULATED.get(tuple(command[:3]), ""))
         return subprocess.CompletedProcess(command, 0, canned, "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=COMMAND_TIMEOUT, check=check)
 
 
 # The sandbox has its own clock and reads /proc and the disks itself; starting a host
@@ -371,47 +384,53 @@ def time_difference(args: dict[str, str]) -> ToolResult:
 
 def system_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="tell_time",
             description="Say the current time on this computer.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=tell_time,
+            work_seconds=DATE_WORK,
         ),
-        Tool(
+        work_tool(
             name="tell_date",
             description="Say today's date on this computer.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=tell_date,
+            work_seconds=DATE_WORK,
         ),
-        Tool(
+        work_tool(
             name="disk_space",
             description="Say how much disk space is free on this computer.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=disk_space,
+            work_seconds=DISK_WORK,
         ),
-        Tool(
+        work_tool(
             name="memory_free",
             description="Say how much memory is free on this computer.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=memory_free,
+            work_seconds=MEMORY_WORK,
         ),
-        Tool(
+        work_tool(
             name="battery_level",
             description="Say how much battery is left on this computer.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=battery_level,
+            work_seconds=BATTERY_WORK,
         ),
-        Tool(
+        work_tool(
             name="gpu_status",
             description="Say how hot the graphics card is, how busy it is, and which card Voxa's brain runs on.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=gpu_status,
+            work_seconds=GPU_WORK,
         ),
         Tool(
             name="gpu_choose",
@@ -420,40 +439,45 @@ def system_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=gpu_choose,
         ),
-        Tool(
+        work_tool(
             name="cpu_status",
             description="Say how hot the processor is and how busy it is.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=cpu_status,
+            work_seconds=CPU_WORK,
         ),
-        Tool(
+        work_tool(
             name="system_health",
             description="Say how hot and busy this computer is, with memory and disk.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=system_health,
+            work_seconds=SYSTEM_REPORT_WORK,
         ),
-        Tool(
+        work_tool(
             name="top_cpu",
             description="Name the programs using the most processor right now.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=top_cpu,
+            work_seconds=TOP_WORK,
         ),
-        Tool(
+        work_tool(
             name="top_memory",
             description="Name the programs using the most memory right now.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=top_memory,
+            work_seconds=TOP_WORK,
         ),
-        Tool(
+        work_tool(
             name="system_problems",
             description="Look for trouble: hot or busy processor, low memory, full disk.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=system_problems,
+            work_seconds=SYSTEM_REPORT_WORK,
         ),
         Tool(
             name="world_time",

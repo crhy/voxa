@@ -7,8 +7,17 @@ from voxa.agent.host import spawn
 from voxa.agent.localmusic import STREAMING_APPS, pick_tracks
 from voxa.agent.player import AudaciousPlayer, VlcPlayer, active_player, music_player
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
+from voxa.agent.tools import windows
+
+# The longest a step may take (crhy/voxa#161): listing the music folder runs three host
+# commands, listing the installed programs and launching one are each one more.
+MUSIC_SEARCH_WORK_SECONDS = 3 * windows.WINDOW_COMMAND_TIMEOUT
+LIST_APPS_WORK_SECONDS = apps.LIST_APPS_TIMEOUT
+LAUNCH_WORK_SECONDS = apps.LAUNCH_TIMEOUT
+PLAY_ON_APP_WORK_SECONDS = LIST_APPS_WORK_SECONDS + MUSIC_SEARCH_WORK_SECONDS + LAUNCH_WORK_SECONDS
+RESUME_APP_WORK_SECONDS = LIST_APPS_WORK_SECONDS + LAUNCH_WORK_SECONDS
 
 
 def _music_files() -> tuple[str, list[str]]:
@@ -105,20 +114,22 @@ def resume_app(args: dict[str, str]) -> ToolResult:
 
 def local_music_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="play_on_app",
             description="Play music from the user's Music folder in a named desktop app.",
             parameters={"query": "what to play", "app": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=play_on_app,
             required=("query", "app"),
+            work_seconds=PLAY_ON_APP_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="resume_app",
             description="Resume the playlist already loaded in a named music player.",
             parameters={"app": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=resume_app,
             required=("app",),
+            work_seconds=RESUME_APP_WORK_SECONDS,
         ),
     ]

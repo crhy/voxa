@@ -5,10 +5,16 @@ import re
 
 from voxa import apps
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.applications")
+
+# The longest a step may take (crhy/voxa#161): reading the application menu on the host and
+# launching the app it names.
+MENU_TIMEOUT = 15.0
+LAUNCH_TIMEOUT = 10.0
+OPEN_APP_WORK = MENU_TIMEOUT + LAUNCH_TIMEOUT
 
 # Well-known sites that have no desktop app: when the user says "open CNN" and no app
 # matches, we open the site straight away. Kept small and explicit; we never guess an
@@ -81,12 +87,13 @@ def open_app(args: dict[str, str]) -> ToolResult:
 
 def application_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="open_app",
             description="Launch a desktop application by name.",
             parameters={"name": "the application name"},
             risk=RiskLevel.REVERSIBLE,
             handler=open_app,
             required=("name",),
+            work_seconds=OPEN_APP_WORK,
         )
     ]

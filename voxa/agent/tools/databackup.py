@@ -15,11 +15,17 @@ from voxa.agent.databackup import (
 )
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): copying the notes is one host command,
+# looking up the Documents folder before it runs two more.
+BACKUP_COMMAND_TIMEOUT = 20.0
+BACKUP_NOW_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS + 2 * BACKUP_COMMAND_TIMEOUT
+BACKUP_LAST_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS + BACKUP_COMMAND_TIMEOUT
 
 REACH_ERROR = "I could not reach your backups."
 
@@ -28,7 +34,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, timeout=20, check=check)
+    return run_on_host(command, stdin=stdin, timeout=BACKUP_COMMAND_TIMEOUT, check=check)
 
 
 def _backup_now_handler(args: dict[str, str]) -> ToolResult:
@@ -73,20 +79,22 @@ def _backup_last_handler(args: dict[str, str]) -> ToolResult:
 
 def databackup_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="backup_now",
             description="Back up your Voxa data files into a dated backup folder.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_backup_now_handler,
             required=(),
+            work_seconds=BACKUP_NOW_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="backup_last",
             description="Report when your last data backup ran.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_backup_last_handler,
             required=(),
+            work_seconds=BACKUP_LAST_WORK_SECONDS,
         ),
     ]

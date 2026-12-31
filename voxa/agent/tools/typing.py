@@ -9,7 +9,7 @@ import voxa.simulation
 from voxa.agent.host import IN_FLATPAK
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.spoken_text import format_dictation
 
@@ -21,6 +21,12 @@ LAST_REPLY: str = ""
 LAST_DICTATED: str = ""
 
 _KEY_COMBO = re.compile(r"^[A-Za-z0-9_+]+$")
+
+# The longest a step may take (crhy/voxa#161): one key press is one host command with
+# this deadline, and typing scales with the length of the text.
+TYPE_KEY_TIMEOUT = 30.0
+TYPED_CHARACTERS_BUDGET = 1000
+TYPE_TEXT_WORK_SECONDS = 30.0 + 0.05 * TYPED_CHARACTERS_BUDGET
 
 KEYS: dict[str, str] = {
     "enter": "Return",
@@ -93,7 +99,7 @@ def _type_timeout(length: int) -> float:
     left the chunk half on screen (issue #174). The floor keeps the old
     deadline for short runs, so a stuck X server still fails promptly.
     """
-    return 30.0 + 0.05 * length
+    return TYPE_KEY_TIMEOUT + 0.05 * length
 
 
 def type_text(text: str) -> None:
@@ -111,7 +117,7 @@ def erase(count: int) -> None:
     if voxa.simulation.actions_simulated():
         log.info("simulated action: would erase %d characters", count)
         return
-    run_on_host(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"], timeout=30, check=True)
+    run_on_host(["xdotool", "key", "--clearmodifiers", "--delay", "4", "--repeat", str(count), "BackSpace"], timeout=TYPE_KEY_TIMEOUT, check=True)
 
 
 class PasteError(RuntimeError):
@@ -153,7 +159,7 @@ def press_keys(combo: str) -> None:
         return
     if not _KEY_COMBO.fullmatch(combo):
         raise ValueError(f"invalid key combo: {combo}")
-    run_on_host(["xdotool", "key", "--clearmodifiers", combo], timeout=30, check=True)
+    run_on_host(["xdotool", "key", "--clearmodifiers", combo], timeout=TYPE_KEY_TIMEOUT, check=True)
 
 
 def _type_text_handler(args: dict[str, str]) -> ToolResult:
@@ -215,49 +221,55 @@ def _send_gmail_handler(args: dict[str, str]) -> ToolResult:
 
 def typing_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="type_text",
             description="Type dictated text into the window that has focus.",
             parameters={"text": "the utterance to type"},
             risk=RiskLevel.REVERSIBLE,
             handler=_type_text_handler,
             required=("text",),
+            work_seconds=TYPE_TEXT_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="say_text",
             description="Speak the given text aloud without typing anything.",
             parameters={"text": "the text to speak"},
             risk=RiskLevel.READ_ONLY,
             handler=_say_text_handler,
             required=("text",),
+            work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="repeat_last",
             description="Repeat the last thing Voxa said aloud.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_repeat_last_handler,
+            work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="read_back_last",
             description="Read back aloud the last thing the user dictated.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_read_back_last_handler,
+            work_seconds=0,
         ),
-        Tool(
+        work_tool(
             name="press_key",
             description="Press a key in the focused window.",
             parameters={"key": "key name such as enter, copy, or volume up"},
             risk=RiskLevel.REVERSIBLE,
             handler=_press_key_handler,
             required=("key",),
+            work_seconds=TYPE_KEY_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="send_gmail",
             description="Send the drafted Gmail message with ctrl+Return.",
             parameters={},
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=_send_gmail_handler,
+            work_seconds=TYPE_KEY_TIMEOUT,
         ),
     ]

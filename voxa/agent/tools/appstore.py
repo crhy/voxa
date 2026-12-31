@@ -25,7 +25,7 @@ from voxa.agent.filematch import best_match
 from voxa.agent.host import run as run_on_host
 from voxa.agent.host import spawn
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.appstore")
@@ -173,22 +173,22 @@ def uninstall_app(args: dict[str, str]) -> ToolResult:
 
 def appstore_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="install_app",
             description="Find an app on Flathub, open it in Spaced Bazaar, press Install, and check it is installed.",
             parameters={"name": "the app to install"},
             risk=RiskLevel.REVERSIBLE,
             handler=install_app,
             required=("name",),
-            timeout_seconds=INSTALL_TIMEOUT,
+            work_seconds=INSTALL_TIMEOUT,
         ),
-        Tool(
+        work_tool(
             name="uninstall_app",
             description="Remove an installed Flatpak app through Spaced Bazaar's buttons.",
             parameters={"name": "the installed app to remove"},
             risk=RiskLevel.REVERSIBLE,
             handler=uninstall_app,
             required=("name",),
-            timeout_seconds=UNINSTALL_TIMEOUT,
+            work_seconds=UNINSTALL_TIMEOUT,
         ),
     ]

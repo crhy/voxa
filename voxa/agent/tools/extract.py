@@ -9,11 +9,15 @@ from collections.abc import Callable
 from voxa.agent.extract import find_amounts, find_dates, spoken
 from voxa.agent.filematch import STANDARD_NAMES
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# Reading a document looks the folder up (two host commands), searches it and reads the
+# file (one host command each).
+DOC_EXTRACT_WORK_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS + 2 * filemanage.HOST_COMMAND_TIMEOUT
 
 ask_model: Callable | None = None  # set by the window: messages -> text
 
@@ -162,11 +166,12 @@ def _doc_extract_handler(args: dict[str, str]) -> ToolResult:
 
 def extract_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="doc_extract",
             description="Read a document and report the dates, money amounts and names it contains.",
             parameters={"name": "the file to read; omit to read the document in front"},
             risk=RiskLevel.READ_ONLY,
             handler=_doc_extract_handler,
+            work_seconds=DOC_EXTRACT_WORK_SECONDS,
         ),
     ]

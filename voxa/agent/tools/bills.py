@@ -14,12 +14,15 @@ from datetime import date, datetime, time
 from voxa.agent import bills
 from voxa.agent.expenses import entries
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.reminders import Reminder, ReminderStore
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import expenses as expense_files
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): the spending log is read with one host command.
+BILLS_READ_WORK_SECONDS = expense_files.READ_WORK_SECONDS
 
 REACH_ERROR = "I could not reach your expenses."
 BILL_KIND = "bill"
@@ -92,25 +95,28 @@ def _bills_remind_handler(args: dict[str, str]) -> ToolResult:
 
 def bills_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="bills_due",
             description="Say which recurring charges found in the spending log come due in the next week.",
             parameters={"days": "how far ahead to look, e.g. 7"},
             risk=RiskLevel.READ_ONLY,
             handler=_bills_due_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="subscriptions_list",
             description="List the subscriptions you pay for, with their amount and how often they come.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_subscriptions_list_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="bills_remind",
             description="Set a reminder for each recurring charge found in the spending log, once per charge.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=_bills_remind_handler,
+            work_seconds=BILLS_READ_WORK_SECONDS,
         ),
     ]

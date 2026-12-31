@@ -29,12 +29,20 @@ from voxa.agent.calendar_local import (
 from voxa.agent.dates import WEEKDAY_NAMES, WEEKDAYS
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.reminders import Reminder, ReminderStore
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
 
 REACH_ERROR = "I could not reach your calendar."
 
@@ -92,7 +100,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -355,78 +363,88 @@ def _calendar_busy_handler(args: dict[str, str]) -> ToolResult:
 
 def calendar_local_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="calendar_add",
             description="Add an appointment to the Voxa Calendar file.",
             parameters={"title": "the appointment", "when": "the day and time, e.g. tomorrow at noon"},
             risk=RiskLevel.REVERSIBLE,
             handler=_calendar_add_handler,
             required=("title", "when"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_day",
             description="Read back the appointments on a day of the calendar.",
             parameters={"day": "which day, e.g. today or tomorrow"},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_day_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_next",
             description="Speak the next appointment coming up on the calendar.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_next_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_move",
             description="Move a calendar appointment to another day and time, and move its reminder.",
             parameters={"title": "the appointment to move", "when": "the new day and time, e.g. thursday at 4 pm"},
             risk=RiskLevel.REVERSIBLE,
             handler=_calendar_move_handler,
             required=("title", "when"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_free",
             description="Find the first stretch of free time on a day of the calendar.",
             parameters={"day": "which day, e.g. today or tomorrow", "minutes": "how much free time you need, e.g. an hour"},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_free_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_cancel",
             description="Remove an appointment from the calendar.",
             parameters={"title": "the appointment to cancel"},
             risk=RiskLevel.REVERSIBLE,
             handler=_calendar_cancel_handler,
             required=("title",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_conflicts",
             description="Check the calendar for appointments that clash in the next 7 days.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_conflicts_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_add_weekly",
             description="Add a recurring weekly appointment to the Voxa Calendar file.",
             parameters={"title": "the appointment", "weekday": "the weekday, e.g. monday", "time": "the time, e.g. 9 am"},
             risk=RiskLevel.REVERSIBLE,
             handler=_calendar_add_weekly_handler,
             required=("title", "weekday", "time"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_week",
             description="Read back the appointments in the week ahead, optionally for one person.",
             parameters={"person": "whose week, e.g. Emma"},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_week_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="calendar_busy",
             description="Count the appointments this week and name the busiest day.",
             parameters={},
             risk=RiskLevel.READ_ONLY,
             handler=_calendar_busy_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
     ]

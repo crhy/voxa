@@ -8,7 +8,7 @@ from datetime import date
 from voxa import simulation
 from voxa.agent.dates import FILE_NAME, add, find, parse_day, parse_monthly, remove, spoken_upcoming, spoken_when
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
@@ -16,6 +16,14 @@ log = logging.getLogger(__name__)
 
 REACH_ERROR = "I could not reach your dates."
 
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file is one more step (direct file access since #226).
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
 
 def _path() -> str | None:
     folder = filemanage._folder("documents")
@@ -121,35 +129,39 @@ def _date_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def date_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="date_remember",
             description="Remember a birthday, anniversary, deadline, bill, subscription or service date; the date may be monthly.",
             parameters={"kind": "birthday, anniversary, deadline, bill, subscription or service", "name": "who or what it is for", "when": "the date"},
             risk=RiskLevel.REVERSIBLE,
             handler=_date_remember_handler,
             required=("kind", "name", "when"),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_when",
             description="Say when a remembered birthday, anniversary, deadline, bill, subscription or service date falls.",
             parameters={"name": "who or what to look up"},
             risk=RiskLevel.READ_ONLY,
             handler=_date_when_handler,
             required=("name",),
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_upcoming",
             description="List the birthdays, anniversaries, deadlines, bills, subscriptions and service dates coming up soon.",
             parameters={"days": "how many days ahead to look", "kind": "optional kind to filter by"},
             risk=RiskLevel.READ_ONLY,
             handler=_date_upcoming_handler,
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="date_forget",
             description="Forget a remembered birthday, anniversary, deadline, bill, subscription or service date.",
             parameters={"name": "who or what to forget"},
             risk=RiskLevel.REVERSIBLE,
             handler=_date_forget_handler,
             required=("name",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

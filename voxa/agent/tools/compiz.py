@@ -16,10 +16,15 @@ from pathlib import Path
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger("voxa.agent.tools.compiz")
+
+# The longest a step may take (crhy/voxa#161): reading the bindings and pressing a key
+# are one host command each, and the widest effect presses eight keys.
+COMPIZ_STEP_SECONDS = 5.0
+COMPIZ_CONTROL_WORK_SECONDS = 9 * COMPIZ_STEP_SECONDS
 
 # action -> (ini section, option, Compiz's default binding in Compiz's own notation)
 DEFAULT_BINDINGS: dict[str, tuple[str, str, str]] = {
@@ -86,7 +91,7 @@ def _host_read(path) -> str:
     if simulation.actions_simulated():
         return ""
     try:
-        done = run_on_host(["cat", str(path)], timeout=5)
+        done = run_on_host(["cat", str(path)], timeout=COMPIZ_STEP_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return ""
     return done.stdout if done.returncode == 0 else ""
@@ -97,7 +102,7 @@ def _run(command: list[str]) -> bool:
         log.info("simulated action: would run %s", command)
         return True
     try:
-        done = run_on_host(command, timeout=5)
+        done = run_on_host(command, timeout=COMPIZ_STEP_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return False
     return done.returncode == 0
@@ -195,7 +200,7 @@ def _mouse_position() -> tuple[int, int] | None:
     if simulation.actions_simulated():
         return None
     try:
-        done = run_on_host(["xdotool", "getmouselocation", "--shell"], timeout=5)
+        done = run_on_host(["xdotool", "getmouselocation", "--shell"], timeout=COMPIZ_STEP_SECONDS)
     except (OSError, subprocess.SubprocessError):
         return None
     return mouse_position_from_output(done.stdout) if done.returncode == 0 else None
@@ -300,7 +305,7 @@ def compiz_control(args: dict[str, str]) -> ToolResult:
 
 def compiz_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="compiz_control",
             description=(
                 "Compiz desktop effects: rotate the desktop cube left or right, spin it slowly while zoomed out "
@@ -313,5 +318,6 @@ def compiz_tools() -> list[Tool]:
             risk=RiskLevel.REVERSIBLE,
             handler=compiz_control,
             required=("action",),
+            work_seconds=COMPIZ_CONTROL_WORK_SECONDS,
         ),
     ]

@@ -9,10 +9,14 @@ import subprocess
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): switching power mode is one host command.
+SWITCH_COMMAND_TIMEOUT = 8.0
+COMPUTER_SWITCH_WORK_SECONDS = SWITCH_COMMAND_TIMEOUT
 
 SPOKEN = {
     "wifi": "Wi-Fi", "bluetooth": "Bluetooth", "internet": "the internet connection", "airplane mode": "airplane mode",
@@ -34,7 +38,7 @@ def _run(command: list[str]) -> str:
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return ""
-    done = run_on_host(command, timeout=8)
+    done = run_on_host(command, timeout=SWITCH_COMMAND_TIMEOUT)
     if done.returncode:
         raise OSError((done.stdout + done.stderr).strip() or f"{command[0]} failed")
     return done.stdout
@@ -196,12 +200,13 @@ def computer_switch(args: dict[str, str]) -> ToolResult:
 
 def switch_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="computer_switch",
             description="Turn a part of this computer on or off, or say whether it is on: Wi-Fi, Bluetooth, internet, airplane mode, do not disturb, notifications, the screen, power saving, the microphone. For the camera, say which program is using it.",
             parameters={"name": "one of " + ", ".join(SPOKEN), "state": "on, off or ask"},
             risk=RiskLevel.REVERSIBLE,
             handler=computer_switch,
             required=("name", "state"),
+            work_seconds=COMPUTER_SWITCH_WORK_SECONDS,
         ),
     ]

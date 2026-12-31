@@ -13,6 +13,11 @@ log = logging.getLogger(__name__)
 
 Handler = Callable[[dict[str, Any]], ToolResult]
 
+# A tool's timeout must cover the longest its steps may take plus this slack, so a host
+# command that runs near its own timeout is not cut off while it is still working
+# (crhy/voxa#161).
+TIMEOUT_SLACK_SECONDS = 5.0
+
 
 @dataclass(frozen=True, slots=True)
 class Tool:
@@ -23,6 +28,35 @@ class Tool:
     handler: Handler
     required: tuple[str, ...] = ()
     timeout_seconds: float = 15.0
+    # The longest its steps may take, added up from the same named constants the handler
+    # gives its host commands.
+    work_seconds: float = 0.0
+
+
+def work_tool(
+    *,
+    name: str,
+    description: str,
+    parameters: dict[str, str],
+    risk: RiskLevel,
+    handler: Handler,
+    required: tuple[str, ...] = (),
+    work_seconds: float,
+    timeout_seconds: float | None = None,
+) -> Tool:
+    """A tool whose timeout covers its work plus the slack, so the two can not drift apart."""
+    return Tool(
+        name=name,
+        description=description,
+        parameters=parameters,
+        risk=risk,
+        handler=handler,
+        required=required,
+        work_seconds=work_seconds,
+        timeout_seconds=(
+            work_seconds + TIMEOUT_SLACK_SECONDS if timeout_seconds is None else timeout_seconds
+        ),
+    )
 
 
 class ToolError(Exception):

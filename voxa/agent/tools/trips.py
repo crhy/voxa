@@ -9,11 +9,19 @@ from collections.abc import Callable
 from voxa import simulation
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.tools import filemanage
 
 log = logging.getLogger(__name__)
+
+# The longest a step may take (crhy/voxa#161): looking up the Documents folder runs two
+# host commands, reading or writing the file runs one more.
+FOLDER_LOOKUP_SECONDS = filemanage.FOLDER_LOOKUP_SECONDS
+FILE_STEP_SECONDS = 6.0
+READ_WORK_SECONDS = FOLDER_LOOKUP_SECONDS + FILE_STEP_SECONDS
+WRITE_WORK_SECONDS = READ_WORK_SECONDS
+READ_WRITE_WORK_SECONDS = READ_WORK_SECONDS + WRITE_WORK_SECONDS
 
 ask_model: Callable[[list[dict]], str] | None = None
 
@@ -42,7 +50,7 @@ def _run(command: list[str], stdin: str | None = None, check: bool = True) -> su
     if simulation.actions_simulated():
         log.info("simulated action: would run %s", command)
         return subprocess.CompletedProcess(command, 0, "", "")
-    return run_on_host(command, stdin=stdin, check=check)
+    return run_on_host(command, stdin=stdin, timeout=FILE_STEP_SECONDS, check=check)
 
 
 def _path() -> str | None:
@@ -198,28 +206,31 @@ def _trip_forget_handler(args: dict[str, str]) -> ToolResult:
 
 def trip_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="trip_plan",
             description="Plan a short trip to a place and save one line per day in the Voxa Trips file.",
             parameters={"place": "where to go", "days": "how many days, e.g. three or weekend"},
             risk=RiskLevel.REVERSIBLE,
             handler=_trip_plan_handler,
             required=("place",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_read",
             description="Read back the saved day lines for a trip.",
             parameters={"place": "which trip"},
             risk=RiskLevel.READ_ONLY,
             handler=_trip_read_handler,
             required=("place",),
+            work_seconds=READ_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="trip_forget",
             description="Remove a saved trip from the Voxa Trips file.",
             parameters={"place": "which trip"},
             risk=RiskLevel.REVERSIBLE,
             handler=_trip_forget_handler,
             required=("place",),
+            work_seconds=READ_WRITE_WORK_SECONDS,
         ),
     ]

@@ -23,7 +23,7 @@ from pathlib import Path
 from voxa.agent.filematch import STANDARD_NAMES, folder_key, resolve_folder
 from voxa.agent.host import run as run_on_host
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.sysupdate import version_key
 
@@ -393,7 +393,7 @@ def download_iso(
 
 def iso_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="download_iso",
             description=(
                 "Find the newest Spaced Linux ISO on GitHub, check there is room for it, "
@@ -402,6 +402,6 @@ def iso_tools() -> list[Tool]:
             parameters={"arch": "which architecture's image", "folder": "where to put it"},
             risk=RiskLevel.REVERSIBLE,
             handler=download_iso,
-            timeout_seconds=ISO_TIMEOUT,
+            work_seconds=ISO_TIMEOUT,
         ),
     ]

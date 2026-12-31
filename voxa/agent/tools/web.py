@@ -8,10 +8,15 @@ import urllib.parse
 from voxa.agent.browser_session import BrowserSession
 from voxa.agent.cdp import CdpError
 from voxa.agent.policy import RiskLevel
-from voxa.agent.registry import Tool
+from voxa.agent.registry import Tool, work_tool
 from voxa.agent.result import ToolResult
 from voxa.agent.spoken_text import site_label
-from voxa.agent.tools.browser import normalize_url
+from voxa.agent.tools.browser import CDP_CALL_TIMEOUT, normalize_url
+
+# The longest a step may take (crhy/voxa#161): one page command is one CDP call, and waiting
+# for text polls until its own deadline.
+WEB_CALL_WORK_SECONDS = CDP_CALL_TIMEOUT
+WAIT_FOR_WORK_SECONDS = 2 * CDP_CALL_TIMEOUT
 
 log = logging.getLogger("voxa.agent.tools.web")
 
@@ -178,90 +183,101 @@ def search_web(args: dict[str, str]) -> ToolResult:
 
 def web_tools() -> list[Tool]:
     return [
-        Tool(
+        work_tool(
             name="browse",
             description="Open a web address in the browser Voxa controls.",
             parameters={"url": "the address to open"},
             risk=RiskLevel.REVERSIBLE,
             handler=browse,
             required=("url",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="read_page",
             description="Read the text of the page currently open.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=read_page,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="page_outline",
             description="List the links, buttons and fields on the open page.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=page_outline,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="click_on",
             description="Click the element on the page whose text matches.",
             parameters={"text": "text of the link or button to click"},
             risk=RiskLevel.REVERSIBLE,
             handler=click_on,
             required=("text",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="fill_field",
             description="Type a value into a named field on the page.",
             parameters={"field": "label or name of the field", "value": "text to type"},
             risk=RiskLevel.REVERSIBLE,
             handler=fill_field,
             required=("field", "value"),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="fill_and_submit",
             description="Type a value into a named field and press Enter.",
             parameters={"field": "label or name of the field", "value": "text to type"},
             risk=RiskLevel.REVERSIBLE,
             handler=fill_and_submit,
             required=("field", "value"),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="wait_for",
             description="Wait until the page shows the given text.",
             parameters={"text": "text that should appear"},
             risk=RiskLevel.REVERSIBLE,
             handler=wait_for,
             required=("text",),
+            work_seconds=WAIT_FOR_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="go_back",
             description="Go back to the previous page.",
             parameters={},
             risk=RiskLevel.REVERSIBLE,
             handler=go_back,
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="search_site",
             description="Search the current site for the given query.",
             parameters={"query": "text to search for"},
             risk=RiskLevel.REVERSIBLE,
             handler=search_site,
             required=("query",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
-        Tool(
+        work_tool(
             name="download_file",
             description="Click a link and save the file it downloads into Voxa's downloads folder.",
             parameters={"link": "text of the link or button to download"},
             risk=RiskLevel.EXTERNAL_WRITE,
             handler=download_file,
             required=("link",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
             timeout_seconds=45.0,
         ),
-        Tool(
+        work_tool(
             name="search_web",
             description="Search the web on DuckDuckGo in the browser Voxa controls.",
             parameters={"query": "text to search for"},
             risk=RiskLevel.REVERSIBLE,
             handler=search_web,
             required=("query",),
+            work_seconds=WEB_CALL_WORK_SECONDS,
         ),
     ]

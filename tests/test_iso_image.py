@@ -14,6 +14,7 @@ import pytest
 
 from voxa.agent.intents import ToolCall, route
 from voxa.agent.isoimage import (
+    ISO_TIMEOUT,
     DownloadCancelled,
     DownloadError,
     download_iso,
@@ -21,6 +22,7 @@ from voxa.agent.isoimage import (
     free_bytes,
     pick_iso,
 )
+from voxa.agent.registry import TIMEOUT_SLACK_SECONDS
 from voxa.agent.tools import default_registry
 
 
@@ -344,7 +346,8 @@ def test_the_tool_says_when_there_is_nothing_to_download(tmp_path, monkeypatch) 
 def test_the_tool_is_registered_with_a_long_timeout() -> None:
     tool = default_registry().get("download_iso")
     assert tool.risk == 1
-    assert tool.timeout_seconds == 3600.0
+    assert tool.work_seconds == ISO_TIMEOUT
+    assert tool.timeout_seconds == ISO_TIMEOUT + TIMEOUT_SLACK_SECONDS
     assert set(tool.parameters) == {"arch", "folder"}
 
 
