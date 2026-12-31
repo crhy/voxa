@@ -21,6 +21,7 @@ come from other projects and keep their own licenses.
 | Smart Turn v3.1 (pipecat-ai) | BSD-2-Clause |
 | Kokoro-82M model and voices (hexgrad); kokoro-onnx | Apache-2.0; MIT |
 | NVIDIA CUDA runtime: libcublas, libcublasLt, libcudart | NVIDIA proprietary, redistributable under the CUDA EULA |
+| webrtc-audio-processing 2.1 (freedesktop.org packaging of WebRTC's audio processing): headers compiled into `libvoxa_aec3full.so`, library from the GNOME runtime | BSD-3-Clause |
 
 ## Python packages
 
