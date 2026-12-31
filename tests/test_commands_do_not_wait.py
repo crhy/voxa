@@ -199,3 +199,16 @@ def test_simulated_clock_answers_without_a_program(monkeypatch) -> None:
     assert time_result.ok and time_result.speech == spoken_time(12, 0)
     assert date_result.ok and date_result.speech == spoken_date("Monday", 1, "January", 2024)
     assert seen == [], f"simulated commands started outside programs: {seen}"
+
+def test_cpu_and_health_answer_without_lm_sensors(monkeypatch) -> None:
+    # A computer (or CI container) without the `sensors` program still gets the load and
+    # the rest of the health report; only the temperature is left out.
+    def missing(command, *args, **kwargs):
+        if command[0] == "sensors":
+            raise FileNotFoundError("sensors")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(system, "run_on_host", missing)
+    cpu = _handler("cpu_status")({})
+    assert cpu.ok and "degrees" not in cpu.speech and "percent busy" in cpu.speech
+    assert _handler("system_health")({}).ok

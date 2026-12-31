@@ -301,9 +301,18 @@ def gpu_choose(args: dict[str, str]) -> ToolResult:
         return ToolResult.failure(_FAILURE)
 
 
+def _cpu_temp() -> int | None:
+    """The processor's temperature from the host's `sensors`, or None where it cannot be
+    read: a computer without lm-sensors still answers with the load (and the rest)."""
+    try:
+        return parse_cpu_temp(_run(["sensors"], check=False).stdout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def cpu_status(args: dict[str, str]) -> ToolResult:
     try:
-        temp = parse_cpu_temp(_run(["sensors"], check=False).stdout)
+        temp = _cpu_temp()
         load = parse_load(_proc_text("/proc/loadavg"), _cpu_count())
         return ToolResult.success(spoken_cpu(temp, load))
     except Exception:
@@ -312,7 +321,7 @@ def cpu_status(args: dict[str, str]) -> ToolResult:
 
 def system_health(args: dict[str, str]) -> ToolResult:
     try:
-        temp = parse_cpu_temp(_run(["sensors"], check=False).stdout)
+        temp = _cpu_temp()
         load = parse_load(_proc_text("/proc/loadavg"), _cpu_count())
         gpu = _gpu_figures()
         available, total = parse_meminfo(_proc_text("/proc/meminfo"))
