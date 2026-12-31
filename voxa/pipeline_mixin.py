@@ -80,6 +80,59 @@ class VoicePipelineMixin:
         evidence = getattr(self.conversation, "audio_evidence", None)
         return getattr(evidence, "source", None)
 
+    # ---- #72 item 6: other apps' sound down while she listens and answers -------------------
+
+    # She is done once nothing is spoken and no query runs for this long.
+    _DUCK_IDLE_S = 2.5
+    # Never keep anything ducked longer than this, whatever happens.
+    _DUCK_MAX_S = 90.0
+
+    def _music_ducker(self):
+        ducker = getattr(self, "_ducker", None)
+        if ducker is None:
+            import os
+            from pathlib import Path
+
+            from .musicduck import MusicDucker
+
+            base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+            ducker = self._ducker = MusicDucker(base / "voxa" / "music-duck.json")
+        return ducker
+
+    def _duck_music_for_turn(self) -> None:
+        """Her name was heard: other apps down now, back up once she has answered."""
+        if not getattr(self.settings, "duck_music_on_wake", True):
+            return
+        if getattr(self, "_duck_timer", 0):
+            self._duck_idle_s = 0.0  # a second wake word inside the exchange just keeps it ducked
+            return
+        import threading
+
+        ducker = self._music_ducker()
+        # pactl runs off the UI thread (in the Flatpak it goes through flatpak-spawn).
+        threading.Thread(target=ducker.duck, name="voxa-duck", daemon=True).start()
+        self._duck_idle_s = 0.0
+        self._duck_total_s = 0.0
+        self._duck_timer = GLib.timeout_add(500, self._duck_tick)
+
+    def _duck_tick(self) -> bool:
+        self._duck_total_s += 0.5
+        busy = getattr(self, "_speaking", None) is not None or getattr(self, "_query_task_id", None) is not None
+        self._duck_idle_s = 0.0 if busy else self._duck_idle_s + 0.5
+        if self._duck_idle_s < self._DUCK_IDLE_S and self._duck_total_s < self._DUCK_MAX_S:
+            return True
+        self._duck_timer = 0
+        import threading
+
+        threading.Thread(target=self._music_ducker().restore, name="voxa-unduck", daemon=True).start()
+        return False
+
+    def _restore_leftover_duck(self) -> None:
+        """At start: undo a duck that an earlier run left behind when it crashed."""
+        import threading
+
+        threading.Thread(target=self._music_ducker().restore_leftover, name="voxa-unduck-leftover", daemon=True).start()
+
     def _on_conversation_woken(self) -> bool:
         if self.assistant.is_paused:
             heard = self.conversation.last_heard if self.conversation is not None else ""
@@ -106,6 +159,7 @@ class VoicePipelineMixin:
             self.assistant.resume()
             self._toast("I'm back.")
         self._ringer.stop()
+        self._duck_music_for_turn()
         self.assistant.wake(self.assistant.token())
         self._toast(f"Heard “{self.settings.wake_word}” — listening…")
         self._set_status("Listening for your request…", busy=True)

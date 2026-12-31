@@ -1278,6 +1278,15 @@ class PreferencesMixin:
         echo_row.set_selected(echo_modes.index(echo_choice))
         echo_row.connect("notify::selected", self._on_echo_row_changed)
         listening_group.add(echo_row)
+        # #72 item 6: turn other apps down while she listens and answers.
+        duck_row = Adw.SwitchRow(
+            title="Turn music down when I say her name",
+            subtitle="Other apps play quieter until she has answered, so she hears you over them",
+        )
+        duck_row.set_active(bool(getattr(self.settings, "duck_music_on_wake", True)))
+        # Kept in the settings at once; the dialog's save on close writes them.
+        duck_row.connect("notify::active", lambda row, _p: setattr(self.settings, "duck_music_on_wake", row.get_active()))
+        listening_group.add(duck_row)
 
         whisper_subtitle = "Whisper size: smaller starts faster, larger hears more accurately"
         try:

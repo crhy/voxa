@@ -427,6 +427,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # attach; it is not the default, because it contains every application's audio.
         self.render_timeline = RenderTimeline()
         self.speech = SpeechService()
+        # #72 item 6: a run that crashed while other apps were turned down leaves them down; put them back.
+        self._restore_leftover_duck()
         # vdict9 (#171): a streaming voice that stalls mid-piece hands the rest of the
         # reply to the local voice; the handler below reads the reply's live state.
         self.speech.on_stream_stall = self._on_stream_stall

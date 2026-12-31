@@ -247,6 +247,9 @@ class Settings:
     # never picked one migrates webrtc -> dtln, but a profile that explicitly chose webrtc is left
     # alone. The marker is what tells the two apart.
     echo_mode_user_picked: bool = False
+    # #72 item 6: the moment she hears her name, other apps' playback drops to 30 % of its own
+    # volume until she has answered (voxa/musicduck.py). Never the system volume, never her own sound.
+    duck_music_on_wake: bool = True
     # Milliseconds the lips run ahead of the reported audio position (compensates sound-card and display delay).
     lip_sync_lead_ms: int = 160
     tts_rate: int = DEFAULT_TTS_RATE
