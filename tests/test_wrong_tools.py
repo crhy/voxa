@@ -17,6 +17,22 @@ def test_a_taxi_is_not_shopping(said) -> None:
     assert route_spoken(said)[0].tool == "ride_quote"
 
 
+@pytest.mark.parametrize("said", [
+    "Get me a ride home",
+    "I need a ride home",
+    "Can you get me a ride home?",
+    "Order me a ride to the airport",
+    "Get me a ride to the station",
+    "I want a ride downtown",
+    "Could you get me a ride to work",
+    "Book me a ride to the airport",
+    "Find me a ride home",
+    "Hail me a ride to the train station",
+])
+def test_a_ride_is_not_shopping(said) -> None:
+    assert route_spoken(said)[0].tool == "ride_quote"
+
+
 def test_without_a_place_she_asks_for_it() -> None:
     result = ride_quote({"request": "order a taxi"})
     assert not result.ok and result.speech.startswith("Where do you want to go?")

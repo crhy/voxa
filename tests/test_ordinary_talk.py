@@ -31,6 +31,22 @@ def test_talk_runs_no_tool(said) -> None:
     assert route_spoken(said)[0] is None
 
 
+@pytest.mark.parametrize("said", [
+    "The ride home was long",
+    "I got a ride home from my brother",
+    "She gave me a ride home",
+    "The taxi ride was cheap",
+    "He drove me home",
+    "We rode home together",
+    "The Uber ride was smooth",
+    "She called me a cab",
+    "I liked the ride",
+    "The cab driver was friendly",
+])
+def test_ride_talk_is_not_a_request(said) -> None:
+    assert route_spoken(said)[0] is None
+
+
 @pytest.mark.parametrize(("said", "tool", "args"), [
     ("My address is 12 Oak Street.", "set_home_address", {"home_address": "12 Oak Street"}),
     ("My name is Sam, by the way.", "set_name", {"name": "Sam"}),
