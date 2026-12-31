@@ -810,7 +810,16 @@ class AudioCapture:
         a wrong seed costs more than it saves. The NLMS path claims nothing, exactly as before.
         """
         if mode == "aec3":
-            return Aec3Canceller(stream_delay_ms=int(self.tuning.aec3_seed_ms), claim=False)
+            # #72 (2026-12-31): AEC3 with its config reachable and WebRTC's double-talk tuning
+            # (voxa/aec3full.py) when the shim is installed - the bench's best on talking over
+            # her. Otherwise the wheel's AEC3, without the raw-frame double-talk guard: on the
+            # bench that guard handed Whisper her full echo (penalty 418 vs 74 without it).
+            from .aec3full import Aec3FullCanceller, aec3full_available
+
+            if aec3full_available()[0]:
+                return Aec3FullCanceller(claim=False)
+            return Aec3Canceller(stream_delay_ms=int(self.tuning.aec3_seed_ms), claim=False,
+                                 double_talk_guard=False)
         if mode == "voxa":
             return EchoCanceller()
         if mode == "dtln":

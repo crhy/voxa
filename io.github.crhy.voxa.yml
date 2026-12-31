@@ -210,6 +210,25 @@ modules:
       - /lib/debug
       - /share/debug
 
+  # crhy/voxa#72: WebRTC AEC3 with its config reachable (voxa/aec3full.py). The runtime ships
+  # webrtc-audio-processing 2.1 but not the private AEC3 header, so the shim is compiled
+  # against the 2.1 source tree's headers (this exact version, sha256 below) and linked to the
+  # runtime's own library. The self-test fails the build if the result does not cancel echo.
+  - name: voxa-aec3full
+    buildsystem: simple
+    sources:
+      - type: archive
+        url: https://freedesktop.org/software/pulseaudio/webrtc-audio-processing/webrtc-audio-processing-2.1.tar.xz
+        sha256: ae9302824b2038d394f10213cab05312c564a038434269f11dbf68f511f9f9fe
+        dest: wap
+      - type: dir
+        path: native/aec3full
+        dest: aec3full
+    build-commands:
+      - test "$(pkg-config --modversion webrtc-audio-processing-2)" = 2.1
+      - WAP_SRC="$PWD/wap" OUT=/app/lib/libvoxa_aec3full.so sh aec3full/build.sh
+      - python3 aec3full/selftest.py /app/lib/libvoxa_aec3full.so
+
   - name: voxa
     buildsystem: simple
     sources:

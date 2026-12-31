@@ -147,6 +147,35 @@ def angles(topic: str) -> list[tuple[str, str]]:
     return [(label, pattern.format(topic=topic)) for label, pattern in ANGLES]
 
 
+# STORM (Shao et al., NAACL 2024, stanford-oval/storm): research that first finds the different
+# PERSPECTIVES on a topic and asks from each one covers far more than one generic query. Here the
+# big brain (idle while the small one answers) names the camps that actually disagree, and every
+# camp becomes a search of its own on top of the fixed angles.
+PERSPECTIVES_PROMPT = (
+    "List the distinct camps, schools of thought or groups that genuinely disagree about: {topic}. "
+    "Include dissenting, fringe and conspiracy-minded camps if they exist, not only official bodies. "
+    "One per line, 2 to 6 words each, at most {n} lines, nothing else."
+)
+MAX_PERSPECTIVES = 4
+
+
+def perspectives_prompt(topic: str, n: int = MAX_PERSPECTIVES) -> str:
+    return PERSPECTIVES_PROMPT.format(topic=topic, n=n)
+
+
+def parse_perspectives(text: str, n: int = MAX_PERSPECTIVES) -> list[str]:
+    """Clean camp names from the brain's list: no bullets, numbering, or long sentences."""
+    out: list[str] = []
+    for line in (text or "").splitlines():
+        name = re.sub(r"^\s*(?:[-*\u2022]|\d+[.)])\s*", "", line).strip().strip("*_ .:")
+        if not name or len(name.split()) > 8 or name.lower() in {o.lower() for o in out}:
+            continue
+        out.append(name)
+        if len(out) >= n:
+            break
+    return out
+
+
 def pick(findings: Iterable[Finding], per_site: int = PER_SITE, limit: int = MAX_FINDINGS) -> list[Finding]:
     """Distinct URLs, at most ``per_site`` from one site, angles interleaved, capped at ``limit``.
 
@@ -273,7 +302,7 @@ def _forum(site: str, topic: str, deadline: float) -> list[websearch.SearchResul
 Job = tuple[str, str, Callable[[float], list[websearch.SearchResult]]]
 
 
-def _default_jobs(topic: str, deadline: float) -> list[Job]:
+def _default_jobs(topic: str, deadline: float, perspectives: list[str] | None = None) -> list[Job]:
     """(angle, source, fetch) for every search one research turn runs.
 
     The mainstream engines rate-limit bursts (DuckDuckGo answers 202, Brave
@@ -290,6 +319,9 @@ def _default_jobs(topic: str, deadline: float) -> list[Job]:
     # Marginalia's public key refuses parallel requests: five angles, one after another (~0.6 s each).
     for label in ("as asked", "the case against", "critics", "conspiracy theories", "alleged cover-ups"):
         jobs.append((label, "marginalia", lambda t, q=picked[label]: _marginalia(q, t)))
+    for camp in (perspectives or [])[:MAX_PERSPECTIVES]:
+        jobs.append((f"view: {camp}", "marginalia", lambda t, q=f"{topic} {camp}": _marginalia(q, t)))
+        jobs.append((f"view: {camp}", "engines", lambda _t, q=f"{topic} {camp} view": _engines(q, topic, deadline)))
     jobs.append(("discussion", "hacker news", lambda t: _hacker_news(topic, t)))
     jobs.append(("forum", "voat.xyz", lambda _t: _forum("voat.xyz", topic, deadline)))
     return jobs
@@ -301,6 +333,7 @@ def gather(
     seconds: float = GATHER_SECONDS,
     cancel: threading.Event | None = None,
     jobs: list[Job] | None = None,
+    perspectives: list[str] | None = None,
 ) -> list[Finding]:
     """Run every search in parallel; keep what arrived before the deadline, picked for variety.
 
@@ -308,7 +341,7 @@ def gather(
     nothing more; the turn never waits past ``seconds``.
     """
     deadline = time.monotonic() + seconds
-    jobs = _default_jobs(topic, deadline) if jobs is None else jobs
+    jobs = _default_jobs(topic, deadline, perspectives) if jobs is None else jobs
     lock = threading.Lock()
     # Sources that rate-limit bursts take their searches one at a time.
     turns = {"engines": threading.Lock(), "marginalia": threading.Lock()}

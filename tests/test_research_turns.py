@@ -236,3 +236,28 @@ def test_voat_is_the_forum_and_reddit_is_not_used() -> None:
     assert "voat.xyz" in sources
     assert "reddit" not in sources
     assert {"engines", "marginalia", "hacker news"} <= sources
+
+
+# ---- STORM-style perspectives --------------------------------------------------------------------
+
+
+def test_the_perspectives_prompt_asks_for_dissenting_and_conspiracy_camps() -> None:
+    prompt = research.perspectives_prompt("fluoride")
+    assert "fluoride" in prompt and "conspiracy" in prompt and "dissenting" in prompt
+
+
+def test_perspectives_are_cleaned_and_capped() -> None:
+    text = "1. Public health agencies\n- Dental researchers\n* Anti-fluoride activists\n2) Toxicologists\nNaturopaths\nThis line is far too long to be the name of a camp at all really"
+    assert research.parse_perspectives(text) == [
+        "Public health agencies",
+        "Dental researchers",
+        "Anti-fluoride activists",
+        "Toxicologists",
+    ]
+
+
+def test_each_camp_becomes_its_own_search() -> None:
+    jobs = research._default_jobs("fluoride", time.monotonic() + 1, ["Anti-fluoride activists"])
+    labels = {(angle, source) for angle, source, _f in jobs}
+    assert ("view: Anti-fluoride activists", "marginalia") in labels
+    assert ("view: Anti-fluoride activists", "engines") in labels

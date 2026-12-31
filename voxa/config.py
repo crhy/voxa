@@ -109,6 +109,8 @@ class Settings:
     # can hear on a quiet far mic. Each entry is {"volume_percent": int, "user_picked":
     # bool}; user_picked means the user set it by hand and auto-adjust is off for that mic.
     mic_levels: dict = field(default_factory=dict)
+    # #72 item 11: "Calibrate hearing" results, keyed "speaker -> microphone" (voxa/hearingcal.py).
+    hearing_calibration: dict = field(default_factory=dict)
     whisper_model: str = "base"
     # vdict1 (issue #188): the user picked this Whisper model by hand (Preferences).
     # The GPU auto-upgrade never overrides a choice, only an untouched default: a
@@ -241,7 +243,7 @@ class Settings:
     # "voxa" without the pywebrtc-audio binding), "webrtc" = the WebRTC echo canceller inside the
     # GStreamer capture pipeline (experimental), "off" = none.
     # ``echo_cancel`` is a deprecated alias: False maps to "off".
-    echo_mode: str = "dtln"  # removes music and video sound before she listens; off when unavailable
+    echo_mode: str = "aec3"  # removes music and video sound before she listens; off when unavailable
     # True once the user has chosen an echo mode by hand (voxa/window.py). A 0.1.8 profile stored
     # ``echo_mode: "webrtc"`` (then the default); in 0.1.9 the default is "dtln", so a profile that
     # never picked one migrates webrtc -> dtln, but a profile that explicitly chose webrtc is left
@@ -387,6 +389,15 @@ class Settings:
         self.exchange_key = (self.exchange_key or "").strip()
         self.exchange_secret = (self.exchange_secret or "").strip()
 
+        # Calibrate hearing (#72 item 11): keep only well-formed entries, dropping a bad one, never the map.
+        if isinstance(self.hearing_calibration, dict):
+            self.hearing_calibration = {
+                str(pair)[:300]: entry
+                for pair, entry in self.hearing_calibration.items()
+                if isinstance(entry, dict) and entry.get("best_mode") in ECHO_MODES
+            }
+        else:
+            self.hearing_calibration = {}
         # Per-microphone input gain (task v11e): keep only well-formed entries; a
         # hand-edited or stale value for one microphone is dropped, never the whole map.
         clean_levels: dict[str, dict] = {}
@@ -477,6 +488,11 @@ class ConfigStore:
         # profile that explicitly chose "webrtc" carries the marker and is left untouched.
         if "echo_mode_user_picked" not in payload and payload.get("echo_mode") == "webrtc":
             clean["echo_mode"] = "dtln"
+        # 0.1.15 (#72, 2026-12-31): AEC3 with WebRTC's double-talk tuning is the default (the
+        # bench: double-talk penalty 43.5 vs DTLN's 142.7 on smoke). A profile that never picked
+        # an echo mode by hand and carries the old default moves; a hand-picked mode stays.
+        if not payload.get("echo_mode_user_picked") and clean.get("echo_mode", payload.get("echo_mode")) == "dtln":
+            clean["echo_mode"] = "aec3"
         # vdict9 (#188, release blocker): the release default is a local Kokoro voice. A
         # profile that never picked a voice by hand (no ``tts_voice_user_picked`` marker)
         # and still carries a shipped Edge default moves to the character's designed

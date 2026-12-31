@@ -777,16 +777,30 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         modes = self._echo_mode_choices()
         self._save_echo_mode(modes[min(row.get_selected(), len(modes) - 1)])
 
+    @staticmethod
+    def _live_aec3():
+        """The AEC3 stage for the live microphone (#72, 2026-12-31): the full-config build with
+        WebRTC's double-talk tuning when its shim is installed, else the wheel's AEC3 without the
+        raw-frame guard (on the bench that guard handed Whisper her whole echo)."""
+        from .aec3full import Aec3FullCanceller, aec3full_available
+
+        if aec3full_available()[0]:
+            return Aec3FullCanceller()
+        return Aec3Canceller(double_talk_guard=False)
+
     def _echo_mode_choices(self) -> list[str]:
-        """The echo modes this machine offers, in the order the picker lists them. dtln is the
-        default (Hearing 2 h04) and appears only when the neural stage can actually run here."""
+        """The echo modes this machine offers, in the order the picker lists them. aec3 is the
+        default (#72, 2026-12-31: the bench's best when you talk over her) and leads the list
+        when it can run here; dtln follows when the neural stage can run."""
+        from .aec3full import aec3full_available
+
         modes = ["voxa", "off"]
-        if aec3_available():
-            modes.insert(1, "aec3")
         if webrtc_available():
             modes.insert(len(modes) - 1, "webrtc")
         if dtln_available()[0]:
             modes.insert(0, "dtln")
+        if aec3_available() or aec3full_available()[0]:
+            modes.insert(0, "aec3")
         return modes
 
     def _apply_echo_mode(self) -> None:
@@ -1515,7 +1529,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 log.info("DTLN echo stage unavailable (%s): using Voxa's own canceller",
                          dtln_available()[1])
                 mode = "voxa"
-            self.audio.canceller = (Aec3Canceller() if mode == "aec3"
+            self.audio.canceller = (self._live_aec3() if mode == "aec3"
                                     else DtlnCanceller() if mode == "dtln" else AncCanceller())
             # Task v11c: the epoch (task 10) recreates the mode the capture path KNOWS, and
             # this direct assignment never told it: _echo_mode stayed "off", so the first

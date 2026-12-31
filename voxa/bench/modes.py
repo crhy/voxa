@@ -74,6 +74,15 @@ def speex_available() -> tuple[bool, str]:
 
 
 def aec3full_shim_path() -> Path | None:
+    from ..aec3full import shim_path
+
+    found = shim_path()
+    if found is not None:
+        return found
+    return _old_aec3full_shim_path()
+
+
+def _old_aec3full_shim_path() -> Path | None:
     """The compiled AEC3-full shim, if this machine has one (env override, then the bench's
     third_party build tree - never in /tmp, never committed)."""
     env = os.environ.get("VOXA_AEC3FULL_SHIM")
@@ -609,7 +618,13 @@ def make_linear(mode: str, *, delay: int = 0, sample_rate: int = SR):
         # f164: the same MDF; the runner re-times its reference with the locked delay (set_delay).
         return SpeexCanceller(sample_rate, delay=delay)
     if mode == "aec3full":
-        raise RuntimeError("aec3full has no shim: " + aec3full_available()[1])
+        from ..aec3full import Aec3FullCanceller
+        from ..aec3full import aec3full_available as _shim_ok
+
+        ok, why = _shim_ok()
+        if not ok:
+            raise RuntimeError("aec3full has no shim: " + why)
+        return Aec3FullCanceller(sample_rate, claim=False)
     if mode == "dtln":
         ok, why = dtln_available()
         if not ok:

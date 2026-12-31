@@ -358,7 +358,8 @@ class QueryController:
                     topic = research.topic_of(heard)
 
                     def _gather_research() -> None:
-                        findings = research.gather(topic, cancel=cancel_event)
+                        camps = self._research_perspectives(topic, cancel_event)
+                        findings = research.gather(topic, cancel=cancel_event, perspectives=camps)
                         research_box["context"] = research.format_context(topic, findings)
 
                     research_thread = threading.Thread(target=_gather_research, name="voxa-research", daemon=True)
@@ -603,6 +604,27 @@ class QueryController:
             # stands with the answer; the rest is not coming and needs no words.
             pass
         return "".join(parts).strip()
+
+    def _research_perspectives(self, topic: str, cancel_event: threading.Event, seconds: float = 3.0) -> list[str]:
+        """The camps that disagree about ``topic``, named by the big brain (STORM, #116 §5).
+
+        The big brain is idle while the small one answers, so this costs the spoken answer
+        nothing; a big brain that is down or slow gives no camps and the fixed angles still run.
+        """
+        big = self._big_brain
+        if big is None or not hasattr(big, "stream"):
+            return []
+        deadline = time.monotonic() + seconds
+        parts: list[str] = []
+        try:
+            for chunk in big.stream([{"role": "user", "content": research.perspectives_prompt(topic)}]):
+                if chunk:
+                    parts.append(chunk)
+                if cancel_event.is_set() or time.monotonic() > deadline:
+                    break
+        except Exception:  # noqa: BLE001 - BigBrainUnavailable or a transport error: no camps
+            return []
+        return research.parse_perspectives("".join(parts))
 
     def _record_turn(self, brain: str, *, escalated: bool, first_batch_at: list[float], turn_started: float) -> None:
         """Write this turn into the opt-in local log (#116 §6): brain, decision, timing."""

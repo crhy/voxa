@@ -1257,21 +1257,21 @@ class PreferencesMixin:
 
         echo_modes = self._echo_mode_choices()
         echo_labels = {
-            "dtln": "DTLN neural echo cancellation (recommended)",
+            "dtln": "DTLN neural echo cancellation",
             "voxa": "Voxa's canceller",
-            "aec3": "WebRTC AEC3",
+            "aec3": "WebRTC AEC3 (recommended)",
             "webrtc": "WebRTC (GStreamer pipeline)",
             "off": "Off",
         }
-        echo_choice = getattr(self.settings, "echo_mode", "dtln")
+        echo_choice = getattr(self.settings, "echo_mode", "aec3")
         if echo_choice not in echo_modes:
-            echo_choice = "dtln" if "dtln" in echo_modes else "voxa"
+            echo_choice = next((m for m in ("aec3", "dtln", "voxa") if m in echo_modes), echo_modes[0])
         echo_row = Adw.ComboRow(
             title="Adaptive noise cancellation",
             subtitle=(
                 "Removes the computer's own sound — Voxa's voice, music — from what she hears. "
-                "Your voice is never altered. The neural stage (recommended) removes echo with a "
-                "small on-device model; without it Voxa's own canceller is used."
+                "Your voice is never altered. WebRTC AEC3 (recommended) keeps your words when you "
+                "talk over her; without it the neural stage or Voxa's own canceller is used."
             ),
         )
         echo_row.set_model(Gtk.StringList.new([echo_labels[m] for m in echo_modes]))
@@ -1287,6 +1287,15 @@ class PreferencesMixin:
         # Kept in the settings at once; the dialog's save on close writes them.
         duck_row.connect("notify::active", lambda row, _p: setattr(self.settings, "duck_music_on_wake", row.get_active()))
         listening_group.add(duck_row)
+        # #72 item 11: measure this speaker and microphone, keep the canceller that works best here.
+        calibrate_row = Adw.ActionRow(
+            title="Calibrate hearing",
+            subtitle="Plays a three-second test sound and picks the echo canceller that works best with this speaker and microphone",
+        )
+        calibrate_button = Gtk.Button(label="Calibrate", valign=Gtk.Align.CENTER)
+        calibrate_button.connect("clicked", self._on_calibrate_hearing, calibrate_row, echo_row)
+        calibrate_row.add_suffix(calibrate_button)
+        listening_group.add(calibrate_row)
 
         whisper_subtitle = "Whisper size: smaller starts faster, larger hears more accurately"
         try:
@@ -1988,6 +1997,43 @@ class PreferencesMixin:
         # The mic-level meter's poller and widgets belong to this dialog only.
         dialog.connect("closed", self._stop_mic_level_ui)
         dialog.present(self)
+    def _on_calibrate_hearing(self, button, row, echo_row) -> None:
+        """Play the probe, measure every canceller, select the best one (#72 item 11)."""
+        import threading
+
+        from . import echo, hearingcal
+
+        button.set_sensitive(False)
+        row.set_subtitle("Listening to the test sound…")
+        mic_id = getattr(self.settings, "microphone_id", "")
+
+        def work() -> None:
+            try:
+                source = echo.source_for(mic_id) if mic_id else None
+                code, sink = echo._pactl("get-default-sink")  # noqa: SLF001 - read-only
+                played = hearingcal.probe()
+                recorded = hearingcal.play_and_record(played, source)
+                result = hearingcal.evaluate(
+                    recorded, played, pair=hearingcal.pair_key(sink if code == 0 else "", source or mic_id)
+                )
+            except Exception as exc:  # noqa: BLE001 - a failed calibration changes nothing
+                result = hearingcal.Calibration("", 0.0, "", {}, note=f"Calibration failed: {exc}")
+            GLib.idle_add(done, result)
+
+        def done(result) -> bool:
+            button.set_sensitive(True)
+            row.set_subtitle(result.summary())
+            if result.best_mode:
+                self.settings.hearing_calibration[result.pair] = result.as_dict()
+                modes = self._echo_mode_choices()
+                if result.best_mode in modes:
+                    echo_row.set_selected(modes.index(result.best_mode))
+                    self.settings.echo_mode = result.best_mode
+                    self.settings.echo_mode_user_picked = True
+            return False
+
+        threading.Thread(target=work, name="voxa-calibrate", daemon=True).start()
+
     def _save_preferences(
         self,
         _dialog,

@@ -173,16 +173,26 @@ def test_read_only_load_leaves_legacy_files_alone(tmp_path: Path, monkeypatch) -
     assert loaded.ollama_model != "llama3.1:8b"  # defaults, not the legacy contents
 
 
-def test_webrtc_echo_mode_from_0_1_8_migrates_to_dtln(tmp_path: Path) -> None:
-    """0.1.8 shipped echo_mode 'webrtc'; 0.1.9 defaults to the neural 'dtln' stage (issue #130).
-
-    A profile that never picked an echo mode by hand carries no ``echo_mode_user_picked`` marker,
-    so its stale 'webrtc' default moves to 'dtln'.
-    """
+def test_webrtc_echo_mode_from_0_1_8_migrates_to_todays_default(tmp_path: Path) -> None:
+    """0.1.8 shipped echo_mode 'webrtc'; 0.1.9 moved it to 'dtln' (issue #130), and 0.1.15 moves
+    an untouched default on to 'aec3' (#72). A profile that never picked an echo mode by hand
+    carries no ``echo_mode_user_picked`` marker, so it follows the defaults all the way."""
     payload = {"ollama_model": "qwen3:14b", "echo_mode": "webrtc"}
     loaded = _store(tmp_path, payload).load()
-    assert loaded.echo_mode == "dtln"
+    assert loaded.echo_mode == "aec3"
     assert loaded.echo_mode_user_picked is False
+
+
+def test_an_untouched_dtln_default_moves_to_aec3(tmp_path: Path) -> None:
+    """#72 (0.1.15): AEC3 with WebRTC's double-talk tuning is the bench's best; the old default follows."""
+    loaded = _store(tmp_path, {"ollama_model": "qwen3:14b", "echo_mode": "dtln"}).load()
+    assert loaded.echo_mode == "aec3"
+
+
+def test_a_hand_picked_dtln_stays(tmp_path: Path) -> None:
+    payload = {"ollama_model": "qwen3:14b", "echo_mode": "dtln", "echo_mode_user_picked": True}
+    loaded = _store(tmp_path, payload).load()
+    assert loaded.echo_mode == "dtln"
 
 
 def test_explicitly_chosen_webrtc_is_never_migrated(tmp_path: Path) -> None:

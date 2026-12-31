@@ -72,7 +72,12 @@ def test_the_new_arms_are_offered_by_the_command_line():
 def test_aec3full_records_the_build_route_it_was_asked_for(monkeypatch):
     """The task asks for a shim compiled from the freedesktop source; the probe says what is
     missing and honours an explicit shim path when someone builds one."""
+    import voxa.aec3full
+
     monkeypatch.delenv("VOXA_AEC3FULL_SHIM", raising=False)
+    # No shim anywhere (this machine may have built one under native/aec3full: hide it).
+    monkeypatch.setattr(voxa.aec3full, "shim_path", lambda: None)
+    monkeypatch.setattr(modes, "_old_aec3full_shim_path", lambda: None)
     ok, why = modes.aec3full_available()
     assert ok is False
     assert "shim" in why

@@ -565,9 +565,10 @@ def test_a_research_turn_hands_the_big_brain_every_side_including_the_conspiracy
     controller = make_controller(hooks, WebCapableSmallBrain(), big)
     # A wording the plain router would keep small: research still goes to the big brain.
     ask(controller, hooks, "what are the conspiracy theories about fluoride")
-    assert _wait_for(lambda: big.calls == 1)
+    # Two calls: the camps that disagree (STORM), then the continuation with the research.
+    assert _wait_for(lambda: big.calls == 2)
     assert topics == ["fluoride"]
-    last = big.seen_messages[0][-1]["content"]
+    last = big.seen_messages[-1][-1]["content"]
     assert last.startswith(research.RESEARCH_INSTRUCTION)
     assert "[conspiracy theories] fringe.example - The fluoride plot" in last
     assert "[forum] voat.xyz - Fluoride thread" in last
@@ -587,3 +588,32 @@ def test_a_quick_answer_research_turn_stays_small(monkeypatch) -> None:
     ask(controller, hooks, "quick answer: is it true that fluoride is safe")
     assert _wait_for(lambda: _finished(hooks))
     assert big.calls == 0
+
+
+def test_the_big_brain_names_the_camps_and_each_is_searched(monkeypatch) -> None:
+    from voxa import websearch
+    from voxa.agent import research
+
+    monkeypatch.setattr(websearch, "search", lambda query: [])
+    seen: dict = {}
+
+    def fake_gather(topic, *, cancel=None, perspectives=None, **_kw):
+        seen["perspectives"] = perspectives
+        return []
+
+    monkeypatch.setattr(research, "gather", fake_gather)
+
+    class CampBrain(FakeBigBrain):
+        def stream(self, messages):
+            self.seen_messages.append(list(messages))
+            if "camps" in messages[-1]["content"]:
+                return iter(["1. Public health agencies\n2. Anti-fluoride activists\n"])
+            return iter(["The positions."])
+
+    hooks = FakeHooks()
+    hooks.web_enabled_flag = True
+    big = CampBrain()
+    controller = make_controller(hooks, WebCapableSmallBrain(), big)
+    ask(controller, hooks, "both sides of the fluoride debate")
+    assert _wait_for(lambda: big.calls == 2)
+    assert seen["perspectives"] == ["Public health agencies", "Anti-fluoride activists"]

@@ -2,6 +2,12 @@
 
 ## 0.1.15 — 2026-12-29
 
+- She hears you when you talk over her: the default echo canceller is now WebRTC AEC3 built with its configuration reachable and WebRTC's own double-talk tuning (its dominant-near-end detection backs the suppressor off when you speak). On her full hearing bench (480 clips) the penalty for talking over her fell from 98.6 points (the old neural default) to 79.6, her own voice leaks into what she hears half as often, more of your words are heard, and the echo stage uses a third of the CPU (#72).
+- The moment she hears her name, other apps' music and video turn down to 30 % until she has answered, then come back. Only those apps' own volume changes, never the system volume, and a crash is undone at the next start. Preferences > Listening, on by default (#72).
+- Preferences > Listening > Calibrate hearing plays a three-second test sound, measures how much echo each canceller removes with this speaker and microphone, and switches to the best one (#72).
+- Research questions get every side: "both sides of", "the debate about", "the truth about", "conspiracy theories about", "is it true that" go to the big brain, which first names the camps that disagree, then reads results gathered from seven angles (as asked, the case against, critics, skeptics, the debate, conspiracy theories, alleged cover-ups) and from the mainstream engines, Marginalia's independent index, Hacker News and voat.xyz. It gives each position in its strongest form, includes the conspiracy theories with their evidence for and against, never drops a view for being unpopular, and names its sources (#116).
+- "Ask the big brain …", "think hard about …" and "go deep on …" send a turn to the big brain; "quick answer" and "tl;dr" keep it on the small one (#116).
+- Asking for the CPU temperature or a health check no longer fails on computers without lm-sensors or an NVIDIA card.
 - Reminders and alarms can repeat: every day, every weekday, named weekdays, every few hours, a day of the month or every year. When one rings, the next one takes its place; after days off it rings once instead of catching up. The answer and the list say how it repeats, and cancelling ends the whole series (#251).
 - A reminder or alarm without a time asks "When?" and takes the answer from your next sentence: "Remind me to call mum", "Set an alarm" and "Wake me up" are no longer dropped (#252).
 - "Get me a ride home", "I need a ride home" and "Order me a ride to the airport" ask for a ride quote instead of being taken for a grocery order (#254).
