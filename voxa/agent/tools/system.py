@@ -183,7 +183,12 @@ def _gpu_figures() -> tuple[int, int, int, int] | None:
     """The first NVIDIA card's temperature, use %, and memory used and total in MiB."""
     cards = None if simulation.actions_simulated() else nvml.cards()
     if not cards:
-        return parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+        # No NVIDIA library card: ask nvidia-smi, which an AMD or Intel computer does not
+        # have; then there is no card to report and the rest of the answer still comes.
+        try:
+            return parse_gpu(_run(_GPU_QUERY, check=False).stdout)
+        except (OSError, subprocess.SubprocessError):
+            return None
     card = cards[0]
     if None in (card.temperature_c, card.utilization_percent, card.used_bytes, card.total_bytes):
         return None

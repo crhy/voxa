@@ -201,11 +201,12 @@ def test_simulated_clock_answers_without_a_program(monkeypatch) -> None:
     assert seen == [], f"simulated commands started outside programs: {seen}"
 
 def test_cpu_and_health_answer_without_lm_sensors(monkeypatch) -> None:
-    # A computer (or CI container) without the `sensors` program still gets the load and
-    # the rest of the health report; only the temperature is left out.
+    # A computer (or CI container) without the `sensors` program, or without an NVIDIA
+    # card's nvidia-smi, still gets the load and the rest of the health report; only the
+    # temperature and the graphics card are left out.
     def missing(command, *args, **kwargs):
-        if command[0] == "sensors":
-            raise FileNotFoundError("sensors")
+        if command[0] in ("sensors", "nvidia-smi"):  # no lm-sensors, no NVIDIA card
+            raise FileNotFoundError(command[0])
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(system, "run_on_host", missing)
