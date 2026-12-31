@@ -2,6 +2,11 @@
 
 ## 0.1.15 — 2026-12-29
 
+- Reminders and alarms can repeat: every day, every weekday, named weekdays, every few hours, a day of the month or every year. When one rings, the next one takes its place; after days off it rings once instead of catching up. The answer and the list say how it repeats, and cancelling ends the whole series (#251).
+- A reminder or alarm without a time asks "When?" and takes the answer from your next sentence: "Remind me to call mum", "Set an alarm" and "Wake me up" are no longer dropped (#252).
+- "Get me a ride home", "I need a ride home" and "Order me a ride to the airport" ask for a ride quote instead of being taken for a grocery order (#254).
+- Every tool gets the time its work needs: each one adds up the longest its own steps may take, so a slow program or web page no longer gets cut off at a flat 15 seconds; 128 tools wait longer than before (#161).
+
 - "Translate" names the word you asked for in the prompt instead of letting the small brain finish it; Charlotte leaves the roster and speaks as Maggie, and your old setting migrates; cancelling a question also ends the tool calls it started; the device watcher reuses one connection instead of churning threads every poll (#188).
 - The small menu icons (16-32 px) are the simple two-tone drawing: MATE's menu asks for these sizes and never looks in the symbolic folder. 48 and up keep the colour microphone (#23).
 - Installed models stay listed in the picker while Ollama is stopped, instead of being cleared; the Online / Starting / Offline dot is a button: a click takes the engine Voxa owns offline and brings it back, and a server Voxa does not own is never stopped - the click only makes Voxa stop using it (#27).
