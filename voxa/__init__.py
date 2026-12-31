@@ -17,7 +17,7 @@ if "pytest" not in sys.modules:
 
 APP_ID = "io.github.crhy.voxa"
 APP_NAME = "Voxa"
-APP_VERSION = "0.1.14"  # the one place the version is written; see tools/release_check.py
+APP_VERSION = "0.1.15"  # the one place the version is written; see tools/release_check.py
 __version__ = APP_VERSION
 
 # What the About windows of Voxa and VoxaTest say; the full text is the LICENSE file.
