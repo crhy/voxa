@@ -135,7 +135,7 @@ def store(tmp_path, monkeypatch):
     ("friday at ten", "the meeting", "I'll remind you on Friday at 10:00 AM about the meeting."),
     ("at 7 in the morning", "wake up", "I'll wake you tomorrow at 7:00 AM."),
     ("the first", "pay the rent", "I'll remind you on January 1 at 9:00 AM to pay the rent."),
-    ("every day at 8 am", "take my pills", "I'll remind you tomorrow at 8:00 AM to take your pills. Only this once: I can't repeat a reminder yet."),
+    ("every day at 8 am", "take my pills", "I'll remind you every day at 8:00 AM to take your pills."),
 ])
 def test_she_says_which_day(store, when, text, speech) -> None:
     result = tool._set_reminder_handler({"when": when, "text": text})

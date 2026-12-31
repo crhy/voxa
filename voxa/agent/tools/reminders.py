@@ -5,16 +5,43 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from voxa.agent import durations
+from voxa.agent import dates, durations
 from voxa.agent.memory_facts import echo_fact
 from voxa.agent.policy import RiskLevel
 from voxa.agent.registry import Tool
-from voxa.agent.reminders import ALARM, Reminder, ReminderStore, new_id, parse_when, timer_name
+from voxa.agent.reminders import (
+    ALARM,
+    Reminder,
+    ReminderStore,
+    _days_in_month,
+    new_id,
+    parse_repeat,
+    parse_when,
+    timer_name,
+)
 from voxa.agent.result import ToolResult
 from voxa.agent.timertalk import ALL
 
 SNOOZE_DEFAULT = "5 minutes"
 SNOOZE_WITHIN = timedelta(minutes=15)
+
+_ORDINAL_WORD = {number: word for word, number in dates.ORDINALS.items()}
+_MONTH_NAME: dict[int, str] = {}
+for _name, _number in dates.MONTHS.items():
+    if _number not in _MONTH_NAME or len(_name) > len(_MONTH_NAME[_number]):
+        _MONTH_NAME[_number] = _name
+_COUNT_WORD = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
+               11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen", 16: "sixteen", 17: "seventeen",
+               18: "eighteen", 19: "nineteen", 20: "twenty"}
+_WEEKDAY_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def _weekdays_of(rule: str) -> set[str] | None:
+    """The weekdays a rule rings on, or None when it is not about weekdays."""
+    if rule == "weekday":
+        return {"monday", "tuesday", "wednesday", "thursday", "friday"}
+    days = rule.split(",")
+    return set(days) if all(name in _WEEKDAY_NAMES for name in days) else None
 
 #: The alert the window delivered last, and when: what "snooze" is about.
 last_fired: tuple[Reminder, datetime] | None = None
@@ -45,6 +72,60 @@ def _spoken_due(due: datetime, now: datetime) -> str:
 
 def _save_failed(what: str) -> ToolResult:
     return ToolResult.failure(f"I couldn't save {what}. Please try again.")
+
+
+def _repeat_how(rule: str, due: datetime) -> str:
+    """How a reminder repeats, for the voice: "every day at 8:00 AM", "every Monday and Thursday at 6:00 PM"."""
+    at = f" at {_fmt_time(due)}"
+    if rule == "day":
+        return f"every day{at}"
+    if rule == "weekday":
+        return f"every weekday{at}"
+    days = rule.split(",")
+    if all(name in _WEEKDAY_NAMES for name in days):
+        return f"every {_and([name.capitalize() for name in days])}{at}"
+    if rule.startswith("hours:"):
+        count = int(rule[6:])
+        return f"every {_COUNT_WORD.get(count, count)} hours"
+    if rule.startswith("month:"):
+        return f"on the {_ORDINAL_WORD.get(int(rule[6:]), rule[6:])} of every month{at}"
+    if rule.startswith("year:"):
+        month, day = (int(part) for part in rule[5:].split("-"))
+        return f"every year on {_MONTH_NAME.get(month, str(month)).capitalize()} {day}{at}"
+    return ""
+
+
+def _first_due(rule: str, phrase: str, now: datetime) -> datetime | None:
+    """The moment of the first ring: the next one the rule allows, at the spoken time when there is one."""
+    if rule.startswith("hours:"):
+        return now + timedelta(hours=int(rule[6:]))
+    wanted = _weekdays_of(rule)
+    stamp = parse_when(phrase, now) if phrase.strip() else None
+    if stamp is not None:
+        if wanted is not None:
+            day = stamp.date()
+            while day.strftime("%A").lower() not in wanted:
+                day += timedelta(days=1)
+            return datetime(day.year, day.month, day.day, stamp.hour, stamp.minute)
+        return stamp
+    if rule == "day":
+        return parse_when("tomorrow", now)
+    if wanted is not None:
+        day = now.date() + timedelta(days=1)
+        while day.strftime("%A").lower() not in wanted:
+            day += timedelta(days=1)
+        return datetime(day.year, day.month, day.day, 9)
+    if rule.startswith("month:"):
+        day = int(rule[6:])
+        year, month = now.year, now.month
+        if now.day >= day:
+            month, year = (month % 12) + 1, year + (month == 12)
+        return datetime(year, month, min(day, _days_in_month(year, month)), 9)
+    if rule.startswith("year:"):
+        month, day = (int(part) for part in rule[5:].split("-"))
+        year = now.year if (now.month, now.day) <= (month, day) else now.year + 1
+        return datetime(year, month, min(day, _days_in_month(year, month)), 9)
+    return None
 
 
 def _and(parts: list[str]) -> str:
@@ -257,22 +338,22 @@ def _snooze_handler(args: dict[str, str]) -> ToolResult:
 def _set_reminder_handler(args: dict[str, str]) -> ToolResult:
     when, text = args["when"].strip(), args["text"].strip()
     now = datetime.now()
-    # "Every day at 8": she can ring once, so she sets the next one and says that it is only one.
-    once = re.sub(r"^(?:(?:every|each) (?:day\b ?)?|daily\b ?)", "", when, flags=re.IGNORECASE)
-    repeats = once != when
-    due = parse_when(once or "tomorrow", now)
+    rule, phrase, _span = parse_repeat(when)
+    due = _first_due(rule, phrase, now)
     if due is None:
         return ToolResult.failure("I couldn't understand that time.")
     try:
-        ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="alarm" if text == ALARM else "reminder"))
+        ReminderStore().add(Reminder(id=new_id("r"), due=due, text=text, kind="alarm" if text == ALARM else "reminder", repeat=rule))
     except OSError:
         return _save_failed("that reminder")
-    when = _spoken_due(due, now)
     what = echo_fact(text)
     link = "about" if re.match(r"(?:the|a|an|your|our|his|her|their|this|that)\b", what, re.IGNORECASE) else "to"
-    said = f"I'll wake you {when}." if text == ALARM else f"I'll remind you {when} {link} {what}."
-    if repeats:
-        said += " Only this once: I can't repeat a reminder yet."
+    if rule:
+        how = _repeat_how(rule, due)
+        said = f"I'll wake you {how}." if text == ALARM else f"I'll remind you {how} {link} {what}."
+    else:
+        spoken = _spoken_due(due, now)
+        said = f"I'll wake you {spoken}." if text == ALARM else f"I'll remind you {spoken} {link} {what}."
     return ToolResult.success(said, detail=due.isoformat(timespec="seconds"))
 
 
@@ -290,6 +371,9 @@ def _list_reminders_handler(args: dict[str, str]) -> ToolResult:
             parts.append(f"{_called(r)} with {_left(r, now)} left")
         elif r.kind == "focus":
             parts.append(f"focus time until {_fmt_time(r.due)}")
+        elif r.repeat:
+            how = _repeat_how(r.repeat, r.due)
+            parts.append(f"an alarm {how}" if r.kind == "alarm" else f"{echo_fact(r.text)} {how}")
         elif r.kind == "alarm":
             parts.append(f"an alarm {_spoken_due(r.due, now)}")
         else:
