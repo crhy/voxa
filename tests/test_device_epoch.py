@@ -30,6 +30,15 @@ def _join_dtln_builders(timeout: float = 10.0) -> None:
             thread.join(max(0.0, deadline - time.monotonic()))
 
 
+def _join_first_read(timeout: float = 10.0) -> None:
+    """Wait for the ``voxa-device-first-read`` thread (#134): the first pactl read now runs
+    beside the GTK main loop, so a test that asserts on what it learned must wait for it."""
+    deadline = time.monotonic() + timeout
+    for thread in threading.enumerate():
+        if thread.name.startswith("voxa-device-first-read") and thread is not threading.current_thread():
+            thread.join(max(0.0, deadline - time.monotonic()))
+
+
 def _release_capture(capture: AudioCapture) -> None:
     """Give up the echo-path claim the capture's canceller holds (issue #157, vrel4b)."""
     close = getattr(capture.canceller, "close", None)
@@ -214,6 +223,7 @@ def test_start_device_watch_reads_the_output_once_and_never_changes_it() -> None
     capture = AudioCapture()
     try:
         capture.start_device_watch(poll_seconds=50.0, runner=runner)
+        _join_first_read()  # #134: the first read runs beside the GTK main loop
         assert capture.output_class == OUTPUT_BT_A2DP
         assert capture.epoch == 0  # the first read is not an epoch
         for argv in seen:
