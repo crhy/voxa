@@ -607,13 +607,22 @@ class AudioCapture:
         # it after a transient bus error without the app having to ask again.
         self._device_watch_wanted = True
         self._device_watch_args = (poll_seconds, runner)
-        # One synchronous read first: the very first output is not an epoch, it is what this
-        # capture is, so the tuning (and AEC3's delay seed) is right from the first sentence.
+        # One read first, off the GTK thread (#134): the very first output is not an epoch, it
+        # is what this capture is, so the tuning (and AEC3's delay seed) is right from the
+        # first sentence. A loaded PulseAudio answered pactl in 0.2 s in barge.log and the
+        # read's ceiling is its 6 s timeout, so the main loop must not wait for it.
+        threading.Thread(target=self._first_output_read, name="voxa-device-first-read", daemon=True).start()
+        watcher.start()
+        return None
+
+    def _first_output_read(self) -> None:
+        """The watcher's first read and what it tells the capture, beside the main loop (#134)."""
+        watcher = self._device_watcher
+        if watcher is None:
+            return
         watcher.poll_once()
         if watcher.snapshot is not None:
             self.note_output(watcher.snapshot.output_class)
-        watcher.start()
-        return None
 
     def stop_device_watch(self) -> None:
         """Stop watching for good: the next :meth:`start` will NOT re-arm (the app said stop)."""
