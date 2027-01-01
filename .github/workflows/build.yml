@@ -77,6 +77,15 @@ jobs:
           fi
           runuser -u tester -- env GSK_RENDERER=cairo GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 HOME=/home/tester \
             dbus-run-session -- xvfb-run -a /opt/venv/bin/python -m pytest -q -p no:cacheprovider "${marker_args[@]}" --timeout=600
+      # crhy/voxa#136: a release must not ship a paused Voxa that acts on background
+      # speech. Tags and main run the 87-case paused suite offline in this same
+      # container (espeak-ng rendering + faster-whisper, no speakers, no microphone)
+      # and fail when a false action is not 0, printing each one. Pull requests keep
+      # the fast set only. Under 10 minutes: one Whisper model for the whole run.
+      - name: Paused-mode release gate
+        if: github.event_name != 'pull_request'
+        run: |
+          runuser -u tester -- env HOME=/home/tester /opt/venv/bin/python tools/paused_release_gate.py
       - name: Validate AppStream, desktop file and Flatpak manifest
         run: |
           appstreamcli validate --no-net io.github.crhy.voxa.metainfo.xml
