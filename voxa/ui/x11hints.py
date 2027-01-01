@@ -63,9 +63,27 @@ def _load():
 # the raise happens on its own thread, so the GTK main loop never waits for X.
 _DISPLAY_LOCK = threading.Lock()
 _DISPLAY: tuple[object, object] | None = None
+# Xlib keeps only the address of the handler: without this reference Python frees it, and the
+# first X error calls freed memory and takes Voxa down.
+_QUIET_HANDLER = None
 _WORKER_LOCK = threading.Lock()
 _RAISE_QUEUE: queue.Queue = queue.Queue()
 _RAISE_WORKER: threading.Thread | None = None
+
+
+def _install_error_handler(lib, display) -> None:
+    """Swallow X errors on Voxa's own connection only; every other display keeps GDK's handler."""
+    global _QUIET_HANDLER
+    previous: list = [None]
+
+    def on_error(failed, event):
+        if failed == display or not previous[0]:
+            return 0
+        return previous[0](failed, event)
+
+    _QUIET_HANDLER = _ERROR_HANDLER(on_error)
+    address = lib.XSetErrorHandler(ctypes.cast(_QUIET_HANDLER, ctypes.c_void_p))
+    previous[0] = _ERROR_HANDLER(address) if address else None
 
 
 def _connection() -> tuple[object, object] | None:
@@ -79,8 +97,7 @@ def _connection() -> tuple[object, object] | None:
             display = lib.XOpenDisplay(None)
             if not display:
                 return None
-            quiet = _ERROR_HANDLER(lambda _display, _event: 0)
-            lib.XSetErrorHandler(ctypes.cast(quiet, ctypes.c_void_p))
+            _install_error_handler(lib, display)
             _DISPLAY = (lib, display)
         return _DISPLAY
 

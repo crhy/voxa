@@ -139,3 +139,25 @@ def test_the_first_device_read_never_blocks_the_main_thread() -> None:
     assert elapsed < MAIN_THREAD_BUDGET, (
         f"the first pactl read blocked the GTK main thread for {elapsed:.3f}s (#134)"
     )
+
+def test_an_x_error_reaches_the_handler_that_owns_the_display() -> None:
+    """Xlib keeps only the address of the handler. It was a local function object: Python freed it,
+    so the first X error called freed memory. It also silenced every other connection, GDK's too."""
+    import ctypes
+    import gc
+
+    seen: list[int] = []
+    gdk = x11hints._ERROR_HANDLER(lambda display, _event: seen.append(display) or 7)
+    installed: list[int] = []
+
+    class Lib:
+        def XSetErrorHandler(self, handler):
+            installed.append(handler.value)
+            return ctypes.cast(gdk, ctypes.c_void_p).value
+
+    x11hints._install_error_handler(Lib(), 1)
+    gc.collect()
+    assert ctypes.cast(x11hints._QUIET_HANDLER, ctypes.c_void_p).value == installed[0]
+    called = x11hints._ERROR_HANDLER(installed[0])
+    assert called(1, None) == 0 and seen == []  # Voxa's own connection: swallowed
+    assert called(2, None) == 7 and seen == [2]  # anybody else's: their handler decides
