@@ -6,7 +6,7 @@ This module measures the same two numbers - ``hearing_word_accuracy`` and ``rout
 with no sound and no microphone at all:
 
 1. render each prompt with voxatest's own test voice to 16 kHz audio, through Voxa's real TTS path
-   (:func:`voxa.bench.render.kokoro_voice`, eSpeak NG where the Kokoro weights are not installed), cached under ``/home/rhy/voxa-bench-data/voxatest/``;
+   (:func:`voxa.bench.render.kokoro_voice`, eSpeak NG where the Kokoro weights are not installed), cached under ``~/voxa-bench-data/voxatest/``;
 2. optionally degrade it the way the handoff's test matrix asks: level, babble/music at a stated
    SNR, speaking rate, a second voice - all seeded, so ``--seed 7`` twice gives the same bytes;
 3. push that audio through the SAME pipeline the hearing bench runs
@@ -54,7 +54,7 @@ from .comprehension import hearing_accuracy, score_run
 from .grader import GradeResult
 from .runner import RunResult
 
-DEFAULT_DATA_ROOT = Path("/home/rhy/voxa-bench-data")
+DEFAULT_DATA_ROOT = Path.home() / "voxa-bench-data"
 DEFAULT_VARIANTS = "clean"
 # Voxa is speaking in every hearing case, so the hearing suite runs the product's own echo stages
 # by default; ``--echo-mode`` names another one (``off`` = the speaker path uncancelled).

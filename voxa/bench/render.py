@@ -6,7 +6,7 @@ TTS samples) and a truth JSON holding the user word onsets/offsets, the TTS word
 RT60, delay, drift, the nonlinearity used, and the expected turn decision (``expect``).
 
 Everything is offline: no microphone, no speakers, no audio device is touched. Sources are built once
-into ``/home/rhy/voxa-bench-data/sources`` (override with ``VOXA_BENCH_DATA`` or ``--data-root``):
+into ``~/voxa-bench-data/sources`` (override with ``VOXA_BENCH_DATA`` or ``--data-root``):
 
 * Voxa's replies go through Voxa's own TTS path, :meth:`voxa.speech.SpeechService._fetch_to_file`
   (Kokoro with its own word timings; eSpeak NG where the Kokoro weights are not installed), in Voxa's
@@ -40,7 +40,7 @@ from ..config import DEFAULT_TTS_RATE
 from ..speech import espeak_voice, in_process_kokoro_chunks
 
 SR = 16000  # voxa/audio.py REFERENCE_RATE
-DEFAULT_DATA_ROOT = Path("/home/rhy/voxa-bench-data")
+DEFAULT_DATA_ROOT = Path.home() / "voxa-bench-data"
 
 # Voxa's own voice and pace (voxa/config.py Settings.tts_voice / DEFAULT_TTS_RATE).
 VOXA_TTS_VOICE = "local:grace"

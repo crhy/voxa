@@ -79,3 +79,15 @@ def test_ci_gates_tags_and_main_with_the_paused_suite() -> None:
     assert "tools/paused_release_gate.py" in workflow
     assert "if: github.event_name != 'pull_request'" in workflow
     assert "espeak-ng" in workflow
+
+def test_the_suite_keeps_its_voices_in_the_home_folder_of_whoever_runs_it(tmp_path):
+    """The gate failed on its first CI run: the cache was /home/rhy/voxa-bench-data for everybody."""
+    import os
+    import subprocess
+    import sys
+
+    code = ("from voxatest import offline; from voxa.bench import render; "
+            "print(offline.DEFAULT_DATA_ROOT, render.DEFAULT_DATA_ROOT)")
+    out = subprocess.run([sys.executable, "-c", code], env={**os.environ, "HOME": str(tmp_path)},
+                         capture_output=True, text=True, check=True).stdout.split()
+    assert out == [str(tmp_path / "voxa-bench-data")] * 2

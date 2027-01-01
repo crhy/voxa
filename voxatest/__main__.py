@@ -108,7 +108,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                      help="offline audio: clean,quiet,noisy,music,fast,slow,voice2 (comma separated)")
     run.add_argument("--seed", type=int, default=0, help="offline audio: the noise seed (deterministic)")
     run.add_argument("--bench-data", default=None,
-                     help="offline audio: the bench data root (default /home/rhy/voxa-bench-data)")
+                     help="offline audio: the bench data root (default ~/voxa-bench-data)")
     run.add_argument("--echo-mode", choices=("off", "voxa", "webrtc"), default=None,
                      help="offline audio: which echo stages the pipeline runs. Default: voxa for the hearing "
                           "cases (Voxa is speaking) and off for the others (she is silent)")
