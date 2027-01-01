@@ -8,9 +8,8 @@ from voxa import speechrate
 
 def test_speed_covers_entire_control():
     rates = range(80, 351, 5)
-    assert speechrate.edge_rate(220) == "+22%"
     assert speechrate.speed(180) == 1
-    assert len({speechrate.edge_rate(rate) for rate in rates}) == len(rates)
+    assert len({speechrate.speed(rate) for rate in rates}) == len(rates)
     assert all(0.5 <= speechrate.speed(rate) <= 2 for rate in rates)
 
 

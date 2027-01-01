@@ -157,7 +157,7 @@ def test_speech_never_switches_voice_while_the_server_is_starting(monkeypatch) -
         return True
 
     monkeypatch.setattr(service, "_speak_local_chunks", chunks)
-    monkeypatch.setattr(service, "_local_voice_ladder", lambda *args: ladder.append(args))
+    monkeypatch.setattr(service, "_start_offline_worker", lambda *args: ladder.append(args))
     started = time.monotonic()
     service.speak("hello Maggie", 180, "local:maggie",
                   on_started=None, on_done=lambda: None, on_error=lambda m: None)
@@ -181,8 +181,8 @@ def test_the_ladder_only_runs_when_the_launcher_gave_up(monkeypatch) -> None:
     monkeypatch.setattr(speech_mod, "in_process_kokoro_chunks", lambda *args: False)
     service = SpeechService()
     ladder: list[tuple] = []
-    monkeypatch.setattr(service, "_local_voice_ladder",
-                        lambda text, rate, voice, ce, error: ladder.append((voice, error)))
+    monkeypatch.setattr(service, "_start_offline_worker",
+                        lambda text, rate, ce, error: ladder.append((service._voice, error)))
     service.speak("hello Maggie", 180, "local:maggie",
                   on_started=None, on_done=lambda: None, on_error=lambda m: None)
     assert _wait_until(lambda: bool(ladder)), "the exhausted launcher never announced the ladder"
