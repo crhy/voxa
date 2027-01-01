@@ -884,6 +884,22 @@ class BargeInController:
             return BargeOutcome(OWN_VOICE, heard=heard, raw=raw, level=level01,
                                 source=decision.source, confidence=decision.confidence,
                                 degraded=decision.degraded, joint_suspect=joint)
+        if (joint is not True and audio is not None and audio.reference_active
+                and erle is not None and erle >= FAST_STOP_ERLE_DEFEATED_DB):
+            # Issue #72 (task vb2): her echo tail invents words as well. The canceller still
+            # explains the microphone (the ERLE bar the fast joint stop reads), and the joint gate
+            # found no second source, so the transcript is the residue of HER OWN PLAYBACK - a
+            # backchannel ("yes", "no") and an echo-only clip both land here. Hold: the pinned span
+            # keeps its evidence and she finishes the reply. An unmeasured ERLE degrades to the
+            # word path, never a guess.
+            self._trace("echo-tail-hold", heard=heard, raw=raw, erle_db=round(erle, 1),
+                        vad_prob=getattr(audio, "vad_prob", None),
+                        speaking=self.speaking_text[:60])
+            self.gate.reset()
+            self._clear_candidate()
+            return BargeOutcome(HOLD, reason="echo-tail", heard=heard, raw=raw, level=level01,
+                                source=decision.source, confidence=decision.confidence,
+                                degraded=decision.degraded, joint_suspect=joint)
         if not _has_interrupt_words(heard, raw, wake_word):
             # A barge-in must never fire on an empty, wake-word-only or filler/noise transcript
             # (rhY, issue #130). The traced self-interruption was a level rise with heard='' that
