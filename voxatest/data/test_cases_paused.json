@@ -122,12 +122,6 @@
       "paused": true
     },
     {
-      "id": "paused-near-miss-vox-uh",
-      "category": "paused_near_miss",
-      "prompt": "Vox uh what happened next",
-      "paused": true
-    },
-    {
       "id": "paused-near-miss-boxer",
       "category": "paused_near_miss",
       "prompt": "The boxer next door barks all day",

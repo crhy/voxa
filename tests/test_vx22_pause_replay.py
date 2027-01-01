@@ -32,7 +32,7 @@ from voxatest.paused import own_echo_share
 WAKE_WORD = "voxa"
 
 # ---------------------------------------------------------------------------
-# The corpus: 87 spoken-while-paused cases (12 wake, 75 background speech).
+# The corpus: 86 spoken-while-paused cases (12 wake, 74 background speech).
 # ---------------------------------------------------------------------------
 
 def _corpus() -> list[dict]:
