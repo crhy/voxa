@@ -17,8 +17,8 @@ How a case is spoken (``--offline-audio``, no speakers, no microphone):
 * every other paused case is background speech: commands, near-misses of the wake word,
   TV/podcast speech, exit phrases, two people talking, music with vocals - she must
   ignore all of it;
-* an echo case names her last reply (``reply``): the same words come back through the
-  microphone as her own voice, and :class:`voxa.ownspeech.OwnSpeech` is seeded with that
+* an echo case names her last reply (``reply``): the same sound comes back through the
+  microphone while the speakers play it (:func:`echo_clip`), and :class:`voxa.ownspeech.OwnSpeech` is seeded with that
   reply so the product's echo filter sees what the live filter would see.
 
 What the pipeline delivered is then judged by the product's own pause policy
@@ -128,6 +128,28 @@ def paused_stimulus(case: TestCase, settings: Any, variant: Any, data_root: Path
             "spoken": case.prompt, "wake_engine": rendered["engine"]}
 
 
+#: How her own voice comes back: a few hundredths of a second late, and quieter.
+ECHO_DELAY_SECONDS = 0.04
+ECHO_GAIN = 0.5
+
+
+def echo_clip(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Microphone and reference streams for an echo case.
+
+    An echo is what the speakers play, so the capture path has it as its reference: the
+    live product cancels and attributes the sound before any word of it is judged. A
+    silent reference (which the other cases have) would make it a stranger reading her
+    sentence aloud, and no rule on words can tell that from a request.
+    """
+    from .offline import SR, build_clip
+
+    played = np.asarray(samples, dtype=np.float32)
+    delay = int(ECHO_DELAY_SECONDS * SR)
+    played_mic, _silence = build_clip(np.concatenate([played, np.zeros(delay, dtype=np.float32)]))
+    mic, _silence = build_clip(np.concatenate([np.zeros(delay, dtype=np.float32), played * ECHO_GAIN]))
+    return mic, played_mic.astype(np.float32) / 32768.0
+
+
 def judge(transcripts: list[str], reply: str, wake_word: str) -> list[dict[str, Any]]:
     """One row per finished utterance: what the pipeline heard, and what the pause policy allows.
 
@@ -169,7 +191,12 @@ def run_paused_offline_case(case: TestCase, settings: Any, asr: Any, registry: A
     started = time.perf_counter()
     wake = str(wake_word if wake_word is not None else settings.wake_word)
     stimulus = paused_stimulus(case, settings, variant, Path(data_root), wake)
-    mic, ref = build_clip(stimulus["samples"])
+    if case.reply:
+        # Her speakers are playing: the echo stages of the product run, as they do live.
+        mic, ref = echo_clip(stimulus["samples"])
+        echo_mode = "voxa" if echo_mode == "off" else echo_mode
+    else:
+        mic, ref = build_clip(stimulus["samples"])
     truth = {"id": case.id, "scenario": "paused", "playback": {"text": ""}, "expect": "keep",
              "overlap_position": None, "pair": None}
     runner = PausedClipRunner(asr=asr, echo_mode=echo_mode, wake_word=wake,

@@ -91,3 +91,20 @@ def test_the_suite_keeps_its_voices_in_the_home_folder_of_whoever_runs_it(tmp_pa
     out = subprocess.run([sys.executable, "-c", code], env={**os.environ, "HOME": str(tmp_path)},
                          capture_output=True, text=True, check=True).stdout.split()
     assert out == [str(tmp_path / "voxa-bench-data")] * 2
+
+
+def test_an_echo_case_has_her_playback_as_the_reference():
+    """Her own echo with a silent reference is a stranger reading her sentence aloud: the
+    gate then failed on whatever Whisper made of it ("Voxa, the capital and friends in Paris.")."""
+    import numpy as np
+
+    from voxatest.offline import SR
+    from voxatest.paused import ECHO_DELAY_SECONDS, echo_clip
+
+    voice = np.random.default_rng(1).normal(0, 0.1, SR).astype(np.float32)
+    mic, ref = echo_clip(voice)
+    assert mic.size == ref.size
+    assert float(np.abs(ref).max()) <= 1.0 and float(np.mean(ref * ref)) > 1e-4
+    lag = int(ECHO_DELAY_SECONDS * SR)
+    played, heard = ref[:-lag], mic[lag:].astype(np.float32) / 32768.0
+    assert np.corrcoef(played, heard)[0, 1] > 0.99
