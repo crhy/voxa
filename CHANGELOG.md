@@ -1,6 +1,6 @@
 # Voxa changelog
 
-## 0.1.15 — 2026-12-29
+## 0.1.15-rc2 — 2026-12-31
 
 - She hears you when you talk over her: the default echo canceller is now WebRTC AEC3 built with its configuration reachable and WebRTC's own double-talk tuning (its dominant-near-end detection backs the suppressor off when you speak). On her full hearing bench (480 clips) the penalty for talking over her fell from 98.6 points (the old neural default) to 79.6, her own voice leaks into what she hears half as often, more of your words are heard, and the echo stage uses a third of the CPU (#72).
 - The moment she hears her name, other apps' music and video turn down to 30 % until she has answered, then come back. Only those apps' own volume changes, never the system volume, and a crash is undone at the next start. Preferences > Listening, on by default (#72).
