@@ -26,8 +26,8 @@ warm and friendly, and the word "sexy" — the house rules from vx16. Each candi
 Candidate 1 becomes `voice-server/voices/<id>.wav` + `<id>.json` (the voice the local
 server serves as `local:<id>`); candidates 1-3 stay in
 `/media/rhy/data/voxa-voice/samples/<id>-<n>.wav` for rhY to pick from. Charlotte's
-shipped voice is the one exception: a **Qwen3-TTS-12Hz-1.7B-VoiceDesign** render
-(`engine: qwen`, fixed seed 140, instruct = her description) — see Distinctness below.
+first design was a Qwen3-TTS render the app cannot run, so she spoke as Maggie until
+0.1.15 gave her a Kokoro blend of her own — see Distinctness below.
 
 Regenerate everything (CPU, ~40 min):
 
@@ -53,8 +53,9 @@ this same-text corpus (every pair < 0.01). ECAPA-TDNN
   distinct — a search over the whole two-voice blend space (tools/search_voice_candidates.py,
   2 440 candidates) plus a joint solver over their top blends maxes at worst-pair 0.12.
   So Valentina keeps `dora-alpha` (fits her Spanish accent), Layla ships
-  `alpha-nova-nezumi`, and Charlotte ships the Qwen3-TTS VoiceDesign voice: every
-  shipped pair clears the bar;
+  `alpha-nova-nezumi`, and Charlotte waited for a wider search (2027-01-01): a **negative** weight moves a
+  blend away from a voice, and `bf_lily` 1.4, `bf_emma` -0.4 lands clear of Maggie, who
+  is mostly `bf_emma`. Every shipped pair clears the bar;
 - final matrix: docs/notes/vx17-distances.json — 22 voices, 231 pairs, PASS.
 
 ## Screen notes (what failed and why)
@@ -63,8 +64,8 @@ this same-text corpus (every pair < 0.01). ECAPA-TDNN
   F0 339 and WER > 5 %; `am_adam` WER 6.1 %; `hm_omega`/`hm_psi` alone WER 8.2 % —
   Arjun ships `psi-adam-50-50` (WER 0).
 - `am_eric` alone F0 155.6 — just over the male 155 Hz bar; Klaus ships `eric-lewis`.
-- `bf_alice` alone WER 12 % ("Maggie" -> "Mickey"); her blends stay in Charlotte's
-  sample set (listening only) — Charlotte ships the VoiceDesign voice.
+- `bf_alice` alone WER 12 % ("Maggie" -> "Mickey"); `bf_alice` 1.4,
+  `bf_emma` -0.4 measures 37 %, so Charlotte ships the `bf_lily` blend (WER 0).
 - Japanese `jf_nezumi` trails a long breath: fixed by `trim_silence`, not by a weaker bar.
 
 ## Wiring
@@ -72,11 +73,10 @@ this same-text corpus (every pair < 0.01). ECAPA-TDNN
 - `voxa/ui/preferences_constants.py`: every character gets a "… (local)" voice row
   ("Grace — US female (local)" style); Maggie's row stays first.
 - `voxa/preferences_mixin.py`: picking a character selects `local:<id>` (Aoife ->
-  `local:maggie`) when the local voice server is installed, else the Edge voice as before.
-- `voxa/speech.py`: `local_voice_edge_fallback()` — when a character's server is down the
-  ladder falls to **that character's** Edge voice (Maggie/Aoife keep Emily);
-  `espeak_voice()` maps each local voice through it, so the offline robot matches the
-  character's language and gender.
+  `local:maggie`).
+- `voxa/speech.py`: `espeak_voice()` gives each local voice an eSpeak NG stand-in of the
+  same gender, for a computer where Kokoro cannot run. The online voices this note first
+  described as the fallback were removed in 0.1.15.
 - tests: tests/test_vx17_character_voices.py (roster coverage, descriptions, blends,
   fake-model generate/install, rhY's pick never overwritten, silence compression,
   gender bands, fallback map, preferences rows).

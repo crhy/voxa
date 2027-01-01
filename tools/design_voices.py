@@ -61,7 +61,9 @@ class Candidate:
 
     tag: str
     engine: str  # "kokoro" | "qwen"
-    blend: dict[str, float]  # Kokoro style embeddings and weights (sums to ~1)
+    # Kokoro style embeddings and weights (sum to ~1). A negative weight moves the voice away
+    # from that embedding: how Charlotte keeps clear of Maggie, who is mostly bf_emma.
+    blend: dict[str, float]
     instruct: str = ""  # Qwen voice-design text (unused for kokoro blends)
     seed: int = 0
 
@@ -74,6 +76,7 @@ class Character:
     culture: str
     description: str
     candidates: tuple[Candidate, ...]
+    lang: str = SETTINGS["lang"]  # how eSpeak NG phonemizes her English
     chosen_by_rhy: bool = False  # rhY already picked this voice (grace, maggie): never overwrite
 
 
@@ -126,6 +129,19 @@ CHARACTERS: dict[str, Character] = {
             _c("siwis-alice", {"ff_siwis": 0.6, "bf_alice": 0.4}, 132),
             _c("siwis-dora", {"ff_siwis": 0.5, "ef_dora": 0.5}, 133),
         ),
+    ),
+    # Her first design was a Qwen3-TTS voice the app cannot run, so she shipped with an empty
+    # blend and spoke as Maggie. Distances: closest voice Maggie at 0.73, bar 0.3863.
+    "charlotte": Character(
+        "charlotte", "Charlotte", "female", "Britain",
+        "A warm, friendly, sexy adult British woman of 21-26, English with Received "
+        "Pronunciation, medium pitch, polite and quick, close microphone, quiet room.",
+        (
+            _c("lily-away-from-emma", {"bf_lily": 1.4, "bf_emma": -0.4}, 141),
+            # Further from Maggie, but Whisper misheard a third of the words: for listening only.
+            _c("alice-away-from-emma", {"bf_alice": 1.4, "bf_emma": -0.4}, 142),
+        ),
+        lang="en-gb",
     ),
     "chidi": Character(
         "chidi", "Chidi", "male", "Nigeria",
@@ -370,13 +386,13 @@ def compress_silence(audio, sr: int, dbfs: float = -50.0, max_run: float = 0.5, 
     return np.concatenate(parts) if parts else x
 
 
-def render_sentences(kokoro, style, sentences=TEST_SENTENCES, settings=SETTINGS):
+def render_sentences(kokoro, style, sentences=TEST_SENTENCES, settings=SETTINGS, lang=None):
     """The test sentences in one float32 stream at the model's rate (24 kHz mono)."""
     import numpy as np
 
     parts, sr = [], 24_000
     for sentence in sentences:
-        audio, sr = kokoro.create(sentence, voice=style, speed=settings["speed"], lang=settings["lang"])
+        audio, sr = kokoro.create(sentence, voice=style, speed=settings["speed"], lang=lang or settings["lang"])
         parts.append(compress_silence(trim_silence(np.asarray(audio, dtype=np.float32), sr), sr))
         parts.append(np.zeros(int(GAP_S * sr), dtype=np.float32))
     return np.concatenate(parts[:-1]), sr
@@ -416,7 +432,7 @@ def write_candidate(samples_dir: Path, character: Character, index: int, cand: C
         "model": MODEL_ID if cand.engine == "kokoro" else QWEN_MODEL_ID,
         "model_revision": MODEL_REVISION if cand.engine == "kokoro" else None,
         "licences": LICENCES if cand.engine == "kokoro" else QWEN_LICENCES,
-        "settings": SETTINGS,
+        "settings": {**SETTINGS, "lang": character.lang},
         "sentences": list(TEST_SENTENCES),
         "text": " ".join(TEST_SENTENCES),
         "sampling_rate": 24_000,
@@ -484,7 +500,7 @@ def voice_json(character: Character, cand: Candidate, wav_path: Path, screen_rep
         "model_revision": MODEL_REVISION,
         "licences": LICENCES,
         "description": character.description,
-        "lang": SETTINGS["lang"],
+        "lang": character.lang,
         "speed": SETTINGS["speed"],
         "sampling_rate": 24_000,
         "channels": 1,
@@ -519,7 +535,7 @@ def generate_character(character: Character, samples_dir: Path, kokoro=None, emb
                 np.savez(merge, **{name: embeddings[name] for name in used_embeddings()})
                 kokoro = Kokoro(DEFAULT_MODEL, str(merge))
                 embeds = embeddings
-            audio, sr = render_sentences(kokoro, blend_style(embeds, cand.blend))
+            audio, sr = render_sentences(kokoro, blend_style(embeds, cand.blend), lang=character.lang)
         else:  # qwen voice design: the design model is the runtime (CPU only)
             audio, sr = render_qwen(cand)
         wav_path = Path(samples_dir) / f"{character.id}-{index}.wav"
