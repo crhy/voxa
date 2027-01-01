@@ -32,25 +32,38 @@ BIG_BRAIN_CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_TTS_RATE = 220
 LEGACY_DEFAULT_TTS_RATES = (180, 225, 230, 250)
 # vdict9 (crhy/voxa#188, release blocker, owner decision 2026-12-19): every user
-# speaks with a local Kokoro voice by default. A new config gets Maggie; the
-# Edge voices below were shipped as the untouched default and a profile that
-# never picked a voice by hand moves off them to the character's local voice.
+# speaks with a local Kokoro voice by default. 0.1.15 removed the online voices altogether;
+# a profile that still names one moves to the character that had it.
 DEFAULT_TTS_VOICE = "local:maggie"
-UNTOUCHED_EDGE_TTS_VOICES = ("en-US-AriaNeural", "en-IE-EmilyNeural")
+EDGE_VOICE_CHARACTERS = {
+    "en-US-GuyNeural": "jack", "en-US-AriaNeural": "grace", "en-IE-ConnorNeural": "seamus",
+    "en-IE-EmilyNeural": "maggie", "en-GB-RyanNeural": "oliver", "en-GB-SoniaNeural": "charlotte",
+    "es-MX-JorgeNeural": "juan", "es-MX-DaliaNeural": "valentina", "fr-FR-HenriNeural": "etienne",
+    "fr-FR-DeniseNeural": "camille", "de-DE-ConradNeural": "klaus", "de-DE-KatjaNeural": "greta",
+    "ja-JP-KeitaNeural": "hiroshi", "ja-JP-NanamiNeural": "sakura", "ar-SA-HamedNeural": "omar",
+    "ar-SA-ZariyahNeural": "layla", "en-IN-PrabhatNeural": "arjun", "en-IN-NeerjaNeural": "priya",
+    "en-US-ChristopherNeural": "koda", "en-US-JennyNeural": "aiyana", "en-NG-AbeoNeural": "chidi",
+    "en-NG-EzinneNeural": "amara",
+}
+
+
+def local_voice_for(voice: str | None) -> str:
+    """``voice`` when this computer speaks it ("local:...", "espeak:..."), else the local voice of
+    the character that used to have that online voice; Maggie for one nobody had."""
+    voice = voice or ""
+    if voice.startswith(("local:", "espeak:")):
+        return voice
+    character = EDGE_VOICE_CHARACTERS.get(voice)
+    return f"local:{character}" if character else DEFAULT_TTS_VOICE
 
 
 def designed_local_voice(character_id: str | None = "") -> str:
-    """The designed local voice of a character (vdict9): "local:<id>", Aoife's and
-    Charlotte's are Maggie's.
+    """The designed local voice of a character (vdict9): "local:<id>"; Aoife's is Maggie.
 
-    The same mapping the character picker offers (voxa/preferences_mixin.py): a
-    roster character answers with its own Kokoro blend, and an unknown or empty
-    character (the Classic badge) with Maggie. Charlotte left the roster in vc188
-    (#188): her shipped voice.json carried an empty Kokoro blend (the Qwen design
-    voice-server cannot serve), so she speaks as Maggie like Aoife.
+    An unknown or empty character (the Classic badge) speaks with Maggie too.
     """
     avatar = get_avatar(character_id) if character_id else None
-    if avatar is None or avatar.id in ("aoife", "charlotte"):
+    if avatar is None or avatar.id == "aoife":
         return "local:maggie"
     return f"local:{avatar.id}"
 
@@ -493,17 +506,12 @@ class ConfigStore:
         # an echo mode by hand and carries the old default moves; a hand-picked mode stays.
         if not payload.get("echo_mode_user_picked") and clean.get("echo_mode", payload.get("echo_mode")) == "dtln":
             clean["echo_mode"] = "aec3"
-        # vdict9 (#188, release blocker): the release default is a local Kokoro voice. A
-        # profile that never picked a voice by hand (no ``tts_voice_user_picked`` marker)
-        # and still carries a shipped Edge default moves to the character's designed
-        # local voice; a profile that explicitly chose one carries the marker and is left
-        # alone, exactly like the echo-mode migration above.
-        if "tts_voice_user_picked" not in payload and payload.get("tts_voice") in UNTOUCHED_EDGE_TTS_VOICES:
-            clean["tts_voice"] = designed_local_voice(clean.get("character_id"))
-        # vc188 (#188): "local:charlotte" left the roster with an empty Kokoro blend;
-        # a profile that picked her (marker set or not) moves to the default voice.
-        if clean.get("tts_voice") == "local:charlotte":
-            clean["tts_voice"] = DEFAULT_TTS_VOICE
+        # The online voices are gone (0.1.15). A profile that never picked its voice by hand
+        # moves to its character's own voice; a picked one to the character that had that voice.
+        saved_voice = payload.get("tts_voice")
+        if isinstance(saved_voice, str) and saved_voice.endswith("Neural"):
+            clean["tts_voice"] = (local_voice_for(saved_voice) if "tts_voice_user_picked" in payload
+                                  else designed_local_voice(clean.get("character_id")))
         # Profiles from before early endpointing persisted 900 ms, which was
         # then the default. Keeping that legacy value adds a perceptible pause
         # after every request. The absence of ``early_silence_ms`` identifies

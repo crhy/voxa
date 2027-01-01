@@ -6,8 +6,7 @@ This module measures the same two numbers - ``hearing_word_accuracy`` and ``rout
 with no sound and no microphone at all:
 
 1. render each prompt with voxatest's own test voice to 16 kHz audio, through Voxa's real TTS path
-   (:meth:`voxa.speech.SpeechService._fetch_to_file` with Edge TTS word boundaries, eSpeak NG when
-   the network is unavailable), cached under ``/home/rhy/voxa-bench-data/voxatest/``;
+   (:func:`voxa.bench.render.kokoro_voice`, eSpeak NG where the Kokoro weights are not installed), cached under ``/home/rhy/voxa-bench-data/voxatest/``;
 2. optionally degrade it the way the handoff's test matrix asks: level, babble/music at a stated
    SNR, speaking rate, a second voice - all seeded, so ``--seed 7`` twice gives the same bytes;
 3. push that audio through the SAME pipeline the hearing bench runs
@@ -24,8 +23,8 @@ with no sound and no microphone at all:
 
 What this measures is the hearing pipeline and the router. What it cannot measure is the room:
 the microphone, the speakers, the echo of Voxa's own voice and the real desktop side effects stay
-in the live suite. The voice is whatever Voxa's TTS path produces here: Edge TTS when the network
-is up, eSpeak NG when it is not - the engine used is recorded per case, so a table built on the
+in the live suite. The voice is whatever Voxa's TTS path produces here: Kokoro when its
+weights are installed, eSpeak NG when they are not - the engine used is recorded per case, so a table built on the
 robotic fallback never pretends to be a natural-voice measurement.
 """
 
@@ -43,10 +42,10 @@ from typing import Any
 
 import numpy as np
 
-from voxa.bench.render import SR, decode_audio, edge_voice, safe_key, write_wav
+from voxa.bench.render import SR, decode_audio, kokoro_voice, safe_key, write_wav
 from voxa.bench.runner import ClipRunner, PinnedASR
 from voxa.config import Settings
-from voxa.speech import _download_google_voice, espeak_voice
+from voxa.speech import espeak_voice
 
 from .cases import TestCase
 from .commands import CommandCase
@@ -60,9 +59,9 @@ DEFAULT_VARIANTS = "clean"
 # Voxa is speaking in every hearing case, so the hearing suite runs the product's own echo stages
 # by default; ``--echo-mode`` names another one (``off`` = the speaker path uncancelled).
 DEFAULT_HEARING_ECHO_MODE = "voxa"
-# The second voice of the ``voice2`` variant: a different Edge voice that is also a different
-# eSpeak voice offline (``voxa.speech.espeak_voice`` maps it to a female ``en-us+f3``).
-SECOND_VOICE = "en-US-JennyNeural"
+# The second voice of the ``voice2`` variant: a different Kokoro voice that is also a different
+# eSpeak voice (``voxa.speech.espeak_voice`` maps it to a female ``en-us+f3``).
+SECOND_VOICE = "local:aiyana"
 # Silence around every stimulus: the pre-roll the capture ring keeps, and enough quiet for the
 # speech-pause rules to end the utterance (Voxa's own ``silence_ms`` is 700 ms).
 LEAD_SILENCE_SECONDS = 0.30
@@ -148,43 +147,11 @@ def espeak_utterance(text: str, voice: str, rate: int) -> tuple[np.ndarray, list
     return decode_audio(proc.stdout, "wav"), []
 
 
-def google_voice(text: str, voice: str, rate: int) -> tuple[np.ndarray, list[dict]]:
-    """Voxa's own online fallback voice (``voxa/speech.py:_download_google_voice``), file only.
-
-    Voxa's natural voice chain is Edge TTS first and this endpoint second; the hearing bench uses
-    the same chain, so a suite measured here is measured on the voice the product would speak when
-    Edge is unavailable, not on a robotic substitute. No word timings come back from it and none are
-    needed: comprehension scores words, not their onsets.
-    """
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(prefix="voxa-voxatest-", suffix=".mp3", delete=False) as handle:
-        path = handle.name
-    try:
-        _download_google_voice(text, path)
-        raw = Path(path).read_bytes()
-    finally:
-        Path(path).unlink(missing_ok=True)
-    return decode_audio(raw, "mp3"), []
-
-
-def natural_voice(text: str, voice: str, rate: int, tmp_dir: Path) -> tuple[np.ndarray, list[dict], str]:
-    """Voxa's natural voice chain, in Voxa's own order: Edge TTS, then the Google endpoint."""
-    try:
-        samples, words = edge_voice(text, voice, rate, tmp_dir)
-        return samples, words, "edge_tts"
-    except Exception as edge_error:  # noqa: BLE001 - the product's own first fallback
-        print(f"Edge TTS unavailable ({str(edge_error)[:110]}); trying Voxa's Google voice fallback",
-              file=sys.stderr, flush=True)
-    samples, words = google_voice(text, voice, rate)
-    return samples, words, "google-tts"
-
-
 def render_prompt(text: str, voice: str, rate: int, data_root: Path) -> dict[str, Any]:
     """One prompt as 16 kHz float samples through Voxa's own TTS path, cached under ``voxatest/``.
 
     The cache is the point: a 20-case suite run over six variants speaks the same prompt text many
-    times, and Edge TTS/eSpeak must not be asked twice for the same (text, voice, rate).
+    times, and no voice must be asked twice for the same (text, voice, rate).
     """
     cache = Path(data_root) / "voxatest"
     key = cache_key(text, voice, rate)
@@ -197,11 +164,11 @@ def render_prompt(text: str, voice: str, rate: int, data_root: Path) -> dict[str
             "cached": True,
         }
     cache.mkdir(parents=True, exist_ok=True)
-    engine = "edge_tts"
+    engine = "kokoro"
     try:
-        samples, words, engine = natural_voice(text, voice, rate, cache / "_tmp")
+        samples, words = kokoro_voice(text, voice, rate)
     except Exception as exc:  # noqa: BLE001 - the product's last resort: eSpeak NG, and say so
-        print(f"natural voices unavailable ({str(exc)[:120]}); using eSpeak NG for {text!r}",
+        print(f"natural voice unavailable ({str(exc)[:120]}); using eSpeak NG for {text!r}",
               file=sys.stderr, flush=True)
         samples, words = espeak_utterance(text, voice, rate)
         engine = "espeak-ng"

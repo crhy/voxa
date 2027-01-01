@@ -57,11 +57,14 @@ def test_unknown_language_is_none():
 
 
 def test_voice_choice_by_gender():
-    for _name, (tag, female, male) in LANGUAGES.items():
-        assert female == f"{tag}-" + female.split("-", 2)[2]
-        assert female.startswith(tag) and male.startswith(tag)
+    from voxa.kokorovoice import SPOKEN, language_meta
+
+    for name, (_tag, female, male) in LANGUAGES.items():
         assert female != male
-    assert LANGUAGES["German"][1] == "de-DE-KatjaNeural"
-    assert LANGUAGES["German"][2] == "de-DE-ConradNeural"
-    assert LANGUAGES["English"][1] == "en-US-AriaNeural"
-    assert LANGUAGES["English"][2] == "en-US-GuyNeural"
+        if name.lower() in SPOKEN:
+            assert (female, male) == (f"local:{name.lower()}-female", f"local:{name.lower()}-male")
+            assert language_meta(female.removeprefix("local:"))["blend"]
+        elif name != "English":
+            assert female == male + "+f3" and male.startswith("espeak:")
+    assert LANGUAGES["German"][1] == "local:german-female"
+    assert LANGUAGES["Japanese"][2] == "espeak:ja"

@@ -3,7 +3,7 @@
 Kokoro reads text literally: "World War II" came out as "World War Roman two",
 and "rhymusic.com" spelled itself out. The reply shown on screen is never
 touched; only the text at the speech boundary is rewritten here, so every voice
-- the local Maggie, Edge TTS, Google, eSpeak NG - hears the same speakable
+- Kokoro, the local voice server, eSpeak NG - hears the same speakable
 words. Pure Python and table-driven; ``speech._speakable_text`` applies
 :func:`normalize_for_speech` to every voice.
 

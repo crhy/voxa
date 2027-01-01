@@ -114,7 +114,7 @@ def test_the_about_windows_name_the_license() -> None:
 def test_every_bundled_part_keeps_its_notice() -> None:
     """The parts of other projects that travel with Voxa are named with their own license."""
     notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
-    for part in ("DTLN-aec", "Smart Turn", "Kokoro", "espeak-ng", "aria2", "llama.cpp", "phonemizer", "edge-tts",
+    for part in ("DTLN-aec", "Smart Turn", "Kokoro", "espeak-ng", "aria2", "llama.cpp", "phonemizer",
                  "NVIDIA"):
         assert part in notices, part
     assert (ROOT / "voxa/data/dtln/LICENSE.DTLN-aec.txt").is_file()

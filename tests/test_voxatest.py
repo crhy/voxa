@@ -555,7 +555,7 @@ def test_config_defaults():
     assert settings.model == "qwen2.5:0.5b"
     assert settings.url == "http://127.0.0.1:11434"
     assert settings.wake_word == "voxa"
-    assert settings.tts_voice == "en-US-GuyNeural"
+    assert settings.tts_voice == "local:jack"
     assert settings.tts_rate == 250
     assert settings.whisper_load_timeout_seconds == 120.0
     assert settings.run_deadline_seconds == 0.0
@@ -628,7 +628,7 @@ def test_config_env_overrides(monkeypatch, tmp_path):
     monkeypatch.setenv("VOXATEST_MODEL", "tiny")
     monkeypatch.setenv("VOXATEST_URL", "http://127.0.0.1:11434")
     monkeypatch.setenv("VOXATEST_WAKE_WORD", "hey")
-    monkeypatch.setenv("VOXATEST_TTS_VOICE", "en-GB-RyanNeural")
+    monkeypatch.setenv("VOXATEST_TTS_VOICE", "local:oliver")
 
     fake_module = types.ModuleType("voxa.config")
 
@@ -650,7 +650,7 @@ def test_config_env_overrides(monkeypatch, tmp_path):
     assert settings.model == "tiny"
     assert settings.url == "http://127.0.0.1:11434"
     assert settings.wake_word == "hey"
-    assert settings.tts_voice == "en-GB-RyanNeural"
+    assert settings.tts_voice == "local:oliver"
 
 
 def test_config_invalid_backend_falls_back(monkeypatch, tmp_path):
@@ -799,7 +799,7 @@ def test_load_settings_uses_most_recently_modified_voxa_config(monkeypatch, tmp_
                 whisper_model="base",
                 language="en",
                 tts_rate=180,
-                tts_voice="en-US-AriaNeural",
+                tts_voice="local:grace",
                 voice_threshold=450,
                 silence_ms=900,
                 ollama_model="",

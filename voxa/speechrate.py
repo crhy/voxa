@@ -16,10 +16,6 @@ def speed(rate: int) -> float:
     return rate / 180 if rate >= 180 else 1 + (rate - 180) / 200
 
 
-def edge_rate(rate: int) -> str:
-    return f"{round(100 * (speed(rate) - 1)):+d}%"
-
-
 class Tempo:
     """Pitch-preserving tempo filter for one continuous stream of PCM16."""
 

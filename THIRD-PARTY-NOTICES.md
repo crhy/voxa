@@ -26,7 +26,6 @@ come from other projects and keep their own licenses.
 ## Python packages
 
 - GPL-3.0-or-later: phonemizer
-- LGPL-3.0: edge-tts
 - MPL-2.0: certifi, tqdm (partly)
 - MIT, BSD, Apache-2.0, PSF-2.0, ISC or Unlicense: all others, including faster-whisper, CTranslate2, ONNX Runtime, numpy,
   PyAV, tokenizers, huggingface-hub, pygltflib, PyOpenGL, pywebrtc-audio, yt-dlp, anthropic, nostr-sdk and pycryptodome

@@ -79,7 +79,7 @@ def timeline_rms(timeline: RenderTimeline) -> float:
 def probe_path(name: str, play) -> tuple[bool, bool]:
     """Run one output path; returns (tap_attached, reference_non_silent)."""
     timeline = RenderTimeline()
-    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+    service = SpeechService(allow_offline_fallback=False)
     service.attach_render_timeline(timeline)
     audio = AudioCapture()
     audio.use_own_reference(timeline)
@@ -128,7 +128,7 @@ def play_file(service: SpeechService, tone: str) -> None:
 
 def play_speak(service: SpeechService, _tone: str) -> None:
     """The streamed reply path: speak() -> appsrc -> decodebin -> autoaudiosink name=sink."""
-    service.speak("The quick brown fox jumps over the lazy dog.", 0, "en-US-AriaNeural",
+    service.speak("The quick brown fox jumps over the lazy dog.", 0, "local:grace",
                   on_started=None, on_done=None, on_error=lambda message: print(f"speak error: {message}"))
 
 
@@ -189,7 +189,7 @@ def probe_mic() -> bool:
     reads, so silence can be told from misalignment in one run.
     """
     timeline = RenderTimeline()
-    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+    service = SpeechService(allow_offline_fallback=False)
     service.attach_render_timeline(timeline)
     audio = AudioCapture()
     audio.use_own_reference(timeline)

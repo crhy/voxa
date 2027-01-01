@@ -34,7 +34,7 @@ SHORT_HEARD_WORDS = 5
 
 # Roadmap task 7: the ± window a HEARD word may sit from a played TTS word and still be a
 # time-matched echo candidate. Report 78-87 (report line 181) names 200/400/600 ms as the sweep;
-# 400 ms is the shipped default (Edge TTS word boundaries are estimates, and the audible moment is
+# 400 ms is the shipped default (word boundaries are estimates, and the audible moment is
 # already shifted by task 1's measured output latency, so the slack is synthesis error + jitter).
 WORD_WINDOW_MS = 400.0
 
@@ -46,7 +46,7 @@ ECHO = "echo"
 class PlayedWord:
     """One TTS word Voxa's speakers played, and the audible span it occupied.
 
-    ``start``/``end`` are already in playback (audible) time: the synthesis offset from Edge TTS'
+    ``start``/``end`` are already in playback (audible) time: the synthesis offset from the voice's
     ``WordBoundary`` (``voxa/speech.py``) shifted by task 1's measured output latency (the render
     timeline's ``audible_time`` map). ``generation`` is the id the render timeline files this
     playback under, so a stopped reply's already-queued tail is not mistaken for heard echo.
@@ -142,7 +142,7 @@ class OwnSpeech:
 
     def note_played_boundaries(self, boundaries, generation: str | None = None,
                                latency: float = 0.0) -> None:
-        """Record Edge-TTS word boundaries shifted by the measured output latency.
+        """Record word boundaries shifted by the measured output latency.
 
         ``boundaries`` is the ``[(word, offset_seconds, duration_seconds)]`` ``voxa/speech.py``'s
         ``on_words`` callback hands over. ``latency`` is task 1's measured output latency (the

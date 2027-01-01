@@ -103,7 +103,7 @@ def test_feed_returns_the_joint_verdict_when_a_lock_exists() -> None:
     """A pure-echo clip at the delay the lock proved: the live feed carries the joint MIRROR
     verdict (the veto), not None - the live path now sees what the bench always did."""
     frames = _staged_frames(20, 2000, np.random.default_rng(11))
-    gate, (suspect, echo, _margin) = _feed(frames, [0.1] * 20)
+    gate, (suspect, echo, _margin, *_) = _feed(frames, [0.1] * 20)
     assert echo is True                  # the microphone held the delayed reference: the veto
     assert suspect is not True           # no second source claimed
     assert gate.echo_consistent and not gate.suspect
@@ -113,7 +113,7 @@ def test_pure_echo_frame_at_the_exact_delay_vetoes_with_the_suspect_silent() -> 
     """Mirror verdict up, suspect silent: echo-only frames the lock proved are her voice, at the
     exact delay - the coherence f132 could not measure now measures high."""
     frames = _staged_frames(20, 2000, np.random.default_rng(12))
-    gate, (suspect, echo, _margin) = _feed(frames, [0.1] * 20)
+    gate, (suspect, echo, _margin, *_) = _feed(frames, [0.1] * 20)
     assert echo is True and suspect is not True
     assert gate.coherence is not None and gate.coherence >= 0.5
 
@@ -128,7 +128,7 @@ def test_double_talk_raises_the_suspect_and_opens_the_candidate_window() -> None
     ctl.reply_started("her sentence")
     opened = False
     for f in frames:
-        suspect, echo, margin = feed_joint_frames(gate, vad, [f])
+        suspect, echo, margin, *_ = feed_joint_frames(gate, vad, [f])
         ev = SourceEvidence(reference_active=True, reference_power=1e-3,
                             joint_suspect=suspect, joint_echo=echo,
                             residual_over_prediction_db=margin, alignment_healthy=True)
@@ -145,21 +145,21 @@ def test_unmeasurable_frame_falls_back_to_the_level_gate_visibly() -> None:
     the caller keeps the level gate - the degraded path, never a guess of 'no second source'."""
     frames = _staged_frames(10, 2000, np.random.default_rng(14))
     frames = [(*f[:6], False, f[7]) for f in frames]  # alignment_healthy False on every frame
-    _gate, (suspect, echo, _margin) = _feed(frames, [0.1] * 10)
+    _gate, (suspect, echo, _margin, *_) = _feed(frames, [0.1] * 10)
     assert suspect is None and echo is None
 
     # a drain with no staged material at all degrades the same way
     gate2 = DoubleTalkGate()
-    assert feed_joint_frames(gate2, _StubVad([]), []) == (None, None, None)
+    assert feed_joint_frames(gate2, _StubVad([]), []) == (None,) * 5
 
 
 def test_a_joint_verdict_never_flips_on_the_confidence_fields() -> None:
     """The joint verdict is audio evidence: the level fields never flip it (the handoff rule - a
     level tower is never a source). The feed reads only the staged audio/delay/margin."""
     frames = _staged_frames(20, 2000, np.random.default_rng(15))
-    _gate, (s1, e1, _m) = _feed(frames, [0.1] * 20)
+    _gate, (s1, e1, _m, *_) = _feed(frames, [0.1] * 20)
     frames2 = _staged_frames(20, 2000, np.random.default_rng(15))
-    _gate, (s2, e2, _m) = _feed(frames2, [0.1] * 20)
+    _gate, (s2, e2, _m, *_) = _feed(frames2, [0.1] * 20)
     assert (s1, e1) == (s2, e2) and e1 is True
 
 

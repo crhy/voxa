@@ -2,7 +2,7 @@
 
 The bench drives the same feature; this mirrors what the live path must do and is what the gate
 greps: ``voxa/window.py`` feeds the word-timed playback timeline from the speech
-``on_words`` callback (anchor + edge-tts offsets), lets ``_hearing_evidence`` carry
+``on_words`` callback (anchor + the voice's word offsets), lets ``_hearing_evidence`` carry
 ``word_timed_overlap`` as ONE capped weight next to f173's joint verdicts, and resolves the
 anaphoric "that one" with ``own_speech.item_being_read`` at the moment the floor is taken.
 
@@ -143,7 +143,7 @@ def test_hearing_evidence_carries_the_word_timed_share(word_timed_window) -> Non
     win.conversation = _Conversation()
     win._turn = _Turn()
     win._promote_hold_try = lambda: None
-    win._joint_verdicts = lambda: (None, None, None)
+    win._joint_verdicts = lambda: (None, None, None, None, None)
 
     anchor = time.monotonic()
     win._reply_audible_anchor = anchor

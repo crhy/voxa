@@ -15,6 +15,7 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from tools.wakeword import dataset as ds
 from tools.wakeword import features as ft
@@ -44,7 +45,7 @@ def test_stream_features_are_windowed_and_transposed() -> None:
 
 
 def test_network_is_tiny_and_shapes_right() -> None:
-    import torch
+    torch = pytest.importorskip("torch")
 
     from tools.wakeword.model import build_net, param_count
 
@@ -95,18 +96,21 @@ def test_bench_nonaddressed_filter_and_dataset_labels(tmp_path: Path, monkeypatc
     assert [p.parent.name for p in paths] == ["c0"]
 
     monkeypatch.setattr(ds, "synth_clip", _fake_synth)
+    for extra in ("BARE_FORMS", "ESPEAK_FORMS"):  # the forms under test only
+        monkeypatch.setattr(ds, extra, ())
     monkeypatch.setattr("tools.wakeword.synthesize.download_voice", lambda name, dest: Path("/fake"))
     manifest = ds.build_dataset(
         tmp_path / "ds", seed=0, bench_root=bench, voice_dir=tmp_path / "voices", n_aug=1,
-        forms=("Voxa",), adversarial=("vodka",), general=("turn on the lights",), voices=("lessac",),
+        forms=("Voxa",), adversarial=("vodka",), hard_confusables=(), general=("turn on the lights",), voices=("lessac",),
     )
     X = np.load(tmp_path / "ds" / "X.npy")
     y = np.load(tmp_path / "ds" / "y.npy")
     assert X.shape[1:] == (ft.N_MELS, ft.N_FRAMES)
-    # positives: 1 voice x 1 form x SPEEDS(3) x n_aug(1) = 3; negatives: 1 adversarial +
-    # 1 bench clip x 2 windows = 3.
+    # positives: 1 voice x 1 form x SPEEDS(3) x n_aug(1) = 3. Negatives: 1 adversarial x
+    # SPEEDS(3) + 1 general + 1 bench clip x 6 windows = 10, and the three sets cut from
+    # running speech (4000 + 2000 + 3000).
     assert int(y.sum()) == manifest["n_positives"] == 3
-    assert len(y) == 6
+    assert len(y) == 3 + 10 + 9000
     assert manifest["n_bench_clips"] == 1
 
 
@@ -119,6 +123,7 @@ def test_wake_times_respects_refractory() -> None:
 
 
 def test_onnx_export_under_budget(tmp_path: Path) -> None:
+    pytest.importorskip("torch")
     from tools.wakeword.model import build_net, export_onnx
 
     net = build_net()

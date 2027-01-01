@@ -24,7 +24,7 @@ def _avatar(avatar_id: str, display_name: str) -> AvatarDescriptor:
         display_name=display_name,
         model_path=f"/models/{avatar_id}.glb",
         thumbnail_path=f"/models/{avatar_id}.png",
-        voice="en-US-GuyNeural",
+        voice="local:jack",
         renderer="gl_area",
     )
 

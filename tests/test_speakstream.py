@@ -164,7 +164,7 @@ def test_a_cancelled_reply_speaks_nothing_more() -> None:
             self._early = None
 
         def _reply_voice(self):  # noqa: ANN001
-            return "en-US-AriaNeural"
+            return "local:grace"
 
         def _note_reply_start(self, _piece):  # noqa: ANN001
             pass

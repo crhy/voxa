@@ -92,7 +92,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "jack",
         "Jack",
-        "en-US-GuyNeural",
+        "local:jack",
         "en-US",
         "Male",
         "United States",
@@ -102,7 +102,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "grace",
         "Grace",
-        "en-US-AriaNeural",
+        "local:grace",
         "en-US",
         "Female",
         "United States",
@@ -112,7 +112,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "seamus",
         "Seamus",
-        "en-IE-ConnorNeural",
+        "local:seamus",
         "en-IE",
         "Male",
         "Ireland",
@@ -122,7 +122,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "aoife",
         "Aoife",
-        "en-IE-EmilyNeural",
+        "local:maggie",
         "en-IE",
         "Female",
         "Ireland",
@@ -132,7 +132,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "oliver",
         "Oliver",
-        "en-GB-RyanNeural",
+        "local:oliver",
         "en-GB",
         "Male",
         "Britain",
@@ -142,7 +142,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "charlotte",
         "Charlotte",
-        "en-GB-SoniaNeural",
+        "local:charlotte",
         "en-GB",
         "Female",
         "Britain",
@@ -152,7 +152,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "juan",
         "Juan",
-        "es-MX-JorgeNeural",
+        "local:juan",
         "es-MX",
         "Male",
         "Mexico",
@@ -162,7 +162,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "valentina",
         "Valentina",
-        "es-MX-DaliaNeural",
+        "local:valentina",
         "es-MX",
         "Female",
         "Mexico",
@@ -172,7 +172,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "etienne",
         "Étienne",
-        "fr-FR-HenriNeural",
+        "local:etienne",
         "fr-FR",
         "Male",
         "France",
@@ -182,7 +182,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "camille",
         "Camille",
-        "fr-FR-DeniseNeural",
+        "local:camille",
         "fr-FR",
         "Female",
         "France",
@@ -192,7 +192,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "klaus",
         "Klaus",
-        "de-DE-ConradNeural",
+        "local:klaus",
         "de-DE",
         "Male",
         "Germany",
@@ -202,7 +202,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "greta",
         "Greta",
-        "de-DE-KatjaNeural",
+        "local:greta",
         "de-DE",
         "Female",
         "Germany",
@@ -212,7 +212,7 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "hiroshi",
         "Hiroshi",
-        "ja-JP-KeitaNeural",
+        "local:hiroshi",
         "ja-JP",
         "Male",
         "Japan",
@@ -222,21 +222,21 @@ AVATARS: tuple[AvatarDescriptor, ...] = (
     _avatar(
         "sakura",
         "Sakura",
-        "ja-JP-NanamiNeural",
+        "local:sakura",
         "ja-JP",
         "Female",
         "Japan",
         (0.66, 0.56, 0.47),
         (0.72, 0.34, 0.42),
     ),
-    _avatar("omar", "Omar", "ar-SA-HamedNeural", "ar-SA", "Male", "Arabia"),
-    _avatar("layla", "Layla", "ar-SA-ZariyahNeural", "ar-SA", "Female", "Arabia"),
-    _avatar("arjun", "Arjun", "en-IN-PrabhatNeural", "en-IN", "Male", "India"),
-    _avatar("priya", "Priya", "en-IN-NeerjaNeural", "en-IN", "Female", "India"),
-    _avatar("koda", "Koda", "en-US-ChristopherNeural", "en-US", "Male", "Native America"),
-    _avatar("aiyana", "Aiyana", "en-US-JennyNeural", "en-US", "Female", "Native America"),
-    _avatar("chidi", "Chidi", "en-NG-AbeoNeural", "en-NG", "Male", "Nigeria"),
-    _avatar("amara", "Amara", "en-NG-EzinneNeural", "en-NG", "Female", "Nigeria"),
+    _avatar("omar", "Omar", "local:omar", "ar-SA", "Male", "Arabia"),
+    _avatar("layla", "Layla", "local:layla", "ar-SA", "Female", "Arabia"),
+    _avatar("arjun", "Arjun", "local:arjun", "en-IN", "Male", "India"),
+    _avatar("priya", "Priya", "local:priya", "en-IN", "Female", "India"),
+    _avatar("koda", "Koda", "local:koda", "en-US", "Male", "Native America"),
+    _avatar("aiyana", "Aiyana", "local:aiyana", "en-US", "Female", "Native America"),
+    _avatar("chidi", "Chidi", "local:chidi", "en-NG", "Male", "Nigeria"),
+    _avatar("amara", "Amara", "local:amara", "en-NG", "Female", "Nigeria"),
 )
 
 
@@ -295,8 +295,10 @@ def discover_avatars() -> list[AvatarDescriptor]:
         override = overrides.get(avatar_id, {})
         display_name = override.get("name") or _friendly_display_name(avatar_id)
         gender = override.get("gender") or _discovered_gender(avatar_id)
-        voice = override.get("voice") or (
-            "en-US-AriaNeural" if gender == "Female" else "en-US-GuyNeural"
+        from ..config import local_voice_for  # config imports this module
+
+        voice = local_voice_for(override["voice"]) if override.get("voice") else (
+            "local:grace" if gender == "Female" else "local:jack"
         )
 
         count = used_names.get(display_name, 0) + 1

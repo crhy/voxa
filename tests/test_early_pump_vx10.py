@@ -1,5 +1,5 @@
 """vx10: the early-speech pump hands the voice ONE piece at a time and prepares the next while
-that piece plays, instead of joining the whole queue into one long edge-tts utterance (whose
+that piece plays, instead of joining the whole queue into one long utterance (whose
 internal pauses were the "REALLY long" gaps). A chunk with nothing to say is skipped, never spoken.
 """
 
@@ -33,7 +33,7 @@ def _state(pieces: list[str]) -> dict:
         "queue": list(pieces), "playing": False, "finished": False, "started": False, "said": [],
         "disabled": False, "token": None, "reply_id": None,
         # vx12: the reply captures its voice and rate once, at its start (window._early_speech_begin)
-        "rate": 180, "voice": "en-US-AriaNeural",
+        "rate": 180, "voice": "local:grace",
     }
 
 
@@ -57,7 +57,7 @@ class _FakeWindow:
         self.own_speech = SimpleNamespace(started=lambda *_a: None)
 
     def _reply_voice(self):  # noqa: ANN001
-        return "en-US-AriaNeural"
+        return "local:grace"
 
     def _note_reply_start(self, _piece):  # noqa: ANN001
         pass

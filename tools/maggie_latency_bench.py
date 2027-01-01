@@ -150,7 +150,7 @@ def main() -> int:
     from voxa.speech import SpeechService
 
     try:
-        service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+        service = SpeechService(allow_offline_fallback=False)
         from voxa.timeline import RenderTimeline
         service.attach_render_timeline(RenderTimeline())  # like the live window
         # ... the live window's GLib main loop too: the speech bus delivers EOS

@@ -55,7 +55,7 @@ MUSIC_LICENSE = "CC0 1.0 (Cold Unity Records CUM 131, Aysu - Sinusitis, track 08
 
 # Voxa's own voice: voxa/config.py Settings.tts_voice + DEFAULT_TTS_RATE. The echo we record has to
 # be hers, so no stand-in voice ever substitutes it.
-VOXA_TTS_VOICE = "en-US-AriaNeural"
+VOXA_TTS_VOICE = "local:grace"
 
 
 def safe(name: str) -> str:
@@ -427,7 +427,7 @@ def ensure_voxa_tts(text: str) -> Path:
     wav = TTS_CACHE / f"{key}.wav"
     if wav.exists():
         return wav
-    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
+    service = SpeechService(allow_offline_fallback=False)
     mp3, _words = _run_quietly(
         service._fetch_to_file(text, DEFAULT_TTS_RATE, VOXA_TTS_VOICE, lambda: False))
     to_wav48(Path(mp3), wav)

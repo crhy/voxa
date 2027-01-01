@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import logging
@@ -9,7 +8,6 @@ import queue
 import re
 import subprocess
 import tempfile
-import textwrap
 import threading
 import time
 import unicodedata
@@ -17,33 +15,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib import error as urllib_error
-from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from . import speechrate
-from .config import DEFAULT_TTS_RATE
+from . import kokorovoice, speechrate
+from .config import DEFAULT_TTS_RATE, local_voice_for
+from .kokorovoice import language_meta
 from .speechtext import normalize_for_speech
-
-try:
-    import edge_tts
-except ImportError:  # The offline fallback still works in source-only installs.
-    edge_tts = None
 
 Gst: Any = None  # Initialized lazily so importing this module needs no GStreamer or PyGObject.
 GLib: Any = None
 
-NATURAL_VOICE_ATTEMPTS = 2
-NATURAL_VOICE_RETRY_SECONDS = 0.35
-# Issue #171: the Edge TTS stream reads are bounded. A stalled socket used to await forever
-# between messages: the retry ladder never ran and the reply was permanent silence. Each
-# message gets the idle budget; the whole utterance gets the total budget from its start.
-NATURAL_STREAM_IDLE_TIMEOUT = 15.0
-NATURAL_STREAM_TOTAL_TIMEOUT = 180.0
-# vdict9 (#171): a streaming voice that goes quiet mid-piece for longer than this hands
-# the rest of the reply to the local voice; before the first audio byte the same silence
-# is a failed start and takes the retry/offline ladder (the old permanent wait is gone).
-STREAM_STALL_FALLBACK_SECONDS = 1.5
-NATURAL_NO_AUDIO_TIMEOUT_SECONDS = 15.0
 LOGGER = logging.getLogger(__name__)
 
 # Roadmap task 4 (voxa-hearing research report 4): keep TTS output peaks around -3 dBFS so the
@@ -56,7 +37,7 @@ def cap_wav_peaks(data: bytes, ceiling_dbfs: float = CEILING_DBFS) -> bytes:
     """Scale 16-bit PCM WAV bytes down until their loudest sample sits at ``ceiling_dbfs``.
 
     Audio whose peak is already below the ceiling is returned untouched; a cleaner synthesis
-    (Edge/Google voices) needs no cap and must not be made quieter. Only the samples move -
+    needs no cap and must not be made quieter. Only the samples move -
     the WAV parameters round-trip.
     """
     import array
@@ -145,16 +126,6 @@ def _forget_stored_duck(pipeline: Any) -> bool:
     return False
 
 
-FEMALE_VOICES = frozenset({
-    "ar-SA-ZariyahNeural", "de-DE-KatjaNeural", "en-GB-SoniaNeural", "en-IE-EmilyNeural", "en-IN-NeerjaNeural",
-    "en-NG-EzinneNeural", "en-US-AriaNeural", "en-US-JennyNeural", "es-MX-DaliaNeural", "fr-FR-DeniseNeural",
-    "ja-JP-NanamiNeural",
-})
-_GOOGLE_TLD = {"en-US": "com", "en-GB": "co.uk", "en-IE": "ie", "en-IN": "co.in", "en-NG": "com.ng", "es-MX": "com.mx"}
-_ESPEAK_LANGUAGE = {"en-US": "en-us", "en-GB": "en-gb", "en-IE": "en-gb", "en-IN": "en-gb", "en-NG": "en-gb",
-                    "es-MX": "es-419", "fr-FR": "fr-fr", "de-DE": "de", "ja-JP": "ja", "ar-SA": "ar"}
-
-
 def log_voice_switch(reason: str, frm: str, to: str) -> None:
     """One ``voice-switch`` line in barge.log whenever she is about to speak with a voice
     other than the one the user chose (vx12, rhY 2026-12-04 "she also switched voices
@@ -192,37 +163,42 @@ def log_voice_server(message: str) -> None:
     _barge_write(f"{time.strftime('%H:%M:%S')} voice-server {message}")
 
 
-def google_voice_params(voice: str) -> tuple[str, str]:
-    """(language, Google domain) for an Edge voice id like "en-IE-EmilyNeural"; ("en", "com") when unknown."""
-    locale = "-".join(voice.split("-")[:2])
-    language = locale.split("-")[0] if locale else ""
-    return (language or "en", _GOOGLE_TLD.get(locale, "com"))
+ESPEAK_PREFIX = "espeak:"
 
 
 def espeak_voice(voice: str) -> str:
-    """eSpeak voice for an Edge voice id: its language, "+f3" for a female voice; "en-us" when unknown.
+    """The eSpeak NG voice that stands in for ``voice``: its language, "+f3" for a woman.
 
-    A local voice (vx16, "local:maggie"; vx17 every character) falls back to the Edge
-    voice its character answers for, so the offline robot matches that character's
-    language and gender ("en-gb+f3" for Maggie, plain "en-us" for a US man, and so on).
+    "espeak:ja+f3" (a language Kokoro cannot speak) names it outright. A character gives the
+    English of its country, a language voice ("local:german-female") its language.
     """
-    if is_local_voice(voice):
-        return espeak_voice(local_voice_edge_fallback(voice))
-    locale = "-".join(voice.split("-")[:2])
-    language = _ESPEAK_LANGUAGE.get(locale, "en-us")
-    if voice in FEMALE_VOICES:
-        language += "+f3"
-    return language
+    if voice.startswith(ESPEAK_PREFIX):
+        return voice[len(ESPEAK_PREFIX) :]
+    name = local_voice_name(voice)
+    meta = language_meta(name)
+    if meta:
+        return meta["lang"] + ("+f3" if name.endswith("-female") else "")
+    from .ui.avatars import get_avatar
+
+    avatar = get_avatar("aoife" if name == "maggie" else name)
+    if avatar is None:
+        return "en-us"
+    british = avatar.locale in ("en-GB", "en-IE", "en-IN", "en-NG")
+    return ("en-gb" if british else "en-us") + ("+f3" if avatar.gender == "Female" else "")
+
+
+def espeak_wav(text: str, voice: str, rate: int) -> bytes:
+    """``text`` as a WAV from eSpeak NG, in the voice that stands in for ``voice``."""
+    return subprocess.run(
+        ["espeak-ng", "--stdout", "-v", espeak_voice(voice), "-s", str(rate), text],
+        check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=30,
+    ).stdout
 
 
 # vx16: a DESIGNED, fully local voice (Maggie). The voice id "local:<name>" asks the host voice
 # server (voice-server/, installed by voxa/voiceinstall.py) for speech: same piece/prefetch
-# pipeline as edge-tts, same fallbacks when it is down. A local voice is never Microsoft and
-# never the network: it synthesizes on this machine from a clip designed from text.
+# pipeline for every voice. A local voice never uses the network: it synthesizes on this machine from a clip designed from text.
 LOCAL_VOICE_PREFIX = "local:"
-# The Edge voice the local chain falls back to when the server is down: Aoife's, so the accent
-# and gender match Maggie's. The espeak NG fallback then maps from this id unchanged.
-LOCAL_VOICE_EDGE_FALLBACK = "en-IE-EmilyNeural"
 # Issue #171: the local whole-WAV budget scales with the text. CPU Kokoro synthesizes slower
 # than realtime, so the old fixed 2 s failed any real reply; the warm-up already allows 120 s
 # for one synthesis, and that allowance is the floor here. A real utterance gets the same floor
@@ -246,22 +222,6 @@ def is_local_voice(voice: str) -> bool:
 def local_voice_name(voice: str) -> str:
     """"maggie" from "local:maggie"; "maggie" for a bare "local:"."""
     return (voice or "")[len(LOCAL_VOICE_PREFIX) :].strip() or "maggie"
-
-
-def local_voice_edge_fallback(voice: str) -> str:
-    """The Edge voice a local voice answers for when its server is down (vx17).
-
-    Each designed voice falls back to the roster character's own Edge voice, so the
-    accent and gender of the ladder match the character picked; Maggie/Aoife keep
-    Emily, the vx16 fallback. Unknown local ids fall back to Emily unchanged.
-    """
-    name = local_voice_name(voice)
-    if name in ("maggie", "aoife"):
-        return LOCAL_VOICE_EDGE_FALLBACK
-    from .ui.avatars import get_avatar
-
-    avatar = get_avatar(name)
-    return avatar.voice if avatar is not None else LOCAL_VOICE_EDGE_FALLBACK
 
 
 def voice_server_url() -> str:
@@ -295,7 +255,7 @@ def synthesize_local_voice(text: str, voice: str, timeout: float | None = None) 
     """POST {"text", "voice"} to the local voice server; returns the WAV bytes.
 
     Raises OSError/urllib errors when the server is down, which the caller turns into the
-    edge-tts and espeak-ng fallbacks. The speaking rate is the voice's own (the designed
+    eSpeak NG fallback. The speaking rate is the voice's own (the designed
     clip carries its pace); no text leaves this machine. The timeout defaults to the
     length-scaled :func:`local_voice_timeout` budget (issue #171): the fixed 2 s the old
     default gave could not cover a real reply synthesized by CPU Kokoro.
@@ -416,6 +376,9 @@ def kokoro_voices_path() -> Path | None:
 def designed_voice_meta(voice: str) -> dict:
     """The designed voice's provenance JSON: env clips dir, then the host bundle, then
     the Flatpak's bundled copy (vdict9). {} when the voice has no design file here."""
+    meta = language_meta(voice)
+    if meta:
+        return meta
     for directory in (
         os.environ.get("VOXA_VOICE_CLIPS", ""),
         str(_host_voice_bundle() / "voices"),
@@ -555,13 +518,16 @@ def _kokoro_paths(voice: str) -> tuple[Path | None, Path | None, dict]:
     return kokoro_model_path(), kokoro_voices_path(), designed_voice_meta(voice)
 
 
-def in_process_kokoro_chunks(text: str, voice: str, on_chunk, rate: int = DEFAULT_TTS_RATE) -> bool:
+def in_process_kokoro_chunks(text: str, voice: str, on_chunk, rate: int = DEFAULT_TTS_RATE, on_words=None) -> bool:
     """Speak a designed Kokoro voice in THIS process (vdict9: the primary local path).
 
     The Flatpak bundles the weights, so this needs no host install and no network; the
     session is cached per process, and the same tapped pipeline carries the audio. False
     when the weights, the design file or the runtime are not here (the caller's ladder
-    continues with the host voice server, then Emily).
+    continues with the host voice server, then eSpeak NG).
+
+    ``on_words`` gets ``[(word, start_s, duration_s), ...]`` from the start of the audio, batch
+    by batch: the lip sync and the echo evidence need to know when each word is heard.
     """
     try:
         import numpy as np
@@ -582,14 +548,11 @@ def in_process_kokoro_chunks(text: str, voice: str, on_chunk, rate: int = DEFAUL
             style = piece if style is None else style + piece
         kokoro = _kokoro_instance(model, voices_bin)
 
-        async def _stream() -> None:
-            async for audio, sample_rate in kokoro.create_stream(
-                text, voice=style, speed=speechrate.speed(rate), lang=str(meta.get("lang", "en-us"))
-            ):
-                on_chunk({"rate": sample_rate, "channels": 1,
-                          "data": (audio * 32767).astype("int16").tobytes()})
-
-        asyncio.run(_stream())
+        lang = str(meta.get("lang", "en-us"))
+        for audio, sample_rate, words in kokorovoice.speak(kokoro, text, style, speechrate.speed(rate), lang):
+            if words and on_words is not None:
+                on_words(words)
+            on_chunk({"rate": sample_rate, "channels": 1, "data": (audio.clip(-1.0, 1.0) * 32767).astype("int16").tobytes()})
     except Exception:  # noqa: BLE001 - weights, npz, ONNX: anything here means "not this path"
         LOGGER.info("in-process Kokoro could not speak", exc_info=True)
         return False
@@ -638,7 +601,7 @@ class VoiceServerSupervisor:
     voice is kept: :meth:`ready_or_exhausted` queues the current sentence while the server
     starts, up to a bounded patience (issue #171: never a silent 300 s wait - when the
     patience runs out a ``voice starting`` status is logged). The ladder - in-process
-    Kokoro, then Emily - is allowed only when the launcher gives up entirely
+    Kokoro, then eSpeak NG - is allowed only when the launcher gives up entirely
     (``max_starts`` starts without one healthy answer) or the patience runs out first, and
     the reason is logged. Everything the supervisor does is a ``voice-server`` line in
     barge.log.
@@ -907,14 +870,14 @@ _MD_BLOCKQUOTE = re.compile(r"(?m)^[ \t]*>[ \t]?")
 _MD_BULLET = re.compile(r"(?m)^[ \t]*[-+][ \t]+")
 
 # vx10: a reply that cites its own source ("... of children.” (SpacedFacts1226.md:15), but ...")
-# reads that tag out and, worse, edge-tts turns the surrounding markup and the blank lines between
+# reads that tag out and, worse, a voice turns the surrounding markup and the blank lines between
 # sentences into long low-level pauses inside a single piece. A "(File.ext:NN)" tag is a citation,
 # not words to speak: strip it (the reply shown on screen keeps it). Blank lines and the stray
 # quote marks that models put around a cited sentence are removed too, so one sentence is spoken as
 # one short clause with no internal gap.
 _SOURCE_TAG = re.compile(r"\(\s*[\w./-]*\.\w{1,6}\s*:\s*\d+(?:[-,]\s*\d+)*\s*\)")
 _BLANK_LINES = re.compile(r"\n[ \t]*(?:\n[ \t]*)+")
-# Double quotes (curly or straight) and guillemets wrap a cited sentence; edge-tts reads them as a
+# Double quotes (curly or straight) and guillemets wrap a cited sentence; a voice reads them as a
 # quoted clause and adds a pause around it. An apostrophe, curly (’) or straight ('), is part of a
 # contraction and is left alone.
 _STRAY_QUOTES = re.compile(r"[“”„‟«»\"]")
@@ -941,7 +904,7 @@ def _speakable_text(text: str) -> str:
     # emoji never makes TTS pause and the escaped-mark test's spacing is kept.
     text = re.sub(r" {2,}", " ", text)
     # vx10: a "(File.ext:NN)" source tag is a citation, not words; and the blank lines a model
-    # puts between sentences become a long low-level pause inside one edge-tts piece. Drop the
+    # puts between sentences become a long low-level pause inside one spoken piece. Drop the
     # tag (the reply shown on screen keeps it) and collapse blank lines to a single newline, so
     # the Markdown heading/quote/bullet passes below still see their line starts.
     text = _SOURCE_TAG.sub("", text)
@@ -963,7 +926,7 @@ def _speakable_text(text: str) -> str:
     # a model writes them without the canonical spaces.
     text = re.sub(r"(?<![\w])#(?=\w)", "", text)
     text = text.replace("|", " ")
-    # vx10: quote marks around a cited sentence make edge-tts speak a quoted clause and pause
+    # vx10: quote marks around a cited sentence make a voice speak a quoted clause and pause
     # around it; remove them (an apostrophe, curly or straight, stays). A lone newline is a
     # line wrap, not a pause: speak it as a single space.
     text = _STRAY_QUOTES.sub("", text)
@@ -994,69 +957,6 @@ def pop_next_speakable(queue: list) -> str:
         if is_speakable(piece):
             return piece
     return ""
-
-
-def _download_google_voice(text: str, path: str, lang: str = "en", tld: str = "com") -> None:
-    """Download natural MP3 speech without pulling in gTTS's conflicting CLI dependencies."""
-    chunks = textwrap.wrap(text, width=180, break_long_words=True, replace_whitespace=True)
-    if not chunks:
-        raise RuntimeError("No text was provided for speech")
-    headers = {"User-Agent": "Mozilla/5.0"}
-    with open(path, "wb") as audio:
-        for chunk in chunks:
-            query = urlencode({"ie": "UTF-8", "client": "tw-ob", "tl": lang, "q": chunk})
-            request = Request(f"https://translate.google.{tld}/translate_tts?{query}", headers=headers)
-            with urlopen(request, timeout=10) as response:  # noqa: S310 - fixed HTTPS host
-                audio.write(response.read())
-
-
-def _word_timing_option() -> dict:
-    """Ask Edge TTS for per-WORD timings. Newer versions send only sentence timings unless asked, which left
-    the face without the word times its lip sync is built on."""
-    try:
-        import inspect
-
-        if edge_tts is not None and "boundary" in inspect.signature(edge_tts.Communicate.__init__).parameters:
-            return {"boundary": "WordBoundary"}
-    except (TypeError, ValueError):
-        pass
-    return {}
-
-
-_WORD_TIMING = _word_timing_option()
-
-
-def _run_quietly(coro):
-    """Run *coro* on a fresh event loop, closing async generators before the loop is closed."""
-    loop = asyncio.new_event_loop()
-    try:
-        try:
-            value = loop.run_until_complete(coro)
-        except BaseException:
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            raise
-        loop.run_until_complete(loop.shutdown_asyncgens())
-        return value
-    finally:
-        loop.close()
-
-
-async def _next_stream_message(stream, total_deadline: float):
-    """One message from an Edge TTS stream, bounded by the idle and total timeouts (#171).
-
-    ``async for`` on a stalled socket awaited forever: the retry ladder never ran and the
-    reply was silence. Here each message waits at most ``NATURAL_STREAM_IDLE_TIMEOUT`` and
-    the whole utterance at most ``NATURAL_STREAM_TOTAL_TIMEOUT`` from its start; a stall
-    raises ``TimeoutError``, which the callers already treat as a failed attempt and fall
-    through to the announced fallback. ``StopAsyncIteration`` passes through unchanged.
-    """
-    remaining = total_deadline - time.monotonic()
-    if remaining <= 0:
-        raise TimeoutError("The speech stream used its whole time budget.")
-    try:
-        return await asyncio.wait_for(stream.__anext__(), timeout=min(NATURAL_STREAM_IDLE_TIMEOUT, remaining))
-    except TimeoutError as exc:
-        raise TimeoutError("The speech service stopped answering mid-stream.") from exc
 
 
 def _ui_once(callback, *args) -> None:
@@ -1103,7 +1003,7 @@ def _audio_sink_tail() -> str:
     Normally ``autoaudiosink`` (the user's default output device). With
     ``VOXA_AUDIO_SINK=file:<path>`` the decoded speech is written to that file
     instead of the speakers, which proves the whole speaking chain
-    (edge-tts -> decodebin -> ... -> sink) with no sound card and no microphone.
+    (voice -> ... -> sink) with no sound card and no microphone.
     """
     spec = _audio_sink_spec()
     if spec.startswith("file:"):
@@ -1205,16 +1105,14 @@ def pilot_wav_bytes(seconds: float = 0.35) -> bytes:
 
 
 class SpeechService:
-    """Stream natural speech, with optional online and eSpeak NG fallbacks."""
+    """Speak on this computer: Kokoro first, eSpeak NG when it cannot."""
 
     def __init__(
         self,
         *,
-        allow_online_fallback: bool = True,
         allow_offline_fallback: bool = True,
         stream_tag: str | None = None,
     ) -> None:
-        self.allow_online_fallback = allow_online_fallback
         self.allow_offline_fallback = allow_offline_fallback
         #: Marks this player's stream in the sound server. Voxa leaves it None; VoxaTest passes
         #: "voxatest" so Voxa's echo reference can exclude the test voice (voxa/reference.py).
@@ -1254,10 +1152,6 @@ class SpeechService:
         # the sink probe's first buffer; on_delivery_gap(gap_seconds) fires for every stall.
         self.on_first_pcm: Callable[[float, float | None], None] | None = None
         self.on_delivery_gap: Callable[[float], None] | None = None
-        # vdict9 (#171): fires once when a streaming voice goes quiet mid-piece for more
-        # than STREAM_STALL_FALLBACK_SECONDS. The window hands the REST of the reply to
-        # the local voice; the piece being played finishes what arrived.
-        self.on_stream_stall: Callable[[], None] | None = None
 
     def attach_render_timeline(self, timeline: Any | None) -> None:
         """Give this service the render timeline to submit its own playback to (roadmap task 1)."""
@@ -1410,7 +1304,7 @@ class SpeechService:
         text = _speakable_text(text)
         if not text:
             # vf04: a reply that is ONLY emoji/markup cleans to "". Hand it to
-            # no engine at all: edge-tts would raise "returned no audio" and a
+            # no engine at all: a voice would raise "nothing to speak" and a
             # silent reply would look like a speech failure. Finish at once.
             if on_done is not None:
                 on_done()
@@ -1423,7 +1317,7 @@ class SpeechService:
         self._on_error = on_error
         self._on_words = on_words
         self._before_play = before_play
-        self._voice = voice
+        voice = self._voice = local_voice_for(voice)
         self._started_at = None
         self._started_emitted = False
         self._finished = False
@@ -1431,48 +1325,10 @@ class SpeechService:
         self.audio_start_at = None
         self.sink_gaps = []
 
-        if is_local_voice(voice):
-            # vx16: the designed local voice first; Edge TTS and eSpeak NG take over when the
-            # server is down (the same fallback ladder as every other voice).
-            self._start_local_voice(text, rate, voice, cancel_event)
+        if voice.startswith(ESPEAK_PREFIX):
+            self._start_offline_worker(text, rate, cancel_event, "")
             return
-
-        if edge_tts is None:
-            self._start_fallback_worker(text, rate, cancel_event, "Edge TTS is unavailable")
-            return
-        self._start_natural_once(text, rate, voice, cancel_event)
-
-    def _start_natural_once(
-        self,
-        text: str,
-        rate: int,
-        voice: str,
-        cancel_event: threading.Event,
-    ) -> None:
-        """Start the natural (edge-tts) voice, retrying ONCE before the fallback ladder.
-
-        vx12: one network or start failure must not change her voice mid-conversation: the
-        natural path gets its second try (the same one its workers give a failed download),
-        and only after that do Google and eSpeak NG speak - announced as a voice-switch.
-        """
-        natural_error = ""
-        for attempt in range(NATURAL_VOICE_ATTEMPTS):
-            try:
-                if self._before_play is not None:
-                    # Something (the neural face) needs the whole sentence before it is heard: fetch the
-                    # voice to a file first, hand it over, then play the file.
-                    self._start_natural_file(text, rate, voice, cancel_event)
-                else:
-                    self._start_natural_stream(text, rate, voice, cancel_event)
-                return
-            except Exception as exc:  # noqa: BLE001 - multimedia boundary
-                natural_error = str(exc)
-                if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                    return
-                if attempt + 1 < NATURAL_VOICE_ATTEMPTS:
-                    LOGGER.info("Natural voice could not start; retrying: %s", exc)
-                    time.sleep(NATURAL_VOICE_RETRY_SECONDS)
-        self._start_fallback_worker(text, rate, cancel_event, natural_error)
+        self._start_local_voice(text, rate, voice, cancel_event)
 
     def _start_local_voice(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
         threading.Thread(
@@ -1488,29 +1344,36 @@ class SpeechService:
         Never drops: while the supervisor is starting or restarting the server this piece
         waits in the queue (the local voice is kept), up to the bounded readiness patience
         (issue #171: never a silent 300 s wait); the ladder runs when the launcher gives up
-        entirely or that patience runs out - in-process Kokoro first, Emily last, each
+        entirely or that patience runs out - in-process Kokoro first, eSpeak NG last, each
         announced. Never unheard: the PCM goes through the same appsrc ->
-        render-tap -> sink chain edge-tts streams into, so the reference follows Maggie.
+        render-tap -> sink chain as every reply, so the reference follows Maggie.
         """
         # vdict9: the bundled Kokoro blend (Flatpak or host install) speaks in-process
         # first - no host server needed; the supervisor below is the heavy-engine path.
+        def kokoro_chunks(on_chunk) -> bool:
+            return in_process_kokoro_chunks(text, voice, on_chunk, rate, lambda words: self._report_words(words, cancel_event))
+
         if bundled_kokoro_voice(voice):
-            if self._speak_local_chunks(
-                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk, rate), cancel_event
-            ):
-                return
+            if self._before_play is None:
+                if self._speak_local_chunks(kokoro_chunks, cancel_event):
+                    return
+            else:
+                # The neural face needs the whole sentence before it is heard.
+                words: list = []
+                wav = self._in_process_kokoro_wav(text, voice, rate, words)
+                if wav is not None:
+                    self._report_words(words, cancel_event)
+                    self._play_wav_bytes(wav, cancel_event)
+                    return
 
         supervisor = default_supervisor()
         if supervisor.active() and not supervisor.ready_or_exhausted(cancel_event):
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return
-            log_voice_server("cannot start the server; in-process Kokoro, Emily last")
-            if self._speak_local_chunks(
-                lambda on_chunk: in_process_kokoro_chunks(text, voice, on_chunk, rate), cancel_event
-            ):
+            log_voice_server("cannot start the server; in-process Kokoro, eSpeak NG last")
+            if self._speak_local_chunks(kokoro_chunks, cancel_event):
                 return
-            log_voice_switch("local voice server could not start", voice, local_voice_edge_fallback(voice))
-            self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server could not start")
+            self._start_offline_worker(text, rate, cancel_event, "the local voice server could not start")
             return
 
         def server_chunks(on_chunk) -> bool:
@@ -1531,12 +1394,20 @@ class SpeechService:
         except Exception as exc:  # noqa: BLE001 - the server may simply be down
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return
-            LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
-            # vx12: Maggie down mid-conversation is a voice switch, and now a visible one.
-            log_voice_switch("local voice server is down", voice, local_voice_edge_fallback(voice))
-            self._local_voice_ladder(text, rate, voice, cancel_event, "the local voice server is down")
+            LOGGER.info("Local voice server unavailable; falling back to eSpeak NG: %s", exc)
+            self._start_offline_worker(text, rate, cancel_event, "the local voice server is down")
             return
         if cancel_event.is_set() or cancel_event is not self.cancel_event:
+            return
+        self._play_wav_bytes(data, cancel_event)
+
+    def _report_words(self, words: list, cancel_event: threading.Event) -> None:
+        if words and self._on_words is not None and self._is_current(cancel_event):
+            self._on_words(words)
+
+    def _play_wav_bytes(self, data: bytes, cancel_event: threading.Event) -> None:
+        """Play a whole WAV, after the callback that wants the file before it is heard."""
+        if not self._is_current(cancel_event):
             return
         with tempfile.NamedTemporaryFile(prefix="voxa-voice-", suffix=".wav", delete=False) as handle:
             handle.write(cap_wav_peaks(data))
@@ -1550,28 +1421,16 @@ class SpeechService:
                 LOGGER.warning("speech playback callback failed", exc_info=True)
         _ui_once(self._play_file, path, cancel_event)
 
-    def _local_voice_ladder(
-        self, text: str, rate: int, voice: str, cancel_event: threading.Event, error: str
-    ) -> None:
-        """The last resort, announced: Edge TTS (then Google, eSpeak NG) answer for Maggie."""
-        self._voice = local_voice_edge_fallback(voice)
-        if edge_tts is not None:
-            # vx12: the Edge fallback gets the same one-retry natural start as every
-            # other voice before the ladder drops to Google and eSpeak NG.
-            self._start_natural_once(text, rate, self._voice, cancel_event)
-            return
-        self._start_fallback_worker(text, rate, cancel_event, error)
-
     def _prepared_local_wav(self, text: str, voice: str, cancelled: threading.Event,
-                            rate: int = DEFAULT_TTS_RATE) -> bytes | None:
+                            rate: int = DEFAULT_TTS_RATE, words: list | None = None) -> bytes | None:
         """The whole WAV for a prepared local piece, never switching voice on the way (vx19).
 
-        Returns None only when the ladder has already been announced (the external server
+        Returns None when eSpeak NG has to speak instead (the external server
         is down, or the launcher gave up and in-process Kokoro is not available either).
         """
         # vdict9: the bundled Kokoro blend is the primary local path for a prepared piece.
         if bundled_kokoro_voice(voice):
-            wav = self._in_process_kokoro_wav(text, voice, rate)
+            wav = self._in_process_kokoro_wav(text, voice, rate, words)
             if wav is not None:
                 return wav
 
@@ -1580,9 +1439,7 @@ class SpeechService:
             try:
                 return speechrate.paced_wav(synthesize_local_voice(text, voice), rate)
             except Exception as exc:  # noqa: BLE001 - external server: down means the ladder
-                LOGGER.info("Local voice server unavailable; falling back to Edge TTS: %s", exc)
-                # vx12: a prepared piece switching voice is as visible as any switch.
-                log_voice_switch("local voice server is down", voice, local_voice_edge_fallback(voice))
+                LOGGER.info("Local voice server unavailable; falling back to eSpeak NG: %s", exc)
                 return None
         for _attempt in range(10):
             if cancelled.is_set():
@@ -1592,16 +1449,14 @@ class SpeechService:
                     return speechrate.paced_wav(synthesize_local_voice(text, voice), rate)
                 except Exception:  # noqa: BLE001 - died between health and fetch: wait for the restart
                     continue
-            log_voice_server("cannot start the server; in-process Kokoro, Edge last")
-            wav = self._in_process_kokoro_wav(text, voice, rate)
-            if wav is None:
-                log_voice_switch("local voice server could not start", voice,
-                                 local_voice_edge_fallback(voice))
+            log_voice_server("cannot start the server; in-process Kokoro, eSpeak NG last")
+            wav = self._in_process_kokoro_wav(text, voice, rate, words)
             return wav
         return None
 
     @staticmethod
-    def _in_process_kokoro_wav(text: str, voice: str, rate: int = DEFAULT_TTS_RATE) -> bytes | None:
+    def _in_process_kokoro_wav(text: str, voice: str, rate: int = DEFAULT_TTS_RATE,
+                               words: list | None = None) -> bytes | None:
         """``in_process_kokoro_chunks`` collected into one WAV (the prepared path has no sink yet)."""
         parts: list[bytes] = []
         meta: dict = {}
@@ -1610,7 +1465,7 @@ class SpeechService:
             meta["rate"], meta["channels"] = chunk.get("rate"), chunk.get("channels")
             parts.append(chunk["data"])
 
-        if not in_process_kokoro_chunks(text, voice, on_chunk, rate) or not parts:
+        if not in_process_kokoro_chunks(text, voice, on_chunk, rate, None if words is None else words.extend) or not parts:
             return None
         import io
         import wave
@@ -1624,7 +1479,7 @@ class SpeechService:
         return buf.getvalue()
 
     def _speak_local_chunks(self, source, cancel_event: threading.Event) -> bool:
-        """Stream PCM from ``source`` into the same tapped sink chain edge-tts uses.
+        """Stream PCM from ``source`` into the tapped sink chain.
 
         ``source(on_chunk)`` pushes ``{"rate","channels","data"}`` dicts as Kokoro speaks;
         it returns False when there is no streaming protocol (an older install), which this
@@ -1766,8 +1621,8 @@ class SpeechService:
                     # some of Maggie was heard: say so, the supervisor brings her back next piece
                     _ui_once(self._emit_error_for, f"Maggie was interrupted: {exc}", cancel_event)
                     return True
-                # nothing heard yet: tell the caller, whose ladder (in-process Kokoro, Emily
-                # last) runs now instead of this half-streamed attempt.
+                # nothing heard yet: tell the caller, whose ladder (in-process Kokoro, eSpeak
+                # NG last) runs now instead of this half-streamed attempt.
                 return False
             if cancel_event.is_set() or cancel_event is not self.cancel_event:
                 return True
@@ -1854,7 +1709,7 @@ class SpeechService:
         on it early). Play the result with :meth:`speak_prepared`.
         """
         text = _speakable_text(text)
-        item = Prepared(text=text, rate=rate, voice=voice)
+        item = Prepared(text=text, rate=rate, voice=local_voice_for(voice))
         if not text:
             # vf04: emoji/markup-only reply: ready at once, no audio, no error
             # (speak_prepared finishes it without touching a TTS engine).
@@ -1870,42 +1725,20 @@ class SpeechService:
 
         def worker() -> None:
             try:
-                edge_voice = voice
-                if is_local_voice(voice):
-                    # vx16: designed local voice in the SAME piece/prefetch pipeline: fetch the
-                    # WAV from the local server to a file, exactly like the Edge fetch below.
+                if item.voice.startswith(ESPEAK_PREFIX):
+                    data = espeak_wav(text, item.voice, rate)
+                else:
                     # vx19: a supervised server is WAITED for (never a voice switch while it
                     # starts or restarts); only a launcher that cannot bring it up at all
-                    # drops to in-process Kokoro, and Emily behind that.
-                    data = self._prepared_local_wav(text, voice, item.cancelled, rate)
-                    if data is not None:
-                        with tempfile.NamedTemporaryFile(
-                            prefix="voxa-voice-", suffix=".wav", delete=False
-                        ) as handle:
-                            handle.write(cap_wav_peaks(data))
-                            item.path = handle.name
-                        item.error = ""
-                        notify_ready()
-                        return
-                    edge_voice = local_voice_edge_fallback(voice)
-                    item.voice = edge_voice
-                if edge_tts is None:
-                    raise RuntimeError("Edge TTS is unavailable")
-                for attempt in range(NATURAL_VOICE_ATTEMPTS):
-                    try:
-                        item.path, item.words = _run_quietly(
-                            self._fetch_to_file(text, rate, edge_voice, item.cancelled.is_set)
-                        )
-                        item.error = ""
-                        notify_ready()
-                        break
-                    except Exception as exc:  # noqa: BLE001 - network/service boundary
-                        item.error = str(exc)
-                        if item.cancelled.is_set() or attempt + 1 == NATURAL_VOICE_ATTEMPTS:
-                            break
-                        LOGGER.info("Natural voice preparation failed; retrying: %s", exc)
-                        time.sleep(NATURAL_VOICE_RETRY_SECONDS)
-            except Exception as exc:  # noqa: BLE001 - missing dependency boundary
+                    # drops to in-process Kokoro, and eSpeak NG behind that.
+                    data = self._prepared_local_wav(text, item.voice, item.cancelled, rate, item.words)
+                if data is None:
+                    raise RuntimeError("the local voice is unavailable")
+                with tempfile.NamedTemporaryFile(prefix="voxa-voice-", suffix=".wav", delete=False) as handle:
+                    handle.write(cap_wav_peaks(data))
+                    item.path = handle.name
+                notify_ready()
+            except Exception as exc:  # noqa: BLE001 - synthesis boundary
                 item.error = str(exc)
             finally:
                 # Issue #160: discard() marks cancelled, but while a fetch is still
@@ -1918,7 +1751,7 @@ class SpeechService:
                     item.path = ""
                 item.ready.set()
 
-        threading.Thread(target=worker, name="natural-speech-prepare", daemon=True).start()
+        threading.Thread(target=worker, name="speech-prepare", daemon=True).start()
         return item
 
     def speak_prepared(self, item: Prepared, *, on_started, on_done, on_error, on_words=None, before_play=None) -> None:
@@ -1958,190 +1791,7 @@ class SpeechService:
                     LOGGER.warning("Prepared-speech playback callback failed", exc_info=True)
             _ui_once(self._play_file, item.path, cancel_event)
 
-        threading.Thread(target=worker, name="natural-speech-prepared", daemon=True).start()
-
-    async def _fetch_to_file(self, text: str, rate: int, voice: str, should_stop) -> tuple[str, list]:
-        """Download one utterance to a temporary MP3. Returns (path, word timings)."""
-        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=speechrate.edge_rate(rate), **_WORD_TIMING)
-        words: list[tuple[str, float, float]] = []
-        with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
-            path = handle.name
-            wrote = False
-            total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
-            stream = communicate.stream()
-            try:
-                while True:
-                    try:
-                        message = await _next_stream_message(stream, total_deadline)
-                    except StopAsyncIteration:
-                        break
-                    if should_stop():
-                        break
-                    kind = message.get("type")
-                    if kind == "WordBoundary":
-                        words.append(
-                            (
-                                message.get("text", ""),
-                                message.get("offset", 0) / 10_000_000,
-                                message.get("duration", 0) / 10_000_000,
-                            )
-                        )
-                    elif kind == "audio" and message.get("data"):
-                        handle.write(message["data"])
-                        wrote = True
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(path)
-                raise
-            finally:
-                with contextlib.suppress(Exception):
-                    await stream.aclose()
-        if not wrote or should_stop():
-            with contextlib.suppress(OSError):
-                os.unlink(path)
-            if should_stop():
-                return "", []
-            raise RuntimeError("The speech service returned no audio.")
-        return path, words
-
-    def _start_natural_file(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
-        threading.Thread(
-            target=self._natural_file_worker,
-            args=(text, rate, voice, cancel_event),
-            name="natural-speech-file",
-            daemon=True,
-        ).start()
-
-    def _natural_file_worker(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> None:
-        path = ""
-        for attempt in range(NATURAL_VOICE_ATTEMPTS):
-            try:
-                path = _run_quietly(self._fetch_natural_audio(text, rate, voice, cancel_event))
-                break
-            except Exception as exc:  # noqa: BLE001 - network/service boundary
-                if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                    return
-                if attempt + 1 == NATURAL_VOICE_ATTEMPTS:
-                    _ui_once(self._begin_offline_fallback, text, rate, cancel_event, str(exc))
-                    return
-                LOGGER.info("Natural voice download failed; retrying: %s", exc)
-                time.sleep(NATURAL_VOICE_RETRY_SECONDS)
-        if not path or cancel_event.is_set() or cancel_event is not self.cancel_event:
-            if path:
-                with contextlib.suppress(OSError):
-                    os.unlink(path)
-            return
-        if self._before_play is not None:
-            try:
-                self._before_play(path)
-            except Exception:  # noqa: BLE001 - callback must not prevent speech
-                # Issue #175: the callback's failure was a bare pass - the face never moved
-                # and nothing said why. Name it, the same the prepared-speech path does.
-                LOGGER.warning("speech playback callback failed", exc_info=True)
-        _ui_once(self._play_file, path, cancel_event)
-
-    async def _fetch_natural_audio(self, text: str, rate: int, voice: str, cancel_event: threading.Event) -> str:
-        """Download the whole utterance to a temporary MP3; word timings are reported as they arrive."""
-        communicate = edge_tts.Communicate(text, voice or "en-US-AriaNeural", rate=speechrate.edge_rate(rate), **_WORD_TIMING)
-        words: list[tuple[str, float, float]] = []
-        with tempfile.NamedTemporaryFile(prefix="voxa-speech-", suffix=".mp3", delete=False) as handle:
-            path = handle.name
-            wrote = False
-            total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
-            stream = communicate.stream()
-            try:
-                while True:
-                    try:
-                        message = await _next_stream_message(stream, total_deadline)
-                    except StopAsyncIteration:
-                        break
-                    if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                        break
-                    kind = message.get("type")
-                    if kind == "WordBoundary":
-                        words.append(
-                            (
-                                message.get("text", ""),
-                                message.get("offset", 0) / 10_000_000,
-                                message.get("duration", 0) / 10_000_000,
-                            )
-                        )
-                    elif kind == "audio" and message.get("data"):
-                        handle.write(message["data"])
-                        wrote = True
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(path)
-                raise
-            finally:
-                with contextlib.suppress(Exception):
-                    await stream.aclose()
-        if not wrote:
-            with contextlib.suppress(OSError):
-                os.unlink(path)
-            raise RuntimeError("The speech service returned no audio.")
-        if words and self._on_words is not None:
-            self._on_words(words)
-        return path
-
-    def _start_natural_stream(
-        self,
-        text: str,
-        rate: int,
-        voice: str,
-        cancel_event: threading.Event,
-    ) -> None:
-        _ensure_gstreamer()
-        # Roadmap task 4: cap the peaks at -3 dBFS on the way to the speaker. The reference
-        # tap (attached immediately before the sink) then records exactly the capped audio it
-        # will be asked to cancel, so the cap and the echo reference agree. A machine without
-        # the limiter element plays uncapped, and says nothing here because playback itself
-        # must not depend on a cap.
-        cap = ""
-        if Gst.ElementFactory.make("limiter", "tts-cap") is not None:
-            cap = f"limiter name=tts_cap threshold={CEILING_DBFS:.1f} ! "
-        # vf02's _audio_sink_tail() proves the chain through a WAV sink, but leaves the live
-        # autoaudiosink unnamed; the render tap (Roadmap task 4) needs the sink named "sink" to
-        # attach in front of it, so the live path keeps the name and the file: path the WAV.
-        sink_spec = _audio_sink_spec()
-        if sink_spec.startswith("file:") and sink_spec[len("file:") :].strip():
-            sink_tail = _audio_sink_tail()
-        else:
-            sink_tail = "autoaudiosink name=sink"
-        pipeline = Gst.parse_launch(
-            "appsrc name=source format=bytes block=true max-bytes=1048576 ! "
-            "queue max-size-bytes=2097152 ! "
-            f"decodebin ! audioconvert ! audioresample ! {cap}volume name=voxa_volume ! {sink_tail}"
-        )
-        appsrc = pipeline.get_by_name("source")
-        if appsrc is None:
-            pipeline.set_state(Gst.State.NULL)
-            raise RuntimeError("GStreamer appsrc is unavailable.")
-        self._tag_stream(pipeline.get_by_name("sink"))
-        self._open_generation("tts-stream")
-        self._attach_reference_tap(pipeline, "tts-stream")
-        # Task vspeed1 (issue #69): the first-PCM/delivery-gap probe on every voice path,
-        # not just the local one, so the stage journal covers Edge TTS replies too.
-        self._attach_sink_probe(pipeline, "tts-stream")
-        self._log_reply_audio(pipeline, "stream")
-
-        bus = pipeline.get_bus()
-        bus.add_signal_watch()
-        bus.connect("message::eos", self._on_eos, cancel_event)
-        bus.connect("message::error", self._on_error_message, cancel_event)
-        self.pipeline = pipeline
-        self.appsrc = appsrc
-        result = pipeline.set_state(Gst.State.PLAYING)
-        if result == Gst.StateChangeReturn.FAILURE:
-            self._finish_media()
-            raise RuntimeError("The streaming speech pipeline could not start.")
-
-        threading.Thread(
-            target=self._natural_worker,
-            args=(text, rate, voice, appsrc, cancel_event),
-            name="natural-speech-stream",
-            daemon=True,
-        ).start()
+        threading.Thread(target=worker, name="speech-prepared", daemon=True).start()
 
     def _log_reply_audio(self, pipeline: Any, kind: str) -> None:
         """One diagnostic line per reply: the output it played to, its mute and stream volume.
@@ -2168,134 +1818,6 @@ class SpeechService:
         except Exception:  # noqa: BLE001 - a diagnostic must never break speech
             LOGGER.debug("could not log reply audio", exc_info=True)
 
-    def _natural_worker(
-        self,
-        text: str,
-        rate: int,
-        voice: str,
-        appsrc,
-        cancel_event: threading.Event,
-    ) -> None:
-        _ensure_gstreamer()
-        received_audio = threading.Event()
-        for attempt in range(NATURAL_VOICE_ATTEMPTS):
-            try:
-                _run_quietly(
-                    self._push_natural_audio(
-                        text,
-                        rate,
-                        voice,
-                        appsrc,
-                        cancel_event,
-                        lambda: self._mark_audio_received(cancel_event, received_audio),
-                    )
-                )
-                return
-            except Exception as exc:  # noqa: BLE001 - network/service boundary
-                if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                    return
-                if received_audio.is_set():
-                    _ui_once(
-                        self._emit_error_for,
-                        f"Natural voice was interrupted: {exc}",
-                        cancel_event,
-                    )
-                    return
-                if attempt + 1 == NATURAL_VOICE_ATTEMPTS:
-                    _ui_once(
-                        self._begin_offline_fallback,
-                        text,
-                        rate,
-                        cancel_event,
-                        str(exc),
-                    )
-                    return
-                LOGGER.info("Natural voice stream failed; retrying: %s", exc)
-                time.sleep(NATURAL_VOICE_RETRY_SECONDS)
-
-    async def _push_natural_audio(
-        self,
-        text: str,
-        rate: int,
-        voice: str,
-        appsrc,
-        cancel_event: threading.Event,
-        on_first_audio,
-    ) -> None:
-        _ensure_gstreamer()
-        if edge_tts is None:
-            raise RuntimeError("Edge TTS is unavailable")
-        communicate = edge_tts.Communicate(
-            text,
-            voice or "en-US-AriaNeural",
-            rate=speechrate.edge_rate(rate),
-            **_WORD_TIMING,
-        )
-        received_audio = False
-        cancelled = False
-        total_deadline = time.monotonic() + NATURAL_STREAM_TOTAL_TIMEOUT
-        stream = communicate.stream()
-        try:
-            # vdict9 (#171): never await a stalled socket forever. Before the first byte
-            # the silence is a failed start (the retry/offline ladder below, bounded by
-            # the idle timeout and the whole-utterance budget); mid-piece it is a stall:
-            # the piece ends with what arrived and the window hands the rest of the
-            # reply to the local voice.
-            while True:
-                if received_audio:
-                    timeout = STREAM_STALL_FALLBACK_SECONDS
-                else:
-                    timeout = min(
-                        NATURAL_STREAM_IDLE_TIMEOUT,
-                        NATURAL_NO_AUDIO_TIMEOUT_SECONDS,
-                        total_deadline - time.monotonic(),
-                    )
-                try:
-                    message = await asyncio.wait_for(stream.__anext__(), timeout=timeout)
-                except TimeoutError:
-                    if received_audio:
-                        _ui_once(self._emit_stream_stall, cancel_event)
-                        break
-                    raise TimeoutError("The speech service stopped answering.") from None
-                except StopAsyncIteration:
-                    break
-                if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                    cancelled = True
-                    break
-                if message.get("type") == "WordBoundary":
-                    if self._on_words is not None:
-                        word = message.get("text", "")
-                        start_s = message.get("offset", 0) / 10_000_000
-                        duration_s = message.get("duration", 0) / 10_000_000
-                        self._on_words([(word, start_s, duration_s)])
-                    continue
-                if message.get("type") != "audio":
-                    continue
-                data = message.get("data", b"")
-                if not data:
-                    continue
-                if not received_audio:
-                    received_audio = True
-                    on_first_audio()
-                buffer = Gst.Buffer.new_allocate(None, len(data), None)
-                buffer.fill(0, data)
-                flow = appsrc.emit("push-buffer", buffer)
-                if flow != Gst.FlowReturn.OK:
-                    if cancel_event.is_set():
-                        cancelled = True
-                        break
-                    raise RuntimeError(f"GStreamer rejected speech audio ({flow.value_nick}).")
-        finally:
-            with contextlib.suppress(Exception):
-                await stream.aclose()
-
-        if cancelled:
-            return
-        if not received_audio:
-            raise RuntimeError("The speech service returned no audio.")
-        if self._is_current(cancel_event) and appsrc is self.appsrc:
-            appsrc.emit("end-of-stream")
-
     def _mark_audio_received(
         self,
         cancel_event: threading.Event,
@@ -2304,150 +1826,40 @@ class SpeechService:
         received_audio.set()
         _ui_once(self._emit_started_for, cancel_event)
 
-    def _emit_stream_stall(self, cancel_event: threading.Event) -> None:
-        """vdict9 (#171): tell the window its streaming voice stalled mid-piece. Only for
-        the generation still speaking, and never louder than the sound itself."""
-        if self.on_stream_stall is None or not self._is_current(cancel_event):
-            return
-        try:
-            self.on_stream_stall()
-        except Exception:  # noqa: BLE001 - measuring and switching must never stop the sound
-            LOGGER.warning("stream-stall hook failed", exc_info=True)
-
-    def _begin_offline_fallback(
-        self,
-        text: str,
-        rate: int,
-        cancel_event: threading.Event,
-        natural_error: str,
-    ) -> bool:
+    def _begin_offline_fallback(self, text: str, rate: int, cancel_event: threading.Event, error: str) -> bool:
         _ensure_gstreamer()
-        if not self._is_current(cancel_event):
-            return False
-        self._finish_media()
-        self._start_fallback_worker(text, rate, cancel_event, natural_error)
+        if self._is_current(cancel_event):
+            self._finish_media()
+            self._start_offline_worker(text, rate, cancel_event, error)
         return False
 
-    def _start_fallback_worker(
-        self,
-        text: str,
-        rate: int,
-        cancel_event: threading.Event,
-        natural_error: str,
-    ) -> None:
+    def _start_offline_worker(self, text: str, rate: int, cancel_event: threading.Event, error: str) -> None:
+        """eSpeak NG speaks: chosen for this language (no ``error``), or because Kokoro could not."""
+        if error and not self.allow_offline_fallback:
+            _ui_once(self._emit_error_for, f"Kokoro is unavailable; the test was not run. {error}", cancel_event)
+            return
         threading.Thread(
-            target=self._synthesize_fallback,
-            args=(text, rate, cancel_event, natural_error),
-            name="backup-speech-synthesis",
-            daemon=True,
+            target=self._synthesize_offline, args=(text, rate, cancel_event, error), name="espeak-speech", daemon=True
         ).start()
 
-    def _synthesize_fallback(
-        self,
-        text: str,
-        rate: int,
-        cancel_event: threading.Event,
-        natural_error: str,
-    ) -> None:
-        """Try a natural Google voice before considering the robotic offline voice."""
-        fallback_error = f"Edge TTS failed ({natural_error})"
-        if self.allow_online_fallback:
-            path = ""
-            # vx12: Google TTS is a different voice from the chosen Edge one - say so in
-            # barge.log before it speaks, so "she switched voices" names the ladder, not guesswork.
-            lang, tld = google_voice_params(self._voice)
-            log_voice_switch(f"edge-tts failed: {natural_error}", self._voice, f"Google TTS ({lang}/{tld})")
-            try:
-                with tempfile.NamedTemporaryFile(
-                    prefix="voxa-google-", suffix=".mp3", delete=False
-                ) as handle:
-                    path = handle.name
-                _download_google_voice(text, path, *google_voice_params(self._voice))
-                if cancel_event.is_set() or cancel_event is not self.cancel_event:
-                    with contextlib.suppress(OSError):
-                        os.unlink(path)
-                    return
-                if not os.path.getsize(path):
-                    raise RuntimeError("Google TTS returned no audio")
-                if speechrate.speed(rate) != 1:
-                    paced = speechrate.paced_wav(Path(path).read_bytes(), rate)
-                    with tempfile.NamedTemporaryFile(prefix="voxa-google-", suffix=".wav", delete=False) as wav:
-                        wav.write(paced)
-                    os.unlink(path)
-                    path = wav.name
-                if self._before_play is not None:
-                    try:
-                        self._before_play(path)
-                    except Exception:  # noqa: BLE001 - callback must not prevent speech
-                        # Issue #175: the callback's failure was a bare pass - name it.
-                        LOGGER.warning("speech playback callback failed", exc_info=True)
-                _ui_once(self._play_file, path, cancel_event)
-                return
-            except Exception as exc:  # noqa: BLE001 - network/service boundary
-                if path:
-                    with contextlib.suppress(OSError):
-                        os.unlink(path)
-                fallback_error += f"; Google TTS failed ({exc})"
-
-        if not self.allow_offline_fallback:
-            message = f"Natural test voice unavailable; acoustic test was not run. {fallback_error}"
-            _ui_once(self._emit_error_for, message, cancel_event)
-            return
-
-        LOGGER.warning("Natural voices unavailable; using eSpeak NG fallback: %s", fallback_error)
-        self._synthesize_offline(text, rate, cancel_event, fallback_error)
-
-    def _synthesize_offline(
-        self,
-        text: str,
-        rate: int,
-        cancel_event: threading.Event,
-        natural_error: str,
-    ) -> None:
+    def _synthesize_offline(self, text: str, rate: int, cancel_event: threading.Event, error: str) -> None:
         _ensure_gstreamer()
-        # vx12: the robotic offline voice is the loudest voice switch there is - announce it.
-        log_voice_switch(
-            f"natural voices failed: {natural_error}",
-            self._voice,
-            f"eSpeak NG ({espeak_voice(self._voice)})",
-        )
+        if error:
+            # vx12: the robotic offline voice is the loudest voice switch there is - announce it.
+            log_voice_switch(f"Kokoro failed: {error}", self._voice, f"eSpeak NG ({espeak_voice(self._voice)})")
+        why = f"Kokoro failed ({error}); " if error else ""
         try:
-            result = subprocess.run(
-                ["espeak-ng", "--stdout", "-v", espeak_voice(self._voice), "-s", str(rate), text],
-                check=True,
-                capture_output=True,
-                stdin=subprocess.DEVNULL,
-                timeout=30,
-            )
-            if cancel_event.is_set():
-                return
-            with tempfile.NamedTemporaryFile(
-                prefix="voxa-",
-                suffix=".wav",
-                delete=False,
-            ) as handle:
-                # Roadmap task 4: the robotic fallback is also the loudest synthesis here, and
-                # eSpeak NG renders peaks near 0 dBFS; cap it before it reaches the speaker.
-                handle.write(cap_wav_peaks(result.stdout))
-                path = handle.name
-            if self._before_play is not None:
-                try:
-                    self._before_play(path)
-                except Exception:  # noqa: BLE001 - callback must not prevent speech
-                    # Issue #175: the callback's failure was a bare pass - name it.
-                    LOGGER.warning("speech playback callback failed", exc_info=True)
-            _ui_once(self._play_file, path, cancel_event)
+            data = espeak_wav(text, self._voice, rate)
         except FileNotFoundError:
-            detail = f"Natural voice failed ({natural_error}); eSpeak NG is not installed."
-            _ui_once(self._emit_error_for, detail, cancel_event)
+            _ui_once(self._emit_error_for, f"{why}eSpeak NG is not installed.", cancel_event)
         except subprocess.CalledProcessError as exc:
             detail = exc.stderr.decode("utf-8", errors="replace")[:200]
-            message = f"Natural voice failed ({natural_error}); offline speech failed: {detail}"
-            _ui_once(self._emit_error_for, message, cancel_event)
+            _ui_once(self._emit_error_for, f"{why}offline speech failed: {detail}", cancel_event)
         except subprocess.TimeoutExpired:
-            detail = "espeak-ng timed out after 30 seconds"
-            message = f"Natural voice failed ({natural_error}); offline speech failed: {detail}"
-            _ui_once(self._emit_error_for, message, cancel_event)
+            _ui_once(self._emit_error_for, f"{why}offline speech timed out after 30 seconds", cancel_event)
+        else:
+            # Roadmap task 4: eSpeak NG renders peaks near 0 dBFS; _play_wav_bytes caps them.
+            self._play_wav_bytes(data, cancel_event)
 
     def _play_file(self, path: str, cancel_event: threading.Event) -> bool:
         _ensure_gstreamer()

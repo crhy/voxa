@@ -9,16 +9,15 @@ from voxa.speech import SpeechService, _speakable_text
 def _stream_text(monkeypatch, service: SpeechService, text: str) -> dict:
     """Run speech() with the streaming start stubbed; return what it collected."""
     calls: dict = {"spoken": [], "done": 0, "error": []}
-    monkeypatch.setattr(speech_mod, "edge_tts", object())
     monkeypatch.setattr(
         service,
-        "_start_natural_stream",
+        "_start_local_voice",
         lambda text, _rate, _voice, _cancel: calls["spoken"].append(text),
     )
     service.speak(
         text,
         180,
-        "en-US-AriaNeural",
+        "local:grace",
         on_started=lambda: None,
         on_done=lambda: calls.__setitem__("done", calls["done"] + 1),
         on_error=lambda error: calls["error"].append(error),
@@ -53,23 +52,22 @@ def test_leading_approx_tilde_says_about() -> None:
 
 
 def test_emoji_only_reply_finishes_at_once(monkeypatch) -> None:
-    # Cleaning to "" must not hand "" to edge-tts (which raises "returned no
-    # audio"): speak() finishes immediately with on_done, no TTS, no error.
+    # Cleaning to "" must not hand "" to a voice (which raises "nothing to
+    # speak"): speak() finishes immediately with on_done, no TTS, no error.
     service = SpeechService()
-    monkeypatch.setattr(speech_mod, "edge_tts", object())
     monkeypatch.setattr(
         service,
-        "_start_natural_stream",
+        "_start_local_voice",
         lambda *args: (_ for _ in ()).throw(AssertionError("TTS must not be called")),
     )
     monkeypatch.setattr(
         service,
-        "_start_natural_file",
+        "_local_voice_worker",
         lambda *args: (_ for _ in ()).throw(AssertionError("TTS must not be called")),
     )
     monkeypatch.setattr(
         service,
-        "_start_fallback_worker",
+        "_start_offline_worker",
         lambda *args: (_ for _ in ()).throw(AssertionError("fallback must not be called")),
     )
     done: list[int] = []
@@ -77,7 +75,7 @@ def test_emoji_only_reply_finishes_at_once(monkeypatch) -> None:
     service.speak(
         "😊 🎉 ** ~~ 🙈",
         180,
-        "en-US-AriaNeural",
+        "local:grace",
         on_started=lambda: (_ for _ in ()).throw(AssertionError("no speech started")),
         on_done=lambda: done.append(1),
         on_error=lambda error: errors.append(error),
@@ -90,13 +88,12 @@ def test_prepared_emoji_only_reply_never_fetches(monkeypatch) -> None:
     # prepare() of the same emoji-only reply is ready at once with no audio and
     # no error, and speak_prepared finishes it without touching an engine.
     service = SpeechService()
-    monkeypatch.setattr(speech_mod, "edge_tts", object())
     monkeypatch.setattr(
         service,
-        "_fetch_to_file",
+        "_prepared_local_wav",
         lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("no fetch")),
     )
-    item = service.prepare("😊 🎉", 180, "en-US-AriaNeural")
+    item = service.prepare("😊 🎉", 180, "local:grace")
     assert item.ready.wait(1)
     assert item.text == ""
     assert item.error == ""

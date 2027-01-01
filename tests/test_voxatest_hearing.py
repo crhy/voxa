@@ -59,7 +59,7 @@ def speech_samples(seconds: float) -> np.ndarray:
     return out.astype(np.float32)
 
 
-def fake_edge_voice(text: str, voice: str, rate: int, tmp_dir: Path):
+def fake_kokoro_voice(text: str, voice: str, rate: int):
     """Stub TTS with word timings: one 0.25 s word per word, from the repo's own spoken sample."""
     tokens = [token.strip(",.;:!?") for token in text.split() if token.strip(",.;:!?")]
     chunks, words = [], []
@@ -70,11 +70,6 @@ def fake_edge_voice(text: str, voice: str, rate: int, tmp_dir: Path):
         words.append({"word": token, "onset_s": position, "offset_s": position + 0.25})
         position += 0.25
     return (np.concatenate(chunks) if chunks else np.zeros(0, np.float32)), words
-
-
-def fake_natural_voice(text: str, voice: str, rate: int, tmp_dir: Path):
-    samples, words = fake_edge_voice(text, voice, rate, tmp_dir)
-    return samples, words, "stub-tts"
 
 
 class StubASR:
@@ -103,8 +98,8 @@ class StubASR:
 @pytest.fixture
 def voices(monkeypatch):
     """No network, no eSpeak, no ffmpeg anywhere in these tests."""
-    monkeypatch.setattr(hearing.bench_render, "edge_voice", fake_edge_voice)
-    monkeypatch.setattr(offline, "natural_voice", fake_natural_voice)
+    monkeypatch.setattr(hearing.bench_render, "kokoro_voice", fake_kokoro_voice)
+    monkeypatch.setattr(offline, "kokoro_voice", fake_kokoro_voice)
     return True
 
 

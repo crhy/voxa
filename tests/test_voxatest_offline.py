@@ -81,14 +81,14 @@ class StubASR:
 
 @pytest.fixture
 def voice(monkeypatch):
-    """Voxa's natural voice chain, replaced by the repo's spoken sample (short text = short clip)."""
+    """Voxa's Kokoro voice, replaced by the repo's spoken sample (short text = short clip)."""
     calls: list[tuple] = []
 
-    def fake(text: str, voice_name: str, rate: int, tmp_dir: Path):
+    def fake(text: str, voice_name: str, rate: int):
         calls.append((text, voice_name, rate))
-        return speech_samples(0.4 if len(text) <= 8 else 1.6), [], "stub-tts"
+        return speech_samples(0.4 if len(text) <= 8 else 1.6), []
 
-    monkeypatch.setattr(offline, "natural_voice", fake)
+    monkeypatch.setattr(offline, "kokoro_voice", fake)
     return calls
 
 
@@ -139,7 +139,7 @@ def test_the_variant_numbers_are_the_ones_the_task_fixes():
     assert VARIANTS["noisy"].noise == "babble" and VARIANTS["noisy"].snr_db == 10.0
     assert VARIANTS["music"].noise == "music" and VARIANTS["music"].snr_db == 10.0
     assert (VARIANTS["fast"].rate_scale, VARIANTS["slow"].rate_scale) == (1.2, 0.85)
-    assert VARIANTS["voice2"].voice and VARIANTS["voice2"].voice != "en-US-GuyNeural"
+    assert VARIANTS["voice2"].voice and VARIANTS["voice2"].voice != "local:jack"
     assert VARIANTS["clean"] == Variant("clean")
 
 
@@ -161,29 +161,29 @@ def test_parse_variants_names_an_unknown_variant_loudly():
 
 
 def test_render_prompt_writes_and_reuses_the_cache_under_the_bench_data_root(voice, data):
-    first = offline.render_prompt("open gmail", "en-US-GuyNeural", 250, data)
+    first = offline.render_prompt("open gmail", "local:jack", 250, data)
     assert first["cached"] is False
-    assert (data / "voxatest" / f"{offline.cache_key('open gmail', 'en-US-GuyNeural', 250)}.wav").exists()
-    second = offline.render_prompt("open gmail", "en-US-GuyNeural", 250, data)
-    assert second["cached"] is True and second["engine"] == "stub-tts"
+    assert (data / "voxatest" / f"{offline.cache_key('open gmail', 'local:jack', 250)}.wav").exists()
+    second = offline.render_prompt("open gmail", "local:jack", 250, data)
+    assert second["cached"] is True and second["engine"] == "kokoro"
     assert len(voice) == 1, "the cached prompt must not be spoken twice"
     assert np.array_equal(first["samples"], second["samples"])
 
 
 def test_the_cache_separates_voice_and_speaking_rate(voice, data):
     keys = {offline.render_prompt(text, voice_name, rate, data)["key"]
-            for text, voice_name, rate in (("open gmail", "en-US-GuyNeural", 250),
-                                           ("open gmail", "en-US-JennyNeural", 250),
-                                           ("open gmail", "en-US-GuyNeural", 212))}
+            for text, voice_name, rate in (("open gmail", "local:jack", 250),
+                                           ("open gmail", "local:aiyana", 250),
+                                           ("open gmail", "local:jack", 212))}
     assert len(keys) == 3
 
 
 def test_the_render_falls_back_to_espeak_and_says_so(data, monkeypatch):
-    def fail(text, voice_name, rate, tmp_dir):
+    def fail(text, voice_name, rate):
         raise RuntimeError("no natural voice here")
 
-    monkeypatch.setattr(offline, "natural_voice", fail)
-    rendered = offline.render_prompt("open the file", "en-US-GuyNeural", 250, data)
+    monkeypatch.setattr(offline, "kokoro_voice", fail)
+    rendered = offline.render_prompt("open the file", "local:jack", 250, data)
     assert rendered["engine"] == "espeak-ng"
     assert rendered["samples"].size > 0
 
@@ -369,7 +369,7 @@ def test_the_case_records_the_wall_time_and_how_its_audio_was_made(monkeypatch, 
     result, _case, _settings = run_one(monkeypatch, tmp_path, variant=VARIANTS["noisy"])
     block = result.offline
     assert block["wall_seconds"] > 0.0 and block["audio_seconds"] > 0.0
-    assert block["variant"] == "noisy" and block["engine"] == "stub-tts"
+    assert block["variant"] == "noisy" and block["engine"] == "kokoro"
     assert block["noise_kind"] == "pink (no babble sources)"
     assert block["wake_mode"] == "separate"
 
@@ -479,7 +479,7 @@ def test_the_offline_block_reports_the_engines_and_wall_times(monkeypatch, voice
                                           offline.parse_variants("clean"), 0,
                                           Path(tmp_path), registry=default_registry(),
                                           log=lambda *_a, **_k: None)
-    assert block["mode"] == "offline-audio" and block["engines"] == ["stub-tts"]
+    assert block["mode"] == "offline-audio" and block["engines"] == ["kokoro"]
     assert block["cases"] == 2
     assert block["wall_seconds_per_case"]["median"] > 0.0
     assert block["wall_seconds_per_case"]["p95"] >= block["wall_seconds_per_case"]["median"]
@@ -534,7 +534,7 @@ def test_the_text_report_shows_the_offline_section_and_the_wall_time(monkeypatch
     text = format_results(results, wake_word=WAKE, offline=block)
     assert "Offline audio (no speakers, no microphone)" in text
     assert "wall time per case" in text and "reply grading: n/a" in text
-    assert "offline: variant clean engine stub-tts" in text
+    assert "offline: variant clean engine kokoro" in text
 
 
 def test_the_offline_report_is_checked_like_a_bench_report(monkeypatch, voice, tmp_path):

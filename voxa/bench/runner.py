@@ -226,7 +226,7 @@ class ClipRunner:
         self._dt_params = dict(dt_params or {})
         # Roadmap task 7 (f175): the +- window (ms) a heard word may sit from one of her played
         # words and still be a time-matched echo candidate. Swept 200/400/600 in the notes; 400
-        # is the shipped default (the edge-tts boundaries are estimates, so the slack absorbs
+        # is the shipped default (the word boundaries are estimates, so the slack absorbs
         # synthesis jitter - the delay itself is exact, f168's lock).
         self._word_window_ms = float(word_window_ms)
         self._playback_words: list[dict] = []
@@ -1043,7 +1043,7 @@ class ClipRunner:
         """Feed the word-timed playback timeline once per clip (roadmap task 7, f175).
 
         Fed at the first moment BOTH sides are ready, not at speak-start: the truth's playback
-        words are edge-tts boundaries on the REFERENCE stream, and only the locked delay f168
+        words are the voice's boundaries on the REFERENCE stream, and only the locked delay f168
         shipped can shift them into the microphone's time - the time the recogniser's word times
         live in. By the time an utterance finishes the lock has proven itself on every shipping
         clip; while it has not, 0.0 is the shift the pipeline itself is reading (degraded).

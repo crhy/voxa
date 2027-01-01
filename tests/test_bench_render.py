@@ -222,13 +222,13 @@ def test_mix_is_the_sum_of_the_components(rendered) -> None:
 
 def test_a_source_built_this_run_matches_the_cached_source(tmp_path: Path, monkeypatch) -> None:
     """A source rendered now must be bit-identical to the same source read back from the cache."""
-    monkeypatch.setattr(render, "edge_voice", lambda text, voice, rate, tmp: (
+    monkeypatch.setattr(render, "kokoro_voice", lambda text, voice, rate: (
         np.linspace(-0.31, 0.31, 400, dtype=np.float64).astype(np.float32),
         [{"word": text, "onset_s": 0.0, "offset_s": 0.025}]))
     root = tmp_path / "data"
     first = render.voice_source("Blue.", render.USER_TTS_VOICE, render.VOXA_TTS_RATE, root, "user_phrases")
     second = render.voice_source("Blue.", render.USER_TTS_VOICE, render.VOXA_TTS_RATE, root, "user_phrases")
-    assert first.engine == "edge_tts"
+    assert first.engine == "kokoro"
     assert np.array_equal(first.samples, second.samples)
     assert first.words == second.words
 

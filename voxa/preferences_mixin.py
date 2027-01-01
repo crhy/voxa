@@ -23,7 +23,7 @@ from . import (  # noqa: E402
 )
 from .agent.bigbrain import KEYED_PROVIDERS, check_big_brain  # noqa: E402
 from .agent.secrets import default_store  # noqa: E402
-from .config import BIG_BRAIN_CLAUDE_EFFORTS, normalize_gpu_device  # noqa: E402
+from .config import BIG_BRAIN_CLAUDE_EFFORTS, designed_local_voice, normalize_gpu_device  # noqa: E402
 from .hardware import (  # noqa: E402
     CPU_MODEL_CEILING_SHARE,
     DEFAULT_SUGGESTED_MODEL,
@@ -1325,8 +1325,7 @@ class PreferencesMixin:
         # vdict9 (crhy/voxa#188): the Voice section lists the designed LOCAL voices -
         # they speak from the bundled Kokoro weights with no network - with a Play-sample
         # button for the selected one and a one-time Download row for the voice whose
-        # design is not speakable from the weights installed here. The Microsoft online
-        # voices moved to their own opt-in group below: never the default (#188).
+        # design is not speakable from the weights installed here.
         voice_group = Adw.PreferencesGroup(
             title="Voice",
             description=(
@@ -1335,26 +1334,19 @@ class PreferencesMixin:
             ),
         )
         speech_page.add(voice_group)
-        local_voices = [(label, voice_id) for label, voice_id in TTS_VOICES if voice_id.startswith("local:")]
-        online_voices = [(label, voice_id) for label, voice_id in TTS_VOICES if not voice_id.startswith("local:")]
-        voice_ids = [voice_id for _label, voice_id in local_voices]
-        online_ids = [voice_id for _label, voice_id in online_voices]
-        all_voice_ids = [voice_id for _label, voice_id in TTS_VOICES]
-        # The one selection both pickers write: whichever voice was picked last is what
-        # _save_preferences saves. A dict because the dialog closure outlives neither
-        # picker's "selected" signal nor the dialog itself.
+        voice_ids = [voice_id for _label, voice_id in TTS_VOICES]
+        # What _save_preferences saves. A dict because the dialog closure outlives neither
+        # the picker's "selected" signal nor the dialog itself.
         voice_pick: dict[str, str] = {
-            "id": self.settings.tts_voice if self.settings.tts_voice in all_voice_ids else voice_ids[0]
+            "id": self.settings.tts_voice if self.settings.tts_voice in voice_ids else voice_ids[0]
         }
 
         voice_row = Adw.ComboRow(title="Voice", subtitle="Designed locally — speaks with no network")
-        voice_row.set_model(Gtk.StringList.new([label for label, _voice in local_voices]))
-        voice_row.set_selected(
-            voice_ids.index(voice_pick["id"]) if voice_pick["id"] in voice_ids else 0
-        )
+        voice_row.set_model(Gtk.StringList.new([label for label, _voice in TTS_VOICES]))
+        voice_row.set_selected(voice_ids.index(voice_pick["id"]))
 
         def _on_local_voice_selected(row, _property) -> None:
-            voice_pick["id"] = local_voices[min(row.get_selected(), len(local_voices) - 1)][1]
+            voice_pick["id"] = voice_ids[min(row.get_selected(), len(voice_ids) - 1)]
             _refresh_voice_download()
 
         voice_row.connect("notify::selected", _on_local_voice_selected)
@@ -1367,13 +1359,9 @@ class PreferencesMixin:
 
         def _play_selected_sample(_btn) -> None:
             voice_id = voice_pick["id"]
-            if voice_id.startswith("local:"):
-                sample = voice_sample_path(voice_id)
-                if sample is not None and play_sample_file(sample, int(rate_row.get_value())):
-                    return
+            sample = voice_sample_path(voice_id)
+            if sample is None or not play_sample_file(sample, int(rate_row.get_value())):
                 self._toast(f"No sample clip for {voice_id.split(':', 1)[-1]} is installed here.")
-            else:
-                self._toast("Online voices have no bundled sample; Voxa speaks with one on the next reply.")
 
         sample_button.connect("clicked", _play_selected_sample)
         sample_row.add_suffix(sample_button)
@@ -1404,7 +1392,7 @@ class PreferencesMixin:
 
         def _refresh_voice_download() -> None:
             voice_id = voice_pick["id"]
-            if voice_id.startswith("local:") and not bundled_kokoro_voice(voice_id):
+            if not bundled_kokoro_voice(voice_id):
                 download_row.set_visible(True)
                 download_row.set_subtitle("Checking the bundle size…")
                 _fetch_download_size_note()
@@ -1444,37 +1432,13 @@ class PreferencesMixin:
         dialog.connect("closed", lambda *_: voice_download_cancel.set())
         _refresh_voice_download()
 
-        online_group = Adw.PreferencesGroup(
-            title="Online voices (Microsoft)",
-            description=(
-                "Microsoft's online voices — an opt-in choice, never the default. "
-                "They need a network connection; the local voices above do not."
-            ),
-        )
-        speech_page.add(online_group)
-        online_voice_row = Adw.ComboRow(title="Voice", subtitle="Choosing one here switches Voxa to it")
-        online_voice_row.set_model(Gtk.StringList.new([label for label, _voice in online_voices]))
-        online_voice_row.set_selected(
-            online_ids.index(voice_pick["id"]) if voice_pick["id"] in online_ids else 0
-        )
-
-        def _on_online_voice_selected(row, _property) -> None:
-            voice_pick["id"] = online_voices[min(row.get_selected(), len(online_voices) - 1)][1]
-
-        online_voice_row.connect("notify::selected", _on_online_voice_selected)
-        online_group.add(online_voice_row)
-
         def _sync_voice_from_character(row, _property) -> None:
             selected_index = row.get_selected()
             character_id = character_ids[min(selected_index, len(character_ids) - 1)]
             avatar = get_avatar(character_id)
             if avatar is None:
                 return
-            # vx17 + vdict9: a character speaks with its DESIGNED voice ("local:<id>");
-            # Aoife's designed voice is Maggie's. The designed voice now ships with the
-            # app, so it is the selection whenever the character has one designed.
-            designed = f"local:{'maggie' if avatar.id == 'aoife' else avatar.id}"
-            chosen = designed if designed in voice_ids else avatar.voice
+            chosen = designed_local_voice(avatar.id)
             if chosen in voice_ids:
                 voice_pick["id"] = chosen
                 voice_row.set_selected(voice_ids.index(chosen))

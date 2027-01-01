@@ -1353,7 +1353,7 @@ class Gl3DFaceRenderer:
     def _speech_visemes(self) -> dict[str, float]:
         """Viseme weights for the current playback time.
 
-        Prefers the word timeline (Edge TTS word boundaries plus the speech
+        Prefers the word timeline (word boundaries plus the speech
         clock) when both are present; otherwise falls back to the speech-like
         rhythm keyed to when speaking started.
         """
@@ -1429,7 +1429,7 @@ class Gl3DFaceRenderer:
             self._word_timeline = []
 
     def set_word_timeline(self, words: list[tuple[str, float, float]]) -> None:
-        """Accumulate Edge TTS word boundaries and rebuild the viseme timeline.
+        """Accumulate word boundaries and rebuild the viseme timeline.
 
         ``words`` is the ``on_words`` payload: ``(word, start_s, duration_s)``
         relative to the start of the utterance's audio.  Each call extends the

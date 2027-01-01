@@ -148,7 +148,7 @@ modules:
   # (faster-whisper tiny.en), so the task's "prefer int8 if quality matches" rule does
   # not apply: quality matches, speed does not. The 325 MB graph buys a real-time voice
   # on every x86-64 CPU; the int8 graph would speak slower than the sentence arrives.
-  # voices.bin is the shared 28 MB embedding archive all 21 blends are weighted means
+  # voices.bin is the shared 28 MB embedding archive all 22 blends are weighted means
   # of (Apache-2.0, same release). sha256 pins below were computed from the downloads.
   - name: voxa-kokoro
     buildsystem: simple
@@ -159,7 +159,12 @@ modules:
       - type: file
         url: https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
         sha256: bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
+      - type: file
+        path: tools/kokoro_durations.py
     build-commands:
+      # The word timings her mouth, captions and echo canceller follow: the graph computes them,
+      # this only adds them to its outputs (the audio stays the same, sample for sample).
+      - python3 kokoro_durations.py kokoro-v1.0.onnx
       - install -Dm644 kokoro-v1.0.onnx /app/share/voxa/models/kokoro/model.onnx
       - install -Dm644 voices-v1.0.bin /app/share/voxa/models/kokoro/voices.bin
 

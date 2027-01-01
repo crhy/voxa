@@ -85,7 +85,7 @@ def _render_reply_to_wav(GLib, text: str, wav_path: str, rate: int, voice: str, 
     """Render ``text`` through Voxa's real speech pipeline into ``wav_path``.
 
     Sets ``VOXA_AUDIO_SINK=file:<wav>`` so the streaming and fallback chains write
-    a WAV (edge-tts -> decodebin -> ... -> wavenc -> filesink) instead of the
+    a WAV (Kokoro -> appsrc -> ... -> wavenc -> filesink) instead of the
     user's default output: an offline proof of the whole speaking chain with no
     speaker. Returns True only when a real WAV was written.
     """
@@ -176,7 +176,7 @@ class RealSpeech:
     """Drives Voxa's REAL speech pipeline into a WAV sink (VOXA_AUDIO_SINK=file:...).
 
     Wraps the production :class:`voxa.speech.SpeechService` so the answer is rendered
-    through edge-tts -> decodebin -> ... -> filesink, proving the whole speaking chain
+    through Kokoro -> appsrc -> ... -> filesink, proving the whole speaking chain
     with no microphone and no speakers. The spoken text is still recorded so the tool can
     print and grade it.
     """
@@ -233,15 +233,9 @@ def main(argv: list[str]) -> int:
         "--speak-to",
         metavar="WAV",
         help="render the spoken reply through Voxa's real speech pipeline into this WAV file "
-             "(no speakers); proves edge-tts -> decodebin -> ... -> sink with no microphone",
+             "(no speakers); proves Kokoro -> appsrc -> ... -> sink with no microphone",
     )
     parser.add_argument("--timeout", type=float, default=180.0, help="seconds to wait for the reply")
-    parser.add_argument(
-        "--speak-to",
-        metavar="WAV",
-        help="also render the spoken reply through Voxa's real speech pipeline into this WAV "
-        "(VOXA_AUDIO_SINK=file:WAV); proves the whole speaking chain without a speaker",
-    )
     args = parser.parse_args(argv)
     request = " ".join(args.request)
     _own_virtual_display()

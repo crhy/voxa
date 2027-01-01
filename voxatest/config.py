@@ -26,7 +26,7 @@ from typing import Any, TypeVar
 DEFAULT_BACKEND = "ollama"
 DEFAULT_MODEL = "qwen2.5:0.5b"
 DEFAULT_URL = "http://127.0.0.1:11434"
-DEFAULT_TTS_VOICE = "en-US-GuyNeural"
+DEFAULT_TTS_VOICE = "local:jack"
 DEFAULT_TTS_RATE = 250
 
 PACKAGE_DIR = Path(__file__).resolve().parent

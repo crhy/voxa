@@ -78,25 +78,16 @@ def _decode(raw: bytes, container: str) -> np.ndarray:
 
 
 def make_phrase(tmp: Path) -> Path:
-    """VoxaTest's own ~3 s test phrase, spoken at full stream scale (its own 100%): Edge TTS
-    if it answers, else the spoken sample we already ship, twice. Peak-normalized to 0.95
+    """VoxaTest's own ~3 s test phrase, spoken at full stream scale (its own 100%): Kokoro
+    if it is installed, else the spoken sample we already ship, twice. Peak-normalized to 0.95
     so the speaker hears VoxaTest's stream at 100% and only the SINK gain is under test."""
     try:
-        import asyncio
+        from voxa.bench.render import kokoro_voice
 
-        import edge_tts
-
-        mp3 = tmp / "phrase.mp3"
-
-        async def synth() -> None:
-            await edge_tts.Communicate(PHRASE, "en-US-GuyNeural").save(str(mp3))
-
-        asyncio.run(synth())
-        if mp3.stat().st_size > 1000:
-            samples = _decode(mp3.read_bytes(), "mp3")
-            samples *= min(1.0, 0.95 / max(float(np.max(np.abs(samples))), 1e-9))
-            return _write_wav(tmp / "phrase.wav", samples)
-    except Exception:  # noqa: BLE001 - offline or no network: the spoken sample we already ship
+        samples, _words = kokoro_voice(PHRASE, "local:jack", 180)
+        samples = samples * min(1.0, 0.95 / max(float(np.max(np.abs(samples))), 1e-9))
+        return _write_wav(tmp / "phrase.wav", samples)
+    except Exception:  # noqa: BLE001 - no Kokoro weights here: the spoken sample we already ship
         pass
     with wave.open(str(SAMPLE), "rb") as src:
         frames, params = src.readframes(src.getnframes()), src.getparams()

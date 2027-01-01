@@ -62,7 +62,7 @@ def test_the_workflow_verifies_both_weight_pins() -> None:
     modules = {m["name"]: m for m in manifest["modules"] if isinstance(m, dict)}
     kokoro = modules["voxa-kokoro"]
     flatpak_pins = {
-        Path(source["url"]).name: source["sha256"] for source in kokoro["sources"]
+        Path(source["url"]).name: source["sha256"] for source in kokoro["sources"] if "url" in source
     }
     assert flatpak_pins.get("kokoro-v1.0.onnx") == pins["model.onnx"], (
         "the Flatpak and the voice-server bundle disagree on the Kokoro graph"

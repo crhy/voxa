@@ -4,7 +4,7 @@ Pure module: no GTK, no network.  :func:`word_to_visemes` turns one word into
 viseme shape names (the same names :mod:`voxa.ui.visemes` drives the mouth
 morphs with) using a small spelling rule table: digraphs first, then single
 letters, with repeats merged.  :func:`timeline` spreads those shapes across
-the real word timings Edge TTS reports, and :func:`weights_at` turns a
+the real word timings Kokoro reports, and :func:`weights_at` turns a
 playback time into at most two blended morph weights with a short
 cross-fade and a little anticipation so a shape starts slightly before its
 time.

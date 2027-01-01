@@ -223,7 +223,7 @@ def _window():
     win._echo_health_sum = [0.0, 0.0, 0.0, 0]
     win._ref_health = ReferenceHealth(clock=clock)
     win._promote_hold_try = lambda: None
-    win._joint_verdicts = lambda: (None, None, None)
+    win._joint_verdicts = lambda: (None, None, None, None, None)
     win.traces: list = []
     win._barge_trace = lambda event, **fields: win.traces.append((event, fields))
     win._set_status = lambda text, busy=False: None

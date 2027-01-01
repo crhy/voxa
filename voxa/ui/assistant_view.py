@@ -405,7 +405,7 @@ class AssistantView(Gtk.Box):
         self._renderer.set_activity_intensity(value)
 
     def set_word_timeline(self, words: list[tuple[str, float, float]]) -> None:
-        """Forward Edge TTS word boundaries to the active renderer, if it has one."""
+        """Forward word boundaries to the active renderer, if it has one."""
         if hasattr(self._renderer, "set_word_timeline"):
             self._renderer.set_word_timeline(words)
 

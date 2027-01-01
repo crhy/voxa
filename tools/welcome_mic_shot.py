@@ -25,7 +25,7 @@ def main() -> int:
 
     gi.require_version("Adw", "1")
     gi.require_version("Gtk", "4.0")
-    from gi.repository import Adw, GLib, Gio, Gtk
+    from gi.repository import Adw, Gio, GLib, Gtk
 
     from voxa.ui.welcome_dialog import WelcomeDialog
 

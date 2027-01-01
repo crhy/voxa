@@ -152,7 +152,7 @@ def test_model_is_downloaded_checks_the_actual_file(tmp_path) -> None:
         display_name="Test Avatar",
         model_path=str(tmp_path / "test-avatar.glb"),
         thumbnail_path=str(tmp_path / "test-avatar.png"),
-        voice="en-US-AriaNeural",
+        voice="local:grace",
         renderer=RENDERER_GL3D,
     )
 
@@ -211,7 +211,7 @@ def test_roster_ids_are_unique() -> None:
 
 
 def test_amara_voice_matches_roster() -> None:
-    assert get_avatar("amara").voice == "en-NG-EzinneNeural"
+    assert get_avatar("amara").voice == "local:amara"
 
 
 def test_old_roster_ids_still_present() -> None:

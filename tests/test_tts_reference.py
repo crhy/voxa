@@ -11,6 +11,7 @@ import inspect
 import threading
 import time
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -872,12 +873,11 @@ def test_a_stale_prepared_finish_is_a_noop_once_a_newer_reply_is_current(monkeyp
     captured: list[tuple] = []
     monkeypatch.setattr(speech_mod, "_ui_once", lambda cb, *args: captured.append((cb, args)))
     monkeypatch.setattr(speech_mod, "Gst", SimpleNamespace(State=SimpleNamespace(NULL="NULL")))
-    monkeypatch.setattr(speech_mod, "edge_tts", object())
 
     speech = SpeechService()
 
     # Reply A: an emoji-only piece. speak_prepared queues its clean finish on the UI thread.
-    item_a = speech.prepare("\U0001f60a", 180, "en-US-AriaNeural")
+    item_a = speech.prepare("\U0001f60a", 180, "local:grace")
     done_a: list[str] = []
     speech.speak_prepared(item_a, on_started=lambda: None, on_done=lambda: done_a.append("a"),
                           on_error=lambda _error: None)
@@ -887,15 +887,11 @@ def test_a_stale_prepared_finish_is_a_noop_once_a_newer_reply_is_current(monkeyp
         time.sleep(0.01)
 
     # Reply B: a newer utterance with real audio becomes the current reply.
-    audio = tmp_path / "reply-b.mp3"
-    audio.write_bytes(b"fake audio")
-
-    async def fake_fetch(_text, _rate, _voice, _should_stop):
-        return str(audio), []
-
-    monkeypatch.setattr(speech, "_fetch_to_file", fake_fetch)
-    item_b = speech.prepare("hello there", 180, "en-US-AriaNeural")
+    monkeypatch.setattr(speech_mod, "cap_wav_peaks", lambda data: data)
+    monkeypatch.setattr(speech, "_prepared_local_wav", lambda *_args: b"fake audio")
+    item_b = speech.prepare("hello there", 180, "local:grace")
     assert item_b.ready.wait(5)
+    audio = Path(item_b.path)
 
     done_b: list = []
     speech.speak_prepared(item_b, on_started=lambda: None, on_done=lambda: done_b.append("b"),
@@ -932,6 +928,7 @@ def test_a_stale_prepared_finish_is_a_noop_once_a_newer_reply_is_current(monkeyp
     assert appsrc.emitted == []
     assert audio.exists()
     assert speech._finished is False
+    item_b.discard()
 
 
 def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp_path) -> None:
@@ -950,7 +947,7 @@ def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp
     started = threading.Event()
     release = threading.Event()
 
-    def fake_local_wav(_text, _voice, _cancelled, _rate):
+    def fake_local_wav(_text, _voice, _cancelled, _rate, _words):
         started.set()
         assert release.wait(10), "the test never released the fetch"
         return b"fake-wav-bytes"
@@ -968,138 +965,7 @@ def test_a_piece_discarded_mid_fetch_leaves_no_temp_file_behind(monkeypatch, tmp
     assert list(tmp_path.glob("voxa-voice-*")) == []
 
 
-# --------------------------------------------------- issue #171: the TTS network paths are bounded
-
-def _stalled_edge_tts(created: list):
-    """A fake ``edge_tts`` whose stream yields one word boundary, then goes silent forever.
-
-    The shape of a stalled socket: the old ``async for`` awaited here forever and the retry
-    ladder never ran. Every instance is recorded so the test can prove the stream was closed.
-    """
-    import asyncio
-    from types import ModuleType
-
-    mod = ModuleType("edge_tts")
-
-    class _StalledCommunicate:
-        def __init__(self, *args, **kwargs):
-            self.closed = False
-            created.append(self)
-
-        def stream(self):
-            return self._gen()
-
-        async def _gen(self):
-            try:
-                yield {"type": "WordBoundary", "text": "hi", "offset": 0, "duration": 0}
-                await asyncio.sleep(3600)  # the socket goes silent: a stalled connection
-            finally:
-                self.closed = True
-
-    mod.Communicate = _StalledCommunicate
-    return mod
-
-
-def test_a_stalled_edge_stream_times_out_and_the_fallback_speaks(monkeypatch) -> None:
-    """Issue #171: a stream that goes silent must not hang the reply: the idle timeout fires,
-    both natural attempts fail, and the announced fallback ladder takes over within seconds."""
-    import threading
-    import time
-    from pathlib import Path
-    from types import SimpleNamespace
-
-    import voxa.speech as speech_mod
-    from voxa.speech import SpeechService
-
-    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_IDLE_TIMEOUT", 0.05)
-    monkeypatch.setattr(speech_mod, "NATURAL_VOICE_RETRY_SECONDS", 0)
-    monkeypatch.setattr(speech_mod, "_ensure_gstreamer", lambda: None)
-    monkeypatch.setattr(speech_mod, "Gst", None)
-    monkeypatch.setattr(speech_mod, "_ui_once", lambda callback, *args: callback(*args))
-    created: list = []
-    monkeypatch.setattr(speech_mod, "edge_tts", _stalled_edge_tts(created))
-
-    service = SpeechService()
-    cancel_event = threading.Event()
-    service.cancel_event = cancel_event
-
-    switches: list[tuple] = []
-    monkeypatch.setattr(speech_mod, "log_voice_switch", lambda reason, frm, to: switches.append((reason, frm, to)))
-    monkeypatch.setattr(
-        speech_mod, "_download_google_voice", lambda _text, path, *_rest: Path(path).write_bytes(b"fallback audio")
-    )
-    played: list = []
-    monkeypatch.setattr(service, "_play_file", lambda path, event: played.append((path, event)))
-    monkeypatch.setattr(service, "_synthesize_offline", lambda *args: pytest.fail("the online fallback must answer first"))
-
-    service._natural_worker(
-        "hello there", 180, "en-US-AriaNeural", SimpleNamespace(emit=lambda *args: None), cancel_event
-    )
-    deadline = time.monotonic() + 10
-    while not played and time.monotonic() < deadline:
-        time.sleep(0.02)
-
-    # The pre-fix code hung here forever: the stalled stream never raised and the ladder never ran.
-    assert played, "the fallback ladder never spoke after the stalled stream"
-    assert switches and "edge-tts failed" in switches[0][0], switches
-    assert "stopped answering" in switches[0][0], "the ladder must announce why the voice switched"
-    assert created and all(item.closed for item in created), "a timed-out stream was not closed"
-
-
-def test_a_stream_that_never_finishes_hits_the_total_timeout(monkeypatch) -> None:
-    """Issue #171: even a stream that keeps trickling messages has a whole-utterance budget:
-    a reply that never completes fails within NATURAL_STREAM_TOTAL_TIMEOUT, not forever."""
-    import asyncio
-    from types import ModuleType
-
-    import voxa.speech as speech_mod
-    from voxa.speech import SpeechService, _run_quietly
-
-    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_TOTAL_TIMEOUT", 0.2)
-    mod = ModuleType("edge_tts")
-
-    class _TrickleCommunicate:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def stream(self):
-            return self._gen()
-
-        async def _gen(self):
-            for _ in range(10_000):
-                yield {"type": "WordBoundary", "text": "w", "offset": 0, "duration": 0}
-                await asyncio.sleep(0.02)
-
-    mod.Communicate = _TrickleCommunicate
-    monkeypatch.setattr(speech_mod, "edge_tts", mod)
-
-    with pytest.raises(TimeoutError):
-        _run_quietly(SpeechService._fetch_to_file(None, "hi", 180, "", lambda: False))
-
-
-def test_the_two_fetch_paths_time_out_on_a_stalled_stream(monkeypatch) -> None:
-    """Issue #171: both whole-file fetch paths share the bounded stream read: a stalled socket
-    raises within the idle budget, which the callers turn into the announced fallback."""
-    import threading
-    from types import SimpleNamespace
-
-    import voxa.speech as speech_mod
-    from voxa.speech import SpeechService, _run_quietly
-
-    monkeypatch.setattr(speech_mod, "NATURAL_STREAM_IDLE_TIMEOUT", 0.05)
-    created: list = []
-    monkeypatch.setattr(speech_mod, "edge_tts", _stalled_edge_tts(created))
-
-    with pytest.raises(TimeoutError):
-        _run_quietly(SpeechService._fetch_to_file(None, "hi", 180, "", lambda: False))
-
-    cancel_event = threading.Event()
-    namespace = SimpleNamespace(cancel_event=cancel_event, _on_words=None)
-    with pytest.raises(TimeoutError):
-        _run_quietly(SpeechService._fetch_natural_audio(namespace, "hi", 180, "", cancel_event))
-
-    assert len(created) == 2 and all(item.closed for item in created), "a timed-out stream was not closed"
-
+# --------------------------------------------------- issue #171: the wait for the voice is bounded
 
 def test_the_local_whole_wav_timeout_scales_with_the_text(monkeypatch) -> None:
     """Issue #171: the local whole-WAV budget scales with the text - the fixed 2 s the old

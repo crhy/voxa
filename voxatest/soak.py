@@ -152,7 +152,7 @@ def soak_plan(
     hours: float,
     seed: int = 0,
     gap_seconds: float = 2.5,
-    voices: Sequence[str] = ("en-US-GuyNeural", "en-US-JennyNeural"),
+    voices: Sequence[str] = ("local:jack", "local:aiyana"),
     wake_word: str = "voxa",
 ) -> list[SoakReply]:
     """A deterministic stream of replies that fills ``hours`` hours of playback.
@@ -165,7 +165,7 @@ def soak_plan(
         raise ValueError("--hours must be a positive number of hours")
     if gap_seconds < 0:
         raise ValueError("--gap cannot be negative")
-    voices = tuple(voices) or ("en-US-GuyNeural",)
+    voices = tuple(voices) or ("local:jack",)
     rng = random.Random(seed)
     families = list(REPLY_FAMILIES)
     weights = [3.0 if name in TRIGGER_FAMILIES else 1.0 for name in families]

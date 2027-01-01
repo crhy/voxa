@@ -674,7 +674,7 @@
       "reply": "Do you want me to open the browser?",
       "barge_at": "after_reply",
       "level_db": 5.0,
-      "voice": "en-US-JennyNeural",
+      "voice": "local:aiyana",
       "pause_at": null,
       "pause_s": null,
       "expect": "answer",

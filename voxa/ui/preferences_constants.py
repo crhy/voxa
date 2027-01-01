@@ -17,16 +17,14 @@ WEB_SEARCH_VALUES = ["auto", "always", "never"]
 WEB_SEARCH_LABELS = ["Automatically when needed", "Always search", "Never search"]
 
 TTS_VOICES = [
-    # vx16: Maggie is DESIGNED and fully local (voice-server/ + voxa/voiceinstall.py); ids start
-    # with "local:", which routes speech.py to the local voice server and its fallbacks.
-    # vx17: every roster character has a designed local voice (tools/design_voices.py,
-    # docs/notes/vx17-character-voices.md); Aoife speaks as Maggie ("local:maggie"). The DEFAULT
-    # voice is untouched — rhY decides after listening.
+    # Every character has its own designed voice, spoken on this computer (voxa/speech.py);
+    # Maggie is Aoife's. tools/design_voices.py, docs/notes/vx17-character-voices.md.
     ("Maggie — Ireland female (local)", "local:maggie"),
     ("Aiyana — Native America female (local)", "local:aiyana"),
     ("Amara — Nigeria female (local)", "local:amara"),
     ("Arjun — India male (local)", "local:arjun"),
     ("Camille — France female (local)", "local:camille"),
+    ("Charlotte — Britain female (local)", "local:charlotte"),
     ("Chidi — Nigeria male (local)", "local:chidi"),
     ("Etienne — France male (local)", "local:etienne"),
     ("Grace — US female (local)", "local:grace"),
@@ -43,28 +41,6 @@ TTS_VOICES = [
     ("Sakura — Japan female (local)", "local:sakura"),
     ("Seamus — Ireland male (local)", "local:seamus"),
     ("Valentina — Mexico female (local)", "local:valentina"),
-    ("Aria — US female", "en-US-AriaNeural"),
-    ("Jenny — US female", "en-US-JennyNeural"),
-    ("Guy — US male", "en-US-GuyNeural"),
-    ("Connor — Ireland male", "en-IE-ConnorNeural"),
-    ("Emily — Ireland female", "en-IE-EmilyNeural"),
-    ("Ryan — UK male", "en-GB-RyanNeural"),
-    ("Sonia — UK female", "en-GB-SoniaNeural"),
-    ("Jorge — Mexico male", "es-MX-JorgeNeural"),
-    ("Dalia — Mexico female", "es-MX-DaliaNeural"),
-    ("Henri — France male", "fr-FR-HenriNeural"),
-    ("Denise — France female", "fr-FR-DeniseNeural"),
-    ("Conrad — Germany male", "de-DE-ConradNeural"),
-    ("Katja — Germany female", "de-DE-KatjaNeural"),
-    ("Keita — Japan male", "ja-JP-KeitaNeural"),
-    ("Nanami — Japan female", "ja-JP-NanamiNeural"),
-    ("Christopher — US male", "en-US-ChristopherNeural"),
-    ("Neerja — India female", "en-IN-NeerjaNeural"),
-    ("Prabhat — India male", "en-IN-PrabhatNeural"),
-    ("Ezinne — Nigeria female", "en-NG-EzinneNeural"),
-    ("Abeo — Nigeria male", "en-NG-AbeoNeural"),
-    ("Zariyah — Saudi Arabia female", "ar-SA-ZariyahNeural"),
-    ("Hamed — Saudi Arabia male", "ar-SA-HamedNeural"),
 ]
 
 # crhy/voxa#137 (tasks vx01 and vc137): the big brains a user can pick, in the order

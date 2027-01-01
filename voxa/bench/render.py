@@ -9,11 +9,11 @@ Everything is offline: no microphone, no speakers, no audio device is touched. S
 into ``/home/rhy/voxa-bench-data/sources`` (override with ``VOXA_BENCH_DATA`` or ``--data-root``):
 
 * Voxa's replies go through Voxa's own TTS path, :meth:`voxa.speech.SpeechService._fetch_to_file`
-  (Edge TTS with ``WordBoundary`` timings; eSpeak NG when the network is unavailable), in Voxa's
-  default voice ``en-US-AriaNeural`` at ``DEFAULT_TTS_RATE`` (``voxa/config.py``).
+  (Kokoro with its own word timings; eSpeak NG where the Kokoro weights are not installed), in Voxa's
+  default voice ``local:grace`` at ``DEFAULT_TTS_RATE`` (``voxa/config.py``).
 * The user's long requests come from LibriSpeech ``test-clean`` (openslr.org/12), word-labelled once
   with the already installed faster-whisper ``base`` model and cached.
-* The user's short answers and matched-pair phrases are rendered with ``en-US-GuyNeural``, the voice
+* The user's short answers and matched-pair phrases are rendered with ``local:jack``, the voice
   voxatest already uses for the test "user" (``voxatest/config.py``) - deliberately NOT Voxa's voice.
 
 Determinism: one ``numpy`` ``default_rng`` per plan and per clip, cached sources, and no wall-clock
@@ -24,12 +24,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,17 +37,17 @@ from pathlib import Path
 import numpy as np
 
 from ..config import DEFAULT_TTS_RATE
-from ..speech import SpeechService, _run_quietly, espeak_voice
+from ..speech import espeak_voice, in_process_kokoro_chunks
 
 SR = 16000  # voxa/audio.py REFERENCE_RATE
 DEFAULT_DATA_ROOT = Path("/home/rhy/voxa-bench-data")
 
 # Voxa's own voice and pace (voxa/config.py Settings.tts_voice / DEFAULT_TTS_RATE).
-VOXA_TTS_VOICE = "en-US-AriaNeural"
+VOXA_TTS_VOICE = "local:grace"
 VOXA_TTS_RATE = DEFAULT_TTS_RATE
 # The bench "user" voice: voxatest/config.py DEFAULT_TTS_VOICE. A different voice from Voxa's, so a
 # matched pair really is the same WORDS from two different speakers.
-USER_TTS_VOICE = "en-US-GuyNeural"
+USER_TTS_VOICE = "local:jack"
 
 # Levels are ratios at the microphone, as the handoff test matrix asks, not volume sliders.
 SER_LEVELS = (-10.0, -5.0, 0.0, 5.0, 10.0)  # user relative to Voxa's echo
@@ -226,27 +226,25 @@ def decode_audio(raw: bytes, container: str, rate: int = SR) -> np.ndarray:
     return np.frombuffer(proc.stdout, dtype="<f4").astype(np.float32)
 
 
-def edge_voice(text: str, voice: str, rate: int, tmp_dir: Path) -> tuple[np.ndarray, list[dict]]:
-    """Voxa's own natural TTS path: Edge TTS with word boundaries, through voxa.speech."""
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    service = SpeechService(allow_online_fallback=False, allow_offline_fallback=False)
-    previous = tempfile.tempdir
-    tempfile.tempdir = str(tmp_dir)  # speech.py writes its MP3 through tempfile; keep it off /tmp
-    try:
-        path, ticks = _run_quietly(service._fetch_to_file(text, rate, voice, lambda: False))
-        try:
-            raw = Path(path).read_bytes()
-        finally:
-            Path(path).unlink(missing_ok=True)
-    finally:
-        tempfile.tempdir = previous
-    samples = decode_audio(raw, "mp3")
+def kokoro_voice(text: str, voice: str, rate: int) -> tuple[np.ndarray, list[dict]]:
+    """Voxa's own natural voice: the bundled Kokoro with its word timings, through voxa.speech."""
+    chunks: list[dict] = []
+    ticks: list[tuple[str, float, float]] = []
+    if not in_process_kokoro_chunks(text, voice, chunks.append, rate, ticks.extend) or not chunks:
+        raise RuntimeError("the Kokoro weights are not installed here")
+    pcm = np.frombuffer(b"".join(chunk["data"] for chunk in chunks), dtype="<i2")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(int(chunks[0]["rate"]))
+        handle.writeframes(pcm.tobytes())
     words = [
         {"word": str(word).strip(), "onset_s": float(start), "offset_s": float(start + duration)}
         for word, start, duration in ticks
         if str(word).strip() and duration > 0.0
     ]
-    return samples, words
+    return decode_audio(buffer.getvalue(), "wav"), words
 
 
 def espeak_words(text: str, voice: str, rate: int) -> tuple[np.ndarray, list[dict]]:
@@ -278,9 +276,9 @@ def voice_source(text: str, voice: str, rate: int, data_root: Path, kind: str) -
         return Source(key=key, text=payload["text"], voice=payload["voice"], engine=payload["engine"],
                       samples=read_wav(wav), words=tuple(payload["words"]))
     cache.mkdir(parents=True, exist_ok=True)
-    engine = "edge_tts"
+    engine = "kokoro"
     try:
-        samples, words = edge_voice(text, voice, rate, cache / "_tmp")
+        samples, words = kokoro_voice(text, voice, rate)
     except Exception as exc:  # noqa: BLE001 - offline or service failure falls back to eSpeak NG
         print(f"natural voice unavailable ({str(exc)[:120]}); using eSpeak NG for {text!r}", file=sys.stderr)
         samples, words = espeak_words(text, voice, rate)

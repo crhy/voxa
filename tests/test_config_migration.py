@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from voxa.config import UNTOUCHED_EDGE_TTS_VOICES, ConfigStore, designed_local_voice
+from voxa.config import EDGE_VOICE_CHARACTERS, ConfigStore, designed_local_voice
 
 # What each released version actually wrote (fields as of that release).
 RELEASED_SCHEMAS: dict[str, dict] = {
@@ -69,7 +69,7 @@ def test_released_configs_keep_every_saved_value(tmp_path: Path, name: str) -> N
     expected = dict(payload)
     if "selected_model" in expected:  # renamed in 0.4
         expected["ollama_model"] = expected.pop("selected_model")
-    if expected.get("tts_voice") in UNTOUCHED_EDGE_TTS_VOICES and "tts_voice_user_picked" not in payload:
+    if str(expected.get("tts_voice")).endswith("Neural") and "tts_voice_user_picked" not in payload:
         # vdict9 (#188): an untouched shipped Edge default migrates to the character's
         # designed local voice; every other saved value is kept as it was.
         expected["tts_voice"] = designed_local_voice(expected.get("character_id"))
@@ -101,24 +101,18 @@ def test_missing_fields_fall_back_to_defaults_not_to_a_reset(tmp_path: Path) -> 
     assert loaded.whisper_model == "base" and loaded.tts_voice == "local:maggie"
 
 
-def test_an_explicit_edge_choice_is_never_migrated(tmp_path: Path) -> None:
-    """vdict9 (#188): a user who deliberately picked a Microsoft voice carries the marker and
-    keeps it across the upgrade - the local-voice migration only ever moves an untouched default."""
-    payload = {"tts_voice": "en-US-AriaNeural", "tts_voice_user_picked": True}
-    loaded = _store(tmp_path, payload).load()
-    assert loaded.tts_voice == "en-US-AriaNeural"
-    assert loaded.tts_voice_user_picked is True
-
-
-def test_a_profile_that_picked_charlotte_moves_to_the_default_voice(tmp_path: Path) -> None:
-    """vc188 (#188): "local:charlotte" shipped with an empty Kokoro blend and left the roster;
-    a profile that picked her - marker set or not - moves to the default local voice."""
-    loaded = _store(tmp_path / "picked",
-                    {"tts_voice": "local:charlotte", "tts_voice_user_picked": True}).load()
+def test_a_picked_online_voice_moves_to_the_character_that_had_it(tmp_path: Path) -> None:
+    """0.1.15 has no online voices. Somebody who picked one keeps the character they heard."""
+    for number, (online, local) in enumerate(EDGE_VOICE_CHARACTERS.items()):
+        loaded = _store(tmp_path / str(number), {"tts_voice": online, "tts_voice_user_picked": True}).load()
+        assert loaded.tts_voice == f"local:{local}" and loaded.tts_voice_user_picked is True
+    loaded = _store(tmp_path / "other", {"tts_voice": "sv-SE-SofieNeural", "tts_voice_user_picked": True}).load()
     assert loaded.tts_voice == "local:maggie"
 
-    loaded = _store(tmp_path / "untouched", {"tts_voice": "local:charlotte"}).load()
-    assert loaded.tts_voice == "local:maggie"
+
+def test_a_picked_charlotte_stays_charlotte(tmp_path: Path) -> None:
+    loaded = _store(tmp_path, {"tts_voice": "local:charlotte", "tts_voice_user_picked": True}).load()
+    assert loaded.tts_voice == "local:charlotte"
 
 
 def test_an_untouched_edge_default_migrates_to_the_characters_local_voice(tmp_path: Path) -> None:

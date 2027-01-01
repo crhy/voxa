@@ -316,7 +316,7 @@ class AssistantShell(Gtk.Overlay):
             self.focus_window.set_audio_level(level)
 
     def set_word_timeline(self, words: list[tuple[str, float, float]]) -> None:
-        """Forward Edge TTS word boundaries to the assistant view."""
+        """Forward word boundaries to the assistant view."""
         self.assistant_view.set_word_timeline(words)
         if self.focus_window is not None:
             self.focus_window.set_word_timeline(words)

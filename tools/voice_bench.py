@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""vx15: measure local voices (Kokoro, Piper) against edge-tts for Voxa, on this CPU.
+"""vx15: measure local voices (Kokoro, Piper) for Voxa, on this CPU.
 
 For the 12 reply sentences in tests/data/vx15_sentences.txt this measures
-edge-tts (what Voxa speaks today, en-IE-EmilyNeural at the Aoife rate 230),
 Kokoro-82M through kokoro-onnx and Piper through piper-tts, all on CPU (no GPU):
 time to first audio, total synthesis time, real-time factor and peak RSS, once
 idle (the typical user: one GPU free for Whisper and the small brain) and,
@@ -14,7 +13,7 @@ own resource.getrusage (interpreter, model and caches included) and a crash in
 one engine cannot poison the others. Sentence load and model load are reported
 separately; per-sentence timings never include model load.
 
-Run with the eval venv (it carries edge-tts, kokoro-onnx and piper-tts):
+Run with the eval venv (it carries kokoro-onnx and piper-tts):
 
     /media/rhy/data/voxa-tts-eval/venv/bin/python tools/voice_bench.py \
         --out /media/rhy/data/voxa-tts-eval/bench-results.tsv \
@@ -42,11 +41,6 @@ DEFAULT_SENTENCES = REPO / "tests" / "data" / "vx15_sentences.txt"
 DEFAULT_OUT = Path("/media/rhy/data/voxa-tts-eval/bench-results.tsv")
 DEFAULT_SAMPLES = Path("/media/rhy/data/voxa-tts-eval/samples")
 
-# Emily at Voxa rate 230: voxa/speech.py maps rate -> percent with
-# round(((rate - 180) / 120) * 50), so rate 230 is "+21%".
-EMILY = "en-IE-EmilyNeural"
-EMILY_RATE = "+21%"
-
 # The fp32 Kokoro ONNX export vx16b already cached (~311 MB, Apache-2.0);
 # voices_merged.npz carries the named style embeddings.
 HF_KOKORO = Path(
@@ -55,7 +49,7 @@ HF_KOKORO = Path(
 )
 KOKORO_MODEL = HF_KOKORO / "onnx" / "model.onnx"
 KOKORO_VOICES = HF_KOKORO / "voices" / "voices_merged.npz"
-KOKORO_SPEED = 1.2  # ~ +20%, matching Emily at rate 230
+KOKORO_SPEED = 1.2  # Maggie's pace at Voxa rate 230
 KOKORO_LANG = {
     "bf_emma": "en-gb",
     "bf_isabella": "en-gb",
@@ -69,15 +63,14 @@ KOKORO_LANG = {
 PIPER_MODEL = Path("/media/rhy/data/voxa-tts-eval/piper-voices/en_GB-cori-high.onnx")
 PIPER_LENGTH_SCALE = 1.0 / KOKORO_SPEED
 
-# (engine, voice label, kokoro style or piper model, edge voice or None)
+# (engine, voice label, kokoro style or piper model)
 ENGINES = (
-    ("edge", "emily", None, EMILY),
-    ("kokoro", "bf_emma", "bf_emma", None),
-    ("kokoro", "bf_isabella", "bf_isabella", None),
-    ("kokoro", "bf_alice", "bf_alice", None),
-    ("kokoro", "bf_lily", "bf_lily", None),
-    ("kokoro", "af_heart", "af_heart", None),
-    ("piper", "en_GB-cori-high", str(PIPER_MODEL), None),
+    ("kokoro", "bf_emma", "bf_emma"),
+    ("kokoro", "bf_isabella", "bf_isabella"),
+    ("kokoro", "bf_alice", "bf_alice"),
+    ("kokoro", "bf_lily", "bf_lily"),
+    ("kokoro", "af_heart", "af_heart"),
+    ("piper", "en_GB-cori-high", str(PIPER_MODEL)),
 )
 
 
@@ -93,90 +86,6 @@ def float_to_wav_bytes(chunks: list, sample_rate: int) -> bytes:
         handle.setframerate(sample_rate)
         handle.writeframes(pcm.tobytes())
     return out.getvalue()
-
-
-EDGE_RATE_HZ = 24000  # Edge TTS always delivers 24 kHz
-
-
-def decode_mp3(mp3: bytes) -> bytes:
-    """Decode Edge's MP3 stream to raw signed 16-bit PCM with ffmpeg.
-
-    Raw output because ffmpeg cannot patch a WAV header on a pipe: its streamed
-    WAV header claims a bogus length (vx15: 89478 s for one sentence)."""
-    proc = subprocess.run(
-        [
-            "ffmpeg",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-            "pipe:0",
-            "-f",
-            "s16le",
-            "-ar",
-            str(EDGE_RATE_HZ),
-            "-ac",
-            "1",
-            "pipe:1",
-        ],
-        input=bytes(mp3),
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {proc.stderr.decode(errors='replace')[:200]}")
-    return proc.stdout
-
-
-def pcm_duration(pcm: bytes) -> float:
-    return len(pcm) / 2 / EDGE_RATE_HZ
-
-
-def pcm_to_wav_bytes(pcm: bytes) -> bytes:
-    out = io.BytesIO()
-    with wave.open(out, "wb") as handle:
-        handle.setnchannels(1)
-        handle.setsampwidth(2)
-        handle.setframerate(EDGE_RATE_HZ)
-        handle.writeframes(pcm)
-    return out.getvalue()
-
-
-def _word_timing() -> dict:
-    """Same boundary probe as voxa/speech.py, so the bench speaks Emily as Voxa does."""
-    import edge_tts
-
-    try:
-        import inspect
-
-        if "boundary" in inspect.signature(edge_tts.Communicate.__init__).parameters:
-            return {"boundary": "WordBoundary"}
-    except (TypeError, ValueError):
-        pass
-    return {}
-
-
-async def worker_edge(sentences: list, voice: str, sample_dir: Path | None, sample_count: int) -> list:
-    import edge_tts
-
-    results = []
-    for index, text in enumerate(sentences, 1):
-        communicate = edge_tts.Communicate(text, voice, rate=EMILY_RATE, **_word_timing())
-        started = time.perf_counter()
-        first = None
-        mp3 = bytearray()
-        async for chunk in communicate.stream():
-            if chunk.get("type") == "audio":
-                if first is None:
-                    first = time.perf_counter() - started
-                mp3.extend(chunk["data"])
-        total = time.perf_counter() - started
-        pcm = decode_mp3(mp3)
-        if sample_dir and index <= sample_count:
-            wav = pcm_to_wav_bytes(pcm)
-            (sample_dir / f"edge-{EMILY}-s{index}.wav").write_bytes(wav)
-        results.append({"i": index, "ttfa": first or total, "total": total, "audio": pcm_duration(pcm)})
-    return results
 
 
 async def worker_kokoro(sentences: list, style: str, sample_dir: Path | None, sample_count: int) -> tuple:
@@ -242,9 +151,7 @@ def run_worker(args: argparse.Namespace) -> int:
         sample_dir.mkdir(parents=True, exist_ok=True)
     load_s = 0.0
     try:
-        if args.engine == "edge":
-            results = asyncio.run(worker_edge(sentences, args.edge_voice, sample_dir, args.sample_count))
-        elif args.engine == "kokoro":
+        if args.engine == "kokoro":
             results, load_s = asyncio.run(worker_kokoro(sentences, args.style, sample_dir, args.sample_count))
         else:
             results, load_s = worker_piper(sentences, args.style, sample_dir, args.sample_count)
@@ -280,7 +187,7 @@ def run_parent(args: argparse.Namespace) -> int:
             ]
             time.sleep(1.0)
         load_avg = os_loadavg()
-        for engine, label, style, edge_voice in engines:
+        for engine, label, style in engines:
             command = [
                 sys.executable,
                 str(Path(__file__).resolve()),
@@ -294,14 +201,10 @@ def run_parent(args: argparse.Namespace) -> int:
             ]
             if style is not None:
                 command += ["--style", style]
-            if edge_voice is not None:
-                command += ["--edge-voice", edge_voice]
             if args.samples:
                 command += ["--sample-dir", str(Path(args.samples))]
             proc = subprocess.run(command, capture_output=True, text=True, check=False)
             note = f"loadavg {load_avg:.1f}"
-            if engine == "edge":
-                note += f" sent {EMILY_RATE} boundary"
             if proc.returncode != 0:
                 tail = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else proc.stdout.strip()[-120:]
                 rows.append([mode, engine, label, "-", "-", "-", "-", "-", f"FAILED rc={proc.returncode}: {tail}"])
@@ -361,9 +264,8 @@ def main() -> int:
     parser.add_argument("--load-cores", type=int, default=4)
     parser.add_argument("--only", default=None, help="comma list of engine:voice to narrow the run")
     parser.add_argument("--worker", action="store_true")
-    parser.add_argument("--engine", default="edge", choices=["edge", "kokoro", "piper"])
+    parser.add_argument("--engine", default="kokoro", choices=["kokoro", "piper"])
     parser.add_argument("--style", default=None)
-    parser.add_argument("--edge-voice", default=EMILY)
     parser.add_argument("--sample-dir", default=None)
     parser.add_argument("--sample-count", type=int, default=0)
     args = parser.parse_args()

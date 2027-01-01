@@ -94,7 +94,7 @@ def test_pieces_of_one_reply_keep_the_voice_and_rate_of_its_start(window, monkey
     when the next piece is fetched."""
     window.conversation_active = True
     window._early = None
-    window.settings.tts_voice = "en-US-AriaNeural"
+    window.settings.tts_voice = "local:grace"
     window.settings.tts_rate = 180
     window._reply_language = None
     spoken: list[tuple[str, str]] = []
@@ -115,7 +115,7 @@ def test_pieces_of_one_reply_keep_the_voice_and_rate_of_its_start(window, monkey
 
     window._early_speech_feed("The first complete sentence. ", 42)
     # the user moves in Preferences WHILE the answer streams: her voice must not follow
-    window.settings.tts_voice = "en-GB-SoniaNeural"
+    window.settings.tts_voice = "local:charlotte"
     window.settings.tts_rate = 300
     # (later pieces only release once a 60-char chunk has ended - speakstream's own rule)
     window._early_speech_feed("And the second complete sentence. And a third piece that keeps on talking. ", 42)
@@ -126,7 +126,7 @@ def test_pieces_of_one_reply_keep_the_voice_and_rate_of_its_start(window, monkey
     assert handed, "the prepared piece must be played"
     voices = {voice for _, voice in spoken + prepared}
     rates = {rate for rate, _ in spoken + prepared}
-    assert voices == {"en-US-AriaNeural"}, f"pieces switched voice mid-reply: {voices}"
+    assert voices == {"local:grace"}, f"pieces switched voice mid-reply: {voices}"
     assert rates == {"180"}, f"pieces switched rate mid-reply: {rates}"
     window._early = None
 
@@ -141,7 +141,7 @@ def test_a_requested_language_lives_for_the_prompt_that_asked_it(window, monkeyp
     """vx12: "answer in French" switches for that answer; the NEXT answer is back in the
     user's voice - the leak that spoke the whole conversation in French is gone."""
     window.conversation_active = True
-    window.settings.tts_voice = "en-US-AriaNeural"
+    window.settings.tts_voice = "local:grace"
     window._reply_language = None
     asked: list[dict] = []
     monkeypatch.setattr(window._query, "ask", lambda **kwargs: asked.append(kwargs))
@@ -151,16 +151,16 @@ def test_a_requested_language_lives_for_the_prompt_that_asked_it(window, monkeyp
     assert window._reply_language == "French", "the asked language still speaks"
     log = (tmp_path / "barge.log").read_text()
     assert "voice-switch" in log and "reply language requested" in log
-    assert "from='en-US-AriaNeural'" in log and _language_voice("French") in log
+    assert "from='local:grace'" in log and _language_voice("French") in log
 
     window.ask_ai("hello there")
     assert window._reply_language is None, "the next answer is back in the user's own voice"
 
 
 def test_the_reply_voice_tracks_the_character_until_a_language_is_asked(window) -> None:
-    window.settings.tts_voice = "en-US-AriaNeural"
+    window.settings.tts_voice = "local:grace"
     window._reply_language = None
-    assert window._reply_voice() == "en-US-AriaNeural"
+    assert window._reply_voice() == "local:grace"
     window._reply_language = "German"
     assert window._reply_voice() == _language_voice("German")
     window._reply_language = None
@@ -169,7 +169,7 @@ def test_the_reply_voice_tracks_the_character_until_a_language_is_asked(window) 
 def test_a_one_shot_language_switch_is_logged_and_expires(window, tmp_path) -> None:
     """say_in_language / the interpreter set ONE reply language; it is logged and the
     next ask_ai restores it - never a permanent switch."""
-    window.settings.tts_voice = "en-US-AriaNeural"
+    window.settings.tts_voice = "local:grace"
     window._reply_language = None
     window._speak_next_reply_in("German")
     assert window._reply_voice() == _language_voice("German")
@@ -177,13 +177,13 @@ def test_a_one_shot_language_switch_is_logged_and_expires(window, tmp_path) -> N
     assert "voice-switch" in log and "reply language requested" in log
     assert f"to='{_language_voice('German')}'" in log
     window._restore_reply_language()
-    assert window._reply_voice() == "en-US-AriaNeural"
+    assert window._reply_voice() == "local:grace"
 
 
 def test_speak_the_response_uses_the_same_voice_choice(window, monkeypatch) -> None:
     """The legacy speak-response button must not read settings.tts_voice raw: for the
     local voice (Maggie) that silently loses the server and falls back to Emily."""
-    window.settings.tts_voice = "en-US-AriaNeural"
+    window.settings.tts_voice = "local:grace"
     window._reply_language = "German"
     window._set_text(window.response_view, "hello")
     spoke: list[str] = []

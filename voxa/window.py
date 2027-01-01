@@ -174,7 +174,6 @@ from .query_controller import (  # noqa: E402
 )
 from .refhealth import ReferenceHealth  # noqa: E402
 from .replylang import (  # noqa: E402
-    LANGUAGES,
     is_only_a_language_request,
     language_voice,
     note_reply_language,
@@ -186,8 +185,6 @@ from .speakstream import looks_like_reasoning  # noqa: E402
 from .speech import (  # noqa: E402
     SpeechService,
     ensure_local_voice_server,
-    local_voice_installed,
-    log_voice_switch,
     play_wav,
     pop_next_speakable,
     set_gpu_env_provider,
@@ -431,7 +428,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._restore_leftover_duck()  # #72: a crash while other apps were turned down left them down
         # vdict9 (#171): a streaming voice that stalls mid-piece hands the rest of the
         # reply to the local voice; the handler below reads the reply's live state.
-        self.speech.on_stream_stall = self._on_stream_stall
         self.speech.attach_render_timeline(self.render_timeline)
         attach_media_render_timeline(self.render_timeline)
         ensure_local_voice_server(self.settings.tts_voice)  # vx19: Maggie is supervised from startup
@@ -493,7 +489,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         # echo candidate (ownspeech.WORD_WINDOW_MS; swept 200/400/600 on the bench).
         self._word_window_ms = 400.0
         # The wall-clock moment the current reply began reaching the speakers: the anchor the
-        # edge-tts word offsets (which begin at 0 with the reply) are filed against.
+        # word offsets (which begin at 0 with the reply) are filed against.
         self._reply_audible_anchor: float | None = None
         # The conversation turn whose user message was just pushed, so a stale
         # finish/error callback can't untangle history built by a newer turn.
@@ -1205,10 +1201,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.settings.character_id = character_id
         avatar = get_avatar(character_id)
         if avatar is not None:
-            # vdict9 (#188): picking a character is picking its DESIGNED local voice;
-            # the character's Edge voice is only the fallback for a voice the roster
-            # has no designed local voice for. The pick is explicit, so the voice
-            # migration never touches this profile again.
+            # vdict9 (#188): picking a character is picking its DESIGNED local voice. The pick
+            # is explicit, so the voice migration never touches this profile again.
             self.settings.tts_voice = designed_local_voice(character_id)
             self.settings.tts_voice_user_picked = True
         self._reply_language = None
@@ -3032,34 +3026,13 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.shell.exchange_panel.clear()
 
     def _own_language(self) -> str:
-        """The language the current character speaks by default."""
-        avatar = get_avatar(self.settings.character_id)
-        locale = avatar.locale if avatar is not None else "en-US"
-        for name, (tag, _, _) in LANGUAGES.items():
-            if tag == locale:
-                return name
+        """The language she speaks by default: every character's own voice speaks English."""
         return "English"
 
     def _reply_voice(self) -> str:
         """The voice to speak with: the reply language's, matching the
         character's gender, while a foreign reply language is active."""
         return language_voice(self._reply_language, self._own_language(), self.settings.character_id) or ensure_local_voice_server(self.settings.tts_voice)
-
-    def _on_stream_stall(self) -> None:
-        """vdict9 (#171): the streaming voice went quiet mid-piece. The piece being
-        played finishes what arrived; every LATER piece of this reply is fetched and
-        played with the local voice, which never stalls on a network socket."""
-        state = getattr(self, "_early", None)
-        if state is None or state.get("finished"):
-            return
-        current = state.get("voice") or ""
-        if current.startswith("local:") or not local_voice_installed():
-            return
-        local = designed_local_voice(self.settings.character_id)
-        if local == current:
-            return
-        state["voice"] = local
-        log_voice_switch("stream stall mid-piece", current, local)
 
     def read_text_file_aloud(self, path: str) -> None:
         """Speak a text file through the normal reply path, so the face moves with the words."""
@@ -3128,7 +3101,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             # lets the neural server receive this utterance before playback as well.
             speech_callbacks["before_play"] = self._live_before_play
         # Roadmap task 7 (f175): anchor the word-timed playback timeline when the reply starts
-        # (the same anchor the shell's lip-sync clock gets); the edge-tts word offsets below are
+        # (the same anchor the shell's lip-sync clock gets); the word offsets below are
         # reply-relative. The ± window absorbs the synthesis lead-in and the sink latency that
         # the render timeline measures for the canceller - the evidence is a capped weight, not
         # a decision, and a mis-anchored word simply never time-matches.
@@ -3136,7 +3109,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.speech.speak(text, self.settings.tts_rate, self._reply_voice(), **speech_callbacks)
 
     def _on_reply_words(self, words, generation: str) -> None:
-        """Edge-tts word boundaries of a reply: lip-sync AND the word-timed playback timeline.
+        """Word boundaries of a reply: lip-sync AND the word-timed playback timeline.
 
         Roadmap task 7 (f175): the SAME word Voxa's speakers were audible reading at the moment
         a transcript word lands is echo EVIDENCE (voxa/ownspeech.py); the same word elsewhere
@@ -4594,7 +4567,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             typing.LAST_REPLY = " ".join([*state["said"], piece])  # "say that again" means this answer (#246)
             self.own_speech.started(piece)
             self._speaking = SpokenPiece(piece)
-            # Roadmap task 7 (f175): each prepared piece is its own edge-tts word-boundary
+            # Roadmap task 7 (f175): each prepared piece is its own word-boundary
             # origin (offsets restart at 0), so the word-timed timeline is anchored per piece.
             self._reply_audible_anchor = time.monotonic()
         else:

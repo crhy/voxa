@@ -176,7 +176,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     soak.add_argument("--hours", type=float, default=1.0, help="how long to run (default 1 hour)")
     soak.add_argument("--seed", type=int, default=0, help="the plan seed: the same seed replays the same replies")
     soak.add_argument("--gap", type=float, default=2.5, help="seconds of silence between replies")
-    soak.add_argument("--voices", default="en-US-GuyNeural,en-US-JennyNeural",
+    soak.add_argument("--voices", default="local:jack,local:aiyana",
                       help="comma separated TTS voices to rotate through")
     soak.add_argument("--action-log", help="Voxa's action log to count from (default: the one Voxa writes)")
     soak.add_argument("--json-report")
@@ -449,7 +449,6 @@ def _run(
         # A substituted provider can silently change both voice and rate, which
         # invalidates an acoustic comparison. Fail the case instead.
         speech = SpeechService(
-            allow_online_fallback=False,
             allow_offline_fallback=False,
             stream_tag=isolation.APPLICATION_NAME,
         )
@@ -629,7 +628,7 @@ def _run_soak(settings, args: argparse.Namespace) -> int:
         return 1
 
     main_loop, main_loop_thread = _start_glib_main_loop()
-    speech = SpeechService(allow_online_fallback=False, allow_offline_fallback=False,
+    speech = SpeechService(allow_offline_fallback=False,
                            stream_tag=isolation.APPLICATION_NAME)
     errors: list[str] = []
     previous_sigterm = signal.getsignal(signal.SIGTERM)

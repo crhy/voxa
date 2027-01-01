@@ -125,7 +125,7 @@ def test_default_voice_is_the_local_voice_from_vdict9() -> None:
 
 
 def test_voice_id_helpers() -> None:
-    assert is_local_voice("local:maggie") and not is_local_voice("en-IE-EmilyNeural")
+    assert is_local_voice("local:maggie") and not is_local_voice("espeak:ja")
     assert local_voice_name("local:maggie") == "maggie"
     assert local_voice_name("local:") == "maggie"
     assert espeak_voice("local:maggie") == "en-gb+f3"
@@ -148,23 +148,13 @@ def test_prepare_fetches_the_local_voice_from_the_server(monkeypatch, tmp_path) 
         assert on_ready_seen and on_ready_seen[0] is item2
 
 
-def test_prepare_falls_back_to_edge_tts_when_the_server_is_down(monkeypatch, tmp_path) -> None:
+def test_prepare_reports_a_voice_that_cannot_speak(monkeypatch) -> None:
+    """speak_prepared turns the error into the announced eSpeak NG fallback."""
     monkeypatch.setenv("VOXA_VOICE_SERVER", f"http://127.0.0.1:{_closed_port()}")
-    voices_used: list[str] = []
-
-    async def fake_fetch(self, text, rate, voice, should_stop):
-        voices_used.append(voice)
-        path = tmp_path / "edge.mp3"
-        path.write_bytes(b"mp3-ish")
-        return str(path), []
-
-    monkeypatch.setattr(SpeechService, "_fetch_to_file", fake_fetch)
-    service = SpeechService()
-    item = service.prepare("hello", 180, "local:maggie")
+    item = SpeechService().prepare("hello", 180, "local:maggie")
     assert item.ready.wait(10)
-    assert item.error == ""
-    assert voices_used == [speech_mod.LOCAL_VOICE_EDGE_FALLBACK]
-    assert item.voice == speech_mod.LOCAL_VOICE_EDGE_FALLBACK
+    assert item.path == "" and "unavailable" in item.error
+    assert item.voice == "local:maggie"
 
 
 def test_speak_uses_the_server_then_falls_back_when_it_is_down(monkeypatch) -> None:
@@ -180,29 +170,12 @@ def test_speak_uses_the_server_then_falls_back_when_it_is_down(monkeypatch) -> N
         assert Path(play_args[0]).read_bytes()[:4] == b"RIFF"
         assert fake.requests[-1] == {"text": "hi", "voice": "maggie"}
 
-    # Server down: the Edge TTS chain takes over with the fallback voice (then eSpeak NG inside it).
+    # Server down and no weights here: eSpeak NG is entered.
     monkeypatch.setenv("VOXA_VOICE_SERVER", f"http://127.0.0.1:{_closed_port()}")
-    streamed: list[tuple[str, str]] = []
-    service2 = SpeechService()
-    monkeypatch.setattr(
-        service2,
-        "_start_natural_stream",
-        lambda text, rate, voice, cancel_event: streamed.append((text, voice)),
-    )
-    service2.speak("hi", 180, "local:maggie", on_started=lambda: None, on_done=lambda: None, on_error=lambda e: None)
-    assert _wait_until(lambda: bool(streamed))
-    assert streamed == [("hi", speech_mod.LOCAL_VOICE_EDGE_FALLBACK)]
-
-    # Edge TTS unavailable too: the offline ladder (eSpeak NG) is entered.
     fallbacks: list[str] = []
-    service3 = SpeechService()
-    monkeypatch.setattr(
-        service3,
-        "_start_fallback_worker",
-        lambda text, rate, cancel_event, natural_error: fallbacks.append(natural_error),
-    )
-    monkeypatch.setattr(speech_mod, "edge_tts", None)
-    service3.speak("hi", 180, "local:maggie", on_started=lambda: None, on_done=lambda: None, on_error=lambda e: None)
+    service2 = SpeechService()
+    monkeypatch.setattr(service2, "_start_offline_worker", lambda text, rate, cancel, error: fallbacks.append(error))
+    service2.speak("hi", 180, "local:maggie", on_started=lambda: None, on_done=lambda: None, on_error=lambda e: None)
     assert _wait_until(lambda: bool(fallbacks))
     assert fallbacks == ["the local voice server is down"]
 

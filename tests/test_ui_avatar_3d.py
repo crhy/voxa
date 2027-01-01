@@ -172,7 +172,7 @@ def test_mesh_uses_character_cosmetic_colors() -> None:
         display_name="Custom",
         model_path="custom.glb",
         thumbnail_path="custom.png",
-        voice="en-US-AriaNeural",
+        voice="local:grace",
         renderer=RENDERER_GL3D,
         skin_tone=(1.0, 0.0, 0.0),
         hair_color=(0.0, 1.0, 0.0),
@@ -195,7 +195,7 @@ def test_mesh_omits_hair_when_character_has_no_hair_color() -> None:
         display_name="No Hair",
         model_path="no-hair.glb",
         thumbnail_path="no-hair.png",
-        voice="en-US-AriaNeural",
+        voice="local:grace",
         renderer=RENDERER_GL3D,
         skin_tone=(0.2, 0.4, 0.6),
         hair_color=None,
@@ -217,7 +217,7 @@ def test_3d_renderer_set_character_uses_downloaded_model(monkeypatch, tmp_path) 
         display_name="Grace",
         model_path=str(model_path),
         thumbnail_path="grace.png",
-        voice="en-US-AriaNeural",
+        voice="local:grace",
         renderer=RENDERER_GL3D,
     )
 
@@ -242,7 +242,7 @@ def test_3d_renderer_explicit_model_overrides_character_model(monkeypatch, tmp_p
         display_name="Grace",
         model_path=str(tmp_path / "grace.glb"),
         thumbnail_path="grace.png",
-        voice="en-US-AriaNeural",
+        voice="local:grace",
         renderer=RENDERER_GL3D,
     )
 

@@ -46,7 +46,7 @@ class VoxaTestApplication(Adw.Application):
             license=LICENSE_SUMMARY,
             comments="End-to-end test harness for Voxa: speak prompts, capture replies, grade results.",
         )
-        about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Edge TTS", "eSpeak NG"])
+        about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Kokoro", "eSpeak NG"])
         about.present(self.window)
 
 

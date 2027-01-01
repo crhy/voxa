@@ -134,5 +134,5 @@ class VoxaApplication(Adw.Application):
             license=LICENSE_SUMMARY,
             comments="Your personal voice assistant: hands-free dictation, local AI answers, and natural speech.",
         )
-        about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Edge TTS", "eSpeak NG"])
+        about.add_credit_section("Built with", ["GTK 4", "libadwaita", "Faster Whisper", "GStreamer", "Ollama", "Kokoro", "eSpeak NG"])
         about.present(self.window)

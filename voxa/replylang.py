@@ -9,19 +9,21 @@ from __future__ import annotations
 
 import re
 
+# name -> (locale, female voice, male voice). Kokoro speaks the "local:" ones
+# (voxa/kokorovoice.py); eSpeak NG, a plainer voice, the four Kokoro cannot pronounce.
 LANGUAGES: dict[str, tuple[str, str, str]] = {
-    "English": ("en-US", "en-US-AriaNeural", "en-US-GuyNeural"),
-    "Spanish": ("es-MX", "es-MX-DaliaNeural", "es-MX-JorgeNeural"),
-    "French": ("fr-FR", "fr-FR-DeniseNeural", "fr-FR-HenriNeural"),
-    "German": ("de-DE", "de-DE-KatjaNeural", "de-DE-ConradNeural"),
-    "Italian": ("it-IT", "it-IT-ElsaNeural", "it-IT-DiegoNeural"),
-    "Portuguese": ("pt-BR", "pt-BR-FranciscaNeural", "pt-BR-AntonioNeural"),
-    "Japanese": ("ja-JP", "ja-JP-NanamiNeural", "ja-JP-KeitaNeural"),
-    "Korean": ("ko-KR", "ko-KR-SunHiNeural", "ko-KR-InJoonNeural"),
-    "Chinese": ("zh-CN", "zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural"),
-    "Arabic": ("ar-SA", "ar-SA-ZariyahNeural", "ar-SA-HamedNeural"),
-    "Hindi": ("hi-IN", "hi-IN-SwaraNeural", "hi-IN-MadhurNeural"),
-    "Russian": ("ru-RU", "ru-RU-SvetlanaNeural", "ru-RU-DmitryNeural"),
+    "English": ("en-US", "local:grace", "local:jack"),
+    "Spanish": ("es-MX", "local:spanish-female", "local:spanish-male"),
+    "French": ("fr-FR", "local:french-female", "local:french-male"),
+    "German": ("de-DE", "local:german-female", "local:german-male"),
+    "Italian": ("it-IT", "local:italian-female", "local:italian-male"),
+    "Portuguese": ("pt-BR", "local:portuguese-female", "local:portuguese-male"),
+    "Japanese": ("ja-JP", "espeak:ja+f3", "espeak:ja"),
+    "Korean": ("ko-KR", "espeak:ko+f3", "espeak:ko"),
+    "Chinese": ("zh-CN", "espeak:cmn+f3", "espeak:cmn"),
+    "Arabic": ("ar-SA", "espeak:ar+f3", "espeak:ar"),
+    "Hindi": ("hi-IN", "local:hindi-female", "local:hindi-male"),
+    "Russian": ("ru-RU", "local:russian-female", "local:russian-male"),
 }
 
 # Words a sentence may use to name the language, lowercase, accents included.

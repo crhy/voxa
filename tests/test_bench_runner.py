@@ -393,7 +393,7 @@ def test_the_voxa_mode_runs_the_shipping_lock_and_matches_the_locked_arm(tmp_pat
 
 
 def test_the_word_timed_timeline_is_fed_from_the_truth_once_per_clip(tmp_path: Path) -> None:
-    """f175: the clip's playback words (edge-tts boundaries) become the word-timed timeline,
+    """f175: the clip's playback words (from the voice) become the word-timed timeline,
     fed once per clip with the LOCKED delay shift; the joint gate's per-frame verdicts are kept
     so the drop rule can ask whether it was closed at a heard word's moment."""
     root, _clip, other = make_fixture(tmp_path)

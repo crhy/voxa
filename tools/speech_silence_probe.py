@@ -2,13 +2,12 @@
 """Measure the longest silence inside a piece of Voxa speech.
 
 Task vx10: rhY hears "REALLY long" pauses *inside* a spoken reply (~20 s) even though Voxa
-leaves no gap *between* pieces.  The pauses are inside a single edge-tts utterance: a piece can
+leaves no gap *between* pieces.  The pauses are inside a single utterance: a piece can
 run 9-18 s and carry markup such as a source tag "(SpacedFacts1226.md:15)", stray quote marks and
-blank lines between sentences.  edge-tts turns those into long low-level gaps.
+blank lines between sentences, which a voice turns into long low-level gaps.
 
-This tool synthesizes text through Voxa's own edge-tts path
-(:meth:`voxa.speech.SpeechService._fetch_to_file`), decodes the MP3 to PCM and reports the longest
-run whose RMS stays below ``SILENCE_DBFS`` for at least ``SILENCE_SECONDS``.  The detector is a
+This tool synthesizes text through Voxa's own Kokoro path
+(:func:`voxa.speech.in_process_kokoro_chunks`) and reports the longest run whose RMS stays below ``SILENCE_DBFS`` for at least ``SILENCE_SECONDS``.  The detector is a
 plain function so tests can run it over synthetic audio with no network and no TTS.
 """
 
@@ -76,25 +75,19 @@ def decode_to_pcm(audio_path: str, sample_rate: int = 24000) -> tuple[bytes, int
     return proc.stdout, sample_rate
 
 
-def synthesize(text: str, voice: str = "en-US-AriaNeural", rate: int = 180) -> str:
-    """Synthesize ``text`` through Voxa's real edge-tts path; return the MP3 path."""
-    from voxa.speech import SpeechService, _run_quietly  # local: needs the venv / edge_tts
+def synthesize(text: str, voice: str = "local:grace", rate: int = 180) -> tuple[bytes, int]:
+    """``text`` in Voxa's own Kokoro voice: 16-bit mono PCM and its sample rate."""
+    from voxa.speech import in_process_kokoro_chunks  # local: needs kokoro-onnx and the weights
 
-    service = SpeechService()
-    path, _words = _run_quietly(service._fetch_to_file(text, rate, voice, lambda: False))
-    if not path:
-        raise RuntimeError("edge-tts returned no audio")
-    return path
+    chunks: list[dict] = []
+    if not in_process_kokoro_chunks(text, voice, chunks.append, rate) or not chunks:
+        raise RuntimeError("the Kokoro weights are not installed here")
+    return b"".join(chunk["data"] for chunk in chunks), int(chunks[0]["rate"])
 
 
-def measure(text: str, voice: str = "en-US-AriaNeural", rate: int = 180,
-            sample_rate: int = 24000) -> dict:
-    """Full pipeline: synthesize, decode, and report the longest internal silence."""
-    mp3 = synthesize(text, voice, rate)
-    try:
-        pcm, rate_hz = decode_to_pcm(mp3, sample_rate)
-    finally:
-        Path(mp3).unlink(missing_ok=True)
+def measure(text: str, voice: str = "local:grace", rate: int = 180) -> dict:
+    """Full pipeline: synthesize and report the longest internal silence."""
+    pcm, rate_hz = synthesize(text, voice, rate)
     longest, _total = longest_silence(pcm, rate_hz)
     return {"longest_silence": longest, "audio_bytes": len(pcm), "sample_rate": rate_hz}
 
@@ -104,7 +97,7 @@ def main(argv=None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text", help="a single piece of text to synthesize")
     group.add_argument("--file", type=Path, help="a file whose text to synthesize")
-    parser.add_argument("--voice", default="en-US-AriaNeural")
+    parser.add_argument("--voice", default="local:grace")
     parser.add_argument("--rate", type=int, default=180)
     args = parser.parse_args(argv)
     text = args.text if args.text is not None else args.file.read_text()

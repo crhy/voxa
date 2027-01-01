@@ -50,7 +50,7 @@ REFERENCE_RATE = 16000
 TIMELINE_SECONDS = 3.0
 
 # Every output path the tap knows about (handoff 6.1: "cover all Voxa output paths").
-PATH_TTS_STREAM = "tts-stream"      # streamed Edge TTS, appsrc -> autoaudiosink
+PATH_TTS_STREAM = "tts-stream"      # streamed speech, appsrc -> autoaudiosink
 PATH_TTS_FILE = "tts-file"          # a reply fetched to a file, played with playbin
 PATH_TTS_PREPARED = "tts-prepared"  # prepared ahead of time (the face needs the whole sentence)
 PATH_TTS_OFFLINE = "tts-offline"    # the eSpeak NG offline fallback

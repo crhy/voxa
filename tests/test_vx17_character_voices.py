@@ -14,11 +14,6 @@ import numpy as np
 
 import tools.design_voices as dv
 import tools.voice_screen as vs
-from voxa.speech import (
-    LOCAL_VOICE_EDGE_FALLBACK,
-    espeak_voice,
-    local_voice_edge_fallback,
-)
 from voxa.ui.avatars import AVATARS
 from voxa.ui.preferences_constants import TTS_VOICES
 
@@ -59,10 +54,7 @@ def _female_metrics(**over) -> dict:
 def test_every_roster_character_has_a_designed_voice() -> None:
     roster = {avatar.id for avatar in AVATARS}
     # Aoife is not designed here: her voice is Maggie (vx16), already installed.
-    # Charlotte left the roster in vc188 (#188): her Qwen3-TTS design cannot be
-    # served by the voice server and her shipped Kokoro blend was empty, so she
-    # speaks as Maggie too (voxa.config.designed_local_voice).
-    assert set(dv.CHARACTERS) == roster - {"aoife", "charlotte"}
+    assert set(dv.CHARACTERS) == roster - {"aoife"}
     assert ("Maggie — Ireland female (local)", "local:maggie") in TTS_VOICES
 
 
@@ -83,7 +75,8 @@ def test_blends_are_weighted_mixes_of_named_embeddings() -> None:
             if cand.engine == "kokoro":
                 assert cand.blend, ch.id
                 assert abs(sum(cand.blend.values()) - 1.0) < 1e-6, (ch.id, cand.tag)
-                assert all(v > 0 for v in cand.blend.values())
+                # A negative weight pushes a voice away from a neighbour; more than this breaks it.
+                assert all(-0.5 <= v <= 1.5 for v in cand.blend.values())
             else:
                 assert cand.instruct, ch.id
             assert cand.seed not in seen_seeds, cand.seed
@@ -150,17 +143,6 @@ def test_screen_is_gender_aware_without_moving_the_female_default() -> None:
     female_default = vs.apply_checks(_female_metrics())
     assert female_default["pass"] is True and female_default["fails"] == vs.apply_checks(
         _female_metrics(), gender="female")["fails"]
-
-
-def test_local_voices_fall_back_to_their_characters_edge_voice() -> None:
-    assert espeak_voice("local:maggie") == "en-gb+f3"  # vx16 unchanged
-    assert local_voice_edge_fallback("local:maggie") == LOCAL_VOICE_EDGE_FALLBACK
-    assert local_voice_edge_fallback("local:aoife") == LOCAL_VOICE_EDGE_FALLBACK
-    for character_id, edge in (("koda", "en-US-ChristopherNeural"), ("hiroshi", "ja-JP-KeitaNeural"),
-                               ("omar", "ar-SA-HamedNeural")):
-        assert local_voice_edge_fallback(f"local:{character_id}") == edge
-        assert espeak_voice(f"local:{character_id}") == espeak_voice(edge)
-    assert local_voice_edge_fallback("local:nobody") == LOCAL_VOICE_EDGE_FALLBACK
 
 
 def test_preferences_offer_every_designed_voice() -> None:
