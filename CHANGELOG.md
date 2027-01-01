@@ -1,5 +1,16 @@
 # Voxa changelog
 
+## 0.1.15-rc3 — 2027-01-01
+
+- **Every voice is made on your computer.** Edge TTS and the Google voice are gone from the program and the package: no reply is sent to a speech service any more, and she speaks the same without internet.
+- **All 22 characters have a voice of their own.** Charlotte had none and borrowed Maggie's; she has a new British one. The words of a reply are timed by Kokoro itself, so the lips, the caption and her own-echo check follow what is really being said.
+- Replies in Spanish, French, German, Italian, Portuguese, Hindi and Russian use Kokoro voices, picked by how well a speech recogniser understood them. Japanese, Korean, Chinese and Arabic have no good Kokoro voice here yet and use eSpeak NG, which sounds robotic.
+- She starts the first clause of an answer while the brain is still writing the rest (#147, #148).
+- Talking over her stops her sooner, on evidence that a second voice is there, and the tail of her own echo does not stop her (#72).
+- The desktop no longer waits on Voxa's window calls: raising the window and the first look at the sound devices left the interface thread, and one X connection serves the whole program (#134).
+- Before a release, 87 recordings of background talk are played to a paused Voxa, and one false action stops the release (#136).
+- The tools to train a small wake-word model of her own are in the source. The model is not in use yet.
+
 ## 0.1.15-rc2 — 2026-12-31
 
 - She hears you when you talk over her: the default echo canceller is now WebRTC AEC3 built with its configuration reachable and WebRTC's own double-talk tuning (its dominant-near-end detection backs the suppressor off when you speak). On her full hearing bench (480 clips) the penalty for talking over her fell from 98.6 points (the old neural default) to 79.6, her own voice leaks into what she hears half as often, more of your words are heard, and the echo stage uses a third of the CPU (#72).

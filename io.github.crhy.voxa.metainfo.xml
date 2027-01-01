@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.15-rc3" date="2027-01-01">
+      <description>
+        <p>Every voice is now made on your computer: the online Edge and Google voices are gone, all 22 characters have a voice of their own, and the lips follow the real word times. She starts answering sooner, stops sooner when you talk over her, and no longer holds up the desktop.</p>
+      </description>
+    </release>
     <release version="0.1.15-rc2" date="2026-12-31">
       <description>
         <p>This release brings the microphone check to the first-boot welcome, two-hour recordings transcribed while they run, an explanation of why the last answer took so long, alarms that ring while Voxa is paused and can be moved or skipped, and no approval prompts: Voxa does what you ask as soon as you say it.</p>

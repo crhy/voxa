@@ -14,7 +14,7 @@ fit, and the gate that proves it.
 | Voice activity | Silero VAD | CPU |
 | End of turn | Pipecat smart-turn v3 (`voxa/endpoint.py`) | CPU (ONNX) |
 | Echo removal | DTLN by default (`echo_mode="dtln"`); WebRTC AEC3, Speex and her own NLMS also on the bench | CPU |
-| Voice | Kokoro-82M "Maggie", in-process ONNX inside the Flatpak; Edge TTS as fallback | CPU |
+| Voice | Kokoro-82M "Maggie", in-process ONNX inside the Flatpak; eSpeak NG as fallback | CPU |
 | Brain | `spaced:0.8b-facts` on llama.cpp (Ollama optional) | GPU when it fits, else CPU |
 
 ## Her weaknesses, measured

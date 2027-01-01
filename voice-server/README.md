@@ -32,5 +32,5 @@ it off so Voxa's hearing chain hears exactly what it plays. (Installing: perth n
 `voxa/voiceinstall.py` fetches the signed release bundle into
 `~/.local/share/voxa/voice-server` (weights + venv stay out of the Flatpak). Selecting
 **Maggie** in Preferences starts `run-voice-server.sh` once (`voice_server_command()`
-in `voxa/window.py`); if the server is down, speech falls back to Edge TTS and then
-eSpeak NG exactly like any other voice.
+in `voxa/window.py`); if the server is down, the
+built-in Kokoro voice speaks, and eSpeak NG if that fails too.

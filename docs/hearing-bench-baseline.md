@@ -241,7 +241,7 @@ Two deliberate choices worth stating:
 
 ## Limits of this baseline (read before quoting a number)
 
-1. **Synthetic only.** Every clip is B1's rendered set: Voxa's own Edge-TTS voice (`en-US-AriaNeural`) as
+1. **Synthetic only.** Every clip is B1's rendered set: Voxa's voice at the time, Edge TTS (`en-US-AriaNeural`; removed in 0.1.15-rc3), as
    the reference, `en-US-GuyNeural` plus LibriSpeech as the user, synthetic RIRs, injected delay/drift.
    Nothing here is rhY's room, her microphone or her speaker — that is roadmap **B4**, see the TODO below.
 2. **The `webrtc` column is not a WebRTC result** (see the mode table). A real AEC3/WebRTC baseline needs

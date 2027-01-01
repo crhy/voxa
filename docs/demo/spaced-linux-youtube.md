@@ -397,9 +397,8 @@ the filming day, never from this document's list.
 - **Music-free variant:** no bed at all — Voxa's TTS plus the operator's voice only. Every scene
   works unchanged; the cold-open stop cue is dropped.
 - Voice honesty (from the shipped script's own checks, `spaced docs/VIDEO-SPACED-VOXA-SCRIPT.md`):
-  the spoken voice is fetched from an online service (Edge TTS) unless switched to the offline
-  eSpeak NG voice. For any "nothing left this room" line, either use the offline voice for that
-  line or qualify it ("nothing you said was sent to an AI company" is not true of web answers —
+  since 0.1.15-rc3 every voice is made on the computer (Kokoro); nothing she says goes to a speech
+  service. Still qualify any "nothing left this room" line ("nothing you said was sent to an AI company" is not true of web answers —
   say what is true on screen).
 
 ## 10. Capability checklist: current vs missing (registry/intent references)

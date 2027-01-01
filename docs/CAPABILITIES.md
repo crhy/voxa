@@ -43,12 +43,12 @@ adaptive noise cancellation.
 | “Voxa” (while paused) | Back to **Ready/Listening** | ✅ |
 | “Pause the music” | Pauses the player, not Voxa | ✅ |
 | Press **OFFLINE** | Microphone off, nothing is heard | ✅ |
-| “Can I get that in German?” | Repeats the last answer in German with a German voice (12 languages) | ✅ |
+| “Can I get that in German?” | Repeats the last answer in German. Spanish, French, German, Italian, Portuguese, Hindi and Russian have a natural voice; Japanese, Korean, Chinese and Arabic a robotic one (eSpeak NG). All on this computer | 🧪 |
 | “Back to English” | Returns to the character's own language | ✅ |
 | “Volume up” … “again” … “do that again” | Repeats the last command (never a delete, a send or a lock) | 🧪 |
 | A short reply | She starts speaking while the answer is still being written | ✅ |
 | “What can you do?” / “What can you do with files?” | A short spoken list, with phrases to try | 🧪 |
-| “How do I say where is the station in Japanese?” | Translates and says it in that language's voice | ✅ |
+| “How do I say where is the station in Japanese?” | Translates and says it in that language's voice (Japanese: the robotic one) | 🧪 |
 | “Interpreter mode English and Spanish” | Two languages alternate: each turn is heard in one and answered in the other's voice | 🧪 |
 | “Switch languages”, “What languages am I interpreting” | Flips which side speaks next, and says which pair is open | 🧪 |
 | “Good morning” / “brief me” | Date, weather, today's reminders, this month's bills, deliveries arriving today and tomorrow, and the important mail in one short summary — mail is skipped when no mail account is configured or OFFLINE is on | 🧪 |

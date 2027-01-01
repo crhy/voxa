@@ -28,7 +28,9 @@ Voxa combines on-device speech recognition, selectable local AI backends, spoken
   real buttons in other applications.
 - **Local AI** through **Ollama**, **llama.cpp** or **Strata**, chosen from the interface, with a model suggested
   for your hardware and a speech model picked to fit the machine on first run.
-- **On-device transcription** with Faster Whisper; spoken replies with Edge TTS and an offline eSpeak NG fallback.
+- **On-device hearing and speaking.** Faster Whisper writes down what you say; Kokoro-82M speaks the replies, on the
+  processor. Each of the 22 characters has a voice of their own. No sound and no reply is sent to a speech service;
+  eSpeak NG is the fallback.
 - **Honest state.** Ready, Listening, Thinking, Speaking or Paused is always on screen, with explicit
   **ACTIVE / PAUSE / OFFLINE** controls.
 - **Part of Spaced Linux.** “Update Spaced Linux” and “Install GIMP” drive Spaced Update and Spaced Bazaar.
@@ -63,9 +65,9 @@ See [docs/CAPABILITIES.md](docs/CAPABILITIES.md) for everything, and
 
 ## Local-first, not local-only
 
-Core Voxa functionality can run locally: Faster Whisper handles speech recognition, llama.cpp or Ollama can provide inference, eSpeak NG provides offline speech, and configuration remains local.
+Core Voxa functionality can run locally: Faster Whisper handles speech recognition, llama.cpp or Ollama can provide inference, Kokoro speaks every reply on the processor, and configuration remains local.
 
-Optional features may use the network. Edge TTS is a network speech service, model installation requires downloads, web features access the internet, and future communication integrations may contact external services.
+Optional features may use the network. Model installation requires downloads, web features access the internet, and future communication integrations may contact external services.
 
 ## Interface philosophy
 
@@ -279,8 +281,7 @@ pipeline can be measured on any machine, including one with no microphone and no
 .venv/bin/python -m voxatest check .voxa-bench/vt-smoke.json "hearing_word_accuracy>=0.9"
 ```
 
-Each prompt is rendered to 16 kHz audio through Voxa's own TTS chain (Edge TTS, then Voxa's Google
-voice fallback, then eSpeak NG - the engine that produced each case is recorded in the report),
+Each prompt is rendered to 16 kHz audio through Voxa's own voices (Kokoro, then eSpeak NG - the engine that produced each case is recorded in the report),
 cached under `/home/rhy/voxa-bench-data/voxatest/`, and pushed through the same hearing pipeline the
 hearing bench runs (`voxa/bench/runner.py`: canceller, reference mask, Silero detector, the
 conversation controller, barge-in, own-speech, segmentation and endpoint, faster-whisper pinned the
@@ -438,7 +439,7 @@ New code should preserve these principles: state-driven UI, non-blocking GTK beh
 - [Faster Whisper](https://github.com/SYSTRAN/faster-whisper)
 - [Ollama](https://ollama.com/)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp)
-- [Edge TTS](https://github.com/rany2/edge-tts)
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
 - GTK 4, libadwaita and GStreamer
 

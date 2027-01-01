@@ -43,7 +43,7 @@ transitions).
 - `voxa/agent/stagejournal.py` joins the marks: first-wins per stage, and
   generation-guarded, so a barge-in drops the interrupted turn instead of
   filing its late end under the newer one.
-- The sink probe runs on every voice path (local stream, Edge TTS stream, file
+- The sink probe runs on every voice path (local stream, WAV file
   sink), not just the local one. The first buffer fires the service's
   `on_first_pcm` hook with the pipeline's queried minimum latency as the
   estimated playback instant; a pipeline that will not answer the latency query
