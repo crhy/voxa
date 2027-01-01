@@ -61,27 +61,27 @@ def _last_clause_cut(pending: str, breaks: tuple[str, ...], min_piece: int) -> i
     return cut
 
 
-# vx19: the first spoken piece of a reply is its FIRST CLAUSE, a speakable 3..8 words, so she starts talking
-# before the whole sentence is written. Only where a person would take a breath (#147): after ";", ":" or a dash,
-# or after a comma that a new clause follows ("The report is ready, and it ..."). A bare "and" or a comma in a
-# list is no such place: "It takes around ten | or twelve minutes" was heard as a pause in mid-sentence.
-_FIRST_CLAUSE_MIN_WORDS = 3
-_FIRST_CLAUSE_MAX_WORDS = 8
-_BREATH = re.compile(
-    r"(?:;|:|\s—)(?=\s)"
-    r"|,(?=\s+(?:(?:and|but|so|because|or|then|though|although|which|if|when|while)\s+)?"
-    r"(?:i|you|he|she|it|we|they|there|this|that|let|here)(?:['’]\w+)?\s)",
-    re.IGNORECASE,
-)
+# vx19/vs1: the first spoken piece of a reply is its FIRST CLAUSE, so she starts talking before the
+# whole sentence is written (#147, #148). A clause is complete at a comma, semicolon or colon that
+# follows at least four words ("Well, the capital of France is Paris, and it ..."), or after ten
+# words when no such punctuation exists yet. A number ("3.5"), a URL or an abbreviation ("e.g.") is
+# one word and every cut sits at a space, so none of them is ever split. Later pieces batch by sentence.
+_FIRST_CLAUSE_MIN_WORDS = 4
+_FIRST_CLAUSE_MAX_WORDS = 10
+# A clause ends at a comma, semicolon or colon followed by a space, or at a spaced dash.
+_BREATH = re.compile(r"[,;:](?=\s)|\s—(?=\s)")
 
 
 def _first_clause_cut(pending: str) -> int:
-    """Cut position after the first breath whose clause is 3..8 words; 0 for none."""
+    """Cut position after the first clause of at least four words; 0 for none."""
     for match in _BREATH.finditer(pending):
-        words = len(pending[:match.end()].split())
-        if words >= _FIRST_CLAUSE_MIN_WORDS:
-            # The first speakable clause decides; a longer one waits for the sentence instead of butchering it.
-            return match.end() if words <= _FIRST_CLAUSE_MAX_WORDS else 0
+        if len(pending[:match.start()].split()) >= _FIRST_CLAUSE_MIN_WORDS:
+            return match.end()
+    words = pending.split()
+    if len(words) >= _FIRST_CLAUSE_MAX_WORDS:
+        # No clause punctuation yet: ten words is a breath, so cut at the space after the tenth.
+        ends = [match.end() for match in re.finditer(r"\S+", pending)]
+        return ends[_FIRST_CLAUSE_MAX_WORDS - 1]
     return 0
 
 

@@ -98,26 +98,30 @@ def test_the_normaliser_touches_nothing_it_should_not() -> None:
 
 FIRST_CLAUSE = [
     # (pending text, how much of it is spoken FIRST; "" and 0 mean "wait for the sentence")
+    # vs1 (#147/#148): the first clause is the first comma/semicolon/colon after at least four
+    # words, or ten words when no such punctuation exists yet. A number's comma ("1,000") has no
+    # space after it, so it is never a breath.
     ("The report is ready, and it is waiting for you", "The report is ready,"),
     ("1,000 items are ready, and they wait", "1,000 items are ready,"),  # 4,096-style commas stay
     ("When the file arrives, she reads it", "When the file arrives,"),
     ("I'm not sure about that, but I can look it up", "I'm not sure about that,"),
     ("Here is the short answer: it depends on", "Here is the short answer:"),
-    # no breath here: a person says these in one go (#147)
+    # no breath here: no clause punctuation, and under ten words (#147)
     ("It takes around ten or twelve minutes to boil", ""),
     ("I like bread and butter with a little honey", ""),
     ("The museum opens at nine and closes at five", ""),
-    ("You will need flour, sugar, butter and eggs", ""),
     ("The best time is when the soil is warm", ""),
-    ("Sitting here now, she waits patiently", "Sitting here now,"),
+    # a list comma is a clause now: four words in, she breathes instead of waiting (#147)
+    ("You will need flour, sugar, butter and eggs", "You will need flour,"),
+    ("Sitting here now, she waits patiently", ""),  # three words: not a clause yet
     ("The answer is 4,096 bytes, and it fits", "The answer is 4,096 bytes,"),
     # too few words: not a clause yet
     ("Good morning, and welcome to Voxa today", ""),
     ("Note: here it is", ""),
     ("alpha and beta gamma here", ""),
     ("alpha beta and gamma here", ""),
-    # too many: a whole paragraph waits for the sentence instead of being butchered
-    ("the quick brown fox jumped over the lazy dogs, and it ran", ""),
+    # nine words in, the comma is a clause: she speaks it instead of waiting for the sentence
+    ("the quick brown fox jumped over the lazy dogs, and it ran", "the quick brown fox jumped over the lazy dogs,"),
 ]
 
 
