@@ -8,7 +8,7 @@
 - She starts the first clause of an answer while the brain is still writing the rest (#147, #148).
 - Talking over her stops her sooner, on evidence that a second voice is there, and the tail of her own echo does not stop her (#72).
 - The desktop no longer waits on Voxa's window calls: raising the window and the first look at the sound devices left the interface thread, and one X connection serves the whole program (#134).
-- Before a release, 87 recordings of background talk are played to a paused Voxa, and one false action stops the release (#136).
+- Before a release, a paused Voxa goes through 87 cases of background talk and wake words, and one false action stops the release (#136).
 - The tools to train a small wake-word model of her own are in the source. The model is not in use yet.
 
 ## 0.1.15-rc2 — 2026-12-31
