@@ -115,6 +115,17 @@ class SourceEvidence:
     # nothing of its own) for the same window. Only this, not "not suspect", may suppress the
     # caller's fallback gate or vote for echo.
     joint_echo: bool | None = None
+    # The gate's short-time coherence at the locked delay (voxa.voicedetect.DoubleTalkGate.coherence):
+    # how much the microphone still IS the delayed reference. High (>= COHERENCE_ECHO) = her own echo;
+    # low = a second source the canceller cannot explain. None when the delay is unknown. This is the
+    # separator the fast barge-in stop reads: an echo tail and a backchannel ride high coherence, a
+    # real interruption decorrelates the microphone from the reference.
+    joint_coherence: float | None = None
+    # The running ERLE (dB) of the echo canceller at the same moment: how much of the microphone the
+    # echo path still removes. High = the canceller is winning (her echo); LOW (a second source
+    # defeating it) = a real interruption. The fast barge-in stop reads it with coherence: an echo
+    # tail rides a canceller that still works, an interruption collapses the ERLE.
+    joint_erle_db: float | None = None
     vad_prob: float | None = None    # speech probability in the CLEANED signal (None = not measured)
     # Issue #72, task v11d item 2: the speech model's own confidence that a segment is NOT speech
     # (``no_speech_prob``). None when the ASR did not report it. A high value brackets the

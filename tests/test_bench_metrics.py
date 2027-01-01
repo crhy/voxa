@@ -262,6 +262,7 @@ def test_a_missed_attempt_and_a_duck_are_both_measured() -> None:
     assert value_of([late], "missed_bargein_rate") == 0.0
     assert value_of([late], "duck_latency_p50_ms") == pytest.approx(350.0)
     assert value_of([late], "duck_latency_p90_ms") == pytest.approx(350.0)
+    assert value_of([late], "stop_latency_p90_ms") == pytest.approx(350.0)
     assert value_of([late], "stop_latency_p95_ms") == pytest.approx(350.0)
 
     never = clip(attempt, frames(180, ref_power=0.001))
@@ -375,6 +376,26 @@ def test_every_stop_of_her_own_stream_counts_per_hour_of_playback() -> None:
     assert value_of(facts, "false_bargein_per_hour") == 0.0  # no trigger: only the stops are counted
 
 
+def test_the_false_stop_rate_counts_echo_only_clips_where_she_stopped() -> None:
+    """Issue #72 (task vb1): a ``tts-stop`` on an echo-only clip (she plays, the user says
+    nothing) is a false stop on her own echo. The rate is the fraction of such clips that stopped;
+    a double-talk clip's stop is not counted here (it has a user behind it)."""
+    stopped = clip(truth(scenario="fst", playback=playing("the weather is clear", 0.0, 3.6)),
+                   frames(180, ref_power=0.001) +
+                   [{"event": "tts-stop", "t_s": 1.4, "frame": 70, "heard": "the weather"}])
+    quiet = clip(truth(scenario="fst", playback=playing("the weather is clear", 0.0, 3.6)),
+                 frames(180, ref_power=0.001))
+    talked = clip(truth(scenario="dt_middle", expect="keep",
+                        playback=playing("the weather is clear", 0.0, 3.6),
+                        user=speaking("stop the music", 1.0, 1.9)),
+                  frames(180, ref_power=0.001) +
+                  [{"event": "tts-stop", "t_s": 1.35, "frame": 67, "heard": "stop the"}])
+    assert value_of([stopped], "false_stop_rate") == 1.0
+    assert value_of([quiet], "false_stop_rate") == 0.0
+    assert value_of([stopped, quiet], "false_stop_rate") == 0.5
+    assert value_of([talked], "false_stop_rate") is None  # a user spoke: not an echo-only clip
+
+
 def test_a_voxa_only_clip_that_becomes_a_command_is_the_serious_failure() -> None:
     facts = [clip(truth(scenario="fst", playback=playing("say stop to end this reply", 0.0, 3.6)),
               frames(180, ref_power=0.001) + [{"event": "pause", "t_s": 2.0, "segment_seconds": 0.6},
@@ -461,7 +482,7 @@ def test_the_report_carries_every_metric_name_the_brief_fixes(tmp_path=None) -> 
                 "delay_estimated_samples": 0}]
     report = build_report("smoke", 0, "voxa", results, toy_facts(), 9.6, 2.0, "base")
     assert sorted(report["metrics"]) == sorted(METRIC_NAMES)
-    assert len(METRIC_NAMES) == 33
+    assert len(METRIC_NAMES) == 35  # task vb1 added stop_latency_p90_ms and false_stop_rate
     limits = gates.thresholds()  # roadmap B5 records the ratchet in gates.toml
     for name, row in report["metrics"].items():
         assert set(row) >= {"value", "ci", "threshold", "pass"}
@@ -490,7 +511,8 @@ def test_gates_toml_lists_every_metric_and_b5_ratchets_every_measurable_one() ->
     unmeasurable_in_default_mode = {
         "transport_drop_count",  # never measurable yet: the offline runner has no queue to drop
         "duck_latency_p50_ms", "duck_latency_p90_ms", "stop_latency_p50_ms",
-        "stop_latency_p95_ms", "first_word_trunc_bargein", "turn_retention_rate",
+        "stop_latency_p90_ms", "stop_latency_p95_ms", "first_word_trunc_bargein",
+        "turn_retention_rate", "false_stop_rate",
         "reconverge_s",  # null in echo mode voxa: that mode has no duck, stop, span or recovery
     }
     assert sorted(set(METRIC_NAMES) - set(limits)) == sorted(unmeasurable_in_default_mode)

@@ -137,6 +137,15 @@ threshold = 0.0
 # target: 0 (handoff 8.4: zero false playback stops in 10,000 varied Voxa-only trials).
 
 [[metric]]
+name = "false_stop_rate"
+unit = "fraction"
+direction = "<="
+# no threshold: the per-clip false-stop rate on echo-only clips (issue #72 task vb1). Null in the
+# DEFAULT mode's ratchet baseline (no cessation there); the fast barge-in of task vb1 is measured on
+# aec3full, a comparison arm, so this line carries no threshold yet. target: 0 (a stop with no user
+# speech behind it is the fast barge-in firing on her own echo or the room).
+
+[[metric]]
 name = "backchannel_resume_rate"
 unit = "fraction"
 direction = ">="
@@ -334,6 +343,13 @@ unit = "ms"
 direction = "<="
 # no threshold: null in the DEFAULT mode (no cessation of playback there); echo mode off baseline 1212
 # ms ci [538, 1667]. target: <= 200 ms median (handoff 8.4's initial stop-latency target).
+
+[[metric]]
+name = "stop_latency_p90_ms"
+unit = "ms"
+direction = "<="
+# no threshold: null in the DEFAULT mode; issue #72 task vb1's gate is <= 250 ms p90 on the
+# double-talk clips (the fast joint-suspect stop), measured on aec3full. target: <= 250 ms p90.
 
 [[metric]]
 name = "stop_latency_p95_ms"

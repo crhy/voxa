@@ -276,6 +276,9 @@ class ClipRunner:
         self._locked_ref_offset = 0
         # f169: the voxa-residual mask is handed the locked delay frame by frame (set_delay).
         self._mask_sees_lock = False
+        # Issue #72 (task vb2): on this arm the residual mask is STOP EVIDENCE only - it feeds the
+        # joint gate's margin and the chain's ERLE, and its output never reaches the ASR stage.
+        self._mask_evidence_only = False
         # Issue #72: is this clip's reference continuous MEDIA (music) or Voxa's own reply? Set in
         # run() before the echo stages are prepared. The residual mask is her-echo machinery (and
         # the mic is muted while she speaks), so over media it is gated off - see _prepare_echo_stages.
@@ -317,6 +320,8 @@ class ClipRunner:
         self._gate_margin: float | None = None
         self._dt_suspect = False
         self._dt_echo = False
+        self._dt_coherence: float | None = None
+        self._dt_erle: float | None = None
         # f186: the joint verdicts this clip's gate ever LATCHED (see _observe_joint).
         self._joint_latch_suspect = False
         self._joint_latch_echo = False
@@ -484,7 +489,8 @@ class ClipRunner:
                 self._hybrid_linear = "voxa"
             self.mask = self._residual_mask()
             return
-        if self.echo_mode in modes.LOCKED_MODES or self.echo_mode in modes.RESIDUAL_MODES:
+        if (self.echo_mode in modes.LOCKED_MODES or self.echo_mode in modes.RESIDUAL_MODES
+                or self.echo_mode == "aec3full"):
             # f164 (Hearing 2): every linear arm given Voxa's LOCKED render-timeline delay. The
             # ExactAligner (h02/f163) locks the bulk delay from the render clock and is handed to
             # the arm per frame, so the arm's own delay search only refines the room tail. An arm
@@ -512,6 +518,29 @@ class ClipRunner:
                 self.canceller = Aec3Canceller(double_talk_guard=False)
                 self.mask = self._residual_mask()
                 self._ref_offset_lock = True
+            elif self.echo_mode == "aec3full":
+                # Issue #72 (task vb1): AEC3-full (the shim, what the live aec3 mode runs when it
+                # is installed - voxa/audio.py:_build_canceller) rides the SAME locked delay as
+                # aec3-locked, and the residual mask runs on its output. Without the mask and the
+                # lock the joint double-talk gate is unmeasurable - no band margin, no coherence
+                # delay - so a real interruption over her playback never raises the suspect and she
+                # keeps talking (the baseline aec3full row: joint_conditions all zero on every dt
+                # clip, no stop within 1 s on any of them).
+                #
+                # Task vb2: the mask is EVIDENCE for that stop, never the audio the recogniser
+                # hears. Masking the aec3full stream cost the user's words (double-talk penalty
+                # 43.5 -> 120.7, echo-leak word rate 0.016 -> 0.048) because the suppressor
+                # over-subtracts the near end of a stream AEC3's own dominant-near-end tuning
+                # already protects. So the mask runs for the gate's margin and the chain's ERLE,
+                # and ``_clean_frame`` hands the ASR stage the canceller's own output.
+                # The reference is NOT re-timed at the locked offset on this arm: that re-timing is
+                # what changed the audio the recogniser hears (double-talk penalty 43.5 -> 73.2 with
+                # the mask off the stream). AEC3-full aligns itself, and the lock still proves the
+                # delay the joint gate reads coherence at - ``_lock_proven`` comes from the aligner,
+                # not from ``_ref_offset_lock``.
+                self.canceller = modes.make_linear("aec3full", sample_rate=SR)
+                self.mask = self._residual_mask()
+                self._mask_evidence_only = True
             else:  # speex-locked: reference re-timed OUTSIDE the MDF (its delay_ctl is absent here).
                 self.canceller = modes.make_linear("speex", sample_rate=SR)
                 self._speex_settings = getattr(self.canceller, "settings", None)
@@ -800,7 +829,8 @@ class ClipRunner:
                 gain = (float(np.mean(np.abs(out)))
                         / max(float(np.mean(np.abs(mic_f))), 1e-9))
                 gain_db = 20.0 * float(np.log10(max(gain, 1e-9)))
-                mic_bytes = pcm16(out)
+                if not self._mask_evidence_only:
+                    mic_bytes = pcm16(out)
         elif self.mask is not None:
             # KNOWN INSTRUMENT DEFECT, left exactly as B2/B5 recorded it (f139 measured what fixing
             # it would do; see tasks/notes-f139-*.md "the instrument" section). ReferenceMask.process
@@ -889,6 +919,8 @@ class ClipRunner:
             alignment_healthy=alignment_healthy)
         self._dt_measurable = bool(self.dt_gate.conditions.get("measurable"))
         self._dt_echo = self.dt_gate.echo_consistent
+        self._dt_coherence = self.dt_gate.coherence
+        self._dt_erle = float(erle_db)
         # f186: remember WHICH joint verdict this clip's gate latched, so the completion of a
         # never-promoted pinned span can tell a measured second source (suspect) from her echo
         # (the mirror) from a gate that never measured at all (degraded).
@@ -943,6 +975,16 @@ class ClipRunner:
             joint_suspect=(self._dt_suspect if (self._dt_measurable or self._dt_suspect)
                            else None),
             joint_echo=(self._dt_echo if (self._dt_measurable or self._dt_echo) else None),
+            # The gate's coherence at the locked delay: how much the microphone still IS her
+            # playback. High = echo (the fast stop stays quiet); low = a second source it cannot
+            # explain. None when the delay is unknown (degraded: the word path decides).
+            joint_coherence=(self._dt_coherence
+                             if (self._dt_measurable or self._dt_suspect) else None),
+            # The canceller's ERLE for this frame: a second source defeating it reads low, her echo
+            # the canceller still removes reads high. Task vb2: this is the CANCELLER's own
+            # measurement, taken every frame whether or not the joint gate's conditions held, so
+            # it is never None - the word path reads it to tell her echo tail from a person.
+            joint_erle_db=self._dt_erle,
             vad_prob=prob,
             alignment_healthy=bool(self._delay_samples > 0
                                    or getattr(self.canceller, "delay_managed_internally", False)
@@ -1441,6 +1483,8 @@ class ClipRunner:
         self._dt_suspect = False
         self._dt_measurable = False
         self._dt_echo = False
+        self._dt_coherence = None
+        self._dt_erle = None
         self._joint_latch_suspect = False
         self._joint_latch_echo = False
         self._promote_defer = False
