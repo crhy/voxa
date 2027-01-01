@@ -561,6 +561,17 @@ def interrupt_stop_samples(facts: list[dict]) -> Samples:
     return Samples(values, "mean")
 
 
+def false_stop_samples(facts: list[dict]) -> Samples:
+    """Issue #72 (task vb1): the rate of false stops on her OWN echo - echo-only clips (she plays,
+    the user says nothing) where her playback stopped. A ``tts-stop`` on one of these is a stop with
+    no user speech behind it: the fast barge-in firing on her own voice or the room, not on a person.
+    ``interrupt_stop_rate`` is the per-response reading of the same failure; this is the per-clip rate
+    the task names, over every echo-only clip of the suite."""
+    values = [1.0 if fact["stops"] else 0.0 for fact in facts
+              if fact["playback"] is not None and fact["user"] is None]
+    return Samples(values, "mean")
+
+
 def backchannel_resume_samples(facts: list[dict]) -> Samples:
     """Back-channels that let her finish the reply instead of taking the floor."""
     values = []
@@ -969,6 +980,7 @@ METRICS: tuple[tuple[str, str, str, object], ...] = (
     ("duck_latency_p50_ms", "ms", "<=", duck_latency_samples),
     ("duck_latency_p90_ms", "ms", "<=", lambda facts: Samples(duck_latency_samples(facts)["values"], "p90")),
     ("interrupt_stop_rate", "fraction", "<=", interrupt_stop_samples),
+    ("false_stop_rate", "fraction", "<=", false_stop_samples),
     ("backchannel_resume_rate", "fraction", ">=", backchannel_resume_samples),
     ("protected_word_keep_rate", "fraction", ">=", protected_word_samples),
     ("user_recall_nst", "fraction", ">=", user_recall_samples),
@@ -989,6 +1001,7 @@ METRICS: tuple[tuple[str, str, str, object], ...] = (
     ("user_word_deletion_rate", "fraction", "<=", user_word_deletion_samples),
     ("pair_accuracy", "fraction", ">=", pair_accuracy_samples),
     ("stop_latency_p50_ms", "ms", "<=", lambda facts: Samples(stop_latency_samples(facts)["values"], "p50")),
+    ("stop_latency_p90_ms", "ms", "<=", lambda facts: Samples(stop_latency_samples(facts)["values"], "p90")),
     ("stop_latency_p95_ms", "ms", "<=", stop_latency_samples),
     ("transport_drop_count", "count", "<=", None),
 )

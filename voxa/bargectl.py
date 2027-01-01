@@ -34,6 +34,7 @@ from .bargein import (
 )
 from .conversation import detect_addressed_exit_phrase, strip_wake_word
 from .onset import OnsetDetector
+from .voicedetect import COHERENCE_ECHO
 
 # Barge-in: loud sustained speech while a reply is being read interrupts it.
 # There is NO grace period any more (handoff 5.4, task A3): ``BARGE_IN_GRACE_SECONDS`` was a
@@ -73,6 +74,11 @@ DEGRADED_FOREIGN_WITH_WAKE = 2
 # Room + microphone latency of the live run: her own tail is still in the microphone this long
 # after the last piece ended, so the reference is still hers, and she must not answer it.
 ECHO_TAIL_SECONDS = 1.5
+
+# The echo canceller's running ERLE at or below which a second source is genuinely defeating it
+# (issue #72, task vb1). Her own echo tail rides a canceller that still removes it (ERLE stays
+# high); a real interruption collapses the ERLE. Read with coherence for the fast barge-in stop.
+FAST_STOP_ERLE_DEFEATED_DB = 10.0
 
 
 # Whisper writes her own content words as near-misses ("leveling" for "lemonade", "Bans" for
@@ -674,6 +680,33 @@ class BargeInController:
         # --- speech onset: milliseconds of audio the speaker path cannot explain -----------------
         self.onset.note_delay(delay_ms)
         onset = self.onset.observe(mic_db, reference_db, dt)
+        coherence = getattr(audio, "joint_coherence", None) if audio is not None else None
+        erle = getattr(audio, "joint_erle_db", None) if audio is not None else None
+        if (joint is True and audio.reference_active and not self._yielded
+                and coherence is not None and coherence < COHERENCE_ECHO
+                and erle is not None and erle < FAST_STOP_ERLE_DEFEATED_DB):
+            # Issue #72 (task vb1): duck then stop on the MEASURED second source. The joint
+            # gate's suspect - 150 ms of cleaned speech over her playback, the residual margin
+            # above its own prediction, and the reference inconsistency at the locked delay - is
+            # the fast cessation, ahead of the onset rule's 320 ms of unexplained sound and the
+            # words' ~900 ms, so the rest of the interruption is heard clean. Two measured bars
+            # keep it honest: her own echo (and the echo tail after a backchannel) rides HIGH
+            # coherence at the locked delay AND a canceller that still removes it (ERLE stays
+            # high), so the fast stop stays quiet on it; a real interruption decorrelates the
+            # microphone from the reference (LOW coherence) and collapses the canceller (LOW ERLE)
+            # - the second source it cannot explain. An unmeasured reading (None) degrades to the
+            # word path, never a guess.
+            self._yielded = True
+            if self.pending_since <= 0.0:
+                self._open_candidate(now, level01, stats)
+            stats["joint_stop"] = stats.get("joint_stop", 0) + 1
+            self._trace("joint-stop", level=round(level01, 4),
+                        onset_audio_ms=round(onset.onset_audio_ms, 1),
+                        speaking=self.speaking_text[:60])
+            return BargeOutcome(YIELD, reason="joint-suspect", level=level01, onset=True,
+                                gate_opened=True, onset_audio_ms=onset.onset_audio_ms,
+                                evidence_ms=onset.evidence_ms, margin_db=onset.margin_db,
+                                joint_suspect=True)
         if onset.onset and not self._yielded and joint is False and audio.reference_active:
             # f172 (roadmap task 5): the fast yield is reference-aware now. The onset rule says
             # the microphone towers over what the speaker path could have produced, but the

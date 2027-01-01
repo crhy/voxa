@@ -98,13 +98,68 @@ def test_the_onset_yield_waits_for_the_joint_gate_when_it_has_measured() -> None
     assert ctl.pending_since == 0.0, "the blocked onset still opened a candidate"
 
 
-def test_the_onset_yield_fires_when_the_joint_gate_agrees() -> None:
-    """The same onset, with the joint gate's suspect raised: the fast yield is unchanged."""
+def test_the_joint_suspect_stops_her_before_the_onset_rule() -> None:
+    """Issue #72 (task vb1): the joint gate's suspect IS the fast cessation. A measured second
+    source over her playback stops her at once - ahead of the onset rule's 320 ms of unexplained
+    sound and the words' ~900 ms - and the outcome carries the suspect so the live path ducks her
+    own stream (voxa/window.py:_apply_barge_decision) before the stop lands."""
     ctl = BargeInController()
     ctl.reply_started("The weather is clear today.")
-    _anchor(ctl, _ev(joint_suspect=True))
-    outcomes = _drive_onset(ctl, _ev(joint_suspect=True))
+    _anchor(ctl, _ev(joint_suspect=False))
+    # One frame, the microphone still at her echo level (no onset tower yet): the suspect alone
+    # stops her. Before task vb1 this frame only opened the candidate and returned "listening".
+    outcome = ctl.observe(0.3, speaking=True, muted=True,
+                          evidence=_ev(joint_suspect=True, joint_coherence=0.05, joint_erle_db=2.0),
+                          mic_db=_ECHOED_MIC_DB, reference_db=_REFERENCE_DB,
+                          delay_ms=200.0, dt_ms=20.0)
+    assert outcome.action == YIELD and outcome.reason == "joint-suspect", outcome.reason
+    assert outcome.joint_suspect is True
+    assert outcome.onset is True, "the pinned span must survive the fast stop"
+    assert ctl.stats.get("joint_stop", 0) == 1
+    assert ctl.pending_since > 0.0, "the fast stop opened the candidate for the words"
+
+
+def test_the_fast_stop_stays_quiet_on_high_coherence_echo() -> None:
+    """Issue #72 (task vb1): the suspect alone is not enough - her own echo tail rides HIGH
+    coherence at the locked delay (the microphone still IS the playback), so the fast stop must
+    stay quiet on it even while the gate reports a suspect (the ERLE-drop half of cond_c). A real
+    interruption decorrelates the microphone (LOW coherence) and stops her; an echo tail does not."""
+    ctl = BargeInController()
+    ctl.reply_started("The weather is clear today.")
+    _anchor(ctl, _ev(joint_suspect=False))
+    outcome = ctl.observe(0.3, speaking=True, muted=True,
+                          evidence=_ev(joint_suspect=True, joint_coherence=0.5),
+                          mic_db=_ECHOED_MIC_DB, reference_db=_REFERENCE_DB,
+                          delay_ms=200.0, dt_ms=20.0)
+    assert outcome.reason != "joint-suspect", "the echo tail raised the fast stop"
+    assert ctl.stats.get("joint_stop", 0) == 0, "the echo tail stopped her"
+
+
+def test_the_fast_stop_stays_quiet_when_the_canceller_still_removes_the_echo() -> None:
+    """Issue #72 (task vb1): low coherence alone is not enough - the echo tail after a backchannel
+    dips below the coherence bar on a single frame, but the canceller is STILL removing it (ERLE
+    stays high). The fast stop needs the ERLE collapse too, so the tail does not stop her."""
+    ctl = BargeInController()
+    ctl.reply_started("The weather is clear today.")
+    _anchor(ctl, _ev(joint_suspect=False))
+    outcome = ctl.observe(0.3, speaking=True, muted=True,
+                          evidence=_ev(joint_suspect=True, joint_coherence=0.05, joint_erle_db=25.0),
+                          mic_db=_ECHOED_MIC_DB, reference_db=_REFERENCE_DB,
+                          delay_ms=200.0, dt_ms=20.0)
+    assert outcome.reason != "joint-suspect", "the echo tail raised the fast stop"
+    assert ctl.stats.get("joint_stop", 0) == 0, "the echo tail stopped her"
+
+
+def test_the_onset_yield_fires_when_the_joint_gate_agrees() -> None:
+    """The same onset, with the joint gate's suspect raised: the floor is taken. Task vb1 makes
+    the suspect itself the fast yield (it fires on the first suspect frame, ahead of the onset
+    rule's 320 ms), so the yield lands in the drive run, not on the anchor."""
+    ctl = BargeInController()
+    ctl.reply_started("The weather is clear today.")
+    _anchor(ctl, _ev(joint_suspect=False))
+    outcomes = _drive_onset(ctl, _ev(joint_suspect=True, joint_coherence=0.05, joint_erle_db=2.0))
     assert any(o.action == YIELD for o in outcomes)
+    assert any(o.reason == "joint-suspect" for o in outcomes)
 
 
 def test_the_onset_yield_is_unchanged_when_the_gate_cannot_measure() -> None:

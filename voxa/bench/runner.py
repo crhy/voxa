@@ -317,6 +317,8 @@ class ClipRunner:
         self._gate_margin: float | None = None
         self._dt_suspect = False
         self._dt_echo = False
+        self._dt_coherence: float | None = None
+        self._dt_erle: float | None = None
         # f186: the joint verdicts this clip's gate ever LATCHED (see _observe_joint).
         self._joint_latch_suspect = False
         self._joint_latch_echo = False
@@ -484,7 +486,8 @@ class ClipRunner:
                 self._hybrid_linear = "voxa"
             self.mask = self._residual_mask()
             return
-        if self.echo_mode in modes.LOCKED_MODES or self.echo_mode in modes.RESIDUAL_MODES:
+        if (self.echo_mode in modes.LOCKED_MODES or self.echo_mode in modes.RESIDUAL_MODES
+                or self.echo_mode == "aec3full"):
             # f164 (Hearing 2): every linear arm given Voxa's LOCKED render-timeline delay. The
             # ExactAligner (h02/f163) locks the bulk delay from the render clock and is handed to
             # the arm per frame, so the arm's own delay search only refines the room tail. An arm
@@ -510,6 +513,17 @@ class ClipRunner:
                 # AEC3 wheel fed that same offset by re-timing its reference at the ring (the wheel
                 # has no delay setter); its estimator then only refines the room tail.
                 self.canceller = Aec3Canceller(double_talk_guard=False)
+                self.mask = self._residual_mask()
+                self._ref_offset_lock = True
+            elif self.echo_mode == "aec3full":
+                # Issue #72 (task vb1): AEC3-full (the shim, what the live aec3 mode runs when it
+                # is installed - voxa/audio.py:_build_canceller) rides the SAME locked delay as
+                # aec3-locked, and the residual mask runs on its output. Without the mask and the
+                # lock the joint double-talk gate is unmeasurable - no band margin, no coherence
+                # delay - so a real interruption over her playback never raises the suspect and she
+                # keeps talking (the baseline aec3full row: joint_conditions all zero on every dt
+                # clip, no stop within 1 s on any of them).
+                self.canceller = modes.make_linear("aec3full", sample_rate=SR)
                 self.mask = self._residual_mask()
                 self._ref_offset_lock = True
             else:  # speex-locked: reference re-timed OUTSIDE the MDF (its delay_ctl is absent here).
@@ -889,6 +903,8 @@ class ClipRunner:
             alignment_healthy=alignment_healthy)
         self._dt_measurable = bool(self.dt_gate.conditions.get("measurable"))
         self._dt_echo = self.dt_gate.echo_consistent
+        self._dt_coherence = self.dt_gate.coherence
+        self._dt_erle = float(erle_db)
         # f186: remember WHICH joint verdict this clip's gate latched, so the completion of a
         # never-promoted pinned span can tell a measured second source (suspect) from her echo
         # (the mirror) from a gate that never measured at all (degraded).
@@ -943,6 +959,15 @@ class ClipRunner:
             joint_suspect=(self._dt_suspect if (self._dt_measurable or self._dt_suspect)
                            else None),
             joint_echo=(self._dt_echo if (self._dt_measurable or self._dt_echo) else None),
+            # The gate's coherence at the locked delay: how much the microphone still IS her
+            # playback. High = echo (the fast stop stays quiet); low = a second source it cannot
+            # explain. None when the delay is unknown (degraded: the word path decides).
+            joint_coherence=(self._dt_coherence
+                             if (self._dt_measurable or self._dt_suspect) else None),
+            # The canceller's running ERLE at the same moment: a second source defeating it reads
+            # low, her echo the canceller still removes reads high.
+            joint_erle_db=(self._dt_erle
+                           if (self._dt_measurable or self._dt_suspect) else None),
             vad_prob=prob,
             alignment_healthy=bool(self._delay_samples > 0
                                    or getattr(self.canceller, "delay_managed_internally", False)
@@ -1441,6 +1466,8 @@ class ClipRunner:
         self._dt_suspect = False
         self._dt_measurable = False
         self._dt_echo = False
+        self._dt_coherence = None
+        self._dt_erle = None
         self._joint_latch_suspect = False
         self._joint_latch_echo = False
         self._promote_defer = False

@@ -3214,7 +3214,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             return False
         return True
 
-    def _joint_verdicts(self) -> tuple[bool | None, bool | None, float | None]:
+    def _joint_verdicts(self) -> tuple[bool | None, bool | None, float | None, float | None, float | None]:
         """Feed the barge-in joint double-talk gate the frames the capture staged, on the HEARING
         thread (roadmap task 5, f173; handoff 6.8: no inference in the audio callback, none on GTK).
 
@@ -3228,7 +3228,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         frames = self.audio.drain_joint_frames()
         if not frames:
             # Nothing new to judge this frame: degrade, do not report a stale latch.
-            return None, None, None
+            return None, None, None, None, None
         gate = getattr(self, "_dt_gate", None)
         if gate is None:
             self._dt_gate = gate = DoubleTalkGate()
@@ -3251,7 +3251,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                         if self.conversation is not None else None)
             prob = float(detector.last_prob) if (detector is not None and detector.last_prob is not None
                                                 and detector.probs) else None
-            joint_suspect, joint_echo, over_prediction = self._joint_verdicts()
+            joint_suspect, joint_echo, over_prediction, joint_coherence, joint_erle = self._joint_verdicts()
             evidence = SourceEvidence(
                 reference_active=bool(ref_power > MIN_REFERENCE_POWER),
                 reference_power=float(ref_power),
@@ -3269,8 +3269,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 # voice-only verdicts - None when this frame could not measure (INDETERMINATE: the
                 # caller keeps the level gate and says so).
                 residual_over_prediction_db=over_prediction,
-                joint_suspect=joint_suspect,
-                joint_echo=joint_echo,
+                joint_suspect=joint_suspect, joint_echo=joint_echo,
+                joint_coherence=joint_coherence, joint_erle_db=joint_erle,
                 vad_prob=prob,
                 # Issue #72, task v11b step 8: "no delay we reported" is NOT "unqualified audio".
                 # The live echo_mode is dtln (and aec3), whose canceller owns the alignment
@@ -3279,8 +3279,7 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
                 # 'alignment unhealthy: audio unqualified, no decision', so attribution could only
                 # abstain and the degraded text veto decided from garbled transcripts. Ask the
                 # capture path, which already knows which backend owns the delay.
-                alignment_healthy=bool(self.audio.echo_path_qualified()
-                                       or ref_power <= MIN_REFERENCE_POWER),
+                alignment_healthy=bool(self.audio.echo_path_qualified() or ref_power <= MIN_REFERENCE_POWER),
                 # Issue #72, task v11d: a PARKED travel (pilot chirp, wide anchor) is a good
                 # guess, not a proved lock - while the exact aligner is not confident, the
                 # residual margin and the microphone-holds readings carry less (attribution).

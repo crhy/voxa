@@ -24,19 +24,24 @@ import numpy as np
 Frame = tuple
 
 
-def feed_joint_frames(gate: Any, vad: Any, frames: list[Frame]) -> tuple[bool | None, bool | None, float | None]:
+def feed_joint_frames(gate: Any, vad: Any, frames: list[Frame]) -> tuple[bool | None, bool | None, float | None, float | None, float | None]:
     """Run the cleaned-stream Silero and the DoubleTalkGate over one drain; return the verdicts.
 
-    ``(joint_suspect, joint_echo, band_margin)`` follows the bench's evidence rule: the verdict is
-    reported when this frame MEASURED or a hold is still latched, and ``None`` when the gate could
-    not measure (INDETERMINATE - the caller falls back to the level gate visibly, and "the gate did
-    not measure" is never evidence of echo).
+    ``(joint_suspect, joint_echo, band_margin, coherence, erle_db)`` follows the bench's evidence
+    rule: the verdict is reported when this frame MEASURED or a hold is still latched, and ``None``
+    when the gate could not measure (INDETERMINATE - the caller falls back to the level gate
+    visibly, and "the gate did not measure" is never evidence of echo). ``coherence`` is the gate's
+    short-time read at the locked delay - how much the microphone still IS the reference - and
+    ``erle_db`` the canceller's running echo-removal; together they tell the fast barge-in stop her
+    own echo (high coherence, canceller winning) from a second source (low coherence, ERLE collapsed).
     """
     if not frames:
-        return None, None, None
+        return None, None, None, None, None
     suspect: bool | None = None
     echo: bool | None = None
     margin: float | None = None
+    coherence: float | None = None
+    erle: float | None = None
     measurable = False
     for cleaned, mic_bytes, ref, delay, band_margin, erle, align_healthy, ref_active in frames:
         vad.feed(cleaned)
@@ -50,6 +55,8 @@ def feed_joint_frames(gate: Any, vad: Any, frames: list[Frame]) -> tuple[bool | 
         measurable = bool(gate.conditions.get("measurable"))
         echo = bool(gate.echo_consistent)
         margin = band_margin
+        coherence = gate.coherence
+        erle = float(erle)
     joint_suspect = suspect if (measurable or suspect) else None
     joint_echo = echo if (measurable or echo) else None
-    return joint_suspect, joint_echo, margin
+    return joint_suspect, joint_echo, margin, coherence, erle
