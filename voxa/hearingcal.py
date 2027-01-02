@@ -195,6 +195,9 @@ def _write_wav(path: Path, samples: np.ndarray, rate: int = RATE) -> None:
         wav.writeframes(pcm.tobytes())
 
 
+RECORDER_START_SECONDS = 6.0
+
+
 def play_and_record(
     signal: np.ndarray, source: str | None, *, rate: int = RATE, popen=subprocess.Popen, run=subprocess.run
 ) -> np.ndarray:
@@ -203,7 +206,10 @@ def play_and_record(
     Uses the sound server's own ``parecord``/``paplay`` (through the Flatpak host bridge), so
     it works beside Voxa's own capture. Returns the recording as float32 at ``rate``.
     """
-    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "voxa"
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
+    # paplay runs on the host: of a Flatpak's own runtime folder it only sees app/<id>.
+    app_id = os.environ.get("FLATPAK_ID")
+    runtime = runtime / "app" / app_id if app_id else runtime / "voxa"
     runtime.mkdir(parents=True, exist_ok=True)
     wav_path = runtime / "calibrate-probe.wav"
     _write_wav(wav_path, signal, rate)
@@ -212,6 +218,7 @@ def play_and_record(
         record.append(f"--device={source}")
     recorder = popen(host_command(record), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     chunks: list[bytes] = []
+    running = threading.Event()
 
     def drain() -> None:
         assert recorder.stdout is not None
@@ -220,12 +227,18 @@ def play_and_record(
             if not block:
                 break
             chunks.append(block)
+            running.set()
 
     reader = threading.Thread(target=drain, name="voxa-calibrate-rec", daemon=True)
     reader.start()
     try:
-        time.sleep(0.3)  # the recorder is running before the first sample plays
-        run(host_command(["paplay", str(wav_path)]), check=False, timeout=15, capture_output=True)
+        # The recorder is running before the first sample plays: a sleeping sound card takes
+        # almost two seconds to deliver anything.
+        if not running.wait(RECORDER_START_SECONDS):
+            raise OSError("the microphone delivered no sound")
+        played = run(host_command(["paplay", str(wav_path)]), check=False, timeout=15, capture_output=True)
+        if played is not None and getattr(played, "returncode", 0):
+            raise OSError("the test sound could not be played")
         time.sleep(0.5)  # the room's tail
     finally:
         recorder.terminate()

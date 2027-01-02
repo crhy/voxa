@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import types
+
 import numpy as np
 import pytest
 
@@ -127,3 +129,23 @@ def test_play_and_record_uses_the_sound_servers_tools(monkeypatch, tmp_path) -> 
     assert any("paplay" in c for c in played[0])
     assert out.size == 1600 and out[0] == pytest.approx(1000 / 32768, rel=1e-3)
     assert not list((tmp_path / "voxa").glob("*.wav")), "the probe file was left behind"
+
+    # In a Flatpak the host's player only sees the app's own folder there, and a failure is told.
+    monkeypatch.setenv("FLATPAK_ID", "io.github.crhy.voxa")
+
+    def refuse(cmd, **_kw):
+        played.append(cmd)
+        return types.SimpleNamespace(returncode=1)
+
+    with pytest.raises(OSError, match="could not be played"):
+        hearingcal.play_and_record(probe(seconds=0.2), None, popen=Recorder, run=refuse)
+    assert played[-1][-1].startswith(str(tmp_path / "app" / "io.github.crhy.voxa"))
+
+    class Silent(Recorder):
+        def __init__(self, cmd, **kw):
+            super().__init__(cmd, **kw)
+            self.stdout.read()
+
+    monkeypatch.setattr(hearingcal, "RECORDER_START_SECONDS", 0.05)
+    with pytest.raises(OSError, match="delivered no sound"):
+        hearingcal.play_and_record(probe(seconds=0.2), None, popen=Silent, run=refuse)

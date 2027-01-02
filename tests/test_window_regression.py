@@ -190,6 +190,15 @@ def test_window_starts_offline_with_the_microphone_off(window) -> None:
     assert not controls.active_button.has_css_class("selected")
 
 
+def test_the_window_is_gone_before_the_slow_part_of_closing(window, monkeypatch) -> None:
+    """Closing waits up to 5 s for a Whisper that is still loading; the window must not stay for it."""
+    seen = []
+    monkeypatch.setattr(type(window), "_join_native_workers", lambda self: seen.append(self.get_visible()))
+    window.set_visible(True)
+    window.do_close_request()
+    assert seen == [False]
+
+
 def test_closing_the_window_while_active_stops_listening(window) -> None:
     assert window.assistant.activate() is True
     assert window.audio.is_active

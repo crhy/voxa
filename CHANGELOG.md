@@ -1,5 +1,11 @@
 # Voxa changelog
 
+## 0.1.15-rc5 — 2027-01-01
+
+- The microphone level controls work with a built-in microphone: the gain slider, "Set level for me", and the welcome's microphone check. Voxa looked for the sound card's name where it never appears and found no microphone.
+- "Calibrate hearing" works in the Flatpak: its test sound was written where the sound player could not read it, a sleeping sound card missed it, and neither was said.
+- The window closes at the click. It stayed on screen for up to 5 seconds while Whisper was loading.
+
 ## 0.1.15-rc4 — 2027-01-01
 
 - The first start shows what it is doing. A "Getting Voxa ready" screen is there from the first second and names each step, with megabytes and percent: installing Whisper, starting it, installing her brain. Before, 1.6 GB downloaded for a minute without a word. It can go on in the background, and a failed download says why and offers "Try again".

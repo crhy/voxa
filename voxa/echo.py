@@ -75,7 +75,7 @@ def default_monitor_source(runner=subprocess.run) -> str | None:
 
 
 def source_for(microphone_id: str, runner=subprocess.run) -> str | None:
-    """The PulseAudio source name of the microphone chosen in Voxa (matched by its serial), or None."""
+    """The PulseAudio source name of the microphone chosen in Voxa (by its serial or its sound card), or None."""
     wanted = re.sub(r"[^a-z0-9]+", "_", (microphone_id or "").split(":", 1)[-1].casefold()).strip("_")
     if not wanted:
         return None
@@ -88,7 +88,30 @@ def source_for(microphone_id: str, runner=subprocess.run) -> str | None:
             continue
         if wanted in re.sub(r"[^a-z0-9]+", "_", parts[1].casefold()):
             return parts[1]
-    return None
+    return _source_by_property(microphone_id, runner)
+
+
+def _source_by_property(microphone_id: str, runner) -> str | None:
+    """A built-in microphone has no serial: it is saved by its card ("alsa.card_name:HD-Audio Generic"),
+    which no source name contains, so every level control said there was no such microphone."""
+    key, _, value = microphone_id.partition(":")
+    if not value:
+        return None
+    code, listing = _pactl("-f", "json", "list", "sources", runner=runner)
+    try:
+        sources = json.loads(listing) if code == 0 else []
+        found = [
+            source["name"] for source in sources
+            if source["properties"].get(key) == value
+            and not source["name"].endswith(".monitor") and source["name"] != SOURCE_NAME
+        ]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return None
+    if len(found) > 1:  # several inputs on one card: the one in use
+        code, default = _pactl("get-default-source", runner=runner)
+        if code == 0 and default in found:
+            return default
+    return found[0] if found else None
 
 
 def remove_leftover_devices(runner=subprocess.run) -> bool:

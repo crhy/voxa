@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.15-rc5" date="2027-01-01">
+      <description>
+        <p>The microphone level controls and "Calibrate hearing" work with a built-in microphone, and the window closes at the click.</p>
+      </description>
+    </release>
     <release version="0.1.15-rc4" date="2027-01-01">
       <description>
         <p>The first start now shows what is being installed and how far it is, and ends with Voxa's own brain, Spaced 0.8b facts, which is also the first recommended model on every computer that can run it.</p>

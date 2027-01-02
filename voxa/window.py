@@ -4755,6 +4755,10 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
 
     def do_close_request(self) -> bool:
         self._closing = True
+        # Gone at the click: what follows waits for workers, up to 5 s while Whisper is loading.
+        self.shell.close_focus_window()
+        self.set_visible(False)
+        self.get_display().flush()
         getattr(self, "_welcome_cancel", threading.Event()).set()
         # Issue #188: the order IS the fix - mic and echo path down first, then
         # the hearing thread, then every native worker JOINED and the models
@@ -4762,7 +4766,6 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self.audio.stop()
         self._release_echo_owner()
         self._hearing.stop()
-        self.shell.close_focus_window()
         self._live_generation = getattr(self, "_live_generation", 0) + 1
         self._release_face_server()
         self.stop_current_work()

@@ -70,3 +70,32 @@ def test_the_chosen_microphone_is_found_by_its_serial() -> None:
     assert source_for("device.serial:Generic_Blue_Microphones_2111", runner).startswith("alsa_input.usb-Generic_Blue")
     assert source_for("device.serial:Image+_Galyimage_Live_camera_HU1", runner).startswith("alsa_input.usb-Image__Galy")
     assert source_for("device.serial:Nothing_Like_It", runner) is None and source_for("", runner) is None
+
+
+def test_a_built_in_microphone_is_found_by_its_sound_card() -> None:
+    """Field report (2027-01-01): a laptop's own microphone is saved as its card's name, which no source
+    name contains - the gain slider and "Set level for me" found no microphone at all."""
+    import json
+
+    from voxa.echo import source_for
+
+    card = {"alsa.card_name": "HD-Audio Generic"}
+    sources = [
+        {"name": "alsa_output.pci-0000_06_00.6.analog-stereo.monitor", "properties": card},
+        {"name": "alsa_input.pci-0000_06_00.6.front", "properties": card},
+        {"name": "alsa_input.pci-0000_06_00.6.analog-stereo", "properties": card},
+        {"name": "alsa_input.usb-Blue.mono", "properties": {"alsa.card_name": "Blue"}},
+    ]
+
+    def runner(argv, **_kwargs):
+        if "json" in argv:
+            out = json.dumps(sources)
+        elif "get-default-source" in argv:
+            out = "alsa_input.pci-0000_06_00.6.analog-stereo"
+        else:
+            out = "\n".join(f"{i}\t{s['name']}\tx" for i, s in enumerate(sources))
+        return types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+    assert source_for("alsa.card_name:HD-Audio Generic", runner) == "alsa_input.pci-0000_06_00.6.analog-stereo"
+    assert source_for("alsa.card_name:Blue", runner) == "alsa_input.usb-Blue.mono"
+    assert source_for("alsa.card_name:Gone", runner) is None
