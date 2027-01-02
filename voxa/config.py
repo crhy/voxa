@@ -154,6 +154,8 @@ class Settings:
     # flow writes this.
     managed_ollama_binary: str = ""
     ai_backend: str = "llamacpp"
+    # A profile on Ollama without Voxa's own brain is offered it once.
+    own_brain_offered: bool = False
     llamacpp_url: str = "http://127.0.0.1:8781"
     # The GGUF path of the brain this install thinks with; empty while no brain has
     # been picked or downloaded yet (the welcome flow downloads the default brain

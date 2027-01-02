@@ -33,6 +33,7 @@ from .transcription import _hearing_card_free_vram_gb  # noqa: E402
 from .ui.avatars import get_avatar  # noqa: E402
 from .ui.glib_idle import idle  # noqa: E402
 from .ui.preferences_constants import MODEL_WAIT_ATTEMPTS, MODEL_WAIT_DELAY  # noqa: E402
+from .ui.setup_dialog import SetupDialog  # noqa: E402
 from .ui.state import AssistantState  # noqa: E402
 from .ui.welcome_dialog import WelcomeDialog  # noqa: E402
 
@@ -52,6 +53,8 @@ class HearingMixin:
         path as any other choice. Every other machine loads exactly what the
         settings say, as before. The card probe runs off the GTK thread, so the
         load starts a moment later than the direct call used to."""
+        if self._welcome_due():
+            idle(self._setup_step, "Setting up speech recognition", "Looking at this computer…")
 
         def worker() -> None:
             model = self.settings.whisper_model
@@ -73,6 +76,9 @@ class HearingMixin:
     def _load_whisper(self, model_name: str) -> None:
         self._set_status(f"Loading Whisper {model_name}…", busy=True)
         self._start_progress()
+        self._setup_hidden = False
+        if self._welcome_due():
+            self._setup_step(f"Starting Whisper {model_name}, so I can understand speech")
         # g138c: a load of an older model choice must never finish over a newer one.
         generation = self._whisper_generation.bump()
         self.whisper.load_async(
@@ -80,7 +86,66 @@ class HearingMixin:
             lambda name, backend, note="": idle(self._on_whisper_ready, name, backend, generation, note),
             lambda error: idle(self._on_whisper_error, error, generation),
             gpu_device=self.settings.gpu_device,
+            on_progress=lambda done, total: idle(
+                self._on_whisper_download, model_name, done, total, generation),
         )
+
+    # --- the "Getting Voxa ready" screen ---
+
+    def _welcome_due(self) -> bool:
+        """The first start, before the welcome has been shown."""
+        return not (os.environ.get("VOXA_NO_WELCOME") or self.settings.welcomed)
+
+    def _setup_step(self, headline: str, detail: str = "", fraction: float | None = None) -> bool:
+        """Show what is being installed; once the user has closed the screen, leave it closed."""
+        if self._setup_hidden or getattr(self, "_closing", False):
+            return False
+        if self._setup_dialog is None:
+            if self.get_visible_dialog() is not None:
+                return False  # never on top of another dialog; the next step tries again
+            dialog = SetupDialog()
+
+            def closed(*_args) -> None:
+                if self._setup_dialog is dialog:
+                    self._setup_dialog = None
+                    self._setup_hidden = True
+
+            dialog.connect("closed", closed)
+            self._setup_dialog = dialog
+            dialog.present(self)
+        self._setup_dialog.show_step(headline, detail, fraction)
+        return False
+
+    def _setup_done(self) -> bool:
+        dialog, self._setup_dialog = self._setup_dialog, None
+        if dialog is not None:
+            dialog.close()
+        return False
+
+    def _on_whisper_download(self, model: str, done: int, total: int, generation: int) -> bool:
+        if not self._whisper_generation.is_current(generation):
+            return False
+        detail, fraction = welcome.download_detail(done, total)
+        self._set_status(f"{welcome.whisper_step(model)}… {detail}", busy=True)
+        if fraction == 1.0:
+            return self._setup_step(f"Starting Whisper {model}, so I can understand speech")
+        return self._setup_step(welcome.whisper_step(model), detail, fraction)
+
+    def _on_brain_download(self, done: int, total: int) -> bool:
+        self._set_status(welcome.brain_status(done, total), True)
+        return self._setup_step(welcome.BRAIN_STEP, *welcome.download_detail(done, total))
+
+    def _offer_own_brain(self) -> None:
+        """Once, on a profile that thinks with a model nobody chose: offer Voxa's own brain."""
+        if (
+            self._welcome_due() or self._welcome_followup or self._closing
+            or getattr(self, "_welcome_downloading", False) or os.environ.get("VOXA_NO_WELCOME")
+            or self.settings.ollama_model_user_picked or self.settings.own_brain_offered
+        ):
+            return
+        self.settings.own_brain_offered = True
+        self.config_store.save(self.settings)
+        WelcomeDialog(self._character_name(), "brain", self._on_welcome_primary).present(self)
 
     def _transcribe_progress(self, fraction: float | None, detail: str) -> None:
         """Show how far a transcription has got on its task row (#195)."""
@@ -143,14 +208,18 @@ class HearingMixin:
             # ACTIVE was pressed while the model loaded: start listening by itself now.
             self._activate_when_ready = False
             self._on_shell_active()
-        elif not self._announced_ready and not self.assistant.is_active:
+        elif not self._announced_ready and not self.assistant.is_active and not self._welcome_due():
             # ACTIVE cannot start listening until the speech model has loaded; say when it can.
             self._announced_ready = True
             self._toast("Voxa is ready. Press Active to start listening.")
-        GLib.timeout_add(1500, lambda: (self._maybe_welcome(), False)[1])
+        if self._welcome_due():
+            self._setup_step("Almost done", "Checking what else I need…")
+            idle(self._maybe_welcome)
+        else:
+            self._setup_done()
         return False
 
-    def _maybe_welcome(self) -> None:
+    def _maybe_welcome(self) -> bool | None:
         """First start only: greet the user and offer the one missing piece (Ollama, or a model)."""
         if os.environ.get("VOXA_NO_WELCOME") or self.settings.welcomed or getattr(self, "_closing", False):
             return
@@ -188,6 +257,7 @@ class HearingMixin:
         threading.Thread(target=worker, name="welcome-probe", daemon=True).start()
 
     def _show_welcome(self, step: str, generation: int | None = None, skip_mic: bool = False) -> bool:
+        self._setup_done()
         if self._closing:
             return False
         if generation is not None and not self._welcome_generation.is_current(generation):
@@ -380,47 +450,12 @@ class HearingMixin:
         )
         return False
 
-    def _download_welcome_model(self) -> None:
-        """Fetch the smallest model with no further click; the model list refresh then finishes the welcome."""
-        if getattr(self, "_welcome_downloading", False):
-            return
-        self._welcome_downloading = True
-        name = welcome.SMALLEST_MODEL
-        cancel_event = threading.Event()
-        self._welcome_cancel = cancel_event
-        generation = self._welcome_generation.value
-        self._set_status(welcome.download_status("", 0, 0), busy=True)
-
-        def worker() -> None:
-            client = OllamaClient(self.settings.ollama_url)
-            try:
-                models = wait_for_models(
-                    client.list_models,
-                    attempts=MODEL_WAIT_ATTEMPTS,
-                    delay=MODEL_WAIT_DELAY,
-                    should_stop=cancel_event.is_set,
-                )
-                if models is None:
-                    idle(self._on_welcome_download_done, False, "The AI server never came up.", generation)
-                    return
-                client.pull_model(
-                    name,
-                    cancel_event=cancel_event,
-                    on_progress=lambda status, completed, total: idle(
-                        self._set_status, welcome.download_status(status, completed, total), True
-                    ),
-                )
-                idle(self._on_welcome_download_done, True, f"{name} is ready.", generation)
-            except OllamaError as exc:
-                idle(self._on_welcome_download_done, False, str(exc), generation)
-
-        threading.Thread(target=worker, name="welcome-pull", daemon=True).start()
-
     def _on_welcome_download_done(self, ok: bool, message: str, generation: int | None = None) -> bool:
         self._welcome_downloading = False
         if generation is not None and not self._welcome_generation.is_current(generation):
             return False
         self._toast(message)
+        self._setup_done()
         if ok:
             self._refresh_ollama_models()   # _apply_ollama_models then says "You're all set"
         else:
@@ -437,7 +472,8 @@ class HearingMixin:
         self._welcome_downloading = True
         cancel_event = threading.Event()
         self._welcome_cancel = cancel_event
-        self._set_status(welcome.brain_status(0, 0), busy=True)
+        self._setup_hidden = False
+        self._on_brain_download(0, 0)
 
         def finish(path: Path) -> None:
             self._welcome_downloading = False
@@ -450,11 +486,12 @@ class HearingMixin:
             self._restart_ai_server_async()
             self._refresh_conversation_system_prompt()
             self._set_status("")
+            self._setup_done()
             self._toast("My brain is ready. Press Active and talk to me.")
 
         def worker() -> None:
             def progress(done: int, total: int) -> None:
-                idle(self._set_status, welcome.brain_status(done, total), True)
+                idle(self._on_brain_download, done, total)
 
             model = smallbrain.DEFAULT_BRAIN
             while True:
@@ -463,6 +500,7 @@ class HearingMixin:
                 except smallbrain.DownloadCancelled:
                     self._welcome_downloading = False
                     idle(self._set_status, "")
+                    idle(self._setup_done)
                     return
                 except smallbrain.DownloadError as exc:
                     # Network/404/bad hash on the default: fall back to the smaller
@@ -473,6 +511,7 @@ class HearingMixin:
                     self._welcome_downloading = False
                     idle(self._toast, str(exc))
                     idle(self._set_status, "")
+                    idle(self._setup_done)
                     return
                 idle(finish, path)
                 return
@@ -491,7 +530,8 @@ class HearingMixin:
         cancel_event = threading.Event()
         self._welcome_cancel = cancel_event
         generation = self._welcome_generation.value
-        self._set_status(welcome.brain_status(0, 0), busy=True)
+        self._setup_hidden = False
+        self._on_brain_download(0, 0)
 
         def finish(name: str) -> None:
             self._welcome_downloading = False
@@ -502,17 +542,22 @@ class HearingMixin:
             self.settings.ollama_model_user_picked = True
             self.config_store.save(self.settings)
             self._set_status("")
+            self._setup_done()
             self._refresh_ollama_models()   # _apply_ollama_models then says "You're all set"
 
         def worker() -> None:
             client = OllamaClient(self.settings.ollama_url)
             try:
+                # Right after its installation Ollama needs a moment before it answers.
+                if wait_for_models(
+                    client.list_models, attempts=MODEL_WAIT_ATTEMPTS, delay=MODEL_WAIT_DELAY,
+                    should_stop=cancel_event.is_set,
+                ) is None and not cancel_event.is_set():
+                    raise OllamaError("The AI server never came up.")
                 name = braininstall.install_default_brain(
                     client,
                     cancel_event=cancel_event,
-                    on_progress=lambda status, done, total: idle(
-                        self._set_status, welcome.brain_status(done, total), True
-                    ),
+                    on_progress=lambda _status, done, total: idle(self._on_brain_download, done, total),
                 )
             except braininstall.OllamaTooOldError as exc:
                 self._welcome_downloading = False
@@ -520,6 +565,7 @@ class HearingMixin:
             except smallbrain.DownloadCancelled:
                 self._welcome_downloading = False
                 idle(self._set_status, "")
+                idle(self._setup_done)
             except (OllamaError, smallbrain.DownloadError) as exc:
                 self._welcome_downloading = False
                 idle(self._on_welcome_download_done, False, str(exc), generation)
@@ -534,6 +580,7 @@ class HearingMixin:
         if generation is not None and not self._welcome_generation.is_current(generation):
             return False
         self._toast(message)
+        self._setup_done()
         self._start_ollama_install()
         return False
 
@@ -541,8 +588,6 @@ class HearingMixin:
         self.speech.stop()
         if step == "install":
             self._start_ollama_install()
-        elif step == "model":
-            self._download_welcome_model()
         elif step == "brain":
             if self.settings.ai_backend == "ollama":
                 self._install_welcome_brain()
@@ -576,6 +621,12 @@ class HearingMixin:
             idle(self._load_whisper, upgrade[0])
             return False
         self._set_status("Whisper could not be loaded.")
+        if self._setup_dialog is not None:
+            self._setup_dialog.show_failure(
+                "Whisper could not be installed",
+                f"I need it to understand speech. Is this computer online? ({error})",
+                lambda: self._load_whisper(self.settings.whisper_model),
+            )
         self._activate_when_ready = False
         self.assistant_model.set_state(AssistantState.OFFLINE, f"Speech model failed — {error}")
         self._toast(error)

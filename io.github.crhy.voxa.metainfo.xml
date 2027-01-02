@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.15-rc4" date="2027-01-01">
+      <description>
+        <p>The first start now shows what is being installed and how far it is, and ends with Voxa's own brain, Spaced 0.8b facts, which is also the first recommended model on every computer that can run it.</p>
+      </description>
+    </release>
     <release version="0.1.15-rc3" date="2027-01-01">
       <description>
         <p>Every voice is now made on your computer: the online Edge and Google voices are gone, all 22 characters have a voice of their own, and the lips follow the real word times. She starts answering sooner, stops sooner when you talk over her, and no longer holds up the desktop.</p>

@@ -245,6 +245,9 @@ def test_welcome_brain_install_saves_the_created_model(monkeypatch) -> None:
         def __init__(self, base_url):
             self.base_url = base_url
 
+        def list_models(self):
+            return []
+
     def fake_install(client, *, cancel_event, on_progress):
         on_progress("downloading", 100, 200)
         return DEFAULT_OLLAMA_MODEL
@@ -261,6 +264,8 @@ def test_welcome_brain_install_saves_the_created_model(monkeypatch) -> None:
         _welcome_cancel=None,
         _welcome_generation=Generation(),
         _set_status=lambda text, busy=False: None,
+        _on_brain_download=lambda done, total: None,
+        _setup_done=lambda: None,
         _refresh_ollama_models=lambda: calls.append("refresh"),
     )
     MainWindow._install_welcome_brain(ns)
@@ -290,6 +295,9 @@ def test_welcome_brain_too_old_offers_the_ollama_update(monkeypatch) -> None:
         def __init__(self, base_url):
             pass
 
+        def list_models(self):
+            return []
+
     def fake_install(client, *, cancel_event, on_progress):
         raise hm.braininstall.OllamaTooOldError("needs Ollama 0.32 or newer")
 
@@ -304,6 +312,8 @@ def test_welcome_brain_too_old_offers_the_ollama_update(monkeypatch) -> None:
         _welcome_cancel=None,
         _welcome_generation=Generation(),
         _set_status=lambda text, busy=False: None,
+        _on_brain_download=lambda done, total: None,
+        _setup_done=lambda: None,
         _toast=lambda message: calls.append("toast"),
         _start_ollama_install=lambda: calls.append("update"),
     )

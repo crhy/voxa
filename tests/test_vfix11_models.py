@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from voxa import smallbrain, welcome
+from voxa import smallbrain
 from voxa.hardware import (
     CPU_MODEL_CEILING_SHARE,
     DEFAULT_SUGGESTED_MODEL,
@@ -158,11 +158,13 @@ def test_a_fresh_install_gets_its_brain_without_an_ollama_pull() -> None:
     assert len(smallbrain.SPACED_FACTS_BRAIN.sha256) == 64
 
 
-def test_a_fresh_ollama_install_pulls_the_public_smallest_rung() -> None:
-    """The welcome flow's first Ollama pull is the public smallest rung, never
-    the default brain's tag: the fresh install must never stall on a 404."""
-    assert welcome.SMALLEST_MODEL == MODEL_CATALOG[0].name == "qwen2.5:0.5b"
-    assert welcome.SMALLEST_MODEL != DEFAULT_SUGGESTED_MODEL
+def test_a_small_card_full_of_face_and_hearing_is_still_offered_the_default_first() -> None:
+    """A 4 GB laptop: the face and Whisper reserve more than the card has. Her own brain
+    was missing from the list there, although it is what she thinks with by default."""
+    picked = _Picker()._pick_suggestions(4.0, "GPU VRAM", MODEL_CATALOG, 5.2)
+    assert picked[0].name == DEFAULT_SUGGESTED_MODEL
+    picked = _Picker("llamacpp")._pick_suggestions(4.0, "GPU VRAM", MODEL_CATALOG, 5.2)
+    assert picked[0] is smallbrain.DEFAULT_BRAIN
 
 
 def test_the_default_brain_is_a_downloadable_recommended_row() -> None:

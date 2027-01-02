@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.util
+import io
 import logging
 import os
 import threading
@@ -284,6 +285,55 @@ def _bind_cuda_device(index: int) -> None:
         pass
 
 
+_WHISPER_FILES = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]
+
+
+def fetch_whisper(model_name: str, on_progress: Callable[[int, int], None]) -> None:
+    """Download a Whisper model that is not on this computer yet, reporting (done, total) bytes.
+
+    WhisperModel downloads by itself too, but without a word: on a first start that
+    was a silent minute and 1.6 GB. A model already here costs no network call and
+    reports nothing.
+    """
+    import huggingface_hub
+    from faster_whisper.utils import _MODELS
+    from tqdm.auto import tqdm
+
+    repo = model_name if "/" in model_name else _MODELS.get(model_name)
+    if repo is None or os.path.isdir(model_name):
+        return
+    with contextlib.suppress(Exception):
+        folder = huggingface_hub.snapshot_download(repo, local_files_only=True, allow_patterns=_WHISPER_FILES)
+        if os.path.isfile(os.path.join(folder, "model.bin")):
+            return
+    on_progress(0, 0)
+
+    class Progress(tqdm):
+        """The library's own byte counter, read instead of printed."""
+
+        def __init__(self, *args, **kwargs):
+            kwargs.pop("name", None)
+            self._bytes = kwargs.get("unit") == "B"
+            kwargs.update(disable=False, file=io.StringIO())
+            super().__init__(*args, **kwargs)
+
+        def update(self, n=1):
+            shown = super().update(n)
+            # One counter follows the network, one the finished pieces: only the first moves
+            # steadily, but a library without it still has the other.
+            # Its total starts with the small files, so it says nothing until the model is in it.
+            if self._bytes and (self.total or 0) > 1_000_000:
+                seen[0] = max(seen[0], int(self.n))
+                percent = int(100 * seen[0] / self.total)
+                if percent != seen[1]:
+                    seen[1] = percent
+                    on_progress(seen[0], int(self.total))
+            return shown
+
+    seen = [0, -1]
+    huggingface_hub.snapshot_download(repo, allow_patterns=_WHISPER_FILES, tqdm_class=Progress)
+
+
 class WhisperService:
     """Thread-safe, lazily loaded Faster Whisper service."""
 
@@ -349,6 +399,7 @@ class WhisperService:
         on_ready: Callable[..., None],
         on_error: Callable[[str], None],
         gpu_device: str = "auto",
+        on_progress: Callable[[int, int], None] | None = None,
     ) -> None:
         """Load the model, steering onto the saved card when one is chosen.
 
@@ -356,6 +407,7 @@ class WhisperService:
         command share ("auto", "cpu", "nvidia:1"; task vx32). "auto" keeps the
         card-with-most-room pick; a named card is tried only when it has room,
         and the fallback reason reaches ``on_ready`` as a third argument.
+        ``on_progress`` hears (done, total) bytes while a missing model downloads.
         """
         with self._lock:
             self._load_generation += 1
@@ -363,7 +415,7 @@ class WhisperService:
 
         thread = threading.Thread(
             target=self._load,
-            args=(model_name, generation, on_ready, on_error, gpu_device),
+            args=(model_name, generation, on_ready, on_error, gpu_device, on_progress),
             name=f"whisper-load-{model_name}",
             daemon=True,
         )
@@ -376,9 +428,16 @@ class WhisperService:
         on_ready: Callable[..., None],
         on_error: Callable[[str], None],
         gpu_device: str = "auto",
+        on_progress: Callable[[int, int], None] | None = None,
     ) -> None:
         try:
             from faster_whisper import WhisperModel
+
+            if on_progress is not None:
+                try:
+                    fetch_whisper(model_name, on_progress)
+                except Exception as exc:  # noqa: BLE001 - WhisperModel tries once more and reports what is wrong
+                    log.warning("whisper: download of %s failed (%s: %s)", model_name, type(exc).__name__, exc)
 
             available = 0
             with contextlib.suppress(OSError):

@@ -532,7 +532,9 @@ class AiServerManager:
 
             if process is not None and not running:
                 tail = self.server_log_tail(max_bytes=2048, max_lines=8)
-                detail = f"The AI server exited with code {process.poll()} before becoming ready."
+                detail = self._missing_piece(process.poll()) or (
+                    f"The AI server exited with code {process.poll()} before becoming ready."
+                )
                 if tail:
                     detail = f"{detail}\n{tail}"
                 with self._lock:
@@ -556,6 +558,15 @@ class AiServerManager:
                 error="The AI server did not become ready. Check the backend settings and server log.",
             )
         return False
+
+    def _missing_piece(self, exit_code: int | None) -> str:
+        """What is not installed yet, in plain words, when that is why the server stopped."""
+        if self.settings.ai_backend == "ollama" and exit_code == 127:  # the shell's "no such program"
+            return "Ollama is not installed on this computer. You can install it in Preferences."
+        model = self.settings.llamacpp_model
+        if self.settings.ai_backend == "llamacpp" and exit_code and model and not Path(model).is_file():
+            return "Voxa's brain is not downloaded yet. You can download it in Preferences."
+        return ""
 
     def _target(self, backend: str | None = None) -> tuple[str, int, str] | None:
         if (backend or self.settings.ai_backend) == "ollama":

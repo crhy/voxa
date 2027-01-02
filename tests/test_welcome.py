@@ -9,7 +9,7 @@ from voxa.welcome import greeting, next_step, spoken, step_text
 def test_next_step_table():
     assert next_step("llamacpp", True, 0) == "ready"
     assert next_step("ollama", False, 0) == "install"
-    assert next_step("ollama", True, 0) == "model"
+    assert next_step("ollama", True, 0) == "brain"
     assert next_step("ollama", True, 2) == "ready"
 
 
@@ -18,13 +18,6 @@ def test_step_text_install():
     assert headline == "One thing first"
     assert "Ollama" in explanation
     assert label == "Install Ollama"
-
-
-def test_step_text_model():
-    headline, explanation, label = step_text("model")
-    assert headline == "One thing first"
-    assert "qwen2.5:0.5b" in explanation
-    assert label == "Download a model"
 
 
 def test_step_text_ready():

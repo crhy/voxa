@@ -700,6 +700,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         self._save_flow: saveflow.SaveFlow | None = None
         self._last_tool_call = None
         self._welcome_followup = False
+        self._setup_dialog = None  # the "Getting Voxa ready" screen while it is open
+        self._setup_hidden = False  # closed by the user: this installation goes on without it
         self._last_dictated = ""
         # The session's confirmed segments (task vrel28, #197): "read that back" speaks
         # their join (task vdict10) and Undo takes the last one back out of both - a
@@ -1049,7 +1051,8 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
         if generation != self._server_generation or self._closing:
             return False
         health = self.ai_server.health()
-        if health.status in {SERVER_FAILED, SERVER_UNAVAILABLE} and health.last_error:
+        if health.status in {SERVER_FAILED, SERVER_UNAVAILABLE} and health.last_error and not self._welcome_due():
+            # On the first start the welcome is about to offer what is missing.
             self._toast(health.last_error.splitlines()[0])
         if health.status == SERVER_READY:
             # The backend became reachable late (Ollama started late, or vf01's
@@ -2216,11 +2219,15 @@ class MainWindow(UiToolsMixin, IdleMotionMixin, PreferencesMixin, TeardownMixin,
             match = installed_choice(self.settings.ollama_model, models)
             if match:
                 self.settings.ollama_model = match
+            elif smallbrain.DEFAULT_OLLAMA_MODEL in models:
+                self.settings.ollama_model = smallbrain.DEFAULT_OLLAMA_MODEL
             else:
                 self.settings.ollama_model = models[0]
             self.config_store.save(self.settings)
         self._apply_model_combo(models)
         self._refresh_conversation_system_prompt()
+        if backend == "ollama" and generation is not None and smallbrain.DEFAULT_OLLAMA_MODEL not in models:
+            self._offer_own_brain()
         return False
 
     def _brain_is_spaced(self) -> bool:

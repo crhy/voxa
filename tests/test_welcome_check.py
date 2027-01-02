@@ -77,7 +77,7 @@ def test_probe_never_answers_uses_exactly_attempts_calls():
         rec.list_calls += 1
         raise OSError("not up yet")
 
-    assert probe("ollama", rec.installed, boom, attempts=3, sleep=lambda s: None) == "model"
+    assert probe("ollama", rec.installed, boom, attempts=3, sleep=lambda s: None) == "brain"
     assert rec.list_calls == 3
 
 

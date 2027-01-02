@@ -4,7 +4,6 @@ import time
 
 from . import miclevel, smallbrain, wakelabel
 
-SMALLEST_MODEL = "qwen2.5:0.5b"
 TUTORIAL_URL = ""  # filled in when the tutorial video exists; empty hides the link
 
 # The welcome's microphone check (issue #76): one plain prompt, one plain verdict, no numbers.
@@ -40,7 +39,7 @@ def next_step(backend: str, server_reachable: bool, model_count: int) -> str:
     if not server_reachable:
         return "install"
     if model_count == 0:
-        return "model"
+        return "brain"
     return "ready"
 
 
@@ -76,13 +75,6 @@ def step_text(step: str) -> tuple[str, str, str]:
             "so nothing you say leaves it. I can install it for you now.",
             "Install Ollama",
         )
-    if step == "model":
-        return (
-            "One thing first",
-            f"I need a model to think with. The smallest one, {SMALLEST_MODEL}, "
-            "runs on any computer and downloads in a minute.",
-            "Download a model",
-        )
     if step == "brain":
         return (
             "One thing first",
@@ -102,14 +94,19 @@ def real_models(models: list[str]) -> list[str]:
     return [model for model in models if " " not in model]
 
 
-def download_status(status: str, completed: int, total: int) -> str:
-    """One line of progress copy for the welcome's own model download."""
-    if total > 0:
-        percent = max(0, min(100, int(100 * completed / total)))
-        return f"Downloading {SMALLEST_MODEL}… {percent}%"
-    if status:
-        return f"Downloading {SMALLEST_MODEL}… {status}"
-    return f"Downloading {SMALLEST_MODEL}…"
+def download_detail(done: int, total: int) -> tuple[str, float | None]:
+    """The setup screen's line under the bar, and how full the bar is."""
+    if total <= 0:
+        return "Starting the download…", None
+    fraction = max(0.0, min(1.0, done / total))
+    return f"{int(100 * fraction)}% — {done / 1e6:,.0f} of {total / 1e6:,.0f} MB", fraction
+
+
+def whisper_step(model: str) -> str:
+    return f"Installing Whisper {model}, so I can understand speech"
+
+
+BRAIN_STEP = "Installing my brain, Spaced 0.8b, so I can think on this computer"
 
 
 def brain_status(done: int, total: int) -> str:
@@ -142,6 +139,6 @@ def probe(
             continue
         # vdict0: the one missing piece on Ollama is the default brain itself —
         # present means ready; absent (whatever else is installed) means the
-        # offer. A server that never answers keeps the plain model step.
+        # offer, and so is a server that never answers: the install waits for it.
         return "ready" if smallbrain.DEFAULT_OLLAMA_MODEL in models else "brain"
-    return "model"
+    return "brain"

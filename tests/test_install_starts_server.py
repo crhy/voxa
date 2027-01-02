@@ -1,6 +1,6 @@
 """#112, #71: after an Ollama install or update finishes, the tail of the flow
-refreshes the model list and (when the welcome flow sent the user here) pulls the
-first brain. The server restart itself now happens inside the update flow, before
+refreshes the model list and (when the welcome flow sent the user here) installs
+her own brain. The server restart itself now happens inside the update flow, before
 its re-check (#185 step 3 — covered by tests/test_ollama_update.py), so finishing
 here must not restart a second time."""
 
@@ -18,7 +18,7 @@ def _fake(welcome_followup: bool) -> SimpleNamespace:
         _welcome_followup=welcome_followup,
         _toast=lambda _message: None,
         _refresh_ollama_models=lambda: calls.append("refresh"),
-        _download_welcome_model=lambda: calls.append("download"),
+        _install_welcome_brain=lambda: calls.append("own brain"),
         calls=calls,
     )
     return fake
@@ -34,8 +34,8 @@ def test_a_finished_ollama_update_refreshes_then_downloads_without_a_second_rest
     _finish(fake, True)
     # The restart already happened inside the update flow before its re-check
     # (#185 step 3), so finishing here only refreshes the model list and then
-    # downloads the first brain — a restart attribute would fail this loudly.
-    assert fake.calls == ["refresh", "download"]
+    # installs Voxa's own brain — a restart attribute would fail this loudly.
+    assert fake.calls == ["refresh", "own brain"]
     assert fake._installing is False
 
 

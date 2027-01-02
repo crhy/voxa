@@ -126,7 +126,9 @@ class PreferencesMixin:
         if source == "GPU VRAM":
             return default_brain_first(
                 suggest_models(available_gb, catalog=catalog, reserved_gb=reserved_gb),
-                catalog=catalog, available_gb=available_gb - reserved_gb)
+                # The whole card: her own brain runs on the processor when the
+                # face and Whisper leave no room on a small one.
+                catalog=catalog, available_gb=available_gb)
         return no_gpu_suggestions(catalog, ram_gb=available_gb)
     def _ollama_progress_dialog(self, info_text: str):
         """The progress dialog every Ollama update path runs in (task vdict11,
@@ -441,7 +443,7 @@ class PreferencesMixin:
             # and, when the welcome flow sent the user here, the first brain.
             self._refresh_ollama_models()
             if self._welcome_followup:
-                self._download_welcome_model()
+                self._install_welcome_brain()
         return False
     def show_voxatest(self) -> None:
         """The Help menu item and the Preferences > Help button (vrep0r): launch
@@ -710,8 +712,8 @@ class PreferencesMixin:
                                 models.append(name)
                         build_installed(models)
                         apply_sizes(pulled_sizes[0])
-                        if not self.settings.ollama_model:
-                            # Nothing was selected: the new brain is what she thinks with.
+                        if not self.settings.ollama_model_user_picked:
+                            # Nobody chose another model: the new brain is what she thinks with.
                             self.settings.ollama_model = name
                             # vdict0: the user installed this brain by hand.
                             self.settings.ollama_model_user_picked = True

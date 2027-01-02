@@ -1,5 +1,12 @@
 # Voxa changelog
 
+## 0.1.15-rc4 — 2027-01-01
+
+- The first start shows what it is doing. A "Getting Voxa ready" screen is there from the first second and names each step, with megabytes and percent: installing Whisper, starting it, installing her brain. Before, 1.6 GB downloaded for a minute without a word. It can go on in the background, and a failed download says why and offers "Try again".
+- Spaced 0.8b facts is the brain the welcome installs on Ollama too; it used to fetch qwen2.5:0.5b and stay with that. If you are on Ollama with a model you never chose, Voxa offers you her own brain once.
+- Spaced 0.8b facts always leads the recommended models. On a 4 GB graphics card the room kept for the face and Whisper had pushed it off the list.
+- When Ollama or the brain is not installed yet, Voxa says so, instead of "The AI server exited with code 127".
+
 ## 0.1.15-rc3 — 2027-01-01
 
 - **Every voice is made on your computer.** Edge TTS and the Google voice are gone from the program and the package: no reply is sent to a speech service any more, and she speaks the same without internet.

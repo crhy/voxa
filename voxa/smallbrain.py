@@ -290,7 +290,12 @@ def brain_recommendations(
         ladder = [model for model in BRAINS if approx_gb(model) <= ceiling_gb]
     else:
         usable_gb = max(available_gb - reserved_gb, 0.0)
-        ladder = [model for model in BRAINS if fits_machine(model, usable_gb)]
+        # Her own brain is measured against the whole card: it is what she thinks with by
+        # default, and it runs on the processor when the face and Whisper fill a small card.
+        ladder = [
+            model for model in BRAINS
+            if fits_machine(model, available_gb if model is DEFAULT_BRAIN else usable_gb)
+        ]
     if not ladder:
         return [LIGHTEST_BRAIN]
     rest = sorted(
